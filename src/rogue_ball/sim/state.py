@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from rogue_ball.court import Point
+from rogue_ball.sim.alignments import DEFAULT_ALIGNMENT
 from rogue_ball.sim.plays import Play
 
 
@@ -221,6 +222,21 @@ class InboundCalls:
         return replace(self, **{str(team): slot})
 
 
+@dataclass(frozen=True)
+class AlignmentCalls:
+    """Each team's offensive alignment (a name in `alignments.ALIGNMENTS`): where its
+    players spread when no play moves them. Lasts until changed; plays do not change it."""
+
+    home: str = DEFAULT_ALIGNMENT
+    away: str = DEFAULT_ALIGNMENT
+
+    def __getitem__(self, team: Team) -> str:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, name: str) -> "AlignmentCalls":
+        return replace(self, **{str(team): name})
+
+
 PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85}
 
 
@@ -277,6 +293,7 @@ class GameState:
     calls: DefenseCalls = DefenseCalls()
     glass: GlassCalls = GlassCalls()
     inbound: InboundCalls = InboundCalls()
+    alignment: AlignmentCalls = AlignmentCalls()
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
 

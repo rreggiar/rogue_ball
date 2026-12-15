@@ -76,7 +76,7 @@ def test_the_inbounder_steps_out_and_throws_it_in_to_the_point_guard():
             break
     assert thrown_from is not None and thrown_from.x < 0.0
     assert state.ball == BallHeld("away-1")
-    assert state.player("away-1").target == spot_for(state.player("away-1"))
+    assert state.player("away-1").target == spot_for(state, state.player("away-1"))
 
 
 def chosen(slot):

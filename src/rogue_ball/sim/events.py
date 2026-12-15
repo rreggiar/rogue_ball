@@ -161,6 +161,12 @@ class GlassSet(Event):
 
 
 @dataclass(frozen=True)
+class AlignmentSet(Event):
+    team: str
+    name: str
+
+
+@dataclass(frozen=True)
 class InbounderSet(Event):
     team: str
     slot: int | None

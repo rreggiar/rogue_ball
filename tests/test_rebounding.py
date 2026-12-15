@@ -118,7 +118,7 @@ def test_an_offensive_rebound_keeps_the_ball_and_the_rest_spread_out():
     after, events = resolve_rebound(state, random.Random(0))
     assert events == [Rebound(0, "home-5", True)]
     assert after.ball == BallHeld("home-5") and after.possession == state.possession
-    assert after.player("home-2").target == spot_for(after.player("home-2"))
+    assert after.player("home-2").target == spot_for(after, after.player("home-2"))
 
 
 def test_a_defensive_rebound_changes_possession_where_he_stands():

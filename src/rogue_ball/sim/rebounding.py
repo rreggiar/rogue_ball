@@ -97,7 +97,7 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
     offensive = rebounder.team is state.offense
     events: list[Event] = [Rebound(state.tick, rebounder.id, offensive)]
     if offensive:
-        players = tuple(replace(p, target=spot_for(p)) if p.team is state.offense
+        players = tuple(replace(p, target=spot_for(state, p)) if p.team is state.offense
                         and p.id != rebounder.id else p for p in state.players)
         return replace(state, players=players, ball=BallHeld(rebounder.id)), events
     state = change_possession(state, state.offense.opponent, rebounder.id)

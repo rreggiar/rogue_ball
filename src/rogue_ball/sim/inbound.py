@@ -135,7 +135,7 @@ def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list
         return state, [event]
     thrown, jumped = jump_lane(thrown, tick_hz)
     going = (ball.inbounder, ball.receiver, cmd.receiver)
-    players = tuple(replace(p, target=spot_for(p)) if p.id in going else p
+    players = tuple(replace(p, target=spot_for(thrown, p)) if p.id in going else p
                     for p in thrown.players)
     return (replace(thrown, players=players),
             [event, Inbounded(state.tick, ball.inbounder, cmd.receiver), *jumped])

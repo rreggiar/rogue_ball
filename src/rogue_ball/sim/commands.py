@@ -69,6 +69,15 @@ class SetGlass(Command):
 
 
 @dataclass(frozen=True)
+class SetAlignment(Command):
+    """A team's offensive alignment, by name (see `alignments.ALIGNMENTS`); lasts until
+    changed. Plays are run out of it and do not change it."""
+
+    team: Team
+    name: str
+
+
+@dataclass(frozen=True)
 class SetInbounder(Command):
     """Who throws the ball in for a team after the other team scores: a slot (1-5), or
     None for the player nearest the rim other than the point guard; lasts until changed."""

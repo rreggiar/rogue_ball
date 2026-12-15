@@ -11,6 +11,7 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    SetAlignment,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -35,6 +36,7 @@ from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
+from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
@@ -91,6 +93,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_coverage_call(state, cmd)
         elif isinstance(cmd, SetGlass):
             state, event = apply_glass_call(state, cmd)
+        elif isinstance(cmd, SetAlignment):
+            state, event = apply_alignment_call(state, cmd)
         elif isinstance(cmd, SetInbounder):
             state, event = apply_inbound_call(state, cmd)
         elif isinstance(cmd, CallPlay):

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT
 from rogue_ball.sim.defense import man_target
 from rogue_ball.sim.state import BallHeld, Body, GameState, Player, Team
 
@@ -34,8 +35,8 @@ ARCHETYPES = {
 # Each team always attacks the same rim (no halves/quarters yet).
 BASKETS = {Team.HOME: court.LEFT_RIM, Team.AWAY: court.RIGHT_RIM}
 
-# Five-out spots as (distance from rim in feet, angle in degrees; 0 = toward half court).
-FIVE_OUT = [(25.0, 0.0), (24.5, 45.0), (24.5, -45.0), (23.0, 90.0), (23.0, -90.0)]
+# The opening formation: five-out spots as (feet from the rim, degrees; 0 = toward half court).
+FIVE_OUT = ALIGNMENTS[DEFAULT_ALIGNMENT]
 
 
 def spot_from_rim(rim: Point, distance: float, angle_deg: float) -> Point:
