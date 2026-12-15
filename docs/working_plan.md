@@ -29,17 +29,19 @@ src/rogue_ball/
   court.py        constants (dims, rim, arc) + Point; pure
   sim/
     state.py      Player, Ball, GameState dataclasses
-    commands.py   Command types (Pass, Shoot, Drive)
+    commands.py   Command types (Pass, Shoot, Drive, Cut, SetDefense)
     events.py     Event types + JSONL writer
     step.py       step(state, commands, rng) -> (state, events)
     setup.py      initial formation (5-out vs man)
-    facing.py     heading math + who-looks-where policy
+    facing.py     heading math + who-looks-where policy (pistols, glance)
+    vision.py     vision cone, man defenders' memory of their man
+    lanes.py      passing-lane reads, steals, lane risk for a would-be pass
     passing.py    pass launch / arrival / validation
     shooting.py   placeholder shot odds, release, make/miss, rebound
-    driving.py    drive-to-rim command (sets the handler's target)
-    movement.py   arrive steering
+    driving.py    drive and back-cut commands (set targets / routes)
+    movement.py   arrive steering; routes (waypoints)
     defense.py    defensive calls; scheme registry (man with ball-side sag, 2-3 zone)
-    autopilot.py  placeholder AI: offense (swing passes, shoots on a cadence) + DefensiveCoach
+    autopilot.py  placeholder AI: offense (passes avoiding read lanes, shoots on a cadence) + DefensiveCoach
   clock.py        fixed-timestep accumulator, pause, speed
   render/
     iso.py        court_to_screen / screen_to_court (pure math, no pygame)
@@ -140,6 +142,10 @@ Each step is small, has a test that runs, and ends with a commit.
    | V6 | Visual check: a back-cut behind a ball-watching defender → open pass at the rim; a skip pass read and stolen. | screenshots + event log |
 
    Deflections (loose balls) are left out: a failed steal is a whiff, not a tipped ball.
+5b. **Defensive pressure: risk / reward / miss (user's call, 2026-12-14).** A defender's choice of how hard to guard should be a three-way trade, not a dice roll: pressing up on a good shooter is the *reward* when he is there to stop the catch-and-shoot three, the *risk* when he is too far away to help on a drive elsewhere, and the *miss* when his man back-cuts him for an easy shot at the rim. Scheme, coach and player profile set the pressure.
+
+   Proposed design (to detail on its own branch before code): one number per defender, `pressure` in 0..1, which replaces the fixed sag. Low pressure = sag toward the help line (today's behaviour); high pressure = tight on the man and, off the ball, in the passing lane (deny), facing the ball. The three outcomes then come from the geometry already in the sim rather than from new rolls: tight → the three is contested (reward); far from the paint → the drive's rim contest is weaker (risk); denying, with his back to the basket → the V2 vision memory loses a back-cutter (miss). Pressure = scheme base + coach tendency + player profile (placeholder trait until item 7) + threat of the man guarded (placeholder until shooter ratings). Exposed to the user as a call (e.g. "press shooters" / "pack the paint"), so it is a decision with visible trade-offs.
+
 6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR. PnR coverages (hedge, drop, switch, ice) arrive here as defensive calls, moved from item 4.
 6b. **Tuning pass (user's call, 2026-12-14):** after item 6, tune movement, behaviour and the options panel against play in the app before the player model.
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
@@ -168,3 +174,8 @@ Each step is small, has a test that runs, and ends with a commit.
 - Watch: a completed drive gives ~54% at the rim with a 3 ft contest (≈1.08 pts) vs ~31% from three (≈0.93); the placeholder favours driving. No collisions yet: the driver passes through the defender. Both wait for ratings (item 7) and screens/bodies (item 6).
 - 2026-12-14 — C1–C5 defensive calls (`feature/defense-calls`): `SetDefense(team, scheme)` with per-team calls kept across possessions; schemes are a registry (man, 2-3 zone). The zone shifts toward the ball and steps its nearest defender out; with the ball at the top it leaves the wings ~12.5 ft open (man: ~4.8 ft) and packs four defenders inside 17 ft. `M`/`Z` call for the user (on offense they preset the next defense); defense panel marks the current call; the AI coach calls zone on 30% of its defensive possessions; CLI reports points per shot by scheme faced. Visual check: `Z` preset → 2-3 shape on the next away possession → `M` mid-possession → defenders scramble back, and the catch-and-shoot came 12.8 ft open (switching mid-possession has a cost). 111 tests pass, ruff clean.
 - Test change (approved by user): the 10-minute PPP sanity band now applies to the mean over 10 seeds × 2 teams. Evidence: 30 seeds, man only, single-game PPP mean 1.21, sd 0.22, 12/60 team-games outside 0.6–1.4, so the per-game test was flaky before the zone; zone 30% moves the mean to 1.24.
+- 2026-12-14 — V1–V6 vision and turnovers (`feature/vision-turnovers`). Vision cone 150° (half-angle 75°; at 60° a corner helper could not keep ball and man in view in any stance). Help defenders now sag toward the ball–rim midpoint rather than the ball, which flattens the ball-you-man triangle (spread at the corner 171° → 145°). Man defenders track their man only while they see him and glance after 0.75 s unseen; a wing back-cut leaves the ball-watcher ~8.5 ft behind before the glance. `Cut` (q–t) runs a route to 4 ft from the rim and back. Lane reads: a defender who sees the passer, after 0.3 s reaction and an arrive-profile run, jumps the earliest reachable point; he holds his spot while reading; in reach he steals with p=0.3. Options panel marks "lane risk" and lists cut keys; play-by-play covers cuts, jumps, steals. 135 tests pass, ruff clean.
+- Calibration evidence (10 seeds × 10 min, autopilot both sides): blind random passing gave steals on 36% of possessions at steal p=0.5/reaction 0.25 s, and 26% at 0.3/0.3 s. The cause was the passer, not the defense: the autopilot now avoids read lanes except on a 15% misread share → steals on 6.4% of possessions (NBA ≈ 8 per 100), mean PPP 1.12. CLI test bounds the mean turnover rate at ≤ 0.3.
+- Test change (V4): `test_produced_pass_is_accepted_by_sim` asserted the pass was the only event; a skip to 4 is now also read (`LaneJumped`), so it asserts the first event is `PassStarted`. Intent unchanged.
+- Visual check (V6): skip pass to 4 from the top, seeds 1–5 → read every time, stolen 3/5 (feed: "away 2 jumps the lane", "steals it from home 1", away ball). Back-cut by 2 → defender 6 ft behind at the rim, pass completed. Found and fixed: the "W/E/R/T" key overlapped its label.
+- Watch (for 6b): the cutter turns back at the rim with no dwell, and a catch does not end his route, so a late pass meets him on the way out (short 48% instead of rim). Lane reads assume the defender starts from rest; only one defender reads each pass; no deflections.
