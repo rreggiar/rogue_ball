@@ -49,12 +49,28 @@ Ball = BallHeld | BallInFlight
 
 
 @dataclass(frozen=True)
+class Score:
+    home: int = 0
+    away: int = 0
+
+    def __getitem__(self, team: Team) -> int:
+        return self.home if team is Team.HOME else self.away
+
+    def add(self, team: Team, points: int) -> "Score":
+        if team is Team.HOME:
+            return Score(self.home + points, self.away)
+        return Score(self.home, self.away + points)
+
+
+@dataclass(frozen=True)
 class GameState:
     tick: int
     players: tuple[Player, ...]
     ball: Ball
     offense: Team
     basket: Point  # the rim the offense attacks
+    score: Score = Score()
+    possession: int = 1  # count of possessions so far, starting at 1
 
     def player(self, player_id: str) -> Player:
         for p in self.players:
