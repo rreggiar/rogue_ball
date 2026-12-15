@@ -17,7 +17,8 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - strip odds: the defender's hands and length against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more.
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
-  gambler gets beaten more.
+  gambler gets beaten more. In the post (a handler inside the short zone, backing down),
+  weight and finishing take the place of burst and handle: size and touch win there.
 - containment: the handler is held to CONTAIN_PACE of the defender's top speed, less for a
   better on-ball defender; a beaten defender is frozen longer if he is slow to react
   (awareness).
@@ -30,6 +31,7 @@ from dataclasses import dataclass, replace
 from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PossessionStarted
 from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
+from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player
 
 log = logging.getLogger(__name__)
@@ -92,16 +94,26 @@ def duel_every(state: GameState, holder: Player, defender: Player) -> int:
     return max(1, round(base / tilt(defender.profile.motor, MOTOR_K)))
 
 
-def duel_odds(defender: Player, holder: Player) -> DuelOdds:
+def in_post(state: GameState, holder: Player) -> bool:
+    """Close enough to the rim that attacking it is a back-down, not a drive."""
+    return holder.position.distance_to(state.basket) < SHORT_WITHIN
+
+
+def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
     """Who wins a duel, from the two profiles; BASE_STRIP / BASE_BEATEN when both are
-    average and built alike."""
+    average and built alike. `post`: the handler is backing down (see the module docstring)."""
     d, h = defender.profile, holder.profile
     gamble = tilt(d.discipline, -GAMBLE_K)
     length = (defender.body.wingspan_in / holder.body.wingspan_in) ** 2
     strip = (BASE_STRIP * edge(d.hands, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K)
              * gamble * length)
-    quickness = (_burst(holder) / _burst(defender)) ** 2
-    beaten = BASE_BEATEN * quickness * edge(h.handle, d.on_ball_d, SKILL_K) * gamble
+    if post:
+        advantage = (holder.body.weight_lb / defender.body.weight_lb) ** 2
+        skill = edge(h.finishing, d.on_ball_d, SKILL_K)
+    else:
+        advantage = (_burst(holder) / _burst(defender)) ** 2
+        skill = edge(h.handle, d.on_ball_d, SKILL_K)
+    beaten = BASE_BEATEN * advantage * skill * gamble
     strip = min(strip, 1.0)
     return DuelOdds(strip=strip, beaten=min(beaten, 1.0 - strip))
 
@@ -124,7 +136,7 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     every = duel_every(state, holder, defender)
     if state.tick % every:
         return state, []
-    odds = duel_odds(defender, holder)
+    odds = duel_odds(defender, holder, in_post(state, holder))
     roll = rng.random()
     if roll < odds.strip:
         stripped = BallStripped(state.tick, defender.id, holder.id)

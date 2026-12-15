@@ -49,7 +49,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
-from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds
+from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
@@ -78,7 +78,7 @@ SHOT_PAR = 0.9  # expected points: a shot worth this is taken at `shoot_chance`
 SHOT_K = 2.0  # how sharply shot value moves the shoot chance
 PASS_K = 2.0  # how sharply a receiver's shot value draws the pass
 DRIVE_CHANCE = 0.25  # drive chance per unit of duel favour over an average matchup
-DRIVE_FROM = 10.0  # feet from the rim: nearer than this there is no drive left
+DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
@@ -134,7 +134,7 @@ def drive_chance(state: GameState, holder: Player) -> float:
     favour = (beaten odds / average) / (strip odds / average); 0 at or below 1."""
     defender = min(state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
-    odds = duel_odds(defender, holder)
+    odds = duel_odds(defender, holder, in_post(state, holder))
     favour = (odds.beaten / BASE_BEATEN) / (odds.strip / BASE_STRIP)
     return min(1.0, DRIVE_CHANCE * max(0.0, favour - 1.0))
 

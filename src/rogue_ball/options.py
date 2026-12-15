@@ -45,7 +45,7 @@ from rogue_ball.sim.commands import (
 )
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
-from rogue_ball.sim.onball import duel_odds
+from rogue_ball.sim.onball import duel_odds, in_post
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
@@ -85,12 +85,14 @@ def _pass_choice(state: GameState, passer: str, mate: str, verb: str) -> tuple[A
 
 
 def _drive_label(state: GameState, holder_id: str) -> str:
-    """'drive at 5: beat 34%, strip 2%': per-duel odds against the nearest defender."""
+    """'drive at 5: beat 34%, strip 2%': per-duel odds against the nearest defender;
+    'post up at 5: ...' close to the rim, where the post odds apply."""
     holder = state.player(holder_id)
     defender = min(state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
-    odds = duel_odds(defender, holder)
-    return (f"drive at {defender.id.split('-')[1]}: "
+    post = in_post(state, holder)
+    odds = duel_odds(defender, holder, post)
+    return (f"{'post up' if post else 'drive'} at {defender.id.split('-')[1]}: "
             f"beat {odds.beaten:.0%}, strip {odds.strip:.0%}")
 
 

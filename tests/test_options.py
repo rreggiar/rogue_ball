@@ -128,6 +128,15 @@ def test_the_drive_line_shows_a_mismatch():
     assert int(drive.split("beat ")[1].split("%")[0]) > 10
 
 
+def test_the_drive_line_is_a_post_up_near_the_rim():
+    state = five_out_vs_man()
+    rim, holder = state.basket, state.player("home-1")
+    state = replace(state, players=tuple(
+        replace(p, position=Point(rim.x + 9.0, rim.y)) if p.id == holder.id else p
+        for p in state.players))
+    assert on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)[1].label.startswith("post up at ")
+
+
 def test_inbounder_option_names_the_current_choice():
     state = five_out_vs_man()
     assert [o.label for o in inbounder_options(state, DEFAULT_KEYMAP, Team.HOME)] \
