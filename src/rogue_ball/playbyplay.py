@@ -6,6 +6,7 @@ but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival
 
 from rogue_ball.sim.events import (
     CommandRejected,
+    DefenseSet,
     DriveStarted,
     Event,
     PassStarted,
@@ -46,6 +47,8 @@ def describe(event: Event) -> str | None:
             text = f"{'offensive' if event.offensive else 'defensive'} rebound, {who(event.player)}"
         case PossessionStarted():
             text = f"{event.offense} ball"
+        case DefenseSet():
+            text = f"{event.team} defense: {event.scheme}"
         case CommandRejected():
             text = f"rejected: {event.reason}"
         case _:

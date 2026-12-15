@@ -10,7 +10,7 @@ import pygame
 
 from rogue_ball.clock import FixedStepClock
 from rogue_ball.input import DEFAULT_KEYMAP, Quit, TogglePause, action_to_command
-from rogue_ball.options import command_label, hint_line, on_ball_options
+from rogue_ball.options import command_label, defense_options, hint_line, on_ball_options
 from rogue_ball.playbyplay import describe
 from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.iso import IsoProjection
@@ -92,7 +92,10 @@ def main(argv: list[str] | None = None) -> None:
                     if line is not None:
                         feed.append(line)
 
-            hud = Hud(options=on_ball_options(state, keymap, USER_TEAM),
+            on_defense = state.offense is not USER_TEAM
+            hud = Hud(options=(defense_options if on_defense else on_ball_options)(
+                          state, keymap, USER_TEAM),
+                      title="on defense" if on_defense else "on ball",
                       queued=[command_label(c) for c in pending],
                       feed=list(feed), hint=hint_line(keymap))
             draw_frame(screen, proj, font, prev, state, sim_clock.alpha, sim_clock.paused, hud)

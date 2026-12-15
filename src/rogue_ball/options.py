@@ -6,10 +6,10 @@ An action with no key bound is left out.
 
 from dataclasses import dataclass
 
-from rogue_ball.input import Action, AttackRim, PassTo, Quit, TakeShot, TogglePause
-from rogue_ball.sim.commands import Command, Drive, Pass, Shoot
+from rogue_ball.input import Action, AttackRim, CallDefense, PassTo, Quit, TakeShot, TogglePause
+from rogue_ball.sim.commands import Command, Drive, Pass, SetDefense, Shoot
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import BallHeld, GameState, Team
+from rogue_ball.sim.state import BallHeld, GameState, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,19 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     return options
 
 
+def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
+    """The defensive calls, while the user's team is on defense; the current one is marked."""
+    if state.offense is user_team:
+        return []
+    current = state.calls[user_team]
+    options = []
+    for scheme in Scheme:
+        key = key_for(keymap, CallDefense(scheme))
+        if key is not None:
+            options.append(Option(key, f"{scheme} (current)" if scheme is current else str(scheme)))
+    return options
+
+
 def hint_line(keymap: dict[str, Action]) -> str:
     """App keys (pause, quit) for the bottom hint, read from the keymap."""
     parts = [(key_for(keymap, TogglePause()), "pause"), (key_for(keymap, Quit()), "quit")]
@@ -66,4 +79,6 @@ def command_label(cmd: Command) -> str:
             return "shoot"
         case Drive():
             return "drive"
+        case SetDefense():
+            return f"defense: {cmd.scheme}"
     return repr(cmd)

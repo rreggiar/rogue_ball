@@ -6,15 +6,16 @@ import pytest
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     AttackRim,
+    CallDefense,
     PassTo,
     Quit,
     TakeShot,
     TogglePause,
     action_to_command,
 )
-from rogue_ball.sim.commands import Drive, Pass, Shoot
+from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.state import BallHeld, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -64,3 +65,10 @@ def test_d_drives_only_with_our_ball():
     assert action_to_command(state, DEFAULT_KEYMAP["d"], Team.HOME) == Drive("home-1")
     away_ball = replace(state, ball=BallHeld("away-1"))
     assert action_to_command(away_ball, AttackRim(), Team.HOME) is None
+
+
+@pytest.mark.parametrize("key, scheme", [("m", Scheme.MAN), ("z", Scheme.ZONE_2_3)])
+def test_defense_keys_call_for_the_user_team(key, scheme):
+    assert DEFAULT_KEYMAP[key] == CallDefense(scheme)
+    state = five_out_vs_man()  # user's team on offense: the call is a preset
+    assert action_to_command(state, DEFAULT_KEYMAP[key], Team.HOME) == SetDefense(Team.HOME, scheme)

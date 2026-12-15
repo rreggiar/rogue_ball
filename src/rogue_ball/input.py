@@ -1,6 +1,6 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
-Sim actions (`PassTo`, `TakeShot`, `AttackRim`) become sim commands via `action_to_command`;
+Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `CallDefense`) become sim commands via `action_to_command`;
 app actions (`TogglePause`, `Quit`) are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
@@ -9,8 +9,8 @@ can later be loaded from a settings file without touching this module.
 
 from dataclasses import dataclass
 
-from rogue_ball.sim.commands import Command, Drive, Pass, Shoot
-from rogue_ball.sim.state import BallHeld, GameState, Team
+from rogue_ball.sim.commands import Command, Drive, Pass, SetDefense, Shoot
+from rogue_ball.sim.state import BallHeld, GameState, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,13 @@ class AttackRim:
 
 
 @dataclass(frozen=True)
+class CallDefense:
+    """Input action: the user's team plays this scheme on defense (from now on)."""
+
+    scheme: Scheme
+
+
+@dataclass(frozen=True)
 class TogglePause:
     """App action: pause or resume the sim clock."""
 
@@ -40,7 +47,7 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = PassTo | TakeShot | AttackRim
+SimAction = PassTo | TakeShot | AttackRim | CallDefense
 AppAction = TogglePause | Quit
 Action = SimAction | AppAction
 
@@ -48,6 +55,8 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},
     "s": TakeShot(),
     "d": AttackRim(),
+    "m": CallDefense(Scheme.MAN),
+    "z": CallDefense(Scheme.ZONE_2_3),
     "space": TogglePause(),
     "escape": Quit(),
 }
@@ -55,6 +64,8 @@ DEFAULT_KEYMAP: dict[str, Action] = {
 
 def action_to_command(state: GameState, action: SimAction, user_team: Team) -> Command | None:
     """Turn an input action into a sim command, or None if it makes no sense right now."""
+    if isinstance(action, CallDefense):
+        return SetDefense(user_team, action.scheme)
     if not isinstance(state.ball, BallHeld):
         return None
     holder = state.player(state.ball.holder)

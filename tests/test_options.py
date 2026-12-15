@@ -2,10 +2,10 @@ import random
 from dataclasses import replace
 
 from rogue_ball.input import DEFAULT_KEYMAP, PassTo, TogglePause
-from rogue_ball.options import command_label, hint_line, on_ball_options
-from rogue_ball.sim.commands import Drive, Pass, Shoot
+from rogue_ball.options import command_label, defense_options, hint_line, on_ball_options
+from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.state import BallHeld, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -40,3 +40,14 @@ def test_command_labels():
     assert command_label(Pass("home-1", "home-3")) == "pass to 3"
     assert command_label(Shoot("home-1")) == "shoot"
     assert command_label(Drive("home-1")) == "drive"
+
+
+def test_defense_panel_only_on_defense_and_marks_the_call():
+    assert defense_options(five_out_vs_man(Team.HOME), DEFAULT_KEYMAP, Team.HOME) == []
+    state = five_out_vs_man(Team.AWAY)
+    labels = [(o.key, o.label) for o in defense_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    assert labels == [("m", "man (current)"), ("z", "2-3 zone")]
+    zoned = step(state, [SetDefense(Team.HOME, Scheme.ZONE_2_3)], random.Random(0)).state
+    labels = [o.label for o in defense_options(zoned, DEFAULT_KEYMAP, Team.HOME)]
+    assert labels == ["man", "2-3 zone (current)"]
+    assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"

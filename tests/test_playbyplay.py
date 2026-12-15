@@ -3,6 +3,7 @@ import pytest
 from rogue_ball.playbyplay import describe, game_clock
 from rogue_ball.sim.events import (
     CommandRejected,
+    DefenseSet,
     DriveStarted,
     PassCaught,
     PassStarted,
@@ -26,6 +27,7 @@ def test_game_clock():
     (ShotMissed(20, "home-4"), "00:01  home 4 misses"),
     (Rebound(20, "away-5", False), "00:01  defensive rebound, away 5"),
     (PossessionStarted(20, "away", 2), "00:01  away ball"),
+    (DefenseSet(20, "home", "2-3 zone"), "00:01  home defense: 2-3 zone"),
     (CommandRejected(20, "Shoot(...)", "shooter does not hold the ball"),
      "00:01  rejected: shooter does not hold the ball"),
 ])

@@ -39,6 +39,7 @@ class Hud:
     """Text the app wants on screen besides the game itself."""
 
     options: Sequence[Option] = ()
+    title: str = "on ball"  # heading above the options
     queued: Sequence[str] = ()
     feed: Sequence[str] = ()  # oldest first
     hint: str = ""
@@ -128,7 +129,7 @@ def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float):
 def _draw_options(surface, font, hud: Hud) -> None:
     x, y = OPTIONS_TOP_LEFT
     if hud.options:
-        surface.blit(font.render("on ball", True, DIM_TEXT), (x, y))
+        surface.blit(font.render(hud.title, True, DIM_TEXT), (x, y))
         for i, option in enumerate(hud.options, start=1):
             key = font.render(option.key.upper(), True, KEY_TEXT)
             surface.blit(key, (x, y + i * LINE_HEIGHT))
