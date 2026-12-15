@@ -886,3 +886,4 @@ containment effect was a flat rule. The user's rules:
     Within game, crash − get back = +0.191 (0.030).
   - **Open (mechanics).** Get back gives up the boards and still does not cut the other team's next possession. Safeties back do not yet slow the break.
   - 465 tests pass, ruff clean.
+  - **Head-to-head** (80 rosters × 2 sides × 40 min, branch against main's autopilot): net xPPP +0.0003 (se 0.0071), net PPP +0.0033 (0.0116), 85 of 160 games won on xPPP. A wash: the fixes neither help nor hurt the computer's margin at this sample size.
