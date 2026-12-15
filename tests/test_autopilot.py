@@ -4,7 +4,8 @@ from collections import Counter
 from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.commands import CallPlay, SetCoverage, SetDefense, SetPressure
 from rogue_ball.sim.plays import load_playbook
-from rogue_ball.sim.setup import five_out_vs_man, new_possession
+from rogue_ball.sim.possession import change_possession
+from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Coverage, Pressure, Team
 
 
@@ -22,7 +23,7 @@ def test_coach_is_quiet_on_offense_and_skips_unchanged_calls():
     man_coach = DefensiveCoach(Team.AWAY, zone_rate=0.0)
     state = five_out_vs_man(Team.HOME)
     assert man_coach.call(state, rng) == []  # already in man
-    later = new_possession(new_possession(state, Team.AWAY), Team.HOME)
+    later = change_possession(change_possession(state, Team.AWAY, "away-1"), Team.HOME, "home-1")
     assert man_coach.call(later, rng) == []
     assert man_coach.last_possession == later.possession
 
@@ -56,5 +57,5 @@ def test_offensive_coach_calls_one_play_per_own_possession():
     (call,) = coach.call(state, rng)
     assert isinstance(call, CallPlay) and call.team is Team.HOME and call.play in book.values()
     assert coach.call(state, rng) == []  # same possession
-    assert coach.call(new_possession(state, Team.AWAY), rng) == []  # on defense
+    assert coach.call(change_possession(state, Team.AWAY, "away-1"), rng) == []  # on defense
     assert OffensiveCoach(Team.HOME, play_rate=0.0).call(state, rng) == []

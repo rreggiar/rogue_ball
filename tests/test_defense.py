@@ -12,7 +12,8 @@ from rogue_ball.sim.defense import (
     goal_side,
     man_target,
 )
-from rogue_ball.sim.setup import five_out_vs_man, new_possession
+from rogue_ball.sim.possession import change_possession
+from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
@@ -72,7 +73,7 @@ def test_defense_call_switches_and_survives_new_possession():
     assert (event.kind, event.team, event.scheme) == ("DefenseSet", "away", "2-3 zone")
     assert result.state.calls[Team.AWAY] is Scheme.ZONE_2_3
     assert result.state.calls[Team.HOME] is Scheme.MAN
-    later = new_possession(result.state, Team.AWAY)
+    later = change_possession(result.state, Team.AWAY, "away-1")
     assert later.calls[Team.AWAY] is Scheme.ZONE_2_3
 
 
@@ -123,7 +124,7 @@ def test_pressure_call_is_kept_across_possessions_and_moves_defenders():
     pressed = result.state
     assert pressed.calls.pressure(Team.AWAY) is Pressure.PRESS
     assert pressed.calls.pressure(Team.HOME) is Pressure.NORMAL
-    assert new_possession(pressed, Team.HOME).calls.pressure(Team.AWAY) is Pressure.PRESS
+    assert change_possession(pressed, Team.HOME, "home-1").calls.pressure(Team.AWAY) is Pressure.PRESS
     wing = pressed.player("away-2")
     assert defender_pressure(pressed, wing) == 0.85
     gambler = replace(wing, pressure_bias=0.3)

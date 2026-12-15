@@ -26,7 +26,7 @@ from rogue_ball.sim.events import (
     StealMissed,
 )
 from rogue_ball.sim.passing import launch_pass
-from rogue_ball.sim.setup import new_possession
+from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.state import BallInFlight, GameState, LaneRead, Player, ball_position
 from rogue_ball.sim.vision import sees
 
@@ -99,7 +99,7 @@ def resolve_steal(state: GameState, rng: random.Random) -> tuple[GameState, list
     if rng.random() >= STEAL_CHANCE:
         return state, [StealMissed(state.tick, defender.id)]
     stolen = PassStolen(state.tick, defender.id, ball.passer)
-    state = new_possession(state, defender.team)
+    state = change_possession(state, defender.team, defender.id)
     return state, [stolen, PossessionStarted(state.tick, str(state.offense), state.possession)]
 
 

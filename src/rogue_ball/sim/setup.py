@@ -1,7 +1,7 @@
 """Initial formations."""
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from rogue_ball import court
 from rogue_ball.court import Point
@@ -70,10 +70,3 @@ def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
                                assignment=f"{offense}-{i}"))
     return GameState(tick=0, players=tuple(players), ball=BallHeld(f"{offense}-1"),
                      offense=offense, basket=basket)
-
-
-def new_possession(state: GameState, offense: Team) -> GameState:
-    """Reset to the half-court formation for `offense`, keeping clock, score, count and calls."""
-    fresh = five_out_vs_man(offense)
-    return replace(fresh, tick=state.tick, score=state.score, possession=state.possession + 1,
-                   calls=state.calls)

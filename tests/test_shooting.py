@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
@@ -83,7 +84,8 @@ def test_made_three_scores_three_and_hands_over():
             made = next(e for e in events if isinstance(e, ShotMade))
             assert made.points == 3 and state.score.home == 3
             assert any(isinstance(e, PossessionStarted) for e in events)
-            assert state.offense is Team.AWAY and state.ball == BallHeld("away-1")
+            taker = min(state.team(Team.AWAY), key=lambda p: p.position.distance_to(court.LEFT_RIM))
+            assert state.offense is Team.AWAY and state.ball == BallHeld(taker.id)  # nearest the rim
             return
     pytest.fail("no make in 50 seeds")
 

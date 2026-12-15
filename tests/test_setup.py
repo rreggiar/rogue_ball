@@ -1,9 +1,8 @@
-from dataclasses import replace
 
 import pytest
 
 from rogue_ball import court
-from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man, new_possession
+from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Score, Team, ball_position
 
 
@@ -42,14 +41,6 @@ def test_ball_in_flight_position_interpolates():
     mid = ball_position(GameState(5, state.players, flight, state.offense, state.basket))
     assert mid.x == pytest.approx((a.x + b.x) / 2)
     assert mid.y == pytest.approx((a.y + b.y) / 2)
-
-
-def test_new_possession_keeps_clock_and_score():
-    state = replace(five_out_vs_man(), tick=321, score=Score(home=7, away=4), possession=9)
-    nxt = new_possession(state, Team.AWAY)
-    assert (nxt.tick, nxt.score, nxt.possession) == (321, Score(7, 4), 10)
-    assert nxt.offense is Team.AWAY and nxt.basket == court.RIGHT_RIM
-    assert nxt.ball == BallHeld("away-1")
 
 
 def test_score_add():

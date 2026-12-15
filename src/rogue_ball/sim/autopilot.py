@@ -1,9 +1,10 @@
 """Placeholder AI: issues the same commands a human does.
 
-Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`)
-or passes to a random teammate, preferring one whose lane no defender would read (the
+Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`,
+and only from the frontcourt) or passes to a random teammate, preferring one whose lane no defender would read (the
 same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
-`OffensiveCoach` calls a random play on a `play_rate` share of possessions; the passing
+`OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
+has been brought up; the passing
 and shooting above carry on while it runs.
 Defense: `DefensiveCoach` picks a scheme, a pressure and a screen coverage once at the start
 of each defensive possession.
@@ -23,6 +24,7 @@ from rogue_ball.sim.commands import (
 )
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.plays import Play, load_playbook
+from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ
 
@@ -38,7 +40,7 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     if state.tick % every != 0:
         return []
     holder = state.player(state.ball.holder)
-    if rng.random() < shoot_chance:
+    if rng.random() < shoot_chance and in_frontcourt(state, holder):
         return [Shoot(holder.id)]
     teammates = [p.id for p in state.team(team) if p.id != holder.id]
     if rng.random() < MISREAD_CHANCE:
@@ -52,7 +54,8 @@ PLAY_RATE = 0.5  # placeholder share of possessions that start with a called pla
 
 @dataclass
 class OffensiveCoach:
-    """Calls a random play from `playbook` on a `play_rate` share of `team`'s possessions."""
+    """Calls a random play from `playbook` on a `play_rate` share of `team`'s possessions,
+    deciding once per possession, when the ball has been brought up."""
 
     team: Team
     play_rate: float = PLAY_RATE
@@ -61,6 +64,8 @@ class OffensiveCoach:
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is not self.team or state.possession == self.last_possession:
+            return []
+        if not settled(state):
             return []
         self.last_possession = state.possession
         if not self.playbook or rng.random() >= self.play_rate:

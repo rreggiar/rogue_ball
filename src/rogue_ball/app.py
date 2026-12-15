@@ -88,8 +88,7 @@ def main(argv: list[str] | None = None) -> None:
                 commands = pending + run_offense(state, rng, USER_TEAM.opponent)
                 pending = []
                 result = step(state, commands, rng)
-                # a new possession teleports everyone: don't interpolate across it
-                prev = result.state if result.state.possession != state.possession else state
+                prev = state
                 state = result.state
                 event_log.write(result.events)
                 for e in result.events:

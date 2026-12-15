@@ -91,11 +91,11 @@ def test_defense_cannot_call_a_play():
     assert event.kind == "CommandRejected" and "only the offense" in event.reason
 
 
-def test_new_possession_drops_the_play():
-    from rogue_ball.sim.setup import new_possession
+def test_a_change_of_possession_drops_the_play():
+    from rogue_ball.sim.possession import change_possession
     state, rng = five_out_vs_man(), random.Random(0)
     state, _ = _run(state, rng, 3, [CallPlay(Team.HOME, HIGH)])
-    assert new_possession(state, Team.AWAY).play is None
+    assert change_possession(state, Team.AWAY, "away-1").play is None
 
 
 def _roller_lead(play, coverage):
