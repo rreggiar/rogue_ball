@@ -28,6 +28,7 @@ def _one(action=None, trigger="start"):
     (_one({"do": "screen", "role": 5, "for": 5}), "cannot screen for himself"),
     (_one({"do": "screen", "role": 5, "for": 1, "side": "up"}), "unknown side 'up'"),
     (_one({"do": "move", "role": 2}), "`to` must be"),
+    (_one({"do": "move", "role": 2, "to": {"slot": 7}}), "role must be 1-5"),
     (_one(trigger={"on_catch": 2}), "unknown trigger"),
     ({"steps": []}, "missing `name`"),
 ])
@@ -35,6 +36,12 @@ def test_bad_plays_fail_loudly(data, message):
     with pytest.raises(PlayError, match="file.toml") as err:
         parse_play(data, "file.toml")
     assert message in str(err.value)
+
+
+def test_a_spot_can_name_an_alignment_slot():
+    play = parse_play(_one({"do": "pop", "role": 2, "to": {"slot": 4}}), "file.toml")
+    action = play.steps[0].actions[0]
+    assert (action.to, action.to_slot) == (None, 4)
 
 
 def test_screen_used_trigger_parses():

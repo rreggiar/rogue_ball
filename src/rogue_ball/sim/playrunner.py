@@ -25,7 +25,7 @@ from rogue_ball.sim.commands import CallPlay
 from rogue_ball.sim.driving import CUT_STOP, drive_target
 from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded, PlayStepped
 from rogue_ball.sim.plays import PlayAction, Trigger
-from rogue_ball.sim.possession import to_spots
+from rogue_ball.sim.possession import slot_spot, to_spots
 from rogue_ball.sim.screens import end_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, RunningPlay
@@ -137,6 +137,8 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     if action.do == "roll":
         return _set(state, pid, target=drive_target(me.position, state.basket, CUT_STOP),
                     route=(), rolling=True)
+    if action.to_slot is not None:  # already on the set's hand: no mirroring
+        return _set(state, pid, target=slot_spot(state, state.offense, action.to_slot), route=())
     distance, angle = action.to
     return _set(state, pid, target=spot_from_rim(state.basket, distance,
                                                  -angle if mirrored else angle), route=())

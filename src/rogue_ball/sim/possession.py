@@ -30,10 +30,15 @@ def _fresh(p: Player) -> Player:
                    assignment=None)
 
 
+def slot_spot(state: GameState, team: Team, slot: int) -> Point:
+    """Where slot `slot` stands in `team`'s current alignment."""
+    distance, angle = ALIGNMENTS[state.alignment[team]][slot - 1]
+    return spot_from_rim(BASKETS[team], distance, angle)
+
+
 def spot_for(state: GameState, p: Player) -> Point:
     """The spot a player spreads to in his team's alignment (slot i -> spot i)."""
-    distance, angle = ALIGNMENTS[state.alignment[p.team]][_slot(p) - 1]
-    return spot_from_rim(BASKETS[p.team], distance, angle)
+    return slot_spot(state, p.team, _slot(p))
 
 
 def _free(state: GameState, p: Player) -> bool:

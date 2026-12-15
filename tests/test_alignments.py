@@ -6,7 +6,7 @@ from rogue_ball import court
 from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT, hand
 from rogue_ball.sim.commands import CallPlay, SetAlignment
 from rogue_ball.sim.events import AlignmentSet, CommandRejected
-from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.plays import load_playbook, parse_play
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.setup import BASKETS, five_out_vs_man, spot_from_rim
 from rogue_ball.sim.state import Team
@@ -119,3 +119,14 @@ def test_a_play_runs_on_the_hand_of_the_set_it_is_called_from(alignment, side, h
     assert state.player("home-5").screen_side == side
     distance, angle = spain.steps[0].actions[1].to
     assert state.player("home-2").target == spot_from_rim(state.basket, distance, hand_ * angle)
+
+
+@pytest.mark.parametrize("alignment", ["overload", "overload left"])
+def test_a_slot_spot_in_a_play_is_where_that_slot_stands_in_the_set(alignment):
+    to_corner = parse_play({"name": "t", "steps": [{"trigger": "start", "actions": [
+        {"do": "move", "role": 2, "to": {"slot": 3}}]}]}, "t.toml")
+    state = five_out_vs_man(Team.HOME)
+    state, _ = call(state, SetAlignment(Team.HOME, alignment))
+    state, _ = call(state, CallPlay(Team.HOME, to_corner))
+    corner = spot_from_rim(state.basket, *ALIGNMENTS[alignment][2])
+    assert state.player("home-2").target == corner

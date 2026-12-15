@@ -11,15 +11,17 @@ A play only moves players. Passing, shooting and driving stay the caller's decis
 
 Roles are 1-5: role 1 is whoever has the ball when the play is called, the rest are slots
 (the runner swaps the handler's slot with role 1; see `playrunner.cast`). Spots are [feet from the rim, degrees] (0 = toward half court,
-+90 = one sideline), the same polar spots the formations use, so a play runs at either end.
++90 = the attacker's right), the same polar spots the formations use, so a play runs at
+either end; run out of a left-hand set, a play is mirrored. A spot can instead be
+{ slot = n }: where slot n stands in the alignment the play is run out of.
 
 Actions:
-    move        role runs to `to`
+    move        role runs to `to` ([feet, degrees] or { slot = n })
     screen      role screens for `for`, on `side` (left / right as `for` faces the rim,
                 or behind: the rim side of `for`'s defender)
     use_screen  role runs off his screener's hip toward the rim
     roll        role leaves his screen and rolls to the rim
-    pop         role leaves his screen and pops to `to`
+    pop         role leaves his screen and pops to `to` ([feet, degrees] or { slot = n })
 """
 
 import tomllib
@@ -50,6 +52,7 @@ class PlayAction:
     screen_for: int | None = None
     side: str = "right"
     to: tuple[float, float] | None = None
+    to_slot: int | None = None  # instead of `to`: that slot's spot in the alignment
 
 
 @dataclass(frozen=True)
@@ -99,7 +102,8 @@ def _spot(raw, where: str) -> tuple[float, float]:
     if (isinstance(raw, list) and len(raw) == 2
             and all(isinstance(v, int | float) for v in raw)):
         return float(raw[0]), float(raw[1])
-    raise PlayError(f"{where}: `to` must be [feet from rim, degrees], got {raw!r}")
+    raise PlayError(f"{where}: `to` must be [feet from rim, degrees] or {{ slot = <1-5> }}, "
+                    f"got {raw!r}")
 
 
 def _action(raw: dict, where: str) -> PlayAction:
@@ -116,7 +120,10 @@ def _action(raw: dict, where: str) -> PlayAction:
             raise PlayError(f"{where}: unknown side {side!r} (one of {', '.join(SIDES)})")
         return PlayAction(do, role, screen_for=screen_for, side=side)
     if do in ("move", "pop"):
-        return PlayAction(do, role, to=_spot(raw.get("to"), where))
+        to = raw.get("to")
+        if isinstance(to, dict) and set(to) == {"slot"}:
+            return PlayAction(do, role, to_slot=_role(to["slot"], where))
+        return PlayAction(do, role, to=_spot(to, where))
     return PlayAction(do, role)
 
 
