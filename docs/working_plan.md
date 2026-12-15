@@ -43,6 +43,7 @@ src/rogue_ball/
     transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches)
     inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`) steps out; the throw-in is a pass (number keys, or the default to the open receiver)
     alignments.py offensive alignments: 12 basic sets (hooptactics) as polar spots per slot; five out is the default
+    breaks.py     getting the ball up after a change of hands: the 1's outlet run (`outlet_targets`, `wants_outlet`)
     possession.py change possession in place (no teleport), alignment spot per slot (`spot_for`), `SetAlignment`, frontcourt / settled; starts transition
     driving.py    drive and back-cut commands (set targets / routes)
     movement.py   arrive steering; going around an opponent's body (shoulder detour); routes (waypoints)
@@ -371,3 +372,12 @@ A break stays decisions-only. The outlet and the throw-ahead are passes. Push or
     - No mirrored (left-side) variants.
     - Plays' spots are absolute, not relative to the alignment.
   - 306 tests pass, ruff clean.
+- 2026-12-15 **CP6 B1: outlet (`feature/breaks`, bdd55ec).**
+  - **What.** When the ball is held in the backcourt during transition by someone other than the 1, the 1 heads for the outlet spot: free-throw line extended on the ball's side, 4 ft off the sideline. Once he has the ball, or the ball crosses half court, he heads for his alignment spot. If the 1 rebounds, he brings it up himself. A running play suppresses the run.
+  - **Panel and AI.** The panel labels that pass "outlet to 1". The autopilot throws it off its normal cadence, once the 1 is within 3 ft of the spot with a clean lane.
+  - **Measured** (40 seeds × 10 min, autopilot both sides, against main):
+    - Outlet to the 1: 57% of defensive boards, up from 30%.
+    - Time to a frontcourt hold after a defensive board: median 3.4 s (was 3.0), p90 4.8 s (was 4.0).
+    - PPP of those possessions: 0.983 (was 0.991), within noise.
+    - The extra pass costs about 0.4 s under pull. Speed should come from push (B2).
+  - 312 tests pass, ruff clean.
