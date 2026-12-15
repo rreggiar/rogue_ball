@@ -24,7 +24,7 @@ DIM_TEXT = (150, 152, 160)
 KEY_TEXT = (250, 200, 90)
 TEAM_COLOURS = {Team.HOME: (200, 60, 60), Team.AWAY: (55, 95, 190)}
 
-PLAYER_RADIUS_FT = 1.3
+SPRITE_SCALE = 1.3  # sprite radius / body radius: an average body draws 1.3 ft wide
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
@@ -109,11 +109,12 @@ def _draw_player(surface, proj, prev: Player, cur: Player, alpha: float, has_bal
     pos = _player_pos(prev, cur, alpha)
     heading = prev.heading + wrap_angle(cur.heading - prev.heading) * alpha
     colour = TEAM_COLOURS[cur.team]
-    radius_px = PLAYER_RADIUS_FT * proj.scale
+    radius_ft = cur.body.radius * SPRITE_SCALE
+    radius_px = radius_ft * proj.scale
     centre = proj.to_screen(pos)
     wedge = [proj.to_screen(_offset(pos, heading, FACING_LENGTH_FT)),
-             proj.to_screen(_offset(pos, heading + FACING_HALF_WIDTH, PLAYER_RADIUS_FT * 0.9)),
-             proj.to_screen(_offset(pos, heading - FACING_HALF_WIDTH, PLAYER_RADIUS_FT * 0.9))]
+             proj.to_screen(_offset(pos, heading + FACING_HALF_WIDTH, radius_ft * 0.9)),
+             proj.to_screen(_offset(pos, heading - FACING_HALF_WIDTH, radius_ft * 0.9))]
     pygame.draw.polygon(surface, LINE, wedge)
     pygame.draw.circle(surface, colour, centre, radius_px)
     if has_ball:
@@ -123,7 +124,7 @@ def _draw_player(surface, proj, prev: Player, cur: Player, alpha: float, has_bal
 def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float):
     sx, sy = proj.to_screen(_player_pos(prev, cur, alpha))
     label = font.render(cur.id.split("-")[1], True, TEXT)
-    surface.blit(label, label.get_rect(midleft=(sx + PLAYER_RADIUS_FT * proj.scale + 6, sy)))
+    surface.blit(label, label.get_rect(midleft=(sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6, sy)))
 
 
 def _draw_options(surface, font, hud: Hud) -> None:

@@ -1,18 +1,35 @@
 """Initial formations."""
 
 import math
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.defense import man_target
-from rogue_ball.sim.state import BallHeld, GameState, Player, Team
+from rogue_ball.sim.state import BallHeld, Body, GameState, Player, Team
 
-# Placeholders until player ratings exist.
-DEFAULT_TURN_RATE = math.radians(270)
-DEFAULT_MAX_SPEED = 16.0  # ft/s
-DEFAULT_ACCELERATION = 24.0  # ft/s^2
 STILL = Point(0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class Archetype:
+    """Body and movement for a lineup slot. Placeholders (rough NBA position averages)
+    until sampled players exist (item 7)."""
+
+    body: Body
+    max_speed: float  # ft/s
+    acceleration: float  # ft/s^2
+    turn_rate: float  # radians per second
+
+
+# Slot 1 small and quick ... slot 5 tall, heavy and slow. Mean speed stays at the old 16 ft/s.
+ARCHETYPES = {
+    1: Archetype(Body(74.0, 192.0, 79.0), 17.0, 26.0, math.radians(300)),
+    2: Archetype(Body(77.0, 205.0, 81.0), 16.5, 25.0, math.radians(285)),
+    3: Archetype(Body(79.0, 220.0, 83.0), 16.0, 24.0, math.radians(270)),
+    4: Archetype(Body(81.0, 235.0, 85.0), 15.5, 23.0, math.radians(255)),
+    5: Archetype(Body(83.5, 252.0, 88.0), 15.0, 22.0, math.radians(240)),
+}
 
 # Each team always attacks the same rim (no halves/quarters yet).
 BASKETS = {Team.HOME: court.LEFT_RIM, Team.AWAY: court.RIGHT_RIM}
@@ -27,12 +44,13 @@ def spot_from_rim(rim: Point, distance: float, angle_deg: float) -> Point:
     return Point(rim.x + distance * math.cos(a) * toward_center, rim.y + distance * math.sin(a))
 
 
-def _player(pid: str, team: Team, pos: Point, facing: float,
+def _player(pid: str, team: Team, slot: int, pos: Point, facing: float,
             assignment: str | None = None) -> Player:
+    kind = ARCHETYPES[slot]
     return Player(id=pid, team=team, position=pos, heading=facing, target_heading=facing,
-                  turn_rate=DEFAULT_TURN_RATE, target=pos, velocity=STILL,
-                  max_speed=DEFAULT_MAX_SPEED, acceleration=DEFAULT_ACCELERATION,
-                  assignment=assignment)
+                  turn_rate=kind.turn_rate, target=pos, velocity=STILL,
+                  max_speed=kind.max_speed, acceleration=kind.acceleration,
+                  assignment=assignment, body=kind.body)
 
 
 def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
@@ -44,11 +62,12 @@ def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
     players = []
     for i, spot in enumerate(spots, start=1):
         facing = spot.angle_to(basket) if i == 1 else spot.angle_to(ball_spot)
-        players.append(_player(f"{offense}-{i}", offense, spot, facing))
+        players.append(_player(f"{offense}-{i}", offense, i, spot, facing))
     for i, spot in enumerate(spots, start=1):
         pos = man_target(spot, ball_spot, basket)
         facing = pos.angle_to(ball_spot) if i != 1 else pos.angle_to(spot)
-        players.append(_player(f"{defense}-{i}", defense, pos, facing, assignment=f"{offense}-{i}"))
+        players.append(_player(f"{defense}-{i}", defense, i, pos, facing,
+                               assignment=f"{offense}-{i}"))
     return GameState(tick=0, players=tuple(players), ball=BallHeld(f"{offense}-1"),
                      offense=offense, basket=basket)
 

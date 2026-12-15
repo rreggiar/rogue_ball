@@ -1,5 +1,6 @@
 """Immutable game state. Positions in court feet, headings in radians (see court.py)."""
 
+import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
@@ -14,6 +15,29 @@ class Team(StrEnum):
     @property
     def opponent(self) -> "Team":
         return Team.AWAY if self is Team.HOME else Team.HOME
+
+
+BASE_RADIUS = 1.0  # feet of court an average (215 lb) body takes, centre to edge
+AVERAGE_WEIGHT = 215.0  # lb
+
+
+@dataclass(frozen=True)
+class Body:
+    """A player's size. Placeholder archetypes until sampled players exist (item 7)."""
+
+    height_in: float = 78.0
+    weight_lb: float = AVERAGE_WEIGHT
+    wingspan_in: float = 82.0
+
+    @property
+    def radius(self) -> float:
+        """Feet: how much floor the body occupies; grows with weight."""
+        return BASE_RADIUS * math.sqrt(self.weight_lb / AVERAGE_WEIGHT)
+
+    @property
+    def reach(self) -> float:
+        """Feet: standing reach, approximated as 0.8 x height + 0.5 x wingspan."""
+        return (0.8 * self.height_in + 0.5 * self.wingspan_in) / 12.0
 
 
 @dataclass(frozen=True)
@@ -40,6 +64,7 @@ class Player:
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: str | None = None  # defense: the screener who already caught him this screen
+    body: Body = Body()
 
 
 @dataclass(frozen=True)

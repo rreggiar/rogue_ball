@@ -18,8 +18,9 @@ def launched(state, receiver):
 def test_travel_ticks_matches_steering_profile():
     p = five_out_vs_man().player("away-1")
     assert travel_ticks(0.0, p, TICK_HZ) == 0.0
-    # long run: 16 ft/s top speed, 24 ft/s^2 -> d/v + v/a
-    assert math.isclose(travel_ticks(32.0, p, TICK_HZ), (2.0 + 16 / 24) * TICK_HZ)
+    # long run: reaches top speed v under acceleration a -> d/v + v/a
+    v, a = p.max_speed, p.acceleration
+    assert math.isclose(travel_ticks(32.0, p, TICK_HZ), (32.0 / v + v / a) * TICK_HZ)
 
 
 def test_skip_pass_over_a_sagging_wing_is_read():

@@ -33,11 +33,14 @@ def open_three_exposure(pressure):
     return sum(odds) / len(odds)
 
 
-def drive_finish(pressure):
+def drive_help_gap(pressure):
+    """How far the nearest help defender (not the driver's own man) is from the rim when
+    a drive from the top arrives: the paint pressing leaves empty."""
     state, rng = settled(pressure, [Drive("home-1")])
     for _ in range(40):
         state = step(state, [], rng).state
-    return shot_odds(state, "home-1").probability
+    return min(d.position.distance_to(state.basket) for d in state.team(Team.AWAY)
+               if d.assignment != "home-1")
 
 
 def back_cut_separation(pressure):
@@ -55,7 +58,7 @@ def back_cut_separation(pressure):
 
 @pytest.mark.parametrize("measure, press_is", [
     (open_three_exposure, "lower"),  # reward
-    (drive_finish, "higher"),  # risk
+    (drive_help_gap, "higher"),  # risk
     (back_cut_separation, "higher"),  # miss
 ])
 def test_press_vs_pack_trade(measure, press_is):
