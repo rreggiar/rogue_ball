@@ -5,11 +5,12 @@ Last updated: 2026-12-14.
 
 ## 1. current state
 
-- **Greenfield.** The only artifact is [overview.md](overview.md). No code, no dependencies, no data.
-- Repo initialised 2026-12-14 on branch `docs/bootstrap-context`; `overview.md` moved from root to `docs/`.
-- `~/dev/tools/rer_init/` (repo-structure template referenced in global CLAUDE.md) **does not exist** on this machine. Repo layout is therefore undecided — see §7.
-- Tooling present: `uv 0.5.9`, `git 2.41.0`.
-- Name: **rogue_ball** (package `rogue_ball`). Directory still `~/dev/rouge_ball` until renamed outside this session.
+- Python 3.13 + pygame-ce, src layout (`src/rogue_ball/`), uv, pytest, ruff. The module map and progress log in [working_plan.md](working_plan.md) §2 and §6 are the current inventory; this section only records what is not obvious from them.
+- `rogue_ball.sim` is headless and deterministic (seeded `random.Random`, frozen dataclasses); a test forbids pygame imports there. 20 Hz fixed step.
+- Step order matters (see `sim/step.py`): commands → steal check → pass/shot resolution → vision memory → scheme targets → lane-jumper override → movement → facing. Anything that overrides a defender's target must run after `update_defense_targets` (see `lanes.chase_lane`); putting it inside `defense.py` creates an import cycle (setup → defense → lanes → setup).
+- Perception as built: 150° cone (`vision.sees`); man defenders steer and face by `man_seen` (memory), refreshed only while in view; glance after 0.75 s. Lane reads use the same cone (must see the passer).
+- `~/dev/tools/rer_init/` does not exist on this machine; layout follows uv's src default.
+- Name: **rogue_ball**. Directory still `~/dev/rouge_ball` until renamed outside this session.
 
 ## 2. what the overview commits us to
 
