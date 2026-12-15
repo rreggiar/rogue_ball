@@ -7,10 +7,10 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from rogue_ball.sim.autopilot import run_offense
-from rogue_ball.sim.events import EventLog, PossessionStarted
+from rogue_ball.sim.autopilot import DefensiveCoach, run_offense
+from rogue_ball.sim.events import EventLog, PossessionStarted, ShotMade, ShotTaken
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import GameState, Team
+from rogue_ball.sim.state import GameState, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 log = logging.getLogger("rogue_ball.cli")
@@ -21,22 +21,33 @@ class Summary:
     state: GameState
     events: Counter
     possessions: Counter  # by team
+    shots_vs: Counter  # by the scheme the shooting team faced
+    points_vs: Counter
 
     def points_per_possession(self, team: Team) -> float:
         return self.state.score[team] / max(self.possessions[team], 1)
+
+
+def scheme_faced(state: GameState, shooter: str) -> Scheme:
+    """The call of the shooter's opponent (a made shot has already flipped `state.offense`)."""
+    return state.calls[state.player(shooter).team.opponent]
 
 
 def simulate(seed: int, ticks: int, out: Path) -> Summary:
     """Run `ticks` steps from the opening setup, both teams on autopilot."""
     rng = random.Random(seed)
     state = five_out_vs_man()
+    coaches = [DefensiveCoach(team) for team in Team]
     events: Counter = Counter()
     possessions: Counter = Counter({state.offense: 1})
+    shots_vs: Counter = Counter()
+    points_vs: Counter = Counter()
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as f:
         event_log = EventLog(f)
         for _ in range(ticks):
-            commands = run_offense(state, rng, Team.HOME) + run_offense(state, rng, Team.AWAY)
+            commands = [c for coach in coaches for c in coach.call(state, rng)]
+            commands += run_offense(state, rng, Team.HOME) + run_offense(state, rng, Team.AWAY)
             result = step(state, commands, rng)
             state = result.state
             event_log.write(result.events)
@@ -44,7 +55,11 @@ def simulate(seed: int, ticks: int, out: Path) -> Summary:
                 events[e.kind] += 1
                 if isinstance(e, PossessionStarted):
                     possessions[Team(e.offense)] += 1
-    return Summary(state, events, possessions)
+                elif isinstance(e, ShotTaken):
+                    shots_vs[scheme_faced(state, e.shooter)] += 1
+                elif isinstance(e, ShotMade):
+                    points_vs[scheme_faced(state, e.shooter)] += e.points
+    return Summary(state, events, possessions, shots_vs, points_vs)
 
 
 def run(argv: list[str] | None = None) -> Summary:
@@ -58,6 +73,8 @@ def run(argv: list[str] | None = None) -> Summary:
     for team in Team:
         log.info("%s: %d pts, %d possessions, %.3f pts/poss", team, summary.state.score[team],
                  summary.possessions[team], summary.points_per_possession(team))
+    for scheme, shots in sorted(summary.shots_vs.items()):
+        log.info("vs %s: %d shots, %.3f pts/shot", scheme, shots, summary.points_vs[scheme] / shots)
     log.info("seed=%d ticks=%d events=%s -> %s", args.seed, args.ticks, dict(summary.events),
              args.out)
     return summary

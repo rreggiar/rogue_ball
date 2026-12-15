@@ -1,9 +1,9 @@
 import json
-
-import pytest
+import statistics
 
 from rogue_ball.cli import run as run_cli
-from rogue_ball.sim.state import Team
+from rogue_ball.cli import simulate
+from rogue_ball.sim.state import Scheme, Team
 
 TEN_MINUTES = "12000"
 
@@ -31,10 +31,23 @@ def test_log_is_ordered_json_lines(tmp_path):
     assert ticks == sorted(ticks)
 
 
-@pytest.mark.parametrize("seed", [1, 2, 3])
-def test_ten_minute_game_is_sane(tmp_path, seed):
-    """Sanity band only; real calibration comes with the player model."""
-    _, summary = run(tmp_path, seed, "a.jsonl")
-    for team in Team:
-        assert summary.possessions[team] >= 20
-        assert 0.6 <= summary.points_per_possession(team) <= 1.4
+def test_ten_minute_games_are_sane_on_average(tmp_path):
+    """Sanity band on the mean over seeds, not one game.
+
+    One 10-minute game is ~45 possessions per team; its PPP has sd ~0.2, so a single game
+    is too noisy for a band. The mean over 10 seeds x 2 teams has standard error ~0.05.
+    Real calibration comes with the player model.
+    """
+    ppp = []
+    for seed in range(10):
+        summary = simulate(seed, int(TEN_MINUTES), tmp_path / "a.jsonl")
+        for team in Team:
+            assert summary.possessions[team] >= 20
+            ppp.append(summary.points_per_possession(team))
+    assert 0.6 <= statistics.mean(ppp) <= 1.4
+
+
+def test_game_mixes_defensive_schemes(tmp_path):
+    _, summary = run(tmp_path, 1, "a.jsonl")
+    assert set(summary.shots_vs) == {Scheme.MAN, Scheme.ZONE_2_3}
+    assert summary.events["DefenseSet"] > 0
