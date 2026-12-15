@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> None:
                         log.info("ignored %s at tick %d", action, state.tick)
                     else:
                         pending.append(cmd)
-                        log.info("queued %s for tick %d", cmd, state.tick + 1)
+                        log.info("queued %s for tick %d", command_label(cmd), state.tick + 1)
 
             for _ in range(sim_clock.advance(elapsed)):
                 commands = pending + run_offense(state, rng, USER_TEAM.opponent)
