@@ -1,0 +1,38 @@
+import pytest
+
+from rogue_ball import court
+from rogue_ball.court import Point
+from rogue_ball.render.iso import IsoProjection
+
+CORNERS = [Point(0, 0), Point(court.LENGTH, 0), Point(0, court.WIDTH),
+           Point(court.LENGTH, court.WIDTH)]
+
+
+@pytest.mark.parametrize("p", CORNERS + [court.LEFT_RIM, Point(31.4, 12.7)])
+def test_round_trip(p):
+    proj = IsoProjection(scale=7.3, origin_x=11.0, origin_y=200.0)
+    back = proj.to_court(*proj.to_screen(p))
+    assert back.x == pytest.approx(p.x)
+    assert back.y == pytest.approx(p.y)
+
+
+def test_fit_keeps_court_inside_window():
+    width, height, margin = 1280, 720, 20
+    proj = IsoProjection.fit(width, height, margin)
+    for c in CORNERS:
+        sx, sy = proj.to_screen(c)
+        assert margin - 1e-6 <= sx <= width - margin + 1e-6
+        assert margin - 1e-6 <= sy <= height - margin + 1e-6
+
+
+def test_fit_centres_court():
+    proj = IsoProjection.fit(1280, 720)
+    sx, sy = proj.to_screen(Point(court.LENGTH / 2, court.WIDTH / 2))
+    assert (sx, sy) == pytest.approx((640, 360))
+
+
+def test_near_sideline_is_below_far_sideline():
+    proj = IsoProjection.fit(1280, 720)
+    _, near = proj.to_screen(Point(47, 0))
+    _, far = proj.to_screen(Point(47, 50))
+    assert near > far
