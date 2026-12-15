@@ -16,8 +16,8 @@ and shooting above carry on while it runs. At the same moment it picks the glass
 (crash or get back) by `glass_weights`, leaned to crash by the team's rebounding and motor.
 Defense: `DefensiveCoach` picks a scheme, a pressure, a screen coverage and a break defense
 once at the start of each defensive possession. The break call leans to the press when its
-guards win the on-ball duel against the other team's guards, and to get back when the
-other team pushes.
+defender who would pick up the ball wins the on-ball duel against the man who would
+handle it, and to get back when the other team pushes.
 `StyleCoach` picks the team's alignment and pace from its roster, once per stretch of its
 possessions: each alignment is weighted by how well the players fit its spots (shooters
 beyond the arc, finishers and rebounders inside), the push by the team's motor and speed.
@@ -69,6 +69,7 @@ from rogue_ball.sim.state import (
     Team,
 )
 from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.transition import ball_man
 
 DECISION_EVERY = 30  # ticks
 SHOOT_CHANCE = 0.3
@@ -201,18 +202,29 @@ COVERAGE_WEIGHTS = {Coverage.DROP: 0.5, Coverage.HEDGE: 0.25, Coverage.SWITCH: 0
 BREAK_WEIGHTS = {BreakDefense.NORMAL: 0.6, BreakDefense.GET_BACK: 0.2,
                  BreakDefense.PRESS: 0.2}  # placeholder
 PUSH_GET_BACK = 3.0  # get back is this many times as likely against a team that pushes
-PRESS_SLOTS = (1, 2)  # the press picks up the ball handlers: these slots against theirs
+
+
+def press_matchup(state: GameState, team: Team) -> tuple[Player, Player]:
+    """(the `team` defender who picks up the ball, the handler he picks up) if `team` pressed
+    now. The handler is the player the ball is with or headed to (`ball_man`), or the outlet
+    man while the outlet is on; the picker is `team`'s player nearest him, as the press
+    itself does (`transition.press_break`)."""
+    other = team.opponent
+    if wants_outlet(state):
+        handler = outlet_man(other)
+    else:
+        handler = ball_man(state) or outlet_man(other)
+    man = state.player(handler)
+    picker = min(state.team(team), key=lambda d: d.position.distance_to(man.position))
+    return picker, man
 
 
 def press_favour(state: GameState, team: Team) -> float:
-    """How `team`'s guards fare pressing the other team's: mean over PRESS_SLOTS of
-    (strip odds / average) / (beaten odds / average) in the on-ball duel, slot on slot.
-    1.0 for average players built alike."""
-    favours = []
-    for slot in PRESS_SLOTS:
-        odds = duel_odds(state.player(f"{team}-{slot}"), state.player(f"{team.opponent}-{slot}"))
-        favours.append((odds.strip / BASE_STRIP) / (odds.beaten / BASE_BEATEN))
-    return sum(favours) / len(favours)
+    """How `team`'s press would fare on the ball (`press_matchup`): (strip odds / average) /
+    (beaten odds / average) in that on-ball duel. 1.0 for average players built alike."""
+    picker, handler = press_matchup(state, team)
+    odds = duel_odds(picker, handler)
+    return (odds.strip / BASE_STRIP) / (odds.beaten / BASE_BEATEN)
 
 
 def break_lean(weights: dict[BreakDefense, float], state: GameState,

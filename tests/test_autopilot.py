@@ -246,3 +246,23 @@ def test_rebounders_crash_the_glass_more():
     lean = glass_lean(GLASS_WEIGHTS, boards.team(Team.HOME))
     assert lean[Glass.CRASH] > 2 * GLASS_WEIGHTS[Glass.CRASH]
     assert lean[Glass.BACK] < GLASS_WEIGHTS[Glass.BACK] / 2
+
+
+def test_the_press_reads_who_picks_up_the_ball_and_who_handles_it():
+    """The handler's own man decides the press lean; another slot's matchup does not."""
+    from dataclasses import replace
+
+    from rogue_ball.sim.autopilot import press_favour, press_matchup
+    from rogue_ball.sim.state import BallHeld
+
+    state = five_out_vs_man(Team.HOME)  # home-1 has the ball; away-1 is on him
+    picker, handler = press_matchup(state, Team.AWAY)
+    assert (picker.id, handler.id) == ("away-1", "home-1")
+    assert press_favour(state, Team.AWAY) == 1.0
+    elsewhere = _player_profile(state, "home-2", handle=0.9)
+    assert press_favour(elsewhere, Team.AWAY) == 1.0
+    on_ball = _player_profile(state, "home-1", handle=0.9)
+    assert press_favour(on_ball, Team.AWAY) < 0.5
+    with_2 = replace(elsewhere, ball=BallHeld("home-2"))  # now the 2 handles it
+    assert press_matchup(with_2, Team.AWAY)[1].id == "home-2"
+    assert press_favour(with_2, Team.AWAY) < 0.5
