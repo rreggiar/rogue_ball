@@ -3,6 +3,7 @@
 A play only moves players. Passing, shooting and driving stay the caller's decisions.
 
     name = "high pick and roll"
+    transition = true   # optional: a play for the break (a drag screen); default false
 
     [[steps]]
     trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 } or { after = 0.4 }
@@ -61,6 +62,7 @@ class Step:
 class Play:
     name: str
     steps: tuple[Step, ...]
+    transition: bool = False  # meant for the break, not the half court
 
     @property
     def screener_roles(self) -> tuple[int, ...]:
@@ -134,7 +136,10 @@ def parse_play(data: dict, source: str) -> Play:
         steps.append(Step(_trigger(raw.get("trigger"), where),
                           tuple(_action(a, f"{where}.actions[{j}]")
                                 for j, a in enumerate(actions))))
-    return Play(name, tuple(steps))
+    transition = data.get("transition", False)
+    if not isinstance(transition, bool):
+        raise PlayError(f"{source}: `transition` must be true or false")
+    return Play(name, tuple(steps), transition)
 
 
 def load_play(path: Path) -> Play:

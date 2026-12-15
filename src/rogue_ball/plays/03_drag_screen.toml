@@ -1,0 +1,17 @@
+# Drag screen: in transition, the trailer (role 5) runs up to screen for the ball handler
+# above the arc before the defense is set; the handler comes off it and the trailer rolls.
+# When it ends, everyone flows into the alignment.
+name = "drag screen"
+transition = true
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
+
+[[steps]]
+trigger = { screen_set = 5 }
+actions = [{ do = "use_screen", role = 1 }]
+
+[[steps]]
+trigger = { screen_used = 5 }
+actions = [{ do = "roll", role = 5 }]

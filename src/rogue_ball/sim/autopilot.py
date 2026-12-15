@@ -77,8 +77,9 @@ GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # pla
 
 @dataclass
 class OffensiveCoach:
-    """Calls a random play from `playbook` on a `play_rate` share of `team`'s possessions,
-    deciding once per possession, when the ball has been brought up."""
+    """Calls a random half-court play (not a transition one) from `playbook` on a
+    `play_rate` share of `team`'s possessions, deciding once per possession, when the ball
+    has been brought up."""
 
     team: Team
     play_rate: float = PLAY_RATE
@@ -96,8 +97,9 @@ class OffensiveCoach:
         glass = _pick(self.glass_weights, rng)
         if glass is not state.glass[self.team]:
             calls.append(SetGlass(self.team, glass))
-        if self.playbook and rng.random() < self.play_rate:
-            calls.append(CallPlay(self.team, rng.choice(list(self.playbook.values()))))
+        half_court = [p for p in self.playbook.values() if not p.transition]
+        if half_court and rng.random() < self.play_rate:
+            calls.append(CallPlay(self.team, rng.choice(half_court)))
         return calls
 
 

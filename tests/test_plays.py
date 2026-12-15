@@ -5,7 +5,8 @@ from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 
 def test_shipped_plays_load():
     book = load_playbook()
-    assert list(book) == ["high pick and roll", "spain pick and roll"]
+    assert list(book) == ["high pick and roll", "spain pick and roll", "drag screen"]
+    assert [p.transition for p in book.values()] == [False, False, True]
     high = book["high pick and roll"]
     assert [s.trigger.kind for s in high.steps] == ["start", "screen_set", "screen_used"]
     assert high.steps[2].trigger.by == 5
@@ -39,3 +40,10 @@ def test_bad_plays_fail_loudly(data, message):
 def test_screen_used_trigger_parses():
     play = parse_play(_one(trigger={"screen_used": 5}), "file.toml")
     assert (play.steps[0].trigger.kind, play.steps[0].trigger.by) == ("screen_used", 5)
+
+
+def test_a_bad_transition_flag_is_rejected():
+    data = {"name": "x", "transition": "yes",
+            "steps": [{"trigger": "start", "actions": [{"do": "move", "role": 2, "to": [9, 80]}]}]}
+    with pytest.raises(PlayError, match="transition"):
+        parse_play(data, "x.toml")

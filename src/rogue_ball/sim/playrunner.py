@@ -12,6 +12,8 @@ from the rim), `after` once enough seconds have passed since the step before. A 
 trigger never holds leaves the play waiting. The play only moves players; every other
 command stays available while it runs. It ends after its last step,
 when another play is called, or with the possession (a new possession starts with none).
+A play that ends in transition (a drag screen, say) sends its free players on to their
+alignment spots.
 """
 
 import logging
@@ -22,6 +24,7 @@ from rogue_ball.sim.commands import CallPlay
 from rogue_ball.sim.driving import CUT_STOP, drive_target
 from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded, PlayStepped
 from rogue_ball.sim.plays import PlayAction, Trigger
+from rogue_ball.sim.possession import to_spots
 from rogue_ball.sim.screens import end_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, RunningPlay
@@ -143,6 +146,7 @@ def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]
     events: list[Event] = [PlayStepped(state.tick, running.play.name, running.index + 1)]
     if running.index + 1 == len(running.play.steps):
         events.append(PlayEnded(state.tick, running.play.name))
-        return replace(state, play=None), events
+        state = replace(state, play=None)
+        return (to_spots(state, state.offense) if state.transition else state), events
     return replace(state, play=replace(running, index=running.index + 1,
                                        step_tick=state.tick)), events

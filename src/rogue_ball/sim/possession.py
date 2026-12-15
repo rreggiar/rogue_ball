@@ -42,6 +42,13 @@ def _free(state: GameState, p: Player) -> bool:
     return p.id != holder and p.screen_for is None and not p.rolling and not p.route
 
 
+def to_spots(state: GameState, team: Team) -> GameState:
+    """`team`'s free players head for their alignment spots."""
+    return replace(state, players=tuple(
+        replace(p, target=spot_for(state, p)) if p.team is team and _free(state, p) else p
+        for p in state.players))
+
+
 def apply_alignment_call(state: GameState, cmd: SetAlignment) -> tuple[GameState, Event]:
     """Set a team's alignment. If that team has the ball and no play is running, its free
     players head for their new spots now; otherwise the alignment waits for them."""
@@ -49,9 +56,7 @@ def apply_alignment_call(state: GameState, cmd: SetAlignment) -> tuple[GameState
         return state, CommandRejected(state.tick, repr(cmd), f"no alignment named {cmd.name!r}")
     state = replace(state, alignment=state.alignment.set(cmd.team, cmd.name))
     if cmd.team is state.offense and state.play is None:
-        state = replace(state, players=tuple(
-            replace(p, target=spot_for(state, p))
-            if p.team is cmd.team and _free(state, p) else p for p in state.players))
+        state = to_spots(state, cmd.team)
     return state, AlignmentSet(state.tick, str(cmd.team), cmd.name)
 
 

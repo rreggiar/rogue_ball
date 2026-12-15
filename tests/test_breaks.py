@@ -192,3 +192,49 @@ def test_the_panel_shows_the_numbers_in_transition():
     state = placed(state, {"away-1": (60, 25), "away-2": (62, 10), "home-1": (75, 25),
                            **far_back("away", (3, 4, 5), 30), **far_back("home", (2, 3, 4, 5), 40)})
     assert on_ball_options(state, DEFAULT_KEYMAP, Team.AWAY)[0].label == "numbers: 2 on 1"
+
+
+def _run_play(state, name: str, screeners: tuple[str, ...], limit=200):
+    """Call `name` now and step until it ends; (state, events) at the end."""
+    from rogue_ball.sim.commands import CallPlay
+    from rogue_ball.sim.plays import load_playbook
+
+    rng, seen = random.Random(0), []
+    cmds = [CallPlay(state.offense, load_playbook()[name], screeners)]
+    for _ in range(limit):
+        result = step(state, cmds, rng)
+        state, cmds = result.state, []
+        seen += [e.kind for e in result.events]
+        if "PlayEnded" in seen:
+            break
+    return state, seen
+
+
+def test_a_drag_screen_runs_from_the_backcourt():
+    state = run(defensive_board("away-1"), 10)
+    assert not in_frontcourt(state, state.player("away-1")) and state.transition
+    state, seen = _run_play(state, "drag screen", ("away-5",))
+    assert {"PlayCalled", "ScreenSet", "PlayEnded"} <= set(seen)
+
+
+def _move_two(state):
+    """Call a one-step play that sends the 2 to the low post; it ends the same tick."""
+    from rogue_ball.sim.commands import CallPlay
+    from rogue_ball.sim.plays import Play, PlayAction, Step, Trigger
+
+    play = Play("post the 2", (Step(Trigger("start"), (PlayAction("move", 2, to=(9.0, 80.0)),)),))
+    return step(state, [CallPlay(state.offense, play, ())], random.Random(0))
+
+
+def test_a_play_ending_in_transition_sends_its_free_players_to_their_spots():
+    result = _move_two(run(defensive_board("away-1"), 10))
+    two = result.state.player("away-2")
+    assert "PlayEnded" in [e.kind for e in result.events] and result.state.transition
+    assert two.target == spot_for(result.state, two)
+
+
+def test_a_play_ending_in_the_half_court_leaves_its_players_where_it_sent_them():
+    result = _move_two(five_out_vs_man(Team.HOME))
+    two = result.state.player("home-2")
+    assert "PlayEnded" in [e.kind for e in result.events] and not result.state.transition
+    assert two.target != spot_for(result.state, two)

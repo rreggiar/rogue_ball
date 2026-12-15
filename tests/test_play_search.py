@@ -26,7 +26,7 @@ def typed(keys, handler=1, search=None):
 
 
 def test_names_that_start_with_the_text_come_first():
-    assert matches(BOOK, "") == ["high pick and roll", "spain pick and roll"]
+    assert matches(BOOK, "") == ["high pick and roll", "spain pick and roll", "drag screen"]
     assert matches(BOOK, "sp") == ["spain pick and roll"]
     assert matches(BOOK, "pick") == ["high pick and roll", "spain pick and roll"]
     assert matches(BOOK, "HIGH") == ["high pick and roll"]
