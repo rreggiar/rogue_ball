@@ -52,6 +52,19 @@ class StealMissed(Event):
 
 
 @dataclass(frozen=True)
+class ScreenSet(Event):
+    screener: str
+    screened_for: str
+
+
+@dataclass(frozen=True)
+class Screened(Event):
+    defender: str
+    screener: str
+    hold_ticks: int
+
+
+@dataclass(frozen=True)
 class PassCaught(Event):
     passer: str
     receiver: str

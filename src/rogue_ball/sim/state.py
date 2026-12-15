@@ -32,6 +32,11 @@ class Player:
     unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
     pressure_bias: float = 0.0  # defenders: own tendency to press (+) or help (-); profile placeholder
+    screen_for: str | None = None  # offense: the teammate he is screening for
+    screen_side: int = 1  # +1 right / -1 left of the screened player, as he faces the rim
+    screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
+    held_until: int = 0  # tick until which he cannot move (caught on a screen)
+    screened_by: str | None = None  # defense: the screener who already caught him this screen
 
 
 @dataclass(frozen=True)

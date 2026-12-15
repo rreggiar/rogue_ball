@@ -17,6 +17,7 @@ from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
+from rogue_ball.sim.screens import update_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
 from rogue_ball.sim.state import GameState
 from rogue_ball.sim.vision import update_memory
@@ -38,7 +39,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
     defender), steals, passes and shots resolve,
-    defenders refresh what they see, defenders pick targets (a lane jumper chases), players move, players turn.
+    defenders refresh what they see, screens set and catch defenders, defenders pick
+    targets (a lane jumper chases), players move, players turn.
     """
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
@@ -68,6 +70,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, shot_events = resolve_shot(state, rng)
     events.extend(shot_events)
     state = update_memory(state)
+    state, screen_events = update_screens(state)
+    events.extend(screen_events)
     state = update_defense_targets(state)
     state = chase_lane(state)
     state = update_movement(state, DT)

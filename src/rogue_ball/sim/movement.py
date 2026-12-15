@@ -35,9 +35,13 @@ def steer(p: Player, dt: float) -> tuple[Point, Point]:
 
 
 def update_movement(state: GameState, dt: float) -> GameState:
-    """Move everyone one step; a player who has arrived takes the next waypoint of his route."""
+    """Move everyone one step; a player who has arrived takes the next waypoint of his route.
+    A player held on a screen does not move."""
     players = []
     for p in state.players:
+        if p.held_until > state.tick:
+            players.append(replace(p, velocity=Point(0.0, 0.0)))
+            continue
         pos, vel = steer(p, dt)
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos == p.target:
