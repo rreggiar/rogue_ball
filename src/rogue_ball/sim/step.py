@@ -30,7 +30,7 @@ from rogue_ball.sim.driving import launch_cut, launch_drive
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
-from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound
+from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
@@ -38,7 +38,7 @@ from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
-from rogue_ball.sim.state import GameState
+from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.transition import get_back
 from rogue_ball.sim.vision import update_memory
 
@@ -68,6 +68,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
     for cmd in commands:
+        if isinstance(cmd, Pass) and isinstance(state.ball, BallOut):
+            state, thrown = throw_in(state, cmd, TICK_HZ)
+            events.extend(thrown)
+            continue
         if isinstance(cmd, Pass):
             state, event = launch_pass(state, cmd, TICK_HZ)
             state, jumped = jump_lane(state, TICK_HZ)

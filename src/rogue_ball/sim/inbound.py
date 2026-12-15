@@ -4,9 +4,12 @@ On a make the ball is dead (BallDead): it falls through the net to the floor und
 Each team chooses its inbounder by slot (`SetInbounder`); by default it is the player
 nearest the rim other than the point guard, and the point guard receives (the 2 if the 1
 inbounds). The inbounder takes the ball as soon as it is in reach, out of the net if he is
-under it (BallOut), steps out behind the baseline beside the lane and throws it in to the
-receiver, who comes back toward the ball to meet it. Nobody can shoot, drive or pass a dead
-ball; the defense uses the time to get back (sim/transition.py).
+under it (BallOut), and steps out behind the baseline beside the lane while the receiver
+comes back toward the ball to meet it. Once he is out he can throw it in to any teammate (a
+`Pass`: the throw-in is a pass, and a defender may read it). Left alone he throws it to
+the receiver once the receiver is at his spot, or to the first teammate no defender would
+read if the receiver's lane is covered. Nobody can shoot or drive a dead ball; the defense
+uses the time to get back (sim/transition.py).
 """
 
 import math
@@ -14,11 +17,20 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import SetInbounder
+from rogue_ball.sim.commands import Pass, SetInbounder
 from rogue_ball.sim.events import CommandRejected, Event, Inbounded, InbounderSet
-from rogue_ball.sim.passing import flight_ticks
+from rogue_ball.sim.lanes import jump_lane, lane_risk
+from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.possession import change_possession, spot_for
-from rogue_ball.sim.state import BallDead, BallInFlight, BallOut, GameState, Player, Team
+from rogue_ball.sim.state import (
+    BallDead,
+    BallHeld,
+    BallInFlight,
+    BallOut,
+    GameState,
+    Player,
+    Team,
+)
 
 DROP_SECONDS = 0.8  # a ball falls the 10 ft from the rim to the floor in about 0.8 s
 REACH_SECONDS = 0.45  # by then it has fallen below 7 ft: in reach of a player under the rim
@@ -28,6 +40,7 @@ INBOUND_BEHIND = 2.0  # feet behind the baseline (within court.BASELINE_APRON)
 INBOUND_SIDE = 9.0  # feet across from the rim: just outside the lane
 MEET_IN = 14.0  # the point guard meets the ball this far in from the baseline
 MEET_SIDE = 14.0  # and this far across from the rim, on the inbounder's side
+MEET_READY = 3.0  # feet: left alone, the inbounder throws once the receiver is this close
 
 
 def _baseline(rim_or_spot: Point) -> tuple[float, float]:
@@ -87,19 +100,45 @@ def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Eve
             and state.tick >= ball.launch_tick + math.ceil(REACH_SECONDS * tick_hz) \
             and state.player(ball.inbounder).position.distance_to(ball.end) <= PICKUP_RANGE:
         return replace(state, ball=BallOut(ball.inbounder, ball.receiver, ball.spot)), []
-    if isinstance(ball, BallOut) \
-            and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE:
-        inbounder = state.player(ball.inbounder)
-        catch = state.player(ball.receiver).position
-        arrival = state.tick + flight_ticks(inbounder.position.distance_to(catch), tick_hz)
-        thrown = BallInFlight(inbounder.id, ball.receiver, inbounder.position, catch,
-                              state.tick, arrival)
-        players = tuple(replace(p, target=spot_for(p))
-                        if p.id in (inbounder.id, ball.receiver) else p
-                        for p in state.players)
-        return (replace(state, ball=thrown, players=players),
-                [Inbounded(state.tick, inbounder.id, ball.receiver)])
+    if is_set(state) and state.player(ball.receiver).position.distance_to(
+            meet_spot(ball.spot)) <= MEET_READY:
+        return throw_in(state, Pass(ball.inbounder, _open_man(state, ball, tick_hz)), tick_hz)
     return state, []
+
+
+def is_set(state: GameState) -> bool:
+    """The inbounder holds the ball out of bounds at his spot, ready to throw it in."""
+    ball = state.ball
+    return isinstance(ball, BallOut) \
+        and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE
+
+
+def _open_man(state: GameState, ball: BallOut, tick_hz: int) -> str:
+    """The receiver, unless a defender would read that pass: then the first teammate
+    nobody would read, else the receiver anyway."""
+    mates = [ball.receiver, *(p.id for p in state.team(state.offense)
+                              if p.id not in (ball.receiver, ball.inbounder))]
+    return next((m for m in mates if lane_risk(state, ball.inbounder, m, tick_hz) is None),
+                ball.receiver)
+
+
+def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list[Event]]:
+    """The inbounder throws the ball in to any teammate (a pass a defender may read), once
+    he is out at his spot. The inbounder and the receiver head on to their spots."""
+    ball = state.ball
+    if not isinstance(ball, BallOut) or cmd.passer != ball.inbounder:
+        return state, [CommandRejected(state.tick, repr(cmd), "passer does not hold the ball")]
+    if not is_set(state):
+        return state, [CommandRejected(state.tick, repr(cmd), "inbounder is not out yet")]
+    thrown, event = launch_pass(replace(state, ball=BallHeld(ball.inbounder)), cmd, tick_hz)
+    if not isinstance(thrown.ball, BallInFlight):
+        return state, [event]
+    thrown, jumped = jump_lane(thrown, tick_hz)
+    going = (ball.inbounder, ball.receiver, cmd.receiver)
+    players = tuple(replace(p, target=spot_for(p)) if p.id in going else p
+                    for p in thrown.players)
+    return (replace(thrown, players=players),
+            [event, Inbounded(state.tick, ball.inbounder, cmd.receiver), *jumped])
 
 
 def inbound_targets(state: GameState) -> GameState:

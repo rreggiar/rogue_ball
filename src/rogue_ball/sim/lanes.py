@@ -27,7 +27,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.possession import change_possession
-from rogue_ball.sim.state import BallInFlight, GameState, LaneRead, Player, ball_position
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Player, ball_position
 from rogue_ball.sim.vision import sees
 
 REACTION_TICKS = 6  # 0.3 s at 20 Hz before a defender moves on a pass
@@ -65,8 +65,9 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
 
 
 def lane_risk(state: GameState, passer: str, receiver: str, tick_hz: int) -> LaneRead | None:
-    """The read a defender would make if `passer` threw to `receiver` now (None: safe)."""
-    thrown, _ = launch_pass(state, Pass(passer, receiver), tick_hz)
+    """The read a defender would make if `passer` had the ball and threw it to `receiver`
+    now (None: safe). Asked for the holder, or for an inbounder out of bounds."""
+    thrown, _ = launch_pass(replace(state, ball=BallHeld(passer)), Pass(passer, receiver), tick_hz)
     return read_lane(thrown, thrown.ball, tick_hz) if isinstance(thrown.ball, BallInFlight) else None
 
 

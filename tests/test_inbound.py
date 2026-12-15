@@ -13,9 +13,10 @@ from rogue_ball.sim.inbound import (
     meet_spot,
     resolve_inbound,
 )
+from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallHeld, BallOut, Team
+from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallOut, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 RIM = court.LEFT_RIM  # home scores here; away throws it in from behind this baseline
@@ -103,3 +104,48 @@ def test_no_choice_means_the_player_nearest_the_rim():
 def test_an_inbounder_outside_slots_1_to_5_is_rejected():
     events = step(five_out_vs_man(), [SetInbounder(Team.AWAY, 6)], random.Random(0)).events
     assert any(isinstance(e, CommandRejected) for e in events)
+
+
+def out_of_bounds(receiver_at=None, extra=None):
+    """Away-4 holds the ball out of bounds at his spot, away-1 at `receiver_at` (default:
+    still near the rim, not yet at the meet spot)."""
+    state = made_basket()
+    dead = state.ball
+    out = BallOut(dead.inbounder, dead.receiver, dead.spot)
+    spots = {"away-4": dead.spot, "away-1": receiver_at or Point(7.0, 27.0), **(extra or {})}
+    players = tuple(replace(p, position=spots.get(p.id, p.position)) for p in state.players)
+    return replace(state, ball=out, players=players)
+
+
+def test_the_inbounder_cannot_throw_it_in_before_he_is_out():
+    state = out_of_bounds()
+    state = replace(state, players=tuple(replace(p, position=RIM) if p.id == "away-4" else p
+                                         for p in state.players))
+    events = step(state, [Pass("away-4", "away-3")], random.Random(0)).events
+    assert any(isinstance(e, CommandRejected) for e in events)
+
+
+def test_once_out_the_inbounder_can_throw_it_to_anyone():
+    result = step(out_of_bounds(), [Pass("away-4", "away-3")], random.Random(0))
+    assert Inbounded(result.state.tick, "away-4", "away-3") in result.events
+    assert isinstance(result.state.ball, BallInFlight) and result.state.ball.receiver == "away-3"
+
+
+def test_left_alone_he_waits_for_the_receiver_to_reach_his_spot():
+    waiting, _ = resolve_inbound(out_of_bounds(), TICK_HZ)
+    state = out_of_bounds(receiver_at=meet_spot(made_basket().ball.spot))
+    thrown, events = resolve_inbound(state, TICK_HZ)
+    assert isinstance(waiting.ball, BallOut)
+    assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver == "away-1"
+    assert any(isinstance(e, Inbounded) for e in events)
+
+
+def test_left_alone_he_throws_away_from_a_defender_in_the_receivers_lane():
+    meet = meet_spot(made_basket().ball.spot)
+    spot = made_basket().ball.spot
+    in_lane = Point((spot.x + meet.x) / 2, (spot.y + meet.y) / 2)
+    state = out_of_bounds(receiver_at=meet, extra={"home-1": in_lane})
+    assert lane_risk(state, "away-4", "away-1", TICK_HZ) is not None
+    thrown, _ = resolve_inbound(state, TICK_HZ)
+    assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver != "away-1"
+    assert lane_risk(state, "away-4", thrown.ball.receiver, TICK_HZ) is None
