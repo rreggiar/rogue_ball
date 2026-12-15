@@ -2,7 +2,13 @@ import itertools
 import random
 from collections import Counter
 
-from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, OffensiveCoach, run_offense
+from rogue_ball.sim.autopilot import (
+    MISREAD_CHANCE,
+    SHOT_PAR,
+    DefensiveCoach,
+    OffensiveCoach,
+    run_offense,
+)
 from rogue_ball.sim.commands import (
     CallPlay,
     SetAlignment,
@@ -457,3 +463,36 @@ def test_the_offensive_coach_leans_to_the_glass_call_that_has_paid():
         called.update(c.glass for c in calls if isinstance(c, SetGlass))
     assert called[Glass.CRASH] > 150
     assert called[Glass.BACK] < 5
+
+
+def _open_break(awareness: float):
+    """Away's 1 alone at the top of the key, 27 ft out and facing the rim, with the
+    whole defense and his teammates behind him: an open three, or an open layup."""
+    from dataclasses import replace
+
+    from rogue_ball import court
+    from rogue_ball.court import Point
+
+    rim = court.RIGHT_RIM
+    board = change_possession(five_out_vs_man(Team.HOME), Team.AWAY, "away-1")
+    spots = {"away-1": Point(rim.x - 27.0, rim.y),
+             **{f"away-{n}": Point(40.0, 5.0 + 8 * n) for n in range(2, 6)},
+             **{f"home-{n}": Point(30.0, 5.0 + 8 * n) for n in range(1, 6)}}
+    players = tuple(replace(p, position=spots[p.id], target=spots[p.id], heading=0.0,
+                            profile=replace(p.profile, awareness=awareness)
+                            if p.id == "away-1" else p.profile)
+                    for p in board.players)
+    return replace(board, tick=0, players=players)
+
+
+def test_with_numbers_the_handler_takes_the_open_layup_over_the_open_three():
+    """The three is worth taking on its own (above SHOT_PAR) but the layup behind it is
+    worth more: an average reader keeps going; one with no awareness settles."""
+    from rogue_ball.sim.autopilot import attack, numbers_up, shot_value
+    from rogue_ball.sim.commands import Drive, Shoot
+
+    state = _open_break(0.5)
+    assert numbers_up(state) and shot_value(state, "away-1") > SHOT_PAR
+    assert attack(state, random.Random(0), state.player("away-1")) == [Drive("away-1")]
+    careless = _open_break(0.0)
+    assert attack(careless, random.Random(0), careless.player("away-1")) == [Shoot("away-1")]

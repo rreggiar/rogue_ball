@@ -11,8 +11,9 @@ value squared up from where he stands.
 Off the cadence, a backcourt holder in transition throws the outlet as soon as the 1 is
 within `OUTLET_READY` of the outlet spot and nobody would read the pass. With numbers in
 the break (more attackers than defenders ahead of the ball, `breaks.numbers`) he decides
-every NUMBERS_EVERY ticks instead and attacks (`attack`): a good look is shot, an open
-runner nearer the rim gets the ball ahead, otherwise he takes it at the rim.
+every NUMBERS_EVERY ticks instead and attacks (`attack`): he shoots only a look worth
+more than keeping going (his drive, or the ball ahead to a runner), as his awareness
+judges it; otherwise the ball goes ahead or he takes it at the rim.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
 has been brought up; the passing
 and shooting above carry on while it runs. At the same moment it picks the glass call
@@ -35,6 +36,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 
 from rogue_ball import court
+from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
@@ -51,7 +53,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
-from rogue_ball.sim.driving import DRIVE_STOP
+from rogue_ball.sim.driving import DRIVE_STOP, drive_target
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post
@@ -90,6 +92,7 @@ PASS_K = 2.0  # how sharply a receiver's shot value draws the pass
 DRIVE_CHANCE = 0.25  # drive chance per unit of duel favour over an average matchup
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
 NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
+PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61 to x1.65 by awareness
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
@@ -106,7 +109,7 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     if outlet is not None:
         return [outlet]
     if numbers_up(state):
-        return attack(state, rng, holder, shoot_chance) if state.tick % NUMBERS_EVERY == 0 else []
+        return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
     if state.tick % every != 0:
         return []
     if in_frontcourt(state, holder):
@@ -129,26 +132,39 @@ def numbers_up(state: GameState) -> bool:
     return count is not None and count[0] > count[1]
 
 
-def attack(state: GameState, rng: random.Random, holder: Player,
-           shoot_chance: float = SHOOT_CHANCE) -> list[Command]:
-    """Play the numbers: in the frontcourt, shoot as in the half court (by shot value);
-    else throw ahead to a runner nearer the rim with a clean lane, at the chance he would
-    shoot from there (picked by squared-up shot value, as any pass); else drive at the rim;
-    else (already driving) keep going."""
-    chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
-    if in_frontcourt(state, holder) and rng.random() < chance:
-        return [Shoot(holder.id)]
+def attack(state: GameState, rng: random.Random, holder: Player) -> list[Command]:
+    """Play the numbers. Keeping going is worth the better of his drive (the shot at its
+    end against the defense where it stands, until he is at its stop) and the
+    ball ahead (the best squared-up runner nearer the rim with a clean lane). In the
+    frontcourt he shoots if his look is worth that as he judges it: an average reader
+    exactly, a careless one settles for less, a sharp one holds out for more (awareness,
+    PATIENCE_K). Otherwise the ball goes ahead if that beats his drive, else he drives, else
+    (already driving) he keeps going."""
     rim = state.basket
     to_rim = holder.position.distance_to(rim)
     ahead = {p.id: shot_value(state, p.id, squared=True) for p in state.team(holder.team)
              if p.position.distance_to(rim) < to_rim
              and lane_risk(state, holder.id, p.id, TICK_HZ) is None}
-    if ahead and rng.random() < shoot_chance * (max(ahead.values()) / SHOT_PAR) ** SHOT_K:
-        weights = {p: v ** PASS_K for p, v in ahead.items()}
-        return [Pass(holder.id, _pick(weights, rng))]
+    drive = value_at(state, holder.id, drive_target(holder.position, rim)) \
+        if to_rim > DRIVE_STOP + 0.5 else 0.0
+    keep_going = max(drive, *ahead.values()) if ahead else drive
+    patience = tilt(holder.profile.awareness, PATIENCE_K)
+    if in_frontcourt(state, holder) and shot_value(state, holder.id) >= keep_going * patience:
+        return [Shoot(holder.id)]
+    if ahead and max(ahead.values()) > drive:
+        return [Pass(holder.id, _pick({p: v ** PASS_K for p, v in ahead.items()}, rng))]
     if _can_drive(state, holder):
         return [Drive(holder.id)]
     return []
+
+
+def value_at(state: GameState, player_id: str, at: Point) -> float:
+    """Expected points if the player shot from `at`, facing the rim, with everyone else
+    where they stand."""
+    p = state.player(player_id)
+    moved = replace(p, position=at, heading=at.angle_to(state.basket))
+    state = replace(state, players=tuple(moved if q.id == player_id else q for q in state.players))
+    return shot_value(state, player_id)
 
 
 def shot_value(state: GameState, player_id: str, squared: bool = False) -> float:
