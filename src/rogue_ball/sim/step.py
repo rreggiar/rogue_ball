@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import Event
+from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.state import GameState
 
 TICK_HZ = 20
@@ -20,4 +21,6 @@ class StepResult:
 
 def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> StepResult:
     """Advance one tick. Pure apart from consuming `rng`."""
-    return StepResult(replace(state, tick=state.tick + 1), ())
+    state = replace(state, tick=state.tick + 1)
+    state = update_facing(state, DT)
+    return StepResult(state, ())
