@@ -38,8 +38,8 @@ src/rogue_ball/
     shooting.py   placeholder shot odds, release, make/miss, rebound
     driving.py    drive-to-rim command (sets the handler's target)
     movement.py   arrive steering
-    defense.py    man-to-man targets with ball-side sag
-    autopilot.py  placeholder AI (swing passes, shoots on a cadence) for any team
+    defense.py    defensive calls; scheme registry (man with ball-side sag, 2-3 zone)
+    autopilot.py  placeholder AI: offense (swing passes, shoots on a cadence) + DefensiveCoach
   clock.py        fixed-timestep accumulator, pause, speed
   render/
     iso.py        court_to_screen / screen_to_court (pure math, no pygame)
@@ -152,3 +152,5 @@ Each step is small, has a test that runs, and ends with a commit.
 - Watch: PPP sits at the top of the sanity band with all-three diets; calibrating needs the player model (item 7), not tuning now.
 - 2026-12-14 — D1–D6 decision UI (`feature/decision-ui`): pause/quit go through the keymap; `Drive` command bound to `D` (handler runs to 3 ft from the rim, defender follows); on-ball options panel (shoot zone + %, drive, pass targets with nearest-defender distance) with keys read from the keymap; queued commands shown while paused; play-by-play feed (shot lines show odds, not the result). Visual check: pause → `D` queued → resume → `DriveStarted` → `S` mid-drive → short-zone shot 32% made → feed and HUD update; `escape` quits. 101 tests pass, ruff clean.
 - Watch: a completed drive gives ~54% at the rim with a 3 ft contest (≈1.08 pts) vs ~31% from three (≈0.93); the placeholder favours driving. No collisions yet: the driver passes through the defender. Both wait for ratings (item 7) and screens/bodies (item 6).
+- 2026-12-14 — C1–C5 defensive calls (`feature/defense-calls`): `SetDefense(team, scheme)` with per-team calls kept across possessions; schemes are a registry (man, 2-3 zone). The zone shifts toward the ball and steps its nearest defender out; with the ball at the top it leaves the wings ~12.5 ft open (man: ~4.8 ft) and packs four defenders inside 17 ft. `M`/`Z` call for the user (on offense they preset the next defense); defense panel marks the current call; the AI coach calls zone on 30% of its defensive possessions; CLI reports points per shot by scheme faced. Visual check: `Z` preset → 2-3 shape on the next away possession → `M` mid-possession → defenders scramble back, and the catch-and-shoot came 12.8 ft open (switching mid-possession has a cost). 111 tests pass, ruff clean.
+- Test change (approved by user): the 10-minute PPP sanity band now applies to the mean over 10 seeds × 2 teams. Evidence: 30 seeds, man only, single-game PPP mean 1.21, sd 0.22, 12/60 team-games outside 0.6–1.4, so the per-game test was flaky before the zone; zone 30% moves the mean to 1.24.
