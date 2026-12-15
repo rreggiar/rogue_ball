@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rogue_ball.sim.autopilot import DefensiveCoach, run_offense
-from rogue_ball.sim.events import EventLog, PossessionStarted, ShotMade, ShotTaken
+from rogue_ball.sim.events import EventLog, PassStolen, PossessionStarted, ShotMade, ShotTaken
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import GameState, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
@@ -23,6 +23,7 @@ class Summary:
     possessions: Counter  # by team
     shots_vs: Counter  # by the scheme the shooting team faced
     points_vs: Counter
+    turnovers: Counter  # by the team that lost the ball
 
     def points_per_possession(self, team: Team) -> float:
         return self.state.score[team] / max(self.possessions[team], 1)
@@ -42,6 +43,7 @@ def simulate(seed: int, ticks: int, out: Path) -> Summary:
     possessions: Counter = Counter({state.offense: 1})
     shots_vs: Counter = Counter()
     points_vs: Counter = Counter()
+    turnovers: Counter = Counter()
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as f:
         event_log = EventLog(f)
@@ -59,7 +61,9 @@ def simulate(seed: int, ticks: int, out: Path) -> Summary:
                     shots_vs[scheme_faced(state, e.shooter)] += 1
                 elif isinstance(e, ShotMade):
                     points_vs[scheme_faced(state, e.shooter)] += e.points
-    return Summary(state, events, possessions, shots_vs, points_vs)
+                elif isinstance(e, PassStolen):
+                    turnovers[state.player(e.passer).team] += 1
+    return Summary(state, events, possessions, shots_vs, points_vs, turnovers)
 
 
 def run(argv: list[str] | None = None) -> Summary:
@@ -71,8 +75,9 @@ def run(argv: list[str] | None = None) -> Summary:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     summary = simulate(args.seed, args.ticks, args.out)
     for team in Team:
-        log.info("%s: %d pts, %d possessions, %.3f pts/poss", team, summary.state.score[team],
-                 summary.possessions[team], summary.points_per_possession(team))
+        log.info("%s: %d pts, %d possessions, %.3f pts/poss, %d turnovers", team,
+                 summary.state.score[team], summary.possessions[team],
+                 summary.points_per_possession(team), summary.turnovers[team])
     for scheme, shots in sorted(summary.shots_vs.items()):
         log.info("vs %s: %d shots, %.3f pts/shot", scheme, shots, summary.points_vs[scheme] / shots)
     log.info("seed=%d ticks=%d events=%s -> %s", args.seed, args.ticks, dict(summary.events),

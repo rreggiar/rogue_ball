@@ -1,6 +1,7 @@
 import random
+from collections import Counter
 
-from rogue_ball.sim.autopilot import DefensiveCoach
+from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, run_offense
 from rogue_ball.sim.commands import SetDefense
 from rogue_ball.sim.setup import five_out_vs_man, new_possession
 from rogue_ball.sim.state import Team
@@ -23,3 +24,12 @@ def test_coach_is_quiet_on_offense_and_skips_unchanged_calls():
     later = new_possession(new_possession(state, Team.AWAY), Team.HOME)
     assert man_coach.call(later, rng) == []
     assert man_coach.last_possession == later.possession
+
+
+def test_autopilot_mostly_avoids_read_lanes():
+    state, picks = five_out_vs_man(), Counter()
+    for seed in range(400):
+        (cmd,) = run_offense(state, random.Random(seed), Team.HOME, shoot_chance=0.0)
+        picks[cmd.receiver] += 1
+    skips = picks["home-4"] + picks["home-5"]  # read by the sagging wings from the top
+    assert 0 < skips / 400 <= MISREAD_CHANCE

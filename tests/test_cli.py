@@ -38,13 +38,15 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
     is too noisy for a band. The mean over 10 seeds x 2 teams has standard error ~0.05.
     Real calibration comes with the player model.
     """
-    ppp = []
+    ppp, turnover_rates = [], []
     for seed in range(10):
         summary = simulate(seed, int(TEN_MINUTES), tmp_path / "a.jsonl")
         for team in Team:
             assert summary.possessions[team] >= 20
             ppp.append(summary.points_per_possession(team))
+            turnover_rates.append(summary.turnovers[team] / summary.possessions[team])
     assert 0.6 <= statistics.mean(ppp) <= 1.4
+    assert 0.0 < statistics.mean(turnover_rates) <= 0.3
 
 
 def test_game_mixes_defensive_schemes(tmp_path):

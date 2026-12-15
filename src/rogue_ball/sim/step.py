@@ -10,6 +10,7 @@ from rogue_ball.sim.defense import apply_defense_call, update_defense_targets
 from rogue_ball.sim.driving import launch_cut, launch_drive
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
+from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
@@ -31,14 +32,18 @@ class StepResult:
 def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> StepResult:
     """Advance one tick. Pure apart from consuming `rng`.
 
-    Order: tick advances, commands apply at the new tick, passes and shots resolve,
-    defenders refresh what they see, defenders pick targets, players move, players turn.
+    Order: tick advances, commands apply at the new tick (a pass may be read by a
+    defender), steals, passes and shots resolve,
+    defenders refresh what they see, defenders pick targets (a lane jumper chases), players move, players turn.
     """
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
     for cmd in commands:
         if isinstance(cmd, Pass):
             state, event = launch_pass(state, cmd, TICK_HZ)
+            state, jumped = jump_lane(state, TICK_HZ)
+            events.extend([event, *jumped])
+            continue
         elif isinstance(cmd, Shoot):
             state, event = launch_shot(state, cmd, rng, TICK_HZ)
         elif isinstance(cmd, Drive):
@@ -50,12 +55,15 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
         events.append(event)
+    state, steal_events = resolve_steal(state, rng)
+    events.extend(steal_events)
     state, flight_events = resolve_flight(state)
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng)
     events.extend(shot_events)
     state = update_memory(state)
     state = update_defense_targets(state)
+    state = chase_lane(state)
     state = update_movement(state, DT)
     state = update_facing(state, DT)
     for e in events:

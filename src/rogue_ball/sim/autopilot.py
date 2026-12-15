@@ -1,7 +1,8 @@
 """Placeholder AI: issues the same commands a human does.
 
 Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`)
-or swings the ball to a random teammate. Shot selection ignores the odds for now.
+or passes to a random teammate, preferring one whose lane no defender would read (the
+same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
 Defense: `DefensiveCoach` picks a scheme once at the start of each defensive possession.
 """
 
@@ -9,10 +10,13 @@ import random
 from dataclasses import dataclass
 
 from rogue_ball.sim.commands import Command, Pass, SetDefense, Shoot
+from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.state import BallHeld, GameState, Scheme, Team
+from rogue_ball.sim.step import TICK_HZ
 
 DECISION_EVERY = 30  # ticks
 SHOOT_CHANCE = 0.3
+MISREAD_CHANCE = 0.15  # share of passes thrown without checking the lane
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
@@ -25,7 +29,10 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     if rng.random() < shoot_chance:
         return [Shoot(holder.id)]
     teammates = [p.id for p in state.team(team) if p.id != holder.id]
-    return [Pass(holder.id, rng.choice(teammates))]
+    if rng.random() < MISREAD_CHANCE:
+        return [Pass(holder.id, rng.choice(teammates))]
+    safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None]
+    return [Pass(holder.id, rng.choice(safe or teammates))]
 
 
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone

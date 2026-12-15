@@ -1,0 +1,114 @@
+"""Passing-lane reads and steals.
+
+When a pass leaves the passer's hands, every defender who can see the passer asks:
+can I get a hand on this ball somewhere along its line before it gets there? He needs
+REACTION_TICKS to read it, then runs (from rest, with the arrive-steering speed profile)
+to within REACH of the ball's path. The earliest such point wins; that defender jumps the
+lane. When the ball reaches that point, if he is within REACH he rolls STEAL_CHANCE.
+A steal ends the possession; a miss lets the pass through with him out of position.
+
+Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
+defender jumps each pass, a missed steal never deflects the ball.
+"""
+
+import logging
+import math
+import random
+from dataclasses import replace
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import Pass
+from rogue_ball.sim.events import (
+    Event,
+    LaneJumped,
+    PassStolen,
+    PossessionStarted,
+    StealMissed,
+)
+from rogue_ball.sim.passing import launch_pass
+from rogue_ball.sim.setup import new_possession
+from rogue_ball.sim.state import BallInFlight, GameState, LaneRead, Player, ball_position
+from rogue_ball.sim.vision import sees
+
+REACTION_TICKS = 6  # 0.3 s at 20 Hz before a defender moves on a pass
+REACH = 3.0  # feet: arm plus lunge
+STEAL_CHANCE = 0.3  # placeholder until defender ratings exist
+
+log = logging.getLogger(__name__)
+
+
+def travel_ticks(distance: float, player: Player, tick_hz: int) -> float:
+    """Ticks to cover `distance` from rest under arrive steering (speed up, then brake)."""
+    a, v = player.acceleration, player.max_speed
+    if distance <= v * v / a:  # never reaches top speed: triangular profile
+        seconds = 2 * math.sqrt(distance / a)
+    else:
+        seconds = distance / v + v / a
+    return seconds * tick_hz
+
+
+def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | None:
+    """The earliest point on the pass any defender who sees the passer can get a hand to."""
+    passer = state.player(ball.passer)
+    watchers = [p for p in state.players
+                if p.team is not passer.team and sees(p, passer.position)]
+    flight = ball.arrival_tick - ball.launch_tick
+    for tick in range(ball.launch_tick + REACTION_TICKS, ball.arrival_tick):
+        frac = (tick - ball.launch_tick) / flight
+        point = Point(ball.start.x + (ball.end.x - ball.start.x) * frac,
+                      ball.start.y + (ball.end.y - ball.start.y) * frac)
+        for d in watchers:
+            gap = max(d.position.distance_to(point) - REACH, 0.0)
+            if REACTION_TICKS + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
+                return LaneRead(d.id, point, tick)
+    return None
+
+
+def lane_risk(state: GameState, passer: str, receiver: str, tick_hz: int) -> LaneRead | None:
+    """The read a defender would make if `passer` threw to `receiver` now (None: safe)."""
+    thrown, _ = launch_pass(state, Pass(passer, receiver), tick_hz)
+    return read_lane(thrown, thrown.ball, tick_hz) if isinstance(thrown.ball, BallInFlight) else None
+
+
+def chase_lane(state: GameState) -> GameState:
+    """The jumping defender overrides his scheme: he holds while reading the pass
+    (REACTION_TICKS), then runs at his read point."""
+    ball = state.ball
+    if not (isinstance(ball, BallInFlight) and ball.read is not None):
+        return state
+    read = ball.read
+    reacted = state.tick >= ball.launch_tick + REACTION_TICKS
+    players = tuple(replace(p, target=read.point if reacted else p.position)
+                    if p.id == read.defender else p for p in state.players)
+    return replace(state, players=players)
+
+
+def resolve_steal(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """At the read tick: in reach -> roll for the steal; out of reach -> the read just ends."""
+    ball = state.ball
+    if not (isinstance(ball, BallInFlight) and ball.read is not None
+            and state.tick >= ball.read.tick):
+        return state, []
+    read = ball.read
+    defender = state.player(read.defender)
+    state = replace(state, ball=replace(ball, read=None))
+    miss_by = defender.position.distance_to(ball_position(state)) - REACH
+    if miss_by > 0:
+        log.debug("tick %d: %s late on the lane by %.1f ft", state.tick, defender.id, miss_by)
+        return state, []
+    if rng.random() >= STEAL_CHANCE:
+        return state, [StealMissed(state.tick, defender.id)]
+    stolen = PassStolen(state.tick, defender.id, ball.passer)
+    state = new_possession(state, defender.team)
+    return state, [stolen, PossessionStarted(state.tick, str(state.offense), state.possession)]
+
+
+def jump_lane(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
+    """Attach a lane read to a pass launched this tick, if any defender can make one."""
+    ball = state.ball
+    if not (isinstance(ball, BallInFlight) and ball.launch_tick == state.tick):
+        return state, []
+    read = read_lane(state, ball, tick_hz)
+    if read is None:
+        return state, []
+    return replace(state, ball=replace(ball, read=read)), [LaneJumped(state.tick, read.defender)]

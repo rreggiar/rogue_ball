@@ -39,6 +39,15 @@ class BallHeld:
 
 
 @dataclass(frozen=True)
+class LaneRead:
+    """A defender jumping a pass: he heads for `point`, which the ball passes at `tick`."""
+
+    defender: str
+    point: Point
+    tick: int
+
+
+@dataclass(frozen=True)
 class BallInFlight:
     passer: str
     receiver: str
@@ -46,6 +55,7 @@ class BallInFlight:
     end: Point
     launch_tick: int
     arrival_tick: int
+    read: LaneRead | None = None
 
 
 @dataclass(frozen=True)

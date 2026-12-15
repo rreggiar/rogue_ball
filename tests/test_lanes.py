@@ -1,0 +1,81 @@
+import math
+import random
+from dataclasses import replace
+
+from rogue_ball.sim.commands import Pass
+from rogue_ball.sim.lanes import REACH, REACTION_TICKS, read_lane, travel_ticks
+from rogue_ball.sim.passing import launch_pass
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallInFlight, Team
+from rogue_ball.sim.step import TICK_HZ, step
+
+
+def launched(state, receiver):
+    state, _ = launch_pass(state, Pass("home-1", receiver), TICK_HZ)
+    return state
+
+
+def test_travel_ticks_matches_steering_profile():
+    p = five_out_vs_man().player("away-1")
+    assert travel_ticks(0.0, p, TICK_HZ) == 0.0
+    # long run: 16 ft/s top speed, 24 ft/s^2 -> d/v + v/a
+    assert math.isclose(travel_ticks(32.0, p, TICK_HZ), (2.0 + 16 / 24) * TICK_HZ)
+
+
+def test_skip_pass_over_a_sagging_wing_is_read():
+    state = launched(five_out_vs_man(), "home-4")
+    read = read_lane(state, state.ball, TICK_HZ)
+    assert read is not None and read.defender == "away-2"
+    assert state.ball.launch_tick + REACTION_TICKS <= read.tick < state.ball.arrival_tick
+
+
+def test_swing_pass_to_the_wing_is_safe():
+    state = launched(five_out_vs_man(), "home-2")
+    assert read_lane(state, state.ball, TICK_HZ) is None
+
+
+def test_defenders_who_cannot_see_the_passer_never_read():
+    state = five_out_vs_man()
+    passer = state.player("home-1").position
+    blind = replace(state, players=tuple(
+        replace(p, heading=p.position.angle_to(passer) + math.pi) if p.team is Team.AWAY else p
+        for p in state.players))
+    state = launched(blind, "home-4")
+    assert read_lane(state, state.ball, TICK_HZ) is None
+
+
+def play_out_skip(seed):
+    state, rng = five_out_vs_man(), random.Random(seed)
+    kinds = []
+    result = step(state, [Pass("home-1", "home-4")], rng)
+    for _ in range(40):
+        kinds += [e.kind for e in result.events]
+        if "PassCaught" in kinds or "PassStolen" in kinds:
+            return kinds, result.state
+        result = step(result.state, [], rng)
+    raise AssertionError(kinds)
+
+
+def test_jumped_skip_pass_is_stolen_or_gets_through():
+    outcomes = {}
+    for seed in range(20):
+        kinds, state = play_out_skip(seed)
+        assert kinds[:2] == ["PassStarted", "LaneJumped"]
+        if "PassStolen" in kinds:
+            assert kinds[-1] == "PossessionStarted" and state.offense is Team.AWAY
+            outcomes["stolen"] = True
+        else:
+            assert "StealMissed" in kinds and isinstance(state.ball, BallInFlight) is False
+            assert state.ball.holder == "home-4"
+            outcomes["missed"] = True
+    assert outcomes == {"stolen": True, "missed": True}
+
+
+def test_jumper_gets_within_reach_when_the_ball_arrives():
+    state, rng = five_out_vs_man(), random.Random(0)
+    state = step(state, [Pass("home-1", "home-4")], rng).state
+    read = state.ball.read
+    while state.tick < read.tick - 1:
+        state = step(state, [], rng).state
+    ball_at_read = read.point
+    assert state.player(read.defender).position.distance_to(ball_at_read) <= REACH + 1.0

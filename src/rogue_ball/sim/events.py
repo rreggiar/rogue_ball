@@ -36,6 +36,22 @@ class CutStarted(Event):
 
 
 @dataclass(frozen=True)
+class LaneJumped(Event):
+    defender: str
+
+
+@dataclass(frozen=True)
+class PassStolen(Event):
+    defender: str
+    passer: str
+
+
+@dataclass(frozen=True)
+class StealMissed(Event):
+    defender: str
+
+
+@dataclass(frozen=True)
 class PassCaught(Event):
     passer: str
     receiver: str

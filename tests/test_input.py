@@ -42,8 +42,8 @@ def test_pass_ignored_to_self_or_when_not_our_ball():
 def test_produced_pass_is_accepted_by_sim():
     state = five_out_vs_man()
     cmd = action_to_command(state, DEFAULT_KEYMAP["4"], Team.HOME)
-    (event,) = step(state, [cmd], random.Random(0)).events
-    assert event.kind == "PassStarted"
+    events = step(state, [cmd], random.Random(0)).events
+    assert events[0].kind == "PassStarted"  # a defender may also read it (LaneJumped)
 
 
 def test_s_shoots_only_with_our_ball():
