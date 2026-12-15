@@ -1,0 +1,30 @@
+import pytest
+
+from rogue_ball.clock import FixedStepClock
+
+
+def test_steps_match_elapsed_time():
+    clock = FixedStepClock(step_seconds=1 / 20)
+    total = sum(clock.advance(1 / 60) for _ in range(60 * 3))
+    assert total == 60
+
+
+def test_paused_clock_runs_no_steps_and_keeps_no_backlog():
+    clock = FixedStepClock(step_seconds=1 / 20)
+    clock.toggle_pause()
+    assert sum(clock.advance(1 / 60) for _ in range(60)) == 0
+    clock.toggle_pause()
+    assert clock.advance(0.0) == 0
+
+
+def test_backlog_is_capped():
+    clock = FixedStepClock(step_seconds=1 / 20, max_steps_per_frame=5)
+    assert clock.advance(10.0) == 5
+    assert clock.advance(0.0) == 0
+
+
+@pytest.mark.parametrize("elapsed", [0.0, 0.01, 0.049, 0.05, 0.07])
+def test_alpha_in_unit_interval(elapsed):
+    clock = FixedStepClock(step_seconds=1 / 20)
+    clock.advance(elapsed)
+    assert 0.0 <= clock.alpha < 1.0
