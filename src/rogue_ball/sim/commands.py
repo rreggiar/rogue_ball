@@ -29,6 +29,13 @@ class Drive(Command):
 
 
 @dataclass(frozen=True)
+class Cut(Command):
+    """An off-ball offensive player back-cuts to the rim, then returns to his spot."""
+
+    player: str
+
+
+@dataclass(frozen=True)
 class SetDefense(Command):
     """A team's defensive call; takes effect immediately and lasts until changed."""
 

@@ -3,6 +3,7 @@ import pytest
 from rogue_ball.playbyplay import describe, game_clock
 from rogue_ball.sim.events import (
     CommandRejected,
+    CutStarted,
     DefenseSet,
     DriveStarted,
     PassCaught,
@@ -23,6 +24,7 @@ def test_game_clock():
 @pytest.mark.parametrize("event, text", [
     (PassStarted(20, "home-1", "home-3", 24.0, 34), "00:01  home 1 passes to home 3"),
     (DriveStarted(20, "home-1", 8.2, 25.0), "00:01  home 1 drives"),
+    (CutStarted(20, "home-4"), "00:01  home 4 cuts backdoor"),
     (ShotMade(20, "away-2", 3, 3, 5), "00:01  away 2 scores 3: home 3, away 5"),
     (ShotMissed(20, "home-4"), "00:01  home 4 misses"),
     (Rebound(20, "away-5", False), "00:01  defensive rebound, away 5"),

@@ -31,6 +31,11 @@ class DriveStarted(Event):
 
 
 @dataclass(frozen=True)
+class CutStarted(Event):
+    player: str
+
+
+@dataclass(frozen=True)
 class PassCaught(Event):
     passer: str
     receiver: str
