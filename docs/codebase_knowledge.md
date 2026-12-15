@@ -112,7 +112,7 @@ trigger = {screen_set = 5}
 actions = [{do = "use_screen", role = 1}]
 ```
 
-Actions: `move`/`pop` (to = `[feet from rim, degrees]`, read with `spot_from_rim`, so a play runs at either end), `screen`, `use_screen` (go 6 ft past the screener), `roll` (to the rim; his defender keeps tracking him). A play only moves players. Commands are never blocked during a play. A bad file raises `PlayError` naming the file and `steps[i].actions[j]`.
+Actions: `move`/`pop` (to = `[feet from rim, degrees]`, read with `spot_from_rim`, so a play runs at either end; +90 is the attacker's right at both ends; or to = `{ slot = n }`, that slot's spot in the current alignment). A play called out of a "<name> left" set runs mirrored (`RunningPlay.hand` = −1: screen sides swap, angles negate). The other actions: `screen`, `use_screen` (go 6 ft past the screener), `roll` (to the rim; his defender keeps tracking him). A play only moves players. Commands are never blocked during a play. A bad file raises `PlayError` naming the file and `steps[i].actions[j]`.
 
 Playbook content is **not** on the tracer-bullet path; the first slice needs only one hard-coded action (a pass).
 

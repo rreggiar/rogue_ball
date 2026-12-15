@@ -236,6 +236,8 @@ Gameplay mechanics and fundamentals need a lot of fine-tuning before the gamepla
    - mirrored (left-side) variants;
    - play spots relative to the alignment;
    - more sets.
+
+   **Done 2026-12-15** (`feature/alignment-sets`; see the log).
 4. **The computer runs basic plays and chooses alignments**, through the same commands as the user.
 
 Then, not yet ordered:
@@ -565,3 +567,18 @@ containment effect was a flat rule. The user's rules:
   - **Spec change.** Four inbound tests asserted that the sim throws by itself. They now assert the autopilot's choice, and a new test asserts the sim alone never throws (it reaches five seconds). Two game-loop tests now supply the throw: the shooting test's `run_shot` (it hung without one) and the transition rush test's scripted user.
   - **Checked on the app path** (`inbounds/user_path.py`): opponent on autopilot, home commands only from `action_to_command`. Home's inbounder held the ball 2.05 s until key 1 threw it to the 1. `rogue-ball` starts and runs.
   - 370 tests pass.
+- 2026-12-15 — Alignments and sets (`feature/alignment-sets`; order item 3). A subagent is building order item 4 in parallel on `feature/computer-coach`.
+  - **Fix: spots keep the attacker's hand.** `spot_from_rim` mirrored the right end, so "R" spots stood on the attacker's left there, while screen sides (`screens.py`: heading − 90°) stayed on his right. Now +90 is the attacker's right at both ends (the ends are rotations of each other). No test depended on the old behaviour.
+  - **Left-hand sets.** `alignments.mirror` negates the angles. Every set whose mirror stands on other spots gets a twin named "<name> left": four out one in, single stack, mid screen, one three one, overload. Symmetric sets get none. `alignments.hand(name)` is −1 for a left set.
+  - **Plays run on the set's hand.** `RunningPlay.hand` is taken from the alignment at the call. Mirrored, a play swaps left/right screen sides and negates its spots. A play's own data never changes.
+  - **Spots relative to the set.** In a play file, `to = { slot = n }` means where slot n stands in the current alignment (`possession.slot_spot`). That spot is already on the set's hand, so it is not mirrored again.
+  - **More sets.** "box": 1 top, 2/3 elbows, 4/5 blocks. 18 names in all.
+  - **Spec change.** The alignment-search test expected "four" to match [four out one in, one four high, one four low]. "four out one in left" is now the second prefix match.
+  - **Checked on the app path** (`sets/app_keys.py`). The keys `a overload l ⏎` give `SetAlignment('overload left')`, and `/ spa 5 2` gives the spain call.
+    - The play runs with hand −1: the 5 screens on the left, and all five home players stand at y < rim.
+    - Screen set at 3.0 s, back screen at 6.0 s, play ended at 6.1 s; the handler came off to the left (y 17.1 vs rim 25).
+  - **Gaps.**
+    - No play file uses `{ slot = n }` yet.
+    - The AI's choice of set lands with item 4.
+    - Screen side is fixed by the set's hand, not by where the ball is.
+  - 385 tests pass, ruff clean.
