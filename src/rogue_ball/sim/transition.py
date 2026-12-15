@@ -18,7 +18,9 @@ The break defense call (`SetBreakDefense`) changes that. Normal is the above. Ge
 the defense sprints (`sprint_multiple`, as a pushing offense does) while in transition. Full-court
 press: while the ball is held in the offense's backcourt, the defender nearest it picks it
 up there, goal side, instead of waiting at half court; and while the outlet is on, the
-defender nearest the outlet man fronts him on the ball side. The rest get back as normal,
+defender nearest the outlet man fronts him on the ball side. After a make, the press
+starts on the throw-in: the defender nearest the inbound spot stands in bounds in front of
+the inbounder, and the next nearest fronts the receiver. The rest get back as normal,
 so a beaten press leaves fewer men back. Matchups are not changed: only where they stand.
 """
 
@@ -174,11 +176,15 @@ def _toward(start: Point, end: Point, gap: float) -> Point:
 def press_break(state: GameState) -> GameState:
     """A full-court press, while the ball is held in the offense's backcourt in transition:
     the nearest defender picks up the ball goal side; the nearest other defender fronts
-    the outlet man while the outlet is on. Runs after `get_back` and overrides it."""
+    the outlet man while the outlet is on. After a make it presses the throw-in
+    (`press_inbound`). Runs after `get_back` and overrides it."""
     defense = state.offense.opponent
     ball = state.ball
-    if not (state.transition and isinstance(ball, BallHeld)
-            and state.calls.break_defense(defense) is BreakDefense.PRESS):
+    if state.calls.break_defense(defense) is not BreakDefense.PRESS:
+        return state
+    if isinstance(ball, BallDead | BallOut):
+        return press_inbound(state)
+    if not (state.transition and isinstance(ball, BallHeld)):
         return state
     holder = state.player(ball.holder)
     if in_frontcourt(state, holder):
@@ -191,4 +197,19 @@ def press_break(state: GameState) -> GameState:
         rest = [d for d in defenders if d.id != on_ball.id]
         denier = min(rest, key=lambda d: d.position.distance_to(man.position))
         targets[denier.id] = _toward(man.position, holder.position, DENY_GAP)
+    return _retarget(state, targets, {})
+
+
+def press_inbound(state: GameState) -> GameState:
+    """Press the throw-in: the defender nearest the inbound spot stands in bounds in front
+    of it, PRESS_GAP toward the court; the nearest other defender fronts the receiver,
+    DENY_GAP off him toward the spot."""
+    ball = state.ball
+    defenders = list(state.team(state.offense.opponent))
+    on_ball = min(defenders, key=lambda d: d.position.distance_to(ball.spot))
+    receiver = state.player(ball.receiver)
+    rest = [d for d in defenders if d.id != on_ball.id]
+    denier = min(rest, key=lambda d: d.position.distance_to(receiver.position))
+    targets = {on_ball.id: _toward(ball.spot, state.basket, PRESS_GAP),
+               denier.id: _toward(receiver.position, ball.spot, DENY_GAP)}
     return _retarget(state, targets, {})

@@ -2,6 +2,8 @@ import math
 import random
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, Pass, SetInbounder, Shoot
@@ -18,8 +20,9 @@ from rogue_ball.sim.inbound import (
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallOut, Team
+from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallOut, BreakDefense, Team
 from rogue_ball.sim.step import TICK_HZ, step
+from rogue_ball.sim.transition import DENY_GAP, PRESS_GAP, press_break
 
 RIM = court.LEFT_RIM  # home scores here; away throws it in from behind this baseline
 
@@ -194,3 +197,28 @@ def test_five_seconds_turns_it_over_at_the_same_spot():
     assert isinstance(ball, BallOut) and ball.spot == spot and ball.since == state.tick
     assert ball.inbounder == nearest.id
     assert ball.receiver == ("home-2" if nearest.id == "home-1" else "home-1")
+
+
+def pressing(call):
+    """Away is out of bounds to throw it in; home's break call is `call`."""
+    state = out_of_bounds()
+    return replace(state, calls=state.calls.set_break_defense(Team.HOME, call))
+
+
+def test_the_press_guards_the_inbounder_and_fronts_the_receiver():
+    state = pressing(BreakDefense.PRESS)
+    spot, receiver = state.ball.spot, state.player("away-1").position
+    pressed = press_break(state)
+    by_spot = min(state.team(Team.HOME), key=lambda d: d.position.distance_to(spot))
+    guard = pressed.player(by_spot.id)
+    assert guard.target.distance_to(spot) == pytest.approx(PRESS_GAP)
+    assert 0.0 < guard.target.x < court.LENGTH  # in bounds, in front of him
+    fronting = [d for d in pressed.team(Team.HOME) if d.id != by_spot.id
+                and d.target.distance_to(receiver) == pytest.approx(DENY_GAP)]
+    assert len(fronting) == 1
+    assert fronting[0].target.distance_to(spot) < receiver.distance_to(spot)
+
+
+def test_without_the_press_the_throw_in_is_left_alone():
+    state = pressing(BreakDefense.NORMAL)
+    assert press_break(state) == state
