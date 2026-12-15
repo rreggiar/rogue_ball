@@ -18,6 +18,7 @@ from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.state import BallDead, BallInFlight, BallOut, GameState
 
 DROP_SECONDS = 0.8  # a ball falls the 10 ft from the rim to the floor in about 0.8 s
+REACH_SECONDS = 0.45  # by then it has fallen below 7 ft: in reach of a player under the rim
 PICKUP_RANGE = 1.5  # feet: the inbounder picks the ball up from this close
 SET_RANGE = 0.5  # feet: he throws it in once this close to his spot
 INBOUND_BEHIND = 2.0  # feet behind the baseline (within court.BASELINE_APRON)
@@ -59,9 +60,11 @@ def dead_ball(state: GameState, tick_hz: int) -> GameState:
 
 
 def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
-    """Pick the dead ball up once it is down; throw it in once out at the spot."""
+    """Take the dead ball once it is in reach (out of the net, or off the floor if the
+    inbounder is late); throw it in once out at the spot."""
     ball = state.ball
-    if isinstance(ball, BallDead) and state.tick >= ball.arrival_tick \
+    if isinstance(ball, BallDead) \
+            and state.tick >= ball.launch_tick + math.ceil(REACH_SECONDS * tick_hz) \
             and state.player(ball.inbounder).position.distance_to(ball.end) <= PICKUP_RANGE:
         return replace(state, ball=BallOut(ball.inbounder, ball.receiver, ball.spot)), []
     if isinstance(ball, BallOut) \

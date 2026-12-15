@@ -63,7 +63,7 @@ def test_crashing_wins_more_boards_and_leaves_fewer_back():
     seen = {}
     for glass in (Glass.CRASH, Glass.BACK):
         boards, men_back = Counter(), []
-        for seed in range(3):
+        for seed in range(6):  # 3 seeds swung the gap by ±0.05
             rng, state = random.Random(seed), five_out_vs_man()
             coaches = [*(DefensiveCoach(t) for t in Team),
                        *(OffensiveCoach(t, glass_weights={glass: 1.0}) for t in Team)]

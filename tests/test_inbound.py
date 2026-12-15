@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -5,7 +6,13 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, Pass, Shoot
 from rogue_ball.sim.events import CommandRejected, Inbounded, PassCaught
-from rogue_ball.sim.inbound import dead_ball, inbound_targets, meet_spot, resolve_inbound
+from rogue_ball.sim.inbound import (
+    REACH_SECONDS,
+    dead_ball,
+    inbound_targets,
+    meet_spot,
+    resolve_inbound,
+)
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallDead, BallHeld, BallOut, Team
@@ -39,13 +46,15 @@ def test_a_dead_ball_cannot_be_shot_passed_or_driven():
     assert sum(isinstance(e, CommandRejected) for e in events) == 3
 
 
-def test_the_pickup_waits_for_the_ball_to_come_down():
+def test_the_inbounder_takes_it_out_of_the_net_once_it_is_in_reach():
     state = made_basket()
     state = replace(state, players=tuple(replace(p, position=RIM) if p.id == "away-4" else p
                                          for p in state.players))
-    early, _ = resolve_inbound(replace(state, tick=state.ball.arrival_tick - 1), TICK_HZ)
-    down, _ = resolve_inbound(replace(state, tick=state.ball.arrival_tick), TICK_HZ)
-    assert isinstance(early.ball, BallDead) and isinstance(down.ball, BallOut)
+    reach = state.ball.launch_tick + math.ceil(REACH_SECONDS * TICK_HZ)
+    early, _ = resolve_inbound(replace(state, tick=reach - 1), TICK_HZ)
+    caught, _ = resolve_inbound(replace(state, tick=reach), TICK_HZ)
+    assert isinstance(early.ball, BallDead) and isinstance(caught.ball, BallOut)
+    assert reach < state.ball.arrival_tick  # before it reaches the floor
 
 
 def test_the_point_guard_comes_back_to_meet_the_ball():
