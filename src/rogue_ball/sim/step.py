@@ -13,6 +13,7 @@ from rogue_ball.sim.commands import (
     Pass,
     SetCoverage,
     SetDefense,
+    SetGlass,
     SetPressure,
     Shoot,
 )
@@ -27,6 +28,7 @@ from rogue_ball.sim.defense import (
 from rogue_ball.sim.driving import launch_cut, launch_drive
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
+from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
@@ -56,7 +58,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defender), steals, passes and shots resolve, a loose ball is rebounded, the called play takes its next step,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (a lane jumper chases, crashers go for a loose ball), players move, opponents in contact are pushed apart,
+    targets (a lane jumper chases, the shooting team crashes or gets back, crashers go
+    for a loose ball), players move, opponents in contact are pushed apart,
     players turn.
     """
     state = replace(state, tick=state.tick + 1)
@@ -79,6 +82,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_pressure_call(state, cmd)
         elif isinstance(cmd, SetCoverage):
             state, event = apply_coverage_call(state, cmd)
+        elif isinstance(cmd, SetGlass):
+            state, event = apply_glass_call(state, cmd)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
         else:
@@ -90,7 +95,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng, TICK_HZ)
     events.extend(shot_events)
-    state, board_events = resolve_rebound(state)
+    state, board_events = resolve_rebound(state, rng)
     events.extend(board_events)
     state, play_events = advance_play(state, TICK_HZ)
     events.extend(play_events)
@@ -100,6 +105,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         events.extend(phase_events)
     state = update_defense_targets(state)
     state = chase_lane(state)
+    state = send_to_glass(state)
     state = crash_boards(state)
     state = update_movement(state, DT)
     state = separate(state)

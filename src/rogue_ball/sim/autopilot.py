@@ -5,7 +5,8 @@ and only from the frontcourt) or passes to a random teammate, preferring one who
 same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
 has been brought up; the passing
-and shooting above carry on while it runs.
+and shooting above carry on while it runs. At the same moment it picks the glass call
+(crash or get back) by `glass_weights`.
 Defense: `DefensiveCoach` picks a scheme, a pressure and a screen coverage once at the start
 of each defensive possession.
 """
@@ -19,13 +20,14 @@ from rogue_ball.sim.commands import (
     Pass,
     SetCoverage,
     SetDefense,
+    SetGlass,
     SetPressure,
     Shoot,
 )
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
-from rogue_ball.sim.state import BallHeld, Coverage, GameState, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Glass, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ
 
 DECISION_EVERY = 30  # ticks
@@ -50,6 +52,7 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
 
 
 PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
+GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # placeholder
 
 
 @dataclass
@@ -60,6 +63,7 @@ class OffensiveCoach:
     team: Team
     play_rate: float = PLAY_RATE
     playbook: dict[str, Play] = field(default_factory=load_playbook)
+    glass_weights: dict[Glass, float] = field(default_factory=lambda: dict(GLASS_WEIGHTS))
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
@@ -68,9 +72,13 @@ class OffensiveCoach:
         if not settled(state):
             return []
         self.last_possession = state.possession
-        if not self.playbook or rng.random() >= self.play_rate:
-            return []
-        return [CallPlay(self.team, rng.choice(list(self.playbook.values())))]
+        calls: list[Command] = []
+        glass = _pick(self.glass_weights, rng)
+        if glass is not state.glass[self.team]:
+            calls.append(SetGlass(self.team, glass))
+        if self.playbook and rng.random() < self.play_rate:
+            calls.append(CallPlay(self.team, rng.choice(list(self.playbook.values()))))
+        return calls
 
 
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone

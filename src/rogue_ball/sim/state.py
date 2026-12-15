@@ -156,6 +156,32 @@ class Coverage(StrEnum):
     SWITCH = "switch"  # the two defenders swap men: no gap, but maybe a mismatch
 
 
+class Glass(StrEnum):
+    """What a team's players do when it shoots: chase the miss or get back on defense."""
+
+    CRASH = "crash the glass"
+    BALANCE = "balance the floor"
+    BACK = "get back"
+
+
+# (crashers, safeties) sent on the release: nearest the rim crash, farthest get back
+GLASS_SENDS = {Glass.CRASH: (4, 1), Glass.BALANCE: (2, 2), Glass.BACK: (0, 4)}
+
+
+@dataclass(frozen=True)
+class GlassCalls:
+    """Each team's glass call, used when it shoots."""
+
+    home: Glass = Glass.BALANCE
+    away: Glass = Glass.BALANCE
+
+    def __getitem__(self, team: Team) -> Glass:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, glass: Glass) -> "GlassCalls":
+        return replace(self, **{str(team): glass})
+
+
 PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85}
 
 
@@ -210,6 +236,7 @@ class GameState:
     score: Score = Score()
     possession: int = 1  # count of possessions so far, starting at 1
     calls: DefenseCalls = DefenseCalls()
+    glass: GlassCalls = GlassCalls()
     play: RunningPlay | None = None
 
     def player(self, player_id: str) -> Player:

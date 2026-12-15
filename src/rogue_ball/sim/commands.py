@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from rogue_ball.sim.plays import Play
-from rogue_ball.sim.state import Coverage, Pressure, Scheme, Team
+from rogue_ball.sim.state import Coverage, Glass, Pressure, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -58,6 +58,14 @@ class SetCoverage(Command):
 
     team: Team
     coverage: Coverage
+
+
+@dataclass(frozen=True)
+class SetGlass(Command):
+    """A team's glass call for when it shoots; lasts until changed."""
+
+    team: Team
+    glass: Glass
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ from rogue_ball.input import (
 from rogue_ball.options import (
     command_label,
     defense_options,
+    glass_options,
     hint_line,
     on_ball_options,
     play_options,
@@ -124,7 +125,8 @@ def main(argv: list[str] | None = None) -> None:
                 search = None  # the ball changed hands: no play to call
             options = (defense_options(state, keymap, USER_TEAM) if on_defense else
                        on_ball_options(state, keymap, USER_TEAM)
-                       + play_options(state, keymap, USER_TEAM))
+                       + play_options(state, keymap, USER_TEAM)
+                       + glass_options(state, keymap, USER_TEAM))
             title = "on defense" if on_defense else "on ball"
             if search is not None:
                 title, options = search_panel(search, DEFAULT_PLAYBOOK,

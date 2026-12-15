@@ -1,7 +1,7 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`) become sim commands via `action_to_command`;
+`CallPressure`, `CallCoverage`, `CallGlass`) become sim commands via `action_to_command`;
 app actions (`SearchPlays`, `TogglePause`, `Quit`) are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
@@ -20,11 +20,12 @@ from rogue_ball.sim.commands import (
     Pass,
     SetCoverage,
     SetDefense,
+    SetGlass,
     SetPressure,
     Shoot,
 )
 from rogue_ball.sim.plays import Play, load_playbook
-from rogue_ball.sim.state import BallHeld, Coverage, GameState, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Glass, Pressure, Scheme, Team
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +85,13 @@ class CallDefense:
 
 
 @dataclass(frozen=True)
+class CallGlass:
+    """Input action: what the user's team does when it shoots (crash or get back)."""
+
+    glass: Glass
+
+
+@dataclass(frozen=True)
 class SearchPlays:
     """App action: open the play search (see `play_search`)."""
 
@@ -99,7 +107,7 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
-             | CallCoverage)
+             | CallCoverage | CallGlass)
 AppAction = SearchPlays | TogglePause | Quit
 Action = SimAction | AppAction
 
@@ -118,6 +126,9 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "b": CallCoverage(Coverage.DROP),
     "h": CallCoverage(Coverage.HEDGE),
     "x": CallCoverage(Coverage.SWITCH),
+    "c": CallGlass(Glass.CRASH),
+    "v": CallGlass(Glass.BALANCE),
+    "g": CallGlass(Glass.BACK),
     "/": SearchPlays(),
     "space": TogglePause(),
     "escape": Quit(),
@@ -141,6 +152,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetDefense(user_team, action.scheme)
     if isinstance(action, CallPressure):
         return SetPressure(user_team, action.pressure)
+    if isinstance(action, CallGlass):
+        return SetGlass(user_team, action.glass)
     if isinstance(action, SendCut):
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None

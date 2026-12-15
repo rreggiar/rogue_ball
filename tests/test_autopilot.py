@@ -2,11 +2,11 @@ import random
 from collections import Counter
 
 from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, OffensiveCoach, run_offense
-from rogue_ball.sim.commands import CallPlay, SetCoverage, SetDefense, SetPressure
+from rogue_ball.sim.commands import CallPlay, SetCoverage, SetDefense, SetGlass, SetPressure
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Coverage, Pressure, Team
+from rogue_ball.sim.state import Coverage, Glass, Pressure, Team
 
 
 def test_coach_calls_once_per_own_defensive_possession():
@@ -50,12 +50,23 @@ def test_coach_calls_coverage_by_its_tendency():
     assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.HEDGE)]
 
 
+STAY_BALANCED = {Glass.BALANCE: 1.0}  # the starting call: the coach never changes it
+
+
 def test_offensive_coach_calls_one_play_per_own_possession():
     book = load_playbook()
-    coach, rng = OffensiveCoach(Team.HOME, play_rate=1.0), random.Random(0)
+    coach = OffensiveCoach(Team.HOME, play_rate=1.0, glass_weights=STAY_BALANCED)
+    rng = random.Random(0)
     state = five_out_vs_man(Team.HOME)
     (call,) = coach.call(state, rng)
     assert isinstance(call, CallPlay) and call.team is Team.HOME and call.play in book.values()
     assert coach.call(state, rng) == []  # same possession
     assert coach.call(change_possession(state, Team.AWAY, "away-1"), rng) == []  # on defense
-    assert OffensiveCoach(Team.HOME, play_rate=0.0).call(state, rng) == []
+    assert OffensiveCoach(Team.HOME, play_rate=0.0, glass_weights=STAY_BALANCED).call(
+        state, rng) == []
+
+
+def test_offensive_coach_calls_the_glass_by_its_tendency():
+    coach = OffensiveCoach(Team.HOME, play_rate=0.0, glass_weights={Glass.CRASH: 1.0})
+    assert coach.call(five_out_vs_man(Team.HOME), random.Random(0)) == [
+        SetGlass(Team.HOME, Glass.CRASH)]

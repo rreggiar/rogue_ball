@@ -2,10 +2,15 @@
 
 On a miss the ball comes off the rim toward a landing spot (BallLoose). Longer shots
 carom longer, and most go long: on through the rim, away from the shooter. Players near
-the spot crash it, and each team's nearest player always goes for it. Once the ball is
-down, the closest player within GRAB_RANGE gets it, a long reach counting as being
-closer. Nobody boxes out by rule: bodies (contact) do it, so a defender between his man
-and the ball keeps him off it.
+the spot crash it, and each team's nearest player always goes for it.
+
+Once the ball is down and someone is within GRAB_RANGE of it, the board is rolled among
+everyone within CONTEST_RANGE. Each contender's weight halves every DIST_HALF feet of grab
+distance (a long reach counts as being closer). A defender's weight is multiplied by
+DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot. That
+edge is calibrated so a balanced glass call gives about a quarter of misses back to the
+offense, as in the NBA. Statistics rather than a footrace: a pure race made one early
+crasher win a third of all misses.
 
 An offensive rebound keeps the possession and the rest of the offense spreads out again;
 a defensive rebound changes possession where the rebounder stands.
@@ -27,7 +32,10 @@ CAROM_SPREAD = 1.0  # radians: sd of the carom's direction around the long side
 CAROM_HANG = 0.4  # seconds off the rim before it comes down, on top of distance / speed
 CAROM_SPEED = 20.0  # feet per second
 CRASH_RANGE = 15.0  # feet from the landing spot: players this close crash it
-GRAB_RANGE = 2.5  # feet: an average-reach player this close to the ball gets it
+GRAB_RANGE = 2.5  # feet: once an average-reach player is this close, the board is decided
+CONTEST_RANGE = 6.0  # feet: grab distance within which a player is in the roll
+DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight
+DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> ~25% ORB
 REACH_GAIN = 1.0  # feet of grab distance per foot of reach over average
 AVERAGE_REACH = Body().reach
 EDGE = 1.0  # feet: a carom stays this far inside the lines
@@ -69,15 +77,23 @@ def crash_boards(state: GameState) -> GameState:
     return replace(state, players=players)
 
 
-def resolve_rebound(state: GameState) -> tuple[GameState, list[Event]]:
-    """Once the ball is down, the closest player within GRAB_RANGE gets it."""
+def board_weight(state: GameState, p: Player, spot: Point) -> float:
+    """How strongly `p` contends for a ball at `spot` (relative; see the module notes)."""
+    weight = 0.5 ** (grab_distance(p, spot) / DIST_HALF)
+    return weight if p.team is state.offense else weight * DEFENSIVE_EDGE
+
+
+def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """Once the ball is down and someone is within GRAB_RANGE, roll the board among
+    everyone within CONTEST_RANGE."""
     ball = state.ball
     if not (isinstance(ball, BallLoose) and state.tick >= ball.arrival_tick):
         return state, []
-    close = [p for p in state.players if grab_distance(p, ball.end) <= GRAB_RANGE]
-    if not close:
+    if not any(grab_distance(p, ball.end) <= GRAB_RANGE for p in state.players):
         return state, []
-    rebounder = min(close, key=lambda p: grab_distance(p, ball.end))
+    contenders = [p for p in state.players if grab_distance(p, ball.end) <= CONTEST_RANGE]
+    weights = [board_weight(state, p, ball.end) for p in contenders]
+    rebounder = rng.choices(contenders, weights=weights)[0]
     offensive = rebounder.team is state.offense
     events: list[Event] = [Rebound(state.tick, rebounder.id, offensive)]
     if offensive:

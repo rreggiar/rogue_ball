@@ -7,6 +7,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.events import PossessionStarted, Rebound
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.rebounding import (
+    CONTEST_RANGE,
     EDGE,
     GRAB_RANGE,
     carom,
@@ -59,22 +60,45 @@ def test_caroms_stay_on_the_floor():
 def test_a_ball_nobody_reaches_stays_loose():
     spot = Point(12.0, 25.0)
     state = loose_at(place(five_out_vs_man(), home_2=Point(spot.x + GRAB_RANGE + 2, 25.0)), spot)
-    after, events = resolve_rebound(state)
+    after, events = resolve_rebound(state, random.Random(0))
     assert events == [] and after.ball == state.ball
 
 
 def test_the_ball_is_not_taken_before_it_comes_down():
     spot = Point(12.0, 25.0)
     state = loose_at(place(five_out_vs_man(), away_2=spot), spot, down_at=5)
-    assert resolve_rebound(state) == (state, [])
+    assert resolve_rebound(state, random.Random(0)) == (state, [])
 
 
-def test_reach_wins_a_tie():
+def board_share(state, spot, player, rolls=2000):
+    """How often `player` gets a ball lying at `spot`."""
+    rng, state = random.Random(0), loose_at(state, spot)
+    return sum(resolve_rebound(state, rng)[1][0].player == player for _ in range(rolls)) / rolls
+
+
+def test_reach_and_being_closer_win_more_boards():
     spot = Point(12.0, 25.0)
-    state = place(five_out_vs_man(), home_1=Point(spot.x + 1.5, 25.0),
-                  away_5=Point(spot.x - 1.5, 25.0))  # same distance; the big reaches further
-    _, events = resolve_rebound(loose_at(state, spot))
-    assert events[0] == Rebound(0, "away-5", False)
+    # teammates, so only reach and distance differ
+    tie = place(five_out_vs_man(), home_5=Point(spot.x + 1.5, 25.0),
+                home_1=Point(spot.x - 1.5, 25.0))  # same distance; the big reaches further
+    assert board_share(tie, spot, "home-5") > 0.6
+    nearer = place(five_out_vs_man(), home_1=Point(spot.x + 1.0, 25.0),
+                   home_5=Point(spot.x - 4.0, 25.0))
+    assert board_share(nearer, spot, "home-1") > 0.6
+
+
+def test_the_defense_wins_an_even_board_more_often():
+    spot = Point(12.0, 25.0)
+    even = place(five_out_vs_man(), home_5=Point(spot.x + 1.5, 25.0),
+                 away_5=Point(spot.x - 1.5, 25.0))
+    assert board_share(even, spot, "away-5") > 0.6
+
+
+def test_a_player_out_of_contest_range_has_no_chance():
+    spot = Point(12.0, 25.0)
+    state = place(five_out_vs_man(), home_5=Point(spot.x + 1.0, 25.0),
+                  away_5=Point(spot.x - CONTEST_RANGE - 1.0, 25.0))
+    assert board_share(state, spot, "home-5", rolls=200) == 1.0
 
 
 def test_everyone_near_crashes_and_each_team_sends_its_nearest():
@@ -91,7 +115,7 @@ def test_everyone_near_crashes_and_each_team_sends_its_nearest():
 def test_an_offensive_rebound_keeps_the_ball_and_the_rest_spread_out():
     spot = Point(12.0, 25.0)
     state = loose_at(place(five_out_vs_man(), home_5=spot), spot)
-    after, events = resolve_rebound(state)
+    after, events = resolve_rebound(state, random.Random(0))
     assert events == [Rebound(0, "home-5", True)]
     assert after.ball == BallHeld("home-5") and after.possession == state.possession
     assert after.player("home-2").target == spot_for(after.player("home-2"))
@@ -100,7 +124,7 @@ def test_an_offensive_rebound_keeps_the_ball_and_the_rest_spread_out():
 def test_a_defensive_rebound_changes_possession_where_he_stands():
     spot = Point(12.0, 25.0)
     state = loose_at(place(five_out_vs_man(), away_5=spot), spot)
-    after, events = resolve_rebound(state)
+    after, events = resolve_rebound(state, random.Random(0))
     assert [type(e) for e in events] == [Rebound, PossessionStarted]
     assert after.offense is Team.AWAY and after.ball == BallHeld("away-5")
     assert after.player("away-5").position == spot

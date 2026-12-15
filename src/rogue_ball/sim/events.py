@@ -149,6 +149,12 @@ class PressureSet(Event):
 
 
 @dataclass(frozen=True)
+class GlassSet(Event):
+    team: str
+    glass: str
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str
