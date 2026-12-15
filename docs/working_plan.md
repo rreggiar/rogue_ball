@@ -767,3 +767,15 @@ containment effect was a flat rule. The user's rules:
     - Free half-court offensive player-ticks spent still and > 4 ft from every spot: 16.1% → 6.2%.
     - PPP over 40 seeds: 1.091 → 1.084 (noise).
   - 428 tests pass, ruff clean.
+- 2026-12-15 — The computer learns in the game (`feature/computer-learns`, built by a subagent in its own worktree, rebased onto main after the spacing change).
+  - **Scout.** `Computer` owns a `Scout` that scores each possession by expected points (Σ p(make) × value, from `shot_odds`) and files it under the calls in force: alignment, pace and play on offense; scheme, pressure, coverage and break call on defense.
+  - **Lean.** Each call's weight is its old roster/coach weight × e^(±40 × (call mean − team mean)), with both means shrunk by 36 possessions. With no record the weights are the old ones. Glass is not learned.
+  - **Press.** It now reads who picks up the ball and who handles it (`press_matchup`).
+  - **Numbers attack.** With more attackers than defenders in the break, the holder decides every 4 ticks.
+  - **Spec change.** `test_glass` crash/back trade now uses 12 seeds and bars of 0.10 (boards) and 0.5 (men back). Break shots cut the men-back gap from 1.43 to 0.95.
+  - **Measured.** Learner against old weights, net xPPP per possession (se): sampled rosters at 40 min +0.017 (0.011), 45 of 80 games won; bigs at 40 min +0.128 (0.010), with +0.106 of that from the numbers attack.
+  - **Rebase conflict.** `DRIVE_FROM` keeps main's 6.0, and `NUMBERS_EVERY` was added.
+  - **Watch.**
+    - One game's possessions can't rank 13 alignments (spread about 0.1 xPPP).
+    - Zone use rose although zone allowed more.
+  - 434 tests pass, ruff clean.
