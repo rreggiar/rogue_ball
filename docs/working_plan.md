@@ -582,3 +582,21 @@ containment effect was a flat rule. The user's rules:
     - The AI's choice of set lands with item 4.
     - Screen side is fixed by the set's hand, not by where the ball is.
   - 385 tests pass, ruff clean.
+- 2026-12-15 — Plays out of the set (`feature/set-plays`).
+  - **Two new plays, both using `{ slot = n }`.**
+    - **pick and pop:** the 4 screens and pops to slot 1's spot.
+    - **horns:** the 4 takes the left elbow and the 5 screens. On the roll, the 4 pops to slot 1's spot.
+    - Out of "four out one in left" and "five out", the popper ends on that set's slot 1 spot (test). Driven through the keys `/ pick 4` and `/ ho 5` (`sets/app_keys_plays.py`).
+  - **Spec change: the rush test now runs 12 seeds in a process pool** (it ran 3). The coach draws plays at random from the book, so new plays shift the rng stream. On seeds 0–2 the mean contest became 4.33 ft (limit 4.2), with 28 contests (limit > 30). Twelve seeds give 187 contests at 3.59 ft (184 at 3.45 ft with the old book), so both thresholds are unchanged.
+  - **Spec change: playbook content.** Four tests list the shipped plays (plays, play search, cli). They now include the two new plays.
+  - **Measured.** Pts/poss by the play called, seeds 0–39 × 10 min, sampled rosters (`sets/per_play.py`):
+
+    | play | poss | pts/poss |
+    |---|---|---|
+    | none | 1296 | 0.965 |
+    | high pick and roll | 280 | 1.129 |
+    | pick and pop | 258 | 0.996 |
+    | spain pick and roll | 258 | 0.922 |
+    | horns | 236 | 1.017 |
+
+  - 389 tests pass, ruff clean.
