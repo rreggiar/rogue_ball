@@ -43,7 +43,7 @@ src/rogue_ball/
     glass.py      crash or get back: crashers in, safeties back on the release
     transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches); break call (`SetBreakDefense`): get back sprints, press picks up the ball goal side and fronts the outlet
     onball.py     on-ball duel: contain / strip / beaten; calls set incidence, profiles set odds and the contain pace
-    inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`) steps out; the throw-in is a pass (number keys, or the default to the open receiver)
+    inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`, key i) steps out; the throw-in is a pass (number keys, or the default to the open receiver); five-second count (`FiveSeconds`)
     alignments.py offensive alignments: 12 basic sets (hooptactics) as polar spots per slot; five out is the default
     breaks.py     getting the ball up after a change of hands: the 1's outlet run (`outlet_targets`), pace call (`SetPace` push/pull; push sprints and fills lanes, `fill_lanes`), numbers read (`numbers`)
     possession.py change possession in place (no teleport), alignment spot per slot (`spot_for`), `SetAlignment`, frontcourt / settled; starts transition
@@ -230,6 +230,8 @@ Gameplay mechanics and fundamentals need a lot of fine-tuning before the gamepla
    - a key for the inbounder;
    - defenses can press the throw-in;
    - a 5-second count.
+
+   **Done 2026-12-15** (`feature/inbounds`; see the log).
 3. **Alignments and sets:**
    - mirrored (left-side) variants;
    - play spots relative to the alignment;
@@ -529,3 +531,25 @@ containment effect was a flat rule. The user's rules:
     - Team identity needs correlated ratings (item 7), not independent draws.
     - The autopilot ignores ratings when choosing who shoots; the AI step should use them.
     - Discipline does not yet drive lane jumps.
+- 2026-12-15 — Inbounds (`feature/inbounds`, from main). The three items from the order, one commit each.
+  - **Inbounder key.** `i` cycles the user's inbounder: default (nearest the rim, not the 1), then slots 1, 2, 3, 4, 5, then default again. The panel shows "inbounder: N (cycle)" on offense and defense. The choice takes effect at the next make.
+  - **Five-second count.** `BallOut.since` is the tick the inbounder got the ball (the rule: from when the ball is at his disposal, not when he reaches his spot).
+    - At 5 s without a throw it is a turnover (`FiveSeconds`; the CLI counts it). The other team takes it out at the same spot: their player nearest it inbounds to their 1 (the 2 if the 1 is nearest).
+    - The panel shows "count: N s left" above the throw-in choices.
+    - Left alone, the inbounder throws to the first open man once the receiver is at his spot. With nobody open he now waits; at 4 s he throws to the first open man, else to the receiver anyway. Before, he threw to the receiver at once.
+    - **Spec change:** the inbound-panel test now expects the count line first, then the same four throw-ins.
+  - **Press the throw-in.** The full-court press call (`o`) now starts on the dead ball. The defender nearest the inbound spot stands 3 ft in front of it, in bounds. The next nearest fronts the receiver 3 ft off him, ball side. Both reuse the press geometry (`PRESS_GAP`, `DENY_GAP`). Steals come through the existing lane reads (awareness, hands vs passing, length), so the call sets incidence and profiles set success.
+  - **Measured.** Home's break call, away's throw-ins after a home make, seeds 0–29 × 10 min (`inbounds/press_inbounds.py`):
+
+    | home's call | throw-ins | stolen | five seconds | make to throw (median / p90) | away pts/poss after a make |
+    |---|---|---|---|---|---|
+    | normal | 322 | 0.0% | 0.0% | 1.9 s / 2.9 s | 1.028 |
+    | press | 326 | 2.1% | 0.0% | 2.1 s / 3.3 s | 1.000 |
+
+    The pts/poss gap is within noise (n ≈ 325 each).
+  - **Visual check.** Frames rendered with `draw_frame` (`inbounds/frames.py`): with the inbounder set, the pressing defender is in front of him, a defender is between the ball and the 1, and the panel shows the count and a lane risk on every throw-in.
+  - **Gaps.**
+    - The autopilot never reaches five seconds: it forces the throw at 4 s. Only a user who holds the ball, or an inbounder who is slow to his spot, gets called.
+    - The press guards the inbounder only by position (his lane reads). There is no reach or deflection at the passer, and no lob over the top.
+    - The coaches never call the press; the computer's play (order item 4) should.
+  - 368 tests pass, ruff clean.
