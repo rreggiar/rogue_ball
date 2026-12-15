@@ -1,9 +1,10 @@
 """Runs the offense's called play, one step at a time, by moving players.
 
 Roles are cast when the play is called: role 1 is the ball handler (the receiver if a
-pass is in the air), and whoever's slot he leaves takes his role; everyone else plays his
-own slot. So a pick and roll always screens for the man with the ball. The cast holds
-until the play ends.
+pass is in the air), and the caller's chosen screeners take the play's screener roles in
+order. Every other role goes to its own slot if that player is free, else to whoever is
+left. So a pick and roll always screens for the man with the ball. The cast holds until
+the play ends.
 
 A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
 is set, `screen_used` once the player he screens for has come level with him (no farther
@@ -33,24 +34,48 @@ PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
 def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
     if cmd.team is not state.offense:
         return state, CommandRejected(state.tick, repr(cmd), "only the offense calls plays")
+    roles = cmd.play.screener_roles
+    handler = _handler(state)
+    if cmd.screeners and (len(cmd.screeners) != len(roles)
+                          or len(set(cmd.screeners)) != len(cmd.screeners)
+                          or handler in cmd.screeners
+                          or any(state.player(s).team is not cmd.team for s in cmd.screeners)):
+        return state, CommandRejected(
+            state.tick, repr(cmd), f"needs {len(roles)} different screeners, not the handler")
     for p in state.team(state.offense):
         if p.screen_for is not None:
             state = end_screen(state, p.id)
-    running = RunningPlay(cmd.play, index=0, step_tick=state.tick, cast=cast(state))
+    chosen = dict(zip(roles, cmd.screeners, strict=False))
+    running = RunningPlay(cmd.play, index=0, step_tick=state.tick,
+                          cast=cast(state, chosen))
     log.debug("%s cast %s", cmd.play.name, running.cast)
     return replace(state, play=running), PlayCalled(state.tick, str(cmd.team), cmd.play.name)
 
 
-def cast(state: GameState) -> tuple[str, ...]:
-    """Player ids for roles 1-5: the handler is role 1 and swaps roles with slot 1."""
-    ids = [f"{state.offense}-{slot}" for slot in range(1, 6)]
+def _handler(state: GameState) -> str | None:
     ball = state.ball
-    handler = (ball.holder if isinstance(ball, BallHeld)
-               else ball.receiver if isinstance(ball, BallInFlight) else None)
-    if handler in ids:
-        i = ids.index(handler)
-        ids[0], ids[i] = ids[i], ids[0]
-    return tuple(ids)
+    return (ball.holder if isinstance(ball, BallHeld)
+            else ball.receiver if isinstance(ball, BallInFlight) else None)
+
+
+def cast(state: GameState, chosen: dict[int, str] | None = None) -> tuple[str, ...]:
+    """Player ids for roles 1-5: the handler in role 1, `chosen` (role -> id) next, then
+    every other role to its own slot if free, else to the first player left."""
+    roles: dict[int, str] = dict(chosen or {})
+    handler = _handler(state)
+    if handler is not None and handler.startswith(f"{state.offense}-"):
+        roles[1] = handler
+    free = [f"{state.offense}-{slot}" for slot in range(1, 6)]
+    free = [pid for pid in free if pid not in roles.values()]
+    for role in range(1, 6):
+        own = f"{state.offense}-{role}"
+        if role not in roles and own in free:
+            roles[role] = own
+            free.remove(own)
+    for role in range(1, 6):
+        if role not in roles:
+            roles[role] = free.pop(0)
+    return tuple(roles[r] for r in range(1, 6))
 
 
 def _role_id(state: GameState, role: int) -> str:

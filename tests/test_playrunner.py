@@ -170,3 +170,31 @@ def test_a_pass_in_the_air_casts_its_receiver_as_the_handler():
                     [Pass("home-1", "home-2"), CallPlay(Team.HOME, HIGH)])
     assert state.play.cast[0] == "home-2"
     assert state.player("home-5").screen_for == "home-2"
+
+
+def test_plays_know_their_screener_roles():
+    assert HIGH.screener_roles == (5,)
+    assert SPAIN.screener_roles == (5, 2)
+
+
+def test_the_caller_picks_the_screener():
+    state, _ = _run(five_out_vs_man(), random.Random(0), 1,
+                    [CallPlay(Team.HOME, HIGH, screeners=("home-4",))])
+    assert state.play.cast == ("home-1", "home-2", "home-3", "home-5", "home-4")
+    assert state.player("home-4").screen_for == "home-1"
+
+
+def test_spain_takes_a_screener_and_a_back_screener():
+    state = _holding(five_out_vs_man(), "home-2")
+    state, _ = _run(state, random.Random(0), 1,
+                    [CallPlay(Team.HOME, SPAIN, screeners=("home-4", "home-3"))])
+    assert state.play.cast[0] == "home-2"
+    assert state.play.cast[4] == "home-4" and state.play.cast[1] == "home-3"
+    assert sorted(state.play.cast) == [f"home-{n}" for n in range(1, 6)]
+
+
+@pytest.mark.parametrize("screeners", [("home-1",), ("home-4", "home-3"), ("away-5",)])
+def test_a_screener_pick_that_does_not_fit_is_rejected(screeners):
+    result = step(five_out_vs_man(), [CallPlay(Team.HOME, HIGH, screeners=screeners)],
+                  random.Random(0))
+    assert result.events[0].kind == "CommandRejected" and result.state.play is None

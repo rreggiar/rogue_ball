@@ -63,7 +63,9 @@ class SetCoverage(Command):
 @dataclass(frozen=True)
 class CallPlay(Command):
     """The offense starts a play; it replaces any play in progress. Passing, shooting
-    and driving stay available throughout."""
+    and driving stay available throughout. `screeners` (player ids) fill the play's
+    screener roles in order; empty leaves every role to its own slot."""
 
     team: Team
     play: Play
+    screeners: tuple[str, ...] = ()

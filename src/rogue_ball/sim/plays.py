@@ -62,6 +62,16 @@ class Play:
     name: str
     steps: tuple[Step, ...]
 
+    @property
+    def screener_roles(self) -> tuple[int, ...]:
+        """Roles that set a screen, in the order the play first uses them."""
+        roles: list[int] = []
+        for step in self.steps:
+            for action in step.actions:
+                if action.do == "screen" and action.role not in roles:
+                    roles.append(action.role)
+        return tuple(roles)
+
 
 def _role(value, where: str) -> int:
     if not isinstance(value, int) or value not in ROLES:
