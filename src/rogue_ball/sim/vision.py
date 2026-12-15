@@ -4,10 +4,18 @@ import math
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import GameState, Player, Scheme
 
 VISION_HALF_ANGLE = math.radians(75)  # 150 deg of useful view
-GLANCE_AFTER_TICKS = 15  # 0.75 s at 20 Hz: a defender who lost his man turns to find him
+GLANCE_AFTER_TICKS = 15  # 0.75 s at 20 Hz: an average defender who lost his man turns to find him
+AWARENESS_K = 1.0  # glance: 0.6x to 1.6x GLANCE_AFTER_TICKS across the rating range
+
+
+def glance_after(player: Player) -> int:
+    """Ticks without seeing his man before this defender turns to find him: sooner the more
+    aware he is (the back-cut window)."""
+    return max(1, round(GLANCE_AFTER_TICKS / tilt(player.profile.awareness, AWARENESS_K)))
 
 
 def bearing_off(player: Player, point: Point) -> float:

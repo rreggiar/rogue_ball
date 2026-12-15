@@ -73,3 +73,34 @@ def test_back_cut_loses_the_ball_watcher_until_he_glances():
     assert max(gaps[:lost + 10]) > 6.0  # the cutter came open while he was lost
     found = next(i for i in range(lost, len(unseen)) if unseen[i] == 0)  # the glance finds him
     assert min(gaps[found:]) < gaps[found]  # and he recovers toward his man
+
+
+def _back_cut_gap(awareness: float) -> float:
+    """How open the wing's back cut gets against a ball-watcher of this awareness."""
+    import random
+
+    from rogue_ball.sim.step import step
+
+    state, rng = five_out_vs_man(), random.Random(0)
+    state = replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, awareness=awareness)) if p.id == "away-2" else p
+        for p in state.players))
+    for _ in range(40):
+        state = step(state, [], rng).state
+    cut = Point(8.25, 28)
+    state = replace(state, players=tuple(replace(p, target=cut) if p.id == "home-2" else p
+                                         for p in state.players))
+    gaps = []
+    for _ in range(60):
+        state = step(state, [], rng).state
+        gaps.append(state.player("away-2").position.distance_to(state.player("home-2").position))
+    return max(gaps)
+
+
+def test_an_aware_defender_glances_sooner_and_gives_the_cutter_less():
+    from rogue_ball.sim.vision import GLANCE_AFTER_TICKS, glance_after
+
+    p = five_out_vs_man().player("away-2")
+    assert glance_after(p) == GLANCE_AFTER_TICKS
+    assert glance_after(replace(p, profile=replace(p.profile, awareness=1.0))) < GLANCE_AFTER_TICKS
+    assert _back_cut_gap(1.0) < _back_cut_gap(0.5) < _back_cut_gap(0.0)
