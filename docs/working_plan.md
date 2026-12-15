@@ -218,9 +218,46 @@ Each step is small, has a test that runs, and ends with a commit.
    | CP6 | Breaks and early offense. The rebounder outlets to the point guard. Push or pull it out (an offensive call). Numbers reads (2-on-1, 3-on-2) give the handler drive and pass options. A drag screen is a play called in transition that flows into the half-court sets. | tests: an outlet goes to slot 1; a pushed 2-on-1 produces a better shot than pulling it out; the drag play runs from the backcourt |
    | CP7 | Re-measure (pace in possessions per 10 min, offensive rebound %, PPP in transition vs half court) and a full-court visual check with the camera. | CLI evidence + screenshots in the log |
 
+### Order from here (user's direction, 2026-12-15)
+
+Gameplay mechanics and fundamentals need a lot of fine-tuning before the gameplay loop. After that, the computer's play (AI) will probably take the most time. Coaches are a layer on top of the mechanics. The roguelite steers those mechanics toward a specific gameplay loop. For now the order is:
+
+1. **CP6: breaks and early offense** (detailed below). CP7's measurements become its closing check.
+2. **Inbounds:**
+   - a key for the inbounder;
+   - defenses can press the throw-in;
+   - a 5-second count.
+3. **Alignments and sets:**
+   - mirrored (left-side) variants;
+   - play spots relative to the alignment;
+   - more sets.
+4. **The computer runs basic plays and chooses alignments**, through the same commands as the user.
+
+Then, not yet ordered:
+- more fine-tuning of mechanics and fundamentals;
+- the AI;
+- the player model (item 7);
+- coaches (item 8);
+- the roguelite loop (item 9).
+
+#### CP6 in detail (`feature/breaks`, proposed; to review before code)
+
+A break stays decisions-only. The outlet and the throw-ahead are passes. Push or pull is a standing offensive call (like glass). The numbers read is information in the panel, not an automatic action.
+
+| # | step | test / verification |
+|---|---|---|
+| B1 | Outlet. After a defensive rebound, the point guard (or the 2, if the 1 rebounded) releases to an outlet spot on the rebound side: free-throw line extended, near the sideline. The panel lists "outlet to N". The autopilot outlets when the lane is clear. | tests: after a defensive rebound the 1 heads for the outlet spot; the 2 goes if the 1 rebounded; the autopilot outlet reaches the 1 |
+| B2 | Push or pull: `SetPace(team, push or pull)`, a standing call. Push: the wings sprint wide lanes to the corners, the 4 or 5 runs to the rim, the trailer follows, and the handler is free to go. Pull (today's behaviour): everyone walks into the alignment. Keys, panel line, event, play-by-play. | tests: push brings the ball and the runners into the frontcourt sooner than pull; pull is unchanged from today |
+| B3 | Numbers read. Count attackers and defenders ahead of the ball: neither behind the ball, both within reach of the rim end. Show "3 on 2" in the panel while in transition. Drive, pass and shoot stay the user's call. | tests: scripted 2-on-1 and 3-on-2 read correctly; no read in the half court |
+| B4 | Drag screen. A TOML play callable in transition: the trailer screens the ball handler above the arc. When it ends, players flow into the alignment. A play ending in transition sends its free players to their alignment spots. | tests: the drag runs from the backcourt; afterwards players reach their alignment spots |
+| B5 | Measure (folds in CP7). Over many seeds, compare PPP in transition vs the half court and pushed vs pulled. Also: pace (possessions per 10 min), offensive rebound %, and the corner-three lead from the CP5 follow-up. Retune only where a band breaks. | CLI evidence in the log |
+| B6 | Visual check: an outlet and a push into a 3-on-2, and a drag screen. | screenshots + event log |
+
+### Later items (numbering kept)
+
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
-8. **Coach, playbook modifiers, team priorities.**
-9. **Roguelite meta-loop:** design deferred.
+8. **Coaches**, a layer on top of the mechanics: playbook modifiers, team priorities.
+9. **Roguelite meta-loop:** conducts the mechanics toward a specific gameplay loop; design deferred.
 
 ## 5. risks / watch items
 
