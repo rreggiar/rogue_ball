@@ -32,8 +32,11 @@ class IsoProjection:
         span_x = court.LENGTH + court.WIDTH  # diamond width in feet-units
         span_y = (court.LENGTH + court.WIDTH) / 2
         scale = min((width - 2 * margin) / span_x, (height - 2 * margin) / span_y)
-        centre = Point(court.LENGTH / 2, court.WIDTH / 2)
-        # place the court centre at the window centre
+        return cls.centred_on(Point(court.LENGTH / 2, court.WIDTH / 2), scale, width, height)
+
+    @classmethod
+    def centred_on(cls, centre: Point, scale: float, width: int, height: int) -> "IsoProjection":
+        """Projection at `scale` that puts court point `centre` at the window centre."""
         cx = (centre.x + centre.y) * scale
         cy = (centre.x - centre.y) * scale / 2
         return cls(scale=scale, origin_x=width / 2 - cx, origin_y=height / 2 - cy)

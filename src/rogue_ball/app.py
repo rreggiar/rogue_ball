@@ -18,8 +18,8 @@ from rogue_ball.options import (
     play_options,
 )
 from rogue_ball.playbyplay import describe
+from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
-from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
@@ -47,12 +47,12 @@ def main(argv: list[str] | None = None) -> None:
     screen = pygame.display.set_mode(WINDOW)
     pygame.display.set_caption("rogue_ball")
     font = pygame.font.Font(None, 22)
-    proj = IsoProjection.fit(*WINDOW)
     frame_clock = pygame.time.Clock()
     sim_clock = FixedStepClock(step_seconds=DT)
 
     rng = random.Random(args.seed)
     state = prev = five_out_vs_man()
+    camera = Camera(look_at(state))
     pending: list[Command] = []
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
@@ -105,7 +105,9 @@ def main(argv: list[str] | None = None) -> None:
                       title="on defense" if on_defense else "on ball",
                       queued=[command_label(c) for c in pending],
                       feed=list(feed), hint=hint_line(keymap))
-            draw_frame(screen, proj, font, prev, state, sim_clock.alpha, sim_clock.paused, hud)
+            camera = camera.follow(look_at(state), elapsed)
+            draw_frame(screen, camera.projection(*WINDOW), font, prev, state, sim_clock.alpha,
+                       sim_clock.paused, hud)
             pygame.display.flip()
 
             frames += 1
