@@ -42,9 +42,13 @@ FIVE_OUT = ALIGNMENTS[DEFAULT_ALIGNMENT]
 
 
 def spot_from_rim(rim: Point, distance: float, angle_deg: float) -> Point:
+    """A spot `distance` feet out from `rim` at `angle_deg`: 0 toward half court, +90 the
+    attacker's right as he faces the rim. The ends are rotations of each other (not
+    mirror images), so a spot is on the same hand at either end."""
     toward_center = 1.0 if rim.x < court.HALF_LENGTH else -1.0
     a = math.radians(angle_deg)
-    return Point(rim.x + distance * math.cos(a) * toward_center, rim.y + distance * math.sin(a))
+    return Point(rim.x + distance * math.cos(a) * toward_center,
+                 rim.y + distance * math.sin(a) * toward_center)
 
 
 def _player(pid: str, team: Team, slot: int, pos: Point, facing: float,
