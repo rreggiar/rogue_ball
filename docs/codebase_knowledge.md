@@ -7,7 +7,7 @@ Last updated: 2026-12-14.
 
 - Python 3.13 + pygame-ce, src layout (`src/rogue_ball/`), uv, pytest, ruff. The module map and progress log in [working_plan.md](working_plan.md) §2 and §6 are the current inventory; this section only records what is not obvious from them.
 - `rogue_ball.sim` is headless and deterministic (seeded `random.Random`, frozen dataclasses); a test forbids pygame imports there. 20 Hz fixed step.
-- Step order matters (see `sim/step.py`): commands → steal check → pass/shot resolution → vision memory → scheme targets → lane-jumper override → movement → facing. Anything that overrides a defender's target must run after `update_defense_targets` (see `lanes.chase_lane`); putting it inside `defense.py` creates an import cycle (setup → defense → lanes → setup).
+- Step order matters (see `sim/step.py`): commands → steal check → pass/shot resolution → play step (`advance_play`) → vision memory → screens (set/hold) → switches → scheme targets (coverage targets inside man) → lane-jumper override → movement (held players stand still) → facing. Anything that overrides a defender's target must run after `update_defense_targets` (see `lanes.chase_lane`); putting it inside `defense.py` creates an import cycle (setup → defense → lanes → setup).
 - Perception as built: 150° cone (`vision.sees`); man defenders steer and face by `man_seen` (memory), refreshed only while in view; glance after 0.75 s. Lane reads use the same cone (must see the passer).
 - `~/dev/tools/rer_init/` does not exist on this machine; layout follows uv's src default.
 - Name: **rogue_ball**. Directory still `~/dev/rouge_ball` until renamed outside this session.
@@ -68,6 +68,20 @@ Reference sources:
 - Coaching Toolbox — PnR plays, NBA sets: https://coachingtoolbox.net/plays/diagrams/basketball-plays-pick-and-roll-plays.html
 - Coach's Clipboard — plays by family (horns, box, Euro, zone, BLOB/SLOB): https://www.coachesclipboard.net/BasketballPlays.html
 - Hudl/Instat — 149 European pre-season set plays named by action sequence (useful naming taxonomy): https://www.hudl.com/blog/european-basketball-rehearsed-pre-season
+
+As built (item 6): one TOML file per play in `src/rogue_ball/plays/`, read by `sim/plays.py` (`load_playbook()` returns a name → Play dict, in file order, which is also the F-key order). Format:
+
+```toml
+name = "high pick and roll"
+[[steps]]
+trigger = "start"                  # or {screen_set = 5} or {after = 0.9} (seconds since the previous step)
+actions = [{do = "screen", role = 5, screen_for = 1, side = "right"}]   # side: left/right/behind
+[[steps]]
+trigger = {screen_set = 5}
+actions = [{do = "use_screen", role = 1}]
+```
+
+Actions: `move`/`pop` (to = `[feet from rim, degrees]`, read with `spot_from_rim`, so a play runs at either end), `screen`, `use_screen` (go 6 ft past the screener), `roll` (to the rim; his defender keeps tracking him). A play only moves players. Commands are never blocked during a play. A bad file raises `PlayError` naming the file and `steps[i].actions[j]`.
 
 Playbook content is **not** on the tracer-bullet path; the first slice needs only one hard-coded action (a pass).
 
