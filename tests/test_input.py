@@ -3,8 +3,8 @@ from dataclasses import replace
 
 import pytest
 
-from rogue_ball.input import DEFAULT_KEYMAP, PassTo, action_to_command
-from rogue_ball.sim.commands import Pass
+from rogue_ball.input import DEFAULT_KEYMAP, PassTo, TakeShot, action_to_command
+from rogue_ball.sim.commands import Pass, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Team
 from rogue_ball.sim.step import step
@@ -35,3 +35,10 @@ def test_produced_pass_is_accepted_by_sim():
     cmd = action_to_command(state, DEFAULT_KEYMAP["4"], Team.HOME)
     (event,) = step(state, [cmd], random.Random(0)).events
     assert event.kind == "PassStarted"
+
+
+def test_s_shoots_only_with_our_ball():
+    state = five_out_vs_man()
+    assert action_to_command(state, DEFAULT_KEYMAP["s"], Team.HOME) == Shoot("home-1")
+    away_ball = replace(state, ball=BallHeld("away-1"))
+    assert action_to_command(away_ball, TakeShot(), Team.HOME) is None

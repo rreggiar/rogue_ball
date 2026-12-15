@@ -6,7 +6,7 @@ can later be loaded from a settings file without touching this module.
 
 from dataclasses import dataclass
 
-from rogue_ball.sim.commands import Command, Pass
+from rogue_ball.sim.commands import Command, Pass, Shoot
 from rogue_ball.sim.state import BallHeld, GameState, Team
 
 
@@ -17,19 +17,27 @@ class PassTo:
     slot: int
 
 
-Action = PassTo
+@dataclass(frozen=True)
+class TakeShot:
+    """Input action: the ball-handler shoots."""
 
-DEFAULT_KEYMAP: dict[str, Action] = {str(n): PassTo(n) for n in range(1, 6)}
+
+Action = PassTo | TakeShot
+
+DEFAULT_KEYMAP: dict[str, Action] = {
+    **{str(n): PassTo(n) for n in range(1, 6)},
+    "s": TakeShot(),
+}
 
 
 def action_to_command(state: GameState, action: Action, user_team: Team) -> Command | None:
     """Turn an input action into a sim command, or None if it makes no sense right now."""
-    if isinstance(action, PassTo):
-        if not isinstance(state.ball, BallHeld):
-            return None
-        holder = state.player(state.ball.holder)
-        target = f"{user_team}-{action.slot}"
-        if holder.team is not user_team or target == holder.id:
-            return None
-        return Pass(holder.id, target)
-    return None
+    if not isinstance(state.ball, BallHeld):
+        return None
+    holder = state.player(state.ball.holder)
+    if holder.team is not user_team:
+        return None
+    if isinstance(action, TakeShot):
+        return Shoot(holder.id)
+    target = f"{user_team}-{action.slot}"
+    return None if target == holder.id else Pass(holder.id, target)

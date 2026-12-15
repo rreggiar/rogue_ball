@@ -11,6 +11,7 @@ from rogue_ball.clock import FixedStepClock
 from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
 from rogue_ball.render.draw import draw_frame
 from rogue_ball.render.iso import IsoProjection
+from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
 from rogue_ball.sim.setup import five_out_vs_man
@@ -69,9 +70,11 @@ def main(argv: list[str] | None = None) -> None:
                         log.info("queued %s for tick %d", cmd, state.tick + 1)
 
             for _ in range(sim_clock.advance(elapsed)):
-                prev = state
-                result = step(state, pending, rng)
+                commands = pending + run_offense(state, rng, USER_TEAM.opponent)
                 pending = []
+                result = step(state, commands, rng)
+                # a new possession teleports everyone: don't interpolate across it
+                prev = result.state if result.state.possession != state.possession else state
                 state = result.state
                 event_log.write(result.events)
                 for e in result.events:
