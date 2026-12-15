@@ -9,7 +9,10 @@ are. Otherwise he passes: on the `MISREAD_CHANCE` share to any teammate, else to
 lane no defender would read (the options panel's check), weighted by the receiver's shot
 value squared up from where he stands.
 Off the cadence, a backcourt holder in transition throws the outlet as soon as the 1 is
-within `OUTLET_READY` of the outlet spot and nobody would read the pass.
+within `OUTLET_READY` of the outlet spot and nobody would read the pass. With numbers in
+the break (more attackers than defenders ahead of the ball, `breaks.numbers`) he decides
+every NUMBERS_EVERY ticks instead and attacks (`attack`): a good look is shot, an open
+runner nearer the rim gets the ball ahead, otherwise he takes it at the rim.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
 has been brought up; the passing
 and shooting above carry on while it runs. At the same moment it picks the glass call
@@ -33,7 +36,7 @@ from dataclasses import dataclass, field, replace
 
 from rogue_ball import court
 from rogue_ball.sim.alignments import ALIGNMENTS
-from rogue_ball.sim.breaks import outlet_man, outlet_spot, wants_outlet
+from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
@@ -85,6 +88,7 @@ SHOT_K = 2.0  # how sharply shot value moves the shoot chance
 PASS_K = 2.0  # how sharply a receiver's shot value draws the pass
 DRIVE_CHANCE = 0.25  # drive chance per unit of duel favour over an average matchup
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
+NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
@@ -100,6 +104,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     outlet = _outlet(state, holder.id)
     if outlet is not None:
         return [outlet]
+    if numbers_up(state):
+        return attack(state, rng, holder, shoot_chance) if state.tick % NUMBERS_EVERY == 0 else []
     if state.tick % every != 0:
         return []
     if in_frontcourt(state, holder):
@@ -114,6 +120,34 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
     weights = [shot_value(state, t, squared=True) ** PASS_K for t in safe]
     return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
+
+
+def numbers_up(state: GameState) -> bool:
+    """More attackers than defenders ahead of the ball in the break."""
+    count = numbers(state)
+    return count is not None and count[0] > count[1]
+
+
+def attack(state: GameState, rng: random.Random, holder: Player,
+           shoot_chance: float = SHOOT_CHANCE) -> list[Command]:
+    """Play the numbers: in the frontcourt, shoot as in the half court (by shot value);
+    else throw ahead to a runner nearer the rim with a clean lane, at the chance he would
+    shoot from there (picked by squared-up shot value, as any pass); else drive at the rim;
+    else (already driving) keep going."""
+    chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
+    if in_frontcourt(state, holder) and rng.random() < chance:
+        return [Shoot(holder.id)]
+    rim = state.basket
+    to_rim = holder.position.distance_to(rim)
+    ahead = {p.id: shot_value(state, p.id, squared=True) for p in state.team(holder.team)
+             if p.position.distance_to(rim) < to_rim
+             and lane_risk(state, holder.id, p.id, TICK_HZ) is None}
+    if ahead and rng.random() < shoot_chance * (max(ahead.values()) / SHOT_PAR) ** SHOT_K:
+        weights = {p: v ** PASS_K for p, v in ahead.items()}
+        return [Pass(holder.id, _pick(weights, rng))]
+    if _can_drive(state, holder):
+        return [Drive(holder.id)]
+    return []
 
 
 def shot_value(state: GameState, player_id: str, squared: bool = False) -> float:

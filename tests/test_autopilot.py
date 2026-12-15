@@ -347,3 +347,36 @@ def test_the_defensive_coach_leans_away_from_the_call_that_gives_up_points():
         calls = DefensiveCoach(Team.AWAY, scout=scout).call(state, random.Random(seed))
         called.update(c.coverage for c in calls if isinstance(c, SetCoverage))
     assert called[Coverage.HEDGE] > 150  # drop is the starting call: kept means no command
+
+
+def test_with_numbers_in_the_break_the_handler_attacks_at_once():
+    """A 2 on 1 at x 60 (away attacks the right rim): off the half-court cadence, the
+    computer's first decision comes within 0.25 s and goes at the rim: a drive, a shot, or
+    the ball ahead to the 2."""
+    from dataclasses import replace
+
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import numbers_up
+    from rogue_ball.sim.commands import Drive, Pass, Shoot
+    from rogue_ball.sim.step import step
+
+    spots = {"away-1": (60, 25), "away-2": (62, 10), "home-1": (75, 25),
+             **{f"away-{n}": (30, 5 + 8 * n) for n in (3, 4, 5)},
+             **{f"home-{n}": (40, 5 + 8 * n) for n in (2, 3, 4, 5)}}
+    board = change_possession(five_out_vs_man(Team.HOME), Team.AWAY, "away-1")
+    start = replace(board, tick=1, players=tuple(  # tick 1: off the half-court cadence
+        replace(p, position=Point(*spots[p.id]), target=Point(*spots[p.id]))
+        for p in board.players))
+    assert numbers_up(start)
+    first = Counter()
+    for seed in range(40):
+        rng, state = random.Random(seed), start
+        for _ in range(5):
+            cmds = run_offense(state, rng, Team.AWAY)
+            if cmds:
+                break
+            state = step(state, [], rng).state
+        (cmd,) = cmds
+        assert isinstance(cmd, Drive | Shoot) or (isinstance(cmd, Pass) and cmd.receiver == "away-2")
+        first[type(cmd).__name__] += 1
+    assert first["Drive"] > 0
