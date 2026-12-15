@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.plays import load_playbook
@@ -10,7 +11,7 @@ from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.screens import BLINDSIDE_HOLD, screen_spot
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Coverage, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 BOOK = load_playbook()
 HIGH = BOOK["high pick and roll"]
@@ -247,3 +248,28 @@ def test_a_ball_screen_on_a_wing_sends_the_handler_middle(holder):
     defender = state.player(f"away-{holder[-1]}").position
     spot = screen_spot(state, state.player("home-5"))
     assert abs(spot.y - rim.y) < abs(defender.y - rim.y)  # the screen is on his middle side
+
+
+def _spots(state):
+    return [slot_spot(state, Team.HOME, slot) for slot in range(1, 6)]
+
+
+def test_an_idle_player_off_the_set_rotates_to_the_open_spot():
+    """home-2 has the ball on the 1's spot; home-1, left standing at the rim, fills the 2's."""
+    state = five_out_vs_man()
+    spots, rim = _spots(state), state.basket
+    stand = {"home-1": Point(rim.x + 4.0, rim.y), "home-2": spots[0]}
+    state = replace(state, ball=BallHeld("home-2"), players=tuple(
+        replace(p, position=stand[p.id], target=stand[p.id]) if p.id in stand else p
+        for p in state.players))
+    state, _ = _run(state, random.Random(0), TICK_HZ * 2)
+    assert state.player("home-1").target == spots[1]
+    assert state.player("home-2").target == spots[0]
+
+
+def test_a_roller_clears_out_after_the_pick_and_roll():
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 120, [CallPlay(Team.HOME, HIGH)])
+    assert state.play is None
+    state, _ = _run(state, rng, TICK_HZ * 6)  # he fights through bodies at the rim first
+    assert state.player("home-5").target in _spots(state)

@@ -93,6 +93,8 @@ def _back_cut_gap(awareness: float) -> float:
     gaps = []
     for _ in range(60):
         state = step(state, [], rng).state
+        if state.player("home-2").target != cut:  # done waiting: he refills a spot
+            break
         gaps.append(state.player("away-2").position.distance_to(state.player("home-2").position))
     return max(gaps)
 

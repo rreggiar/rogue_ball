@@ -44,6 +44,7 @@ from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
+from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.transition import apply_break_call, get_back, press_break
 from rogue_ball.sim.vision import update_memory
@@ -64,7 +65,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), steals, on-ball duels (contain, strip, beaten), passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step,
+    defender), steals, on-ball duels (contain, strip, beaten), passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
@@ -124,6 +125,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(inbound_events)
     state, play_events = advance_play(state, TICK_HZ)
     events.extend(play_events)
+    state = refill_spots(state, TICK_HZ)
     state = update_memory(state)
     for phase in (set_screens, switch_on_screens, catch_on_screens):
         state, phase_events = phase(state)
