@@ -779,3 +779,22 @@ containment effect was a flat rule. The user's rules:
     - One game's possessions can't rank 13 alignments (spread about 0.1 xPPP).
     - Zone use rose although zone allowed more.
   - 434 tests pass, ruff clean.
+- 2026-12-15 — Each player has his own body (`feature/own-bodies`; user: "own bodies").
+  - **`setup.sample_body(rng, slot)`** draws around the slot's archetype:
+    - height ± 2.5 in;
+    - weight +6 lb per extra inch ± 10 lb;
+    - wingspan follows height ± 1.5 in;
+    - top speed ×(1 + 0.04·athleticism − 0.015·size) and acceleration ×(1 + 0.08·athleticism − 0.04·size), with athleticism and size independent N(0,1);
+    - turn rate stays the archetype's.
+  - **`with_sampled_bodies`** is called after `with_sampled_profiles` on the same roster rng (app and cli), so a roster seed's ratings are unchanged. `roster_lines` now ends with the body.
+  - **Tests** (`test_bodies.py`):
+    - spread around the archetype;
+    - height → weight, wingspan, less burst;
+    - some 1s can't dunk while some 5s clear by 12 in or more;
+    - reproducible;
+    - roster line.
+  - **Measured.**
+    - Share who can't dunk, by slot: 1: 7%, 2: 2%, 3: 1%, 4: 1%, 5: 0% (500 rosters).
+    - 40 seeds: dunks 9.4% of shots at p 0.69; by slot 1: 66, 2: 72, 3: 39, 4: 86, 5: 60. PPP 1.067. That run also includes the computer-learning merge, so it is not a clean comparison.
+  - **Watch.** Bodies and ratings are independent; a big body doesn't imply better rebounding beyond the slot lean.
+  - 441 tests pass, ruff clean.
