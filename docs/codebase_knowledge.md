@@ -97,10 +97,10 @@ My lean: **Python everywhere for now** — data pipeline + sim core + `pygame-ce
 - **First tracer bullet:** isometric court + 10 sprites with facing, fixed-tick loop with pause/resume, one command (pass) flowing UI → sim → render.
 - **Control model:** decisions only (call play; choose pass / shot / attack). Movement is AI/play-driven.
 - **Meta-loop:** deferred until the core sim works.
+- **Repo layout:** `uv init --package` src-layout (`src/rogue_ball/`, `tests/`).
+- **Defense:** player makes defensive calls (scheme, coverage) for their team. Assumed: opponent AI uses the same command/scheme systems (symmetry; same code path).
+- **v1 rules — minimal:** possession, pass, shot (make/miss), rebound, turnover, change of possession. Out of v1: fouls/FTs, shot clock, substitutions, fatigue, timeouts. (Interpretation of "minimal"; revisit in working_plan.)
 
 ## 7. open questions
 
-1. Do you control both ends (offense *and* defense calls) for your team, and does the opponent AI use the same systems?
-2. Fidelity of rules: shot clock, fouls/FTs, substitutions, fatigue — which are in v1?
-3. Repo layout given `rer_init` is missing: standard `uv init --package` src-layout OK?
-4. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, the bootstrap skill says `codebase-knowledge.md`. Used underscore; confirm.
+1. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, bootstrap skill says `codebase-knowledge.md`. Using underscore.
