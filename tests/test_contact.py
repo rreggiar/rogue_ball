@@ -70,3 +70,16 @@ def test_driver_goes_around_a_planted_defender_not_through_him():
     assert driver.position.distance_to(rim) < wall.position.distance_to(rim)  # got by him
     assert min(closest) >= driver.body.radius + wall.body.radius - 1e-6  # never through him
     assert ARCHETYPES[1].body.weight_lb == wall.body.weight_lb  # an even matchup
+
+
+def test_a_player_squeezed_against_a_planted_one_ends_up_overlapping_nobody():
+    """home-1 sits between a planted away-1 and away-2; pushing him off one must not leave
+    him inside the other."""
+    state = _place(five_out_vs_man(), away_1=Point(20.0, 25.0), home_1=Point(21.5, 25.0),
+                   away_2=Point(23.0, 25.0))
+    state = replace(state, players=tuple(replace(p, held_until=10_000) if p.id == "away-1"
+                                         else p for p in state.players))
+    state = separate(state)
+    for o in state.team(Team.HOME):
+        for d in state.team(Team.AWAY):
+            assert o.position.distance_to(d.position) >= o.body.radius + d.body.radius - 1e-6

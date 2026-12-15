@@ -15,6 +15,8 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.state import GameState, Player
 
+SEPARATE_PASSES = 32  # a squeeze against a planted player halves its overlap each pass
+
 
 def _unit(a: Point, b: Point) -> Point:
     """Unit vector from a to b (a fixed direction if they coincide, for determinism)."""
@@ -55,13 +57,23 @@ def _resolve(a: Player, b: Player, tick: int) -> tuple[Player, Player]:
     return a, b
 
 
+def _overlap(a: Player, b: Player) -> bool:
+    return a.position.distance_to(b.position) < a.body.radius + b.body.radius - 1e-9
+
+
 def separate(state: GameState) -> GameState:
-    """Push overlapping opponents apart (one pass, in player order)."""
+    """Push overlapping opponents apart: passes in player order, up to SEPARATE_PASSES,
+    until none overlap (one pass can push a player back into someone planted)."""
     players = list(state.players)
-    for i, a in enumerate(players):
-        for j in range(i + 1, len(players)):
-            if players[j].team is a.team:
-                continue
-            players[i], players[j] = _resolve(players[i], players[j], state.tick)
-            a = players[i]
+    for _ in range(SEPARATE_PASSES):
+        moved = False
+        for i in range(len(players)):
+            for j in range(i + 1, len(players)):
+                a, b = players[i], players[j]
+                if b.team is a.team or not _overlap(a, b):
+                    continue
+                players[i], players[j] = _resolve(a, b, state.tick)
+                moved = True
+        if not moved:
+            break
     return replace(state, players=tuple(players))
