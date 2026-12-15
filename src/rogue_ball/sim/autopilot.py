@@ -11,21 +11,29 @@ and shooting above carry on while it runs. At the same moment it picks the glass
 (crash or get back) by `glass_weights`.
 Defense: `DefensiveCoach` picks a scheme, a pressure and a screen coverage once at the start
 of each defensive possession.
+`StyleCoach` picks the team's alignment and pace from its roster, once per stretch of its
+possessions: each alignment is weighted by how well the players fit its spots (shooters
+beyond the arc, finishers and rebounders inside), the push by the team's motor and speed.
 `Computer` is everything one team decides: both coaches and the on-ball play. The headless
 runner gives one to each team; the app gives one to the user's opponent only.
 """
 
+import math
 import random
 from dataclasses import dataclass, field
 
+from rogue_ball import court
+from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.breaks import outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
     Pass,
+    SetAlignment,
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetPace,
     SetPressure,
     Shoot,
 )
@@ -33,12 +41,16 @@ from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
+from rogue_ball.sim.profile import AVERAGE, Profile, tilt
+from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
     Coverage,
     GameState,
     Glass,
+    Pace,
+    Player,
     Pressure,
     Scheme,
     Team,
@@ -162,19 +174,89 @@ def _pick(weights: dict, rng: random.Random):
     return rng.choices(options, weights=[weights[o] for o in options])[0]
 
 
+STRETCH = 4  # own possessions between the style coach's alignment and pace calls
+ALIGNMENT_K = 20.0  # weight multiplier e**(k x fit edge): a 0.05 better fit is ~2.7x as likely
+POST_WITHIN = 14.0  # feet from the rim: inside this a spot is a post spot, not a jumper
+PACE_K = 6.0  # push weight multiplier e**(k x (team motor - average))
+AVERAGE_SPEED = 16.0  # ft/s: the league average top speed (sim/setup.py archetypes)
+
+
+def spot_skill(profile: Profile, distance: float, angle: float) -> float:
+    """How well a player suits an alignment spot (feet from the rim, degrees): his three
+    or mid-range rating for a jumper spot, finishing and rebounding for a post spot."""
+    if distance < POST_WITHIN:
+        return (profile.finishing + profile.rebounding) / 2
+    spot = spot_from_rim(court.LEFT_RIM, distance, angle)
+    return profile.three if court.is_three_point(spot, court.LEFT_RIM) else profile.mid
+
+
+def alignment_fit(players: list[Player], name: str) -> float:
+    """Mean `spot_skill` of each slot's player at his spot in alignment `name`; `players`
+    in slot order. AVERAGE for a roster of average players."""
+    spots = ALIGNMENTS[name]
+    return sum(spot_skill(p.profile, *spot) for p, spot in zip(players, spots, strict=True)) / 5
+
+
+def alignment_weights(players: list[Player]) -> dict[str, float]:
+    """Every alignment, weighted by how well the roster fits it (even for average players)."""
+    return {name: math.exp(ALIGNMENT_K * (alignment_fit(players, name) - AVERAGE))
+            for name in ALIGNMENTS}
+
+
+def pace_weights(players: list[Player]) -> dict[Pace, float]:
+    """Push against pull: even for an average team; motor and speed lean it to push."""
+    motor = sum(p.profile.motor for p in players) / len(players)
+    speed = sum(p.max_speed for p in players) / len(players) / AVERAGE_SPEED
+    return {Pace.PUSH: tilt(motor, PACE_K) * speed, Pace.PULL: 1.0}
+
+
+def _slot_order(state: GameState, team: Team) -> list[Player]:
+    return sorted(state.team(team), key=lambda p: int(p.id.split("-")[1]))
+
+
+@dataclass
+class StyleCoach:
+    """Picks `team`'s alignment and pace at the start of every `stretch`-th own possession,
+    weighted by the roster (`alignment_weights`, `pace_weights`)."""
+
+    team: Team
+    stretch: int = STRETCH
+    own_possessions: int = 0
+    last_possession: int = 0
+
+    def call(self, state: GameState, rng: random.Random) -> list[Command]:
+        if state.offense is not self.team or state.possession == self.last_possession:
+            return []
+        self.last_possession = state.possession
+        self.own_possessions += 1
+        if (self.own_possessions - 1) % self.stretch:
+            return []
+        players = _slot_order(state, self.team)
+        alignment = _pick(alignment_weights(players), rng)
+        pace = _pick(pace_weights(players), rng)
+        calls: list[Command] = []
+        if alignment != state.alignment[self.team]:
+            calls.append(SetAlignment(self.team, alignment))
+        if pace is not state.pace[self.team]:
+            calls.append(SetPace(self.team, pace))
+        return calls
+
+
 @dataclass
 class Computer:
-    """Every decision for `team`, as commands: its defensive coach, its offensive coach and
-    the on-ball play, in that order."""
+    """Every decision for `team`, as commands: its defensive coach, its style coach, its
+    offensive coach and the on-ball play, in that order."""
 
     team: Team
     defense: DefensiveCoach | None = None
+    style: StyleCoach | None = None
     offense: OffensiveCoach | None = None
 
     def __post_init__(self) -> None:
         self.defense = self.defense or DefensiveCoach(self.team)
+        self.style = self.style or StyleCoach(self.team)
         self.offense = self.offense or OffensiveCoach(self.team)
 
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
-        return (self.defense.call(state, rng) + self.offense.call(state, rng)
-                + run_offense(state, rng, self.team))
+        return (self.defense.call(state, rng) + self.style.call(state, rng)
+                + self.offense.call(state, rng) + run_offense(state, rng, self.team))

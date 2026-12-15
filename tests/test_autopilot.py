@@ -2,7 +2,14 @@ import random
 from collections import Counter
 
 from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, OffensiveCoach, run_offense
-from rogue_ball.sim.commands import CallPlay, SetCoverage, SetDefense, SetGlass, SetPressure
+from rogue_ball.sim.commands import (
+    CallPlay,
+    SetAlignment,
+    SetCoverage,
+    SetDefense,
+    SetGlass,
+    SetPressure,
+)
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
@@ -97,3 +104,69 @@ def test_the_computer_commands_only_its_own_team_and_makes_every_kind_of_call():
         kinds.update(type(c).__name__ for c in commands)
         state = step(state, commands, rng).state
     assert {"Pass", "Shoot", "CallPlay", "SetDefense"} <= set(kinds)
+
+
+def _with_profiles(state, team, **ratings):
+    """Every player of `team` gets the given ratings (the rest average)."""
+    from dataclasses import replace
+
+    from rogue_ball.sim.profile import Profile
+
+    return replace(state, players=tuple(
+        replace(p, profile=Profile(**ratings)) if p.team is team else p for p in state.players))
+
+
+def _alignments_called(state, seeds=range(300)):
+    from rogue_ball.sim.autopilot import StyleCoach
+
+    picks = Counter()
+    for seed in seeds:
+        calls = StyleCoach(Team.HOME).call(state, random.Random(seed))
+        picks.update(c.name for c in calls if isinstance(c, SetAlignment))
+        picks["five out"] += not any(isinstance(c, SetAlignment) for c in calls)
+    return picks
+
+
+def test_shooters_spread_the_floor_and_bigs_go_inside():
+    from rogue_ball.sim.alignments import ALIGNMENTS
+
+    shooters = _alignments_called(_with_profiles(five_out_vs_man(), Team.HOME, three=0.8,
+                                                 finishing=0.3, rebounding=0.3))
+    bigs = _alignments_called(_with_profiles(five_out_vs_man(), Team.HOME, three=0.3,
+                                             finishing=0.8, rebounding=0.8))
+    assert shooters.most_common(1)[0][0] == "five out"
+    assert bigs.most_common(1)[0][0] == "double stack"
+    average = _alignments_called(five_out_vs_man())
+    assert len(average) == len(ALIGNMENTS)  # nothing to lean on: every look gets used
+
+
+def test_style_coach_decides_once_per_stretch_of_own_possessions():
+    """It draws (decides) on own possessions 1, 3, 5 with a stretch of 2, never on defense."""
+    from rogue_ball.sim.autopilot import StyleCoach
+
+    state = _with_profiles(five_out_vs_man(), Team.HOME, three=0.3, finishing=0.9,
+                           rebounding=0.9)
+    coach, rng = StyleCoach(Team.HOME, stretch=2), random.Random(0)
+    decided = []
+    for _ in range(5):
+        before = rng.getstate()
+        calls = coach.call(state, rng)
+        decided.append(rng.getstate() != before)
+        if decided[-1] and len(decided) == 1:
+            assert SetAlignment(Team.HOME, "double stack") in calls
+        assert coach.call(state, rng) == []  # same possession
+        state = change_possession(state, Team.AWAY, "away-1")
+        assert coach.call(state, rng) == []  # on defense
+        state = change_possession(state, Team.HOME, "home-1")
+    assert decided == [True, False, True, False, True]
+
+
+def test_motor_leans_the_pace_to_push():
+    from rogue_ball.sim.autopilot import pace_weights
+    from rogue_ball.sim.state import Pace
+
+    motors = [pace_weights(list(_with_profiles(five_out_vs_man(), Team.HOME, motor=m).team(
+        Team.HOME))) for m in (0.2, 0.5, 0.8)]
+    assert [w[Pace.PUSH] / w[Pace.PULL] for w in motors] == sorted(
+        w[Pace.PUSH] / w[Pace.PULL] for w in motors)
+    assert motors[1][Pace.PUSH] == motors[1][Pace.PULL]
