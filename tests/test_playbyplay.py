@@ -1,0 +1,42 @@
+import pytest
+
+from rogue_ball.playbyplay import describe, game_clock
+from rogue_ball.sim.events import (
+    CommandRejected,
+    DriveStarted,
+    PassCaught,
+    PassStarted,
+    PossessionStarted,
+    Rebound,
+    ShotMade,
+    ShotMissed,
+    ShotTaken,
+)
+
+
+def test_game_clock():
+    assert game_clock(0) == "00:00"
+    assert game_clock(20 * 75) == "01:15"
+
+
+@pytest.mark.parametrize("event, text", [
+    (PassStarted(20, "home-1", "home-3", 24.0, 34), "00:01  home 1 passes to home 3"),
+    (DriveStarted(20, "home-1", 8.2, 25.0), "00:01  home 1 drives"),
+    (ShotMade(20, "away-2", 3, 3, 5), "00:01  away 2 scores 3: home 3, away 5"),
+    (ShotMissed(20, "home-4"), "00:01  home 4 misses"),
+    (Rebound(20, "away-5", False), "00:01  defensive rebound, away 5"),
+    (PossessionStarted(20, "away", 2), "00:01  away ball"),
+    (CommandRejected(20, "Shoot(...)", "shooter does not hold the ball"),
+     "00:01  rejected: shooter does not hold the ball"),
+])
+def test_lines(event, text):
+    assert describe(event) == text
+
+
+def test_shot_line_shows_odds_but_not_the_result():
+    line = describe(ShotTaken(20, "home-1", "three", 25.0, 3.0, 0.0, 0.31, True, 45))
+    assert line == "00:01  home 1 shoots: three, 25 ft, 31%"
+
+
+def test_catches_are_skipped():
+    assert describe(PassCaught(20, "home-1", "home-3")) is None

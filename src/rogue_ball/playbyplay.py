@@ -1,0 +1,53 @@
+"""One-line play-by-play text for game events. Pure; no pygame.
+
+Shot results are not given away at release: `ShotTaken` carries the rolled outcome,
+but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival.
+"""
+
+from rogue_ball.sim.events import (
+    CommandRejected,
+    DriveStarted,
+    Event,
+    PassStarted,
+    PossessionStarted,
+    Rebound,
+    ShotMade,
+    ShotMissed,
+    ShotTaken,
+)
+from rogue_ball.sim.step import TICK_HZ
+
+
+def game_clock(tick: int) -> str:
+    seconds = tick // TICK_HZ
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+
+def who(player_id: str) -> str:
+    team, number = player_id.split("-")
+    return f"{team} {number}"
+
+
+def describe(event: Event) -> str | None:
+    """The play-by-play line for `event`, or None if it isn't worth a line."""
+    match event:
+        case PassStarted():
+            text = f"{who(event.passer)} passes to {who(event.receiver)}"
+        case DriveStarted():
+            text = f"{who(event.player)} drives"
+        case ShotTaken():
+            text = (f"{who(event.shooter)} shoots: {event.zone}, {event.distance:.0f} ft, "
+                    f"{event.probability:.0%}")
+        case ShotMade():
+            text = f"{who(event.shooter)} scores {event.points}: home {event.home}, away {event.away}"
+        case ShotMissed():
+            text = f"{who(event.shooter)} misses"
+        case Rebound():
+            text = f"{'offensive' if event.offensive else 'defensive'} rebound, {who(event.player)}"
+        case PossessionStarted():
+            text = f"{event.offense} ball"
+        case CommandRejected():
+            text = f"rejected: {event.reason}"
+        case _:
+            return None
+    return f"{game_clock(event.tick)}  {text}"
