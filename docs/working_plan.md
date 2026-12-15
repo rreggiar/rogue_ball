@@ -818,3 +818,11 @@ containment effect was a flat rule. The user's rules:
   - Drive is now `k` and pull back stays on `j`. Pack the paint moves from `k` to `l`, which only the alignment menu used, and an open menu takes keys first. `d` is now unbound.
   - **Spec change:** `test_input` and `test_options` key expectations updated.
   - 449 tests pass, ruff clean.
+- 2026-12-15 — Cut through (`feature/cut-through`; user: "once should have them cut and pull back to their position in the alignment, double tapping ... cut *through* and shift the alignment (at least the outs)").
+  - **Single cut:** the cutter now comes back to the alignment spot nearest where he left (`spacing.home_spot`), not to the point he cut from.
+  - **Cut through** (`Cut(player, through=True)`, `spacing.cut_through`): the outs are alignment spots `OUT_FROM` = 20 ft or more from the rim, ordered by angle. The cutter comes out at the far end of the outs, on the other side of the rim from the spot he left; from the top, he goes away from the ball. Each free out on the way slides one spot back toward the vacancy, skipping the ball-handler and busy players. An inside cutter just cuts and comes back. `CutStarted.through`; play-by-play reads "cuts through".
+  - **Input:** `DoubleTap` (input.py) upgrades a second press of the same cut key within `DOUBLE_TAP` = 0.35 s (wall time, so it works paused) to `SendCut(slot, through=True)`. The first press cuts at once, so a single cut has no delay. The second press re-launches the cut as a cut through, from the spot the first one left. The panel reads "back-cut 2/3/4/5 (twice: through)".
+  - **Spec change:** the `test_options` cut label.
+  - **App path:** `w` twice, one frame apart. Events: cut at tick 24, cut through at tick 25. End state: 2 in the left corner, 5 on the left wing, 3 on the right wing; 1 and 4 held. The feed shows both "cuts backdoor" and "cuts through".
+  - **Not yet:** the computer never cuts through; inside players do not shift.
+  - 454 tests pass, ruff clean.
