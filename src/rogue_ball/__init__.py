@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from rogue-ball!")
+"""rogue_ball: an isometric basketball roguelite built on statistical simulation."""
