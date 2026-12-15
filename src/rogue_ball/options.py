@@ -23,7 +23,7 @@ from rogue_ball.input import (
     TogglePace,
     TogglePause,
 )
-from rogue_ball.sim.breaks import outlet_man, wants_outlet
+from rogue_ball.sim.breaks import numbers, outlet_man, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
@@ -94,6 +94,8 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     if holder.team is not user_team:
         return []
     odds = shot_odds(state, holder.id)
+    read = numbers(state)
+    shown = [Option("", f"numbers: {read[0]} on {read[1]}")] if read is not None else []
     choices: list[tuple[Action, str]] = [
         (TakeShot(), f"shoot: {odds.zone} {odds.probability:.0%}"),
         (AttackRim(), "drive to the rim"),
@@ -108,7 +110,7 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     if cuts:
         options.append(Option("/".join(k for k, _ in cuts),
                               "back-cut " + "/".join(slot for _, slot in cuts)))
-    return options
+    return shown + options
 
 
 def _marked(keymap: dict[str, Action], choices: list[tuple[Action, str, bool]],

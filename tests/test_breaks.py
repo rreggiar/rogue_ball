@@ -2,7 +2,7 @@ import random
 from dataclasses import replace
 
 from rogue_ball import court
-from rogue_ball.sim.breaks import outlet_spot, wants_outlet
+from rogue_ball.sim.breaks import numbers, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.possession import change_possession, in_frontcourt, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
@@ -146,3 +146,49 @@ def test_the_panel_shows_the_pace_and_the_play_by_play_names_it():
     state = five_out_vs_man(Team.HOME)
     assert [o.label for o in pace_options(state, DEFAULT_KEYMAP, Team.HOME)] == ["pace: pull (toggle)"]
     assert describe(PaceSet(3, "home", "push")).endswith("home offense: push the ball up")
+
+
+def placed(state, spots: dict[str, tuple[float, float]]):
+    """`state` with the named players moved to (x, y) and standing still there."""
+    from rogue_ball.court import Point
+
+    def put(p):
+        if p.id not in spots:
+            return p
+        point = Point(*spots[p.id])
+        return replace(p, position=point, target=point)
+    return replace(state, players=tuple(put(p) for p in state.players))
+
+
+def far_back(team: str, slots, x: float):
+    return {f"{team}-{n}": (x, 5.0 + 8 * n) for n in slots}
+
+
+def test_a_two_on_one_reads_two_on_one():
+    # away attacks the right rim (x 88.75); the ball is at x 60
+    state = defensive_board("away-1")
+    state = placed(state, {"away-1": (60, 25), "away-2": (62, 10), "home-1": (75, 25),
+                           **far_back("away", (3, 4, 5), 30), **far_back("home", (2, 3, 4, 5), 40)})
+    assert numbers(state) == (2, 1)
+
+
+def test_a_three_on_two_counts_a_wing_just_behind_the_ball():
+    state = defensive_board("away-1")
+    state = placed(state, {"away-1": (60, 25), "away-2": (58, 8), "away-3": (66, 42),
+                           "home-1": (72, 20), "home-2": (80, 30),
+                           **far_back("away", (4, 5), 30), **far_back("home", (3, 4, 5), 45)})
+    assert numbers(state) == (3, 2)
+
+
+def test_no_numbers_read_in_the_half_court():
+    assert numbers(five_out_vs_man(Team.HOME)) is None
+
+
+def test_the_panel_shows_the_numbers_in_transition():
+    from rogue_ball.input import DEFAULT_KEYMAP
+    from rogue_ball.options import on_ball_options
+
+    state = defensive_board("away-1")
+    state = placed(state, {"away-1": (60, 25), "away-2": (62, 10), "home-1": (75, 25),
+                           **far_back("away", (3, 4, 5), 30), **far_back("home", (2, 3, 4, 5), 40)})
+    assert on_ball_options(state, DEFAULT_KEYMAP, Team.AWAY)[0].label == "numbers: 2 on 1"

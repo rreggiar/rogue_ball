@@ -14,6 +14,10 @@ speed) while in transition, the 2 and 3 fill the corner lanes on their alignment
 a big (the 4, or the 5 if the 4 has the ball) runs to the rim; each then flows on to his
 alignment spot. Lanes are filled once the ball is live (a rebound, a steal, the throw-in
 after a make), by runners still in the backcourt. Push will cost stamina, and defenses will counter it (get back, press).
+
+Numbers. In transition, the attackers level with or ahead of the ball (the handler
+included) against the defenders between the ball and the rim: a 3 on 2. It is information
+for the handler; attacking it stays his call.
 """
 
 from dataclasses import replace
@@ -30,6 +34,7 @@ OUTLET_FROM_SIDELINE = 4.0  # feet in from the sideline
 PUSH_SPRINT = 1.25  # speed multiple of a pushing offense
 CORNER_LANE = (22.0, 90.0)  # (feet from the rim, degrees), mirrored to the runner's side
 RIM_LANE = (4.0, 0.0)  # in front of the rim
+LEVEL_WITH_BALL = 3.0  # feet behind the ball an attacker still counts as in the break
 
 
 def outlet_man(team: Team) -> str:
@@ -116,3 +121,16 @@ def fill_lanes(state: GameState) -> GameState:
             p = replace(p, target=lane, route=(spot_for(state, p),))
         players.append(p)
     return replace(state, players=tuple(players))
+
+
+def numbers(state: GameState) -> tuple[int, int] | None:
+    """(attackers, defenders) in the break while the ball is held in transition, else None.
+    Depth is distance from the attacked rim along the court."""
+    if not (state.transition and isinstance(state.ball, BallHeld)):
+        return None
+    def depth(p: Player) -> float:
+        return abs(p.position.x - state.basket.x)
+    ball = depth(state.player(state.ball.holder))
+    attackers = sum(depth(p) <= ball + LEVEL_WITH_BALL for p in state.team(state.offense))
+    defenders = sum(depth(p) < ball for p in state.team(state.offense.opponent))
+    return attackers, defenders
