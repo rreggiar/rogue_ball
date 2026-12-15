@@ -1,7 +1,11 @@
 """Shot odds, release and result.
 
-Placeholder model until player ratings exist:
-    p(make) = open-shot rate for the zone x contest factor x facing factor
+Placeholder model, until item 7 calibrates it:
+    p(make) = open-shot rate for the zone x shooter's skill x contest factor x facing factor
+
+The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
+finishing; short and mid, mid; threes, three. It is 1.0 for an average shooter. Composure
+shrinks (or, below average, grows) what a contest costs.
 
 Contest is the nearest defender's effective distance: real distance, less his reach over
 the shooter's, stretched when he is behind the shooter (a trailing hand bothers less).
@@ -23,6 +27,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.inbound import dead_ball
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
@@ -31,6 +36,12 @@ OPEN_RATE = {"rim": 0.70, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 
 DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
 DEEP_PENALTY = 0.015
 MIN_RATE = 0.02
+MAX_RATE = 0.95
+SHOOTING_K = 0.6  # three at 0.40 open: 0.30 for the worst shooter, 0.54 for the best
+FINISHING_K = 0.4  # rim at 0.70 open: 0.57 ... 0.86
+COMPOSURE_K = 0.5
+ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
+              "three": "three"}
 CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
 OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
@@ -81,16 +92,19 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     shooter = state.player(shooter_id)
     zone, distance, three = zone_of(state, shooter_id)
     rate = OPEN_RATE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
+    skill = getattr(shooter.profile, ZONE_SKILL[zone])
+    rate *= tilt(skill, FINISHING_K if zone == "rim" else SHOOTING_K)
 
     defenders = state.team(shooter.team.opponent)
     contest = min(contest_distance(shooter, d, state.basket) for d in defenders)
-    contest_factor = CONTESTED_FACTOR + (1 - CONTESTED_FACTOR) * min(contest / OPEN_AT, 1.0)
+    cost = (1 - CONTESTED_FACTOR) * (1 - min(contest / OPEN_AT, 1.0))
+    contest_factor = max(0.0, 1 - cost * tilt(shooter.profile.composure, -COMPOSURE_K))
 
     off = abs(wrap_angle(shooter.heading - shooter.position.angle_to(state.basket)))
     over = max(0.0, off - SQUARE_WITHIN) / (math.pi - SQUARE_WITHIN)
     facing_factor = 1.0 - (1.0 - BACKWARDS_FACTOR) * over
 
-    p = max(MIN_RATE, rate * contest_factor * facing_factor)
+    p = min(MAX_RATE, max(MIN_RATE, rate * contest_factor * facing_factor))
     return ShotOdds(zone, distance, three, contest, off, p)
 
 

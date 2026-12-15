@@ -148,3 +148,32 @@ def test_a_trailing_defender_contests_less_than_one_in_front():
     behind = contest_distance(*_pair(Point(29.0, 25.0)))
     assert front < side < behind
     assert behind == pytest.approx(2 * front)
+
+
+def rate(state, pid, **ratings):
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, **ratings)) if p.id == pid else p
+        for p in state.players))
+
+
+def test_the_zones_skill_moves_the_odds_and_only_that_skill():
+    s = five_out_vs_man()  # home-1 is at the top: a three
+    base = shot_odds(s, "home-1").probability
+    assert shot_odds(rate(s, "home-1", three=0.9), "home-1").probability > base
+    assert shot_odds(rate(s, "home-1", three=0.1), "home-1").probability < base
+    assert shot_odds(rate(s, "home-1", finishing=0.9, mid=0.9), "home-1").probability == base
+    at_rim = move(s, "home-1", Point(s.basket.x + 2, s.basket.y))
+    rim = shot_odds(at_rim, "home-1").probability
+    assert shot_odds(rate(at_rim, "home-1", finishing=0.9), "home-1").probability > rim
+
+
+def test_composure_shrinks_what_a_contest_costs():
+    s = five_out_vs_man()
+    holder = s.player("home-1").position
+    tight = move(s, "away-1", Point(holder.x - 1.0, holder.y))
+    wide = move(s, "away-1", Point(holder.x - 8.0, holder.y))
+    cool, shaky = rate(tight, "home-1", composure=0.9), rate(tight, "home-1", composure=0.1)
+    assert (shot_odds(shaky, "home-1").probability < shot_odds(tight, "home-1").probability
+            < shot_odds(cool, "home-1").probability)
+    assert (shot_odds(rate(wide, "home-1", composure=0.1), "home-1").probability
+            == shot_odds(wide, "home-1").probability)  # open: nothing to be composed about
