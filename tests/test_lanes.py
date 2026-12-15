@@ -3,7 +3,15 @@ import random
 from dataclasses import replace
 
 from rogue_ball.sim.commands import Pass
-from rogue_ball.sim.lanes import REACH, REACTION_TICKS, read_lane, travel_ticks
+from rogue_ball.sim.lanes import (
+    REACH,
+    REACTION_TICKS,
+    STEAL_CHANCE,
+    reaction_ticks,
+    read_lane,
+    steal_chance,
+    travel_ticks,
+)
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallInFlight, Team
@@ -80,3 +88,32 @@ def test_jumper_gets_within_reach_when_the_ball_arrives():
         state = step(state, [], rng).state
     ball_at_read = read.point
     assert state.player(read.defender).position.distance_to(ball_at_read) <= REACH + 1.0
+
+
+def _rated(state, team, **ratings):
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, **ratings)) if p.team is team else p
+        for p in state.players))
+
+
+def test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier():
+    p = five_out_vs_man().player("away-2")
+    assert reaction_ticks(p) == REACTION_TICKS
+    sharp = replace(p, profile=replace(p.profile, awareness=1.0))
+    asleep = replace(p, profile=replace(p.profile, awareness=0.0))
+    assert reaction_ticks(sharp) < REACTION_TICKS < reaction_ticks(asleep)
+    reads = []
+    for awareness in (0.0, 1.0):
+        state = launched(_rated(five_out_vs_man(), Team.AWAY, awareness=awareness), "home-4")
+        reads.append(read_lane(state, state.ball, TICK_HZ).tick)
+    assert reads[1] < reads[0]
+
+
+def test_steal_odds_are_hands_against_passing_and_length_against_length():
+    state = five_out_vs_man()
+    wing, passer = state.player("away-2"), state.player("home-2")
+    assert math.isclose(steal_chance(wing, passer), STEAL_CHANCE)
+    hands = replace(wing, profile=replace(wing.profile, hands=0.9))
+    sharp = replace(passer, profile=replace(passer.profile, passing=0.9))
+    assert steal_chance(hands, passer) > STEAL_CHANCE > steal_chance(wing, sharp)
+    assert steal_chance(state.player("away-5"), passer) > STEAL_CHANCE

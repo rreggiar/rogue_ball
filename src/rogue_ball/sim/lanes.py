@@ -1,11 +1,15 @@
 """Passing-lane reads and steals.
 
 When a pass leaves the passer's hands, every defender who can see the passer asks:
-can I get a hand on this ball somewhere along its line before it gets there? He needs
-REACTION_TICKS to read it, then runs (from rest, with the arrive-steering speed profile)
+can I get a hand on this ball somewhere along its line before it gets there? He needs his
+reaction time to read it, then runs (from rest, with the arrive-steering speed profile)
 to within REACH of the ball's path. The earliest such point wins; that defender jumps the
-lane. When the ball reaches that point, if he is within REACH he rolls STEAL_CHANCE.
+lane. When the ball reaches that point, if he is within REACH he rolls for the steal.
 A steal ends the possession; a miss lets the pass through with him out of position.
+
+Profiles (sim/profile.py): the defender's awareness sets his reaction time (REACTION_TICKS
+for an average one); the steal odds are STEAL_CHANCE scaled by his hands against the
+passer's passing, and by his wingspan against the passer's.
 
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
 defender jumps each pass, a missed steal never deflects the ball.
@@ -27,12 +31,15 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.possession import change_possession
+from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Player, ball_position
 from rogue_ball.sim.vision import sees
 
-REACTION_TICKS = 6  # 0.3 s at 20 Hz before a defender moves on a pass
+REACTION_TICKS = 6  # 0.3 s at 20 Hz before an average defender moves on a pass
 REACH = 3.0  # feet: arm plus lunge
-STEAL_CHANCE = 0.3  # placeholder until defender ratings exist
+STEAL_CHANCE = 0.3  # an average defender in reach of an average passer's pass
+AWARENESS_K = 1.0  # reaction: 0.6x to 1.6x REACTION_TICKS across the rating range
+SKILL_K = 2.0  # hands vs passing
 
 log = logging.getLogger(__name__)
 
@@ -47,19 +54,34 @@ def travel_ticks(distance: float, player: Player, tick_hz: int) -> float:
     return seconds * tick_hz
 
 
+def reaction_ticks(defender: Player) -> int:
+    """Ticks before this defender moves on a pass: quicker the more aware he is."""
+    return max(1, round(REACTION_TICKS / tilt(defender.profile.awareness, AWARENESS_K)))
+
+
+def steal_chance(defender: Player, passer: Player) -> float:
+    """Odds a defender in reach takes the pass: hands vs passing, length vs length."""
+    length = (defender.body.wingspan_in / passer.body.wingspan_in) ** 2
+    return min(1.0, STEAL_CHANCE * edge(defender.profile.hands, passer.profile.passing,
+                                        SKILL_K) * length)
+
+
 def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | None:
     """The earliest point on the pass any defender who sees the passer can get a hand to."""
     passer = state.player(ball.passer)
     watchers = [p for p in state.players
                 if p.team is not passer.team and sees(p, passer.position)]
+    if not watchers:
+        return None
     flight = ball.arrival_tick - ball.launch_tick
-    for tick in range(ball.launch_tick + REACTION_TICKS, ball.arrival_tick):
+    react = {d.id: reaction_ticks(d) for d in watchers}
+    for tick in range(ball.launch_tick + min(react.values()), ball.arrival_tick):
         frac = (tick - ball.launch_tick) / flight
         point = Point(ball.start.x + (ball.end.x - ball.start.x) * frac,
                       ball.start.y + (ball.end.y - ball.start.y) * frac)
         for d in watchers:
             gap = max(d.position.distance_to(point) - REACH, 0.0)
-            if REACTION_TICKS + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
+            if react[d.id] + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
                 return LaneRead(d.id, point, tick)
     return None
 
@@ -72,13 +94,13 @@ def lane_risk(state: GameState, passer: str, receiver: str, tick_hz: int) -> Lan
 
 
 def chase_lane(state: GameState) -> GameState:
-    """The jumping defender overrides his scheme: he holds while reading the pass
-    (REACTION_TICKS), then runs at his read point."""
+    """The jumping defender overrides his scheme: he holds while reading the pass (his
+    reaction time), then runs at his read point."""
     ball = state.ball
     if not (isinstance(ball, BallInFlight) and ball.read is not None):
         return state
     read = ball.read
-    reacted = state.tick >= ball.launch_tick + REACTION_TICKS
+    reacted = state.tick >= ball.launch_tick + reaction_ticks(state.player(read.defender))
     players = tuple(replace(p, target=read.point if reacted else p.position)
                     if p.id == read.defender else p for p in state.players)
     return replace(state, players=players)
@@ -97,7 +119,7 @@ def resolve_steal(state: GameState, rng: random.Random) -> tuple[GameState, list
     if miss_by > 0:
         log.debug("tick %d: %s late on the lane by %.1f ft", state.tick, defender.id, miss_by)
         return state, []
-    if rng.random() >= STEAL_CHANCE:
+    if rng.random() >= steal_chance(defender, state.player(ball.passer)):
         return state, [StealMissed(state.tick, defender.id)]
     stolen = PassStolen(state.tick, defender.id, ball.passer)
     state = change_possession(state, defender.team, defender.id)
