@@ -1,10 +1,11 @@
 import random
 from collections import Counter
 
-from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, run_offense
-from rogue_ball.sim.commands import SetDefense, SetPressure
+from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, OffensiveCoach, run_offense
+from rogue_ball.sim.commands import CallPlay, SetCoverage, SetDefense, SetPressure
+from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man, new_possession
-from rogue_ball.sim.state import Pressure, Team
+from rogue_ball.sim.state import Coverage, Pressure, Team
 
 
 def test_coach_calls_once_per_own_defensive_possession():
@@ -39,3 +40,21 @@ def test_coach_calls_pressure_by_its_tendency():
     coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, pressure_weights={Pressure.PRESS: 1.0})
     state = five_out_vs_man(Team.HOME)
     assert coach.call(state, random.Random(0)) == [SetPressure(Team.AWAY, Pressure.PRESS)]
+
+
+def test_coach_calls_coverage_by_its_tendency():
+    coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, pressure_weights={Pressure.NORMAL: 1.0},
+                           coverage_weights={Coverage.HEDGE: 1.0})
+    state = five_out_vs_man(Team.HOME)
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.HEDGE)]
+
+
+def test_offensive_coach_calls_one_play_per_own_possession():
+    book = load_playbook()
+    coach, rng = OffensiveCoach(Team.HOME, play_rate=1.0), random.Random(0)
+    state = five_out_vs_man(Team.HOME)
+    (call,) = coach.call(state, rng)
+    assert isinstance(call, CallPlay) and call.team is Team.HOME and call.play in book.values()
+    assert coach.call(state, rng) == []  # same possession
+    assert coach.call(new_possession(state, Team.AWAY), rng) == []  # on defense
+    assert OffensiveCoach(Team.HOME, play_rate=0.0).call(state, rng) == []

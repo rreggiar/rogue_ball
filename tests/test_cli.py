@@ -53,3 +53,10 @@ def test_game_mixes_defensive_schemes(tmp_path):
     _, summary = run(tmp_path, 1, "a.jsonl")
     assert set(summary.shots_vs) == {Scheme.MAN, Scheme.ZONE_2_3}
     assert summary.events["DefenseSet"] > 0
+
+
+def test_game_runs_plays_and_mixes_coverages(tmp_path):
+    _, summary = run(tmp_path, 1, "a.jsonl")
+    assert set(summary.plays) == {"high pick and roll", "spain pick and roll"}
+    assert summary.events["ScreenSet"] > 0 and summary.events["Screened"] > 0
+    assert len(summary.shots_by_coverage) == 3

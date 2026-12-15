@@ -7,10 +7,17 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from rogue_ball.sim.autopilot import DefensiveCoach, run_offense
-from rogue_ball.sim.events import EventLog, PassStolen, PossessionStarted, ShotMade, ShotTaken
+from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
+from rogue_ball.sim.events import (
+    EventLog,
+    PassStolen,
+    PlayCalled,
+    PossessionStarted,
+    ShotMade,
+    ShotTaken,
+)
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import GameState, Pressure, Scheme, Team
+from rogue_ball.sim.state import Coverage, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 log = logging.getLogger("rogue_ball.cli")
@@ -26,6 +33,9 @@ class Summary:
     turnovers: Counter  # by the team that lost the ball
     shots_by_pressure: Counter  # by the pressure the shooting team faced
     points_by_pressure: Counter
+    shots_by_coverage: Counter  # by the screen coverage the shooting team faced
+    points_by_coverage: Counter
+    plays: Counter  # plays called, by name
 
     def points_per_possession(self, team: Team) -> float:
         return self.state.score[team] / max(self.possessions[team], 1)
@@ -40,11 +50,15 @@ def pressure_faced(state: GameState, shooter: str) -> Pressure:
     return state.calls.pressure(state.player(shooter).team.opponent)
 
 
+def coverage_faced(state: GameState, shooter: str) -> Coverage:
+    return state.calls.coverage(state.player(shooter).team.opponent)
+
+
 def simulate(seed: int, ticks: int, out: Path) -> Summary:
     """Run `ticks` steps from the opening setup, both teams on autopilot."""
     rng = random.Random(seed)
     state = five_out_vs_man()
-    coaches = [DefensiveCoach(team) for team in Team]
+    coaches = [*(DefensiveCoach(team) for team in Team), *(OffensiveCoach(team) for team in Team)]
     events: Counter = Counter()
     possessions: Counter = Counter({state.offense: 1})
     shots_vs: Counter = Counter()
@@ -52,6 +66,9 @@ def simulate(seed: int, ticks: int, out: Path) -> Summary:
     turnovers: Counter = Counter()
     shots_by_pressure: Counter = Counter()
     points_by_pressure: Counter = Counter()
+    shots_by_coverage: Counter = Counter()
+    points_by_coverage: Counter = Counter()
+    plays: Counter = Counter()
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as f:
         event_log = EventLog(f)
@@ -68,13 +85,18 @@ def simulate(seed: int, ticks: int, out: Path) -> Summary:
                 elif isinstance(e, ShotTaken):
                     shots_vs[scheme_faced(state, e.shooter)] += 1
                     shots_by_pressure[pressure_faced(state, e.shooter)] += 1
+                    shots_by_coverage[coverage_faced(state, e.shooter)] += 1
                 elif isinstance(e, ShotMade):
                     points_vs[scheme_faced(state, e.shooter)] += e.points
                     points_by_pressure[pressure_faced(state, e.shooter)] += e.points
+                    points_by_coverage[coverage_faced(state, e.shooter)] += e.points
                 elif isinstance(e, PassStolen):
                     turnovers[state.player(e.passer).team] += 1
+                elif isinstance(e, PlayCalled):
+                    plays[e.play] += 1
     return Summary(state, events, possessions, shots_vs, points_vs, turnovers,
-                   shots_by_pressure, points_by_pressure)
+                   shots_by_pressure, points_by_pressure, shots_by_coverage,
+                   points_by_coverage, plays)
 
 
 def run(argv: list[str] | None = None) -> Summary:
@@ -94,6 +116,10 @@ def run(argv: list[str] | None = None) -> Summary:
     for pressure, shots in sorted(summary.shots_by_pressure.items()):
         log.info("vs %s: %d shots, %.3f pts/shot", pressure, shots,
                  summary.points_by_pressure[pressure] / shots)
+    for coverage, shots in sorted(summary.shots_by_coverage.items()):
+        log.info("vs %s screens: %d shots, %.3f pts/shot", coverage, shots,
+                 summary.points_by_coverage[coverage] / shots)
+    log.info("plays called: %s", dict(summary.plays))
     log.info("seed=%d ticks=%d events=%s -> %s", args.seed, args.ticks, dict(summary.events),
              args.out)
     return summary

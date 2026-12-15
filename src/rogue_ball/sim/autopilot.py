@@ -3,16 +3,27 @@
 Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`)
 or passes to a random teammate, preferring one whose lane no defender would read (the
 same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
-Defense: `DefensiveCoach` picks a scheme and a pressure once at the start of each defensive
-possession.
+`OffensiveCoach` calls a random play on a `play_rate` share of possessions; the passing
+and shooting above carry on while it runs.
+Defense: `DefensiveCoach` picks a scheme, a pressure and a screen coverage once at the start
+of each defensive possession.
 """
 
 import random
 from dataclasses import dataclass, field
 
-from rogue_ball.sim.commands import Command, Pass, SetDefense, SetPressure, Shoot
+from rogue_ball.sim.commands import (
+    CallPlay,
+    Command,
+    Pass,
+    SetCoverage,
+    SetDefense,
+    SetPressure,
+    Shoot,
+)
 from rogue_ball.sim.lanes import lane_risk
-from rogue_ball.sim.state import BallHeld, GameState, Pressure, Scheme, Team
+from rogue_ball.sim.plays import Play, load_playbook
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ
 
 DECISION_EVERY = 30  # ticks
@@ -36,20 +47,45 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     return [Pass(holder.id, rng.choice(safe or teammates))]
 
 
+PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
+
+
+@dataclass
+class OffensiveCoach:
+    """Calls a random play from `playbook` on a `play_rate` share of `team`'s possessions."""
+
+    team: Team
+    play_rate: float = PLAY_RATE
+    playbook: dict[str, Play] = field(default_factory=load_playbook)
+    last_possession: int = 0
+
+    def call(self, state: GameState, rng: random.Random) -> list[Command]:
+        if state.offense is not self.team or state.possession == self.last_possession:
+            return []
+        self.last_possession = state.possession
+        if not self.playbook or rng.random() >= self.play_rate:
+            return []
+        return [CallPlay(self.team, rng.choice(list(self.playbook.values())))]
+
+
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
 PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
+COVERAGE_WEIGHTS = {Coverage.DROP: 0.5, Coverage.HEDGE: 0.25, Coverage.SWITCH: 0.25}  # placeholder
 
 
 @dataclass
 class DefensiveCoach:
-    """Calls a scheme and a pressure for `team` once per defensive possession.
+    """Calls a scheme, a pressure and a screen coverage for `team` once per defensive
+    possession.
 
-    `pressure_weights` is the coach's tendency (a placeholder for the coach model).
+    `pressure_weights` and `coverage_weights` are the coach's tendencies (placeholders for
+    the coach model).
     """
 
     team: Team
     zone_rate: float = ZONE_RATE
     pressure_weights: dict[Pressure, float] = field(default_factory=lambda: dict(PRESSURE_WEIGHTS))
+    coverage_weights: dict[Coverage, float] = field(default_factory=lambda: dict(COVERAGE_WEIGHTS))
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
@@ -57,11 +93,18 @@ class DefensiveCoach:
             return []
         self.last_possession = state.possession
         scheme = Scheme.ZONE_2_3 if rng.random() < self.zone_rate else Scheme.MAN
-        levels = list(self.pressure_weights)
-        pressure = rng.choices(levels, weights=[self.pressure_weights[p] for p in levels])[0]
+        pressure = _pick(self.pressure_weights, rng)
+        coverage = _pick(self.coverage_weights, rng)
         calls: list[Command] = []
         if scheme is not state.calls[self.team]:
             calls.append(SetDefense(self.team, scheme))
         if pressure is not state.calls.pressure(self.team):
             calls.append(SetPressure(self.team, pressure))
+        if coverage is not state.calls.coverage(self.team):
+            calls.append(SetCoverage(self.team, coverage))
         return calls
+
+
+def _pick(weights: dict, rng: random.Random):
+    options = list(weights)
+    return rng.choices(options, weights=[weights[o] for o in options])[0]
