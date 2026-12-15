@@ -734,3 +734,24 @@ containment effect was a flat rule. The user's rules:
     - Wide-open rim attempts are rare: 10 of 301. Most rim attempts are contested.
     - There is now a cliff at 4 ft: 0.86 open at the rim against 0.48 for a short shot just outside it.
   - 421 tests pass, ruff clean.
+- 2026-12-15 — Smooth open odds and dunks (`feature/dunks`; user: "smooth odds yes, and there should be a height/athleticism factor that lets the finishing go up to 99% and call it a dunk").
+  - **Smooth odds.** A two's open rate is a curve by distance, not a zone constant: `OPEN_TWO` points (2 ft, 0.86), (8 ft, 0.48), (14 ft, 0.46), joined by straight lines and flat beyond the ends. Threes keep their zone rates.
+    - Zones remain as labels and pick the skill: finishing → mid, blended by distance.
+    - New test: from 1 to 15.5 ft in half-foot steps, an average shooter's open odds never rise and never drop more than 0.08 per step. The old rim edge dropped 0.38 at once. The largest step now is 0.074, at 4.5 → 5 ft, where the dunk bonus fades out.
+  - **Dunks.**
+    - **Lift** = 1.33 × height (standing reach) + 28 in × √(burst / middle archetype's burst) − 126 in (the rim plus room to put the ball through).
+    - The open rate moves toward 0.99 by min(1, lift / 8 in), in full inside 2 ft, fading to nothing at 5 ft. Contest and facing still apply.
+    - A shot inside 3.5 ft by a player who clears the rim is a dunk: its cap is 0.99 rather than 0.95, `ShotTaken.dunk` is set, and the play-by-play reads "goes up for the dunk".
+    - The per-slot archetypes all clear the rim. Lift by slot: 1 +4.7, 3 +7.1, 5 +8.6 in.
+  - **Tests.**
+    - An open big at 2 ft dunks at 0.97–0.99.
+    - A 6 ft, slow body has lower odds there.
+    - No dunk at 6 ft.
+    - Play-by-play wording.
+  - **Measured** (40 seeds, computer's choices; `post/runs4`):
+    - PPP 1.055 → 1.091.
+    - 8.7% of shots are dunks, at mean p 0.73 (most contested; max 0.99). Other rim attempts: p 0.68.
+    - Short shots: mean p 0.41 → 0.49, since the 4–8 ft band is no longer flat.
+    - Dunks by slot: 1: 46, 2: 55, 3: 17, 4: 61, 5: 64.
+  - **Watch.** Bodies are fixed per slot, so every player can dunk and lift differs only by slot. Sampling bodies (height, weight, speed) per player would make dunking a trait.
+  - 426 tests pass, ruff clean.
