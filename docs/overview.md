@@ -1,6 +1,6 @@
 ## vision
 
-a top down/isometric 2d basketball rougelite focused on strategy and statistical simulation over physics.
+a top down/isometric 2d basketball roguelite focused on strategy and statistical simulation over physics.
 
 The player will have a roster made of realistic players built from sampling basketball reference
 

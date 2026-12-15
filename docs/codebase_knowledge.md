@@ -9,7 +9,7 @@ Last updated: 2026-12-14.
 - Repo initialised 2026-12-14 on branch `docs/bootstrap-context`; `overview.md` moved from root to `docs/`.
 - `~/dev/tools/rer_init/` (repo-structure template referenced in global CLAUDE.md) **does not exist** on this machine. Repo layout is therefore undecided — see §7.
 - Tooling present: `uv 0.5.9`, `git 2.41.0`.
-- Naming: directory is `rouge_ball`, overview says "rougelite". Genre is *roguelite* ("rouge" = red). Harmless pun or typo — decide before it leaks into package names.
+- Name: **rogue_ball** (package `rogue_ball`). Directory still `~/dev/rouge_ball` until renamed outside this session.
 
 ## 2. what the overview commits us to
 
@@ -47,7 +47,7 @@ Available per player-season (basic, per-100, advanced, shooting, play-by-play ta
 
 **Not** on BBRef (lives in NBA.com tracking / Synergy): play-type frequencies and efficiency (PnR ball-handler/roll-man, spot-up, cut, iso), contest data, catch-and-shoot vs. pull-up splits, drives, defensive matchup data, speed/distance. Our sim needs some of these (PnR, cuts, closeouts) → they must be **derived or invented** from BBRef proxies (e.g. % assisted at rim → cutter/roller tendency; AST% + USG% → ball-handler). Flag as a modelling decision, not a data fact.
 
-Access: Sports Reference rate-limits automated requests (historically ~20 req/min, violations → temporary ban) and its terms restrict scraping/redistribution. **Pull once, cache raw HTML/CSV locally, never ship the raw data.** Check current terms before building the scraper. Existing Python client: `basketball_reference_web_scraper` (verify maintenance status before adopting).
+Access: Sports Reference rate-limits automated requests (historically ~20 req/min, violations → temporary ban) and its terms restrict scraping/redistribution. **Decided:** pull once, cache raw data locally (git-ignored), never ship it; ship only generated fictional players. Era/season selection deferred — not on the critical path for the basic game. Check current terms before building the scraper. Existing Python client: `basketball_reference_web_scraper` (verify maintenance status before adopting).
 
 ### 3.4 synthetic players ("sampling")
 - Attributes are strongly correlated (height ↔ rim%, BLK%, 3PA rate; AST% ↔ USG%). Independent per-stat sampling produces nonsense players.
@@ -56,6 +56,19 @@ Access: Sports Reference rate-limits automated requests (historically ~20 req/mi
 
 ### 3.5 rating layer
 Raw stats are *outcomes* of skill × role × team context. The sim needs *skill* ratings (shooting by zone, finishing, passing vision, handle, on-ball D, help D, rebounding, speed, IQ/awareness → turn rate & read speed). We need an explicit, documented mapping stats → ratings, and the sim's output stats should round-trip back to roughly the input stats (core calibration test).
+
+### 3.6 plays (X's and O's)
+No open, machine-readable playbook dataset exists (searched 2026-12-14). Plays are coaching knowledge published as diagrams. Plan: **author our own play definitions as data** — roles (1–5), starting spots in court feet, ordered actions (screen, cut, pass, handoff, roll/pop) with triggers — using public diagrams as *reference only* (don't copy diagram art). Starter list: high PnR, Spain PnR, horns (+ horns stagger/flare), stagger/floppy, Chicago (pin-down → DHO), elevator, box/BLOB later.
+
+Reference sources:
+- FastModel play library (largest; coach-authored FastDraw diagrams): https://fastmodelsports.com/library/basketball
+- The Basketball Action Dictionary — diagram of every ball-screen type: https://medium.com/thebasketballactiondictionary/a-diagram-of-every-type-of-ballscreen-pick-and-roll-ae26319a586e
+- The Hoops Geek — horns variants, PnR defensive coverages: https://www.thehoopsgeek.com/basketball-plays/
+- Coaching Toolbox — PnR plays, NBA sets: https://coachingtoolbox.net/plays/diagrams/basketball-plays-pick-and-roll-plays.html
+- Coach's Clipboard — plays by family (horns, box, Euro, zone, BLOB/SLOB): https://www.coachesclipboard.net/BasketballPlays.html
+- Hudl/Instat — 149 European pre-season set plays named by action sequence (useful naming taxonomy): https://www.hudl.com/blog/european-basketball-rehearsed-pre-season
+
+Playbook content is **not** on the tracer-bullet path; the first slice needs only one hard-coded action (a pass).
 
 ## 4. architecture patterns relevant here
 
@@ -87,8 +100,7 @@ My lean: **Python everywhere for now** — data pipeline + sim core + `pygame-ce
 
 ## 7. open questions
 
-1. Data: which seasons/eras to sample from; is NBA-only fine; OK with a one-time cached pull from BBRef?
-2. Do you control both ends (offense *and* defense calls) for your team, and does the opponent AI use the same systems?
-3. Fidelity of rules: shot clock, fouls/FTs, substitutions, fatigue — which are in v1?
-4. Repo layout given `rer_init` is missing: standard `uv init --package` src-layout OK?
-5. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, the bootstrap skill says `codebase-knowledge.md`. Used underscore; confirm.
+1. Do you control both ends (offense *and* defense calls) for your team, and does the opponent AI use the same systems?
+2. Fidelity of rules: shot clock, fouls/FTs, substitutions, fatigue — which are in v1?
+3. Repo layout given `rer_init` is missing: standard `uv init --package` src-layout OK?
+4. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, the bootstrap skill says `codebase-knowledge.md`. Used underscore; confirm.
