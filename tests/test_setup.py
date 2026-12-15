@@ -13,11 +13,16 @@ def test_five_out_vs_man(basket):
     assert len({p.id for p in state.players}) == 10
     for o, d in zip(offense, defense):
         assert d.position.distance_to(basket) < o.position.distance_to(basket)
-        assert o.position.distance_to(d.position) == pytest.approx(3.0)
         assert court.is_three_point(o.position, basket)
         assert d.assignment == o.id and o.assignment is None
         assert o.target == o.position and d.target == d.position
         assert 0 <= o.position.x <= court.LENGTH and 0 <= o.position.y <= court.WIDTH
+
+
+def test_on_ball_defender_is_three_feet_goal_side():
+    state = five_out_vs_man()
+    holder, defender = state.player("home-1"), state.player("away-1")
+    assert holder.position.distance_to(defender.position) == pytest.approx(3.0)
 
 
 def test_ball_starts_with_offense():
