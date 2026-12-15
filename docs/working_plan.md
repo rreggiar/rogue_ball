@@ -835,3 +835,26 @@ containment effect was a flat rule. The user's rules:
     - PPP (40 seeds, own rosters): main 1.040 → branch 1.056.
   - New test: a cut through stays above 6 ft/s near the rim. 455 tests pass, ruff clean.
   - **App path:** double tap `w`; frames show 2 running through the lane in one motion.
+- 2026-12-15 — The shooter follows the glass call (`feature/shooter-follows-call`; user: "get-back should have shooters immediately head back ... crash the glass should have them trying for Orebs").
+  - **Cause:**
+    - crashers and safeties were ranked only by distance to the rim;
+    - `crash_boards` then sent anyone within 15 ft of the landing spot to it, safeties included.
+    - So after a drive the shooter chased his miss 100% of the time under every call.
+  - **Fix:**
+    - `BallLoose.shooter` remembers whose miss it is.
+    - `glass.glass_roles` puts the shooter among the crashers under crash, and among the safeties under get back. There he takes the shallowest safety spot; the farthest teammates take the rest. Under balance he is ranked like anyone else.
+    - `rebounding.crashers` never sends the shooting team's safeties onto the carom.
+  - **Spec change:** `test_crashers_head_in_and_safeties_get_back_on_the_release`. The shooter (home-1, the deepest man) now crashes, and the deepest non-shooter is the safety.
+  - **Measured** (300 shots per call, `scratchpad/shooter_glass.py`):
+
+    | Shooter | Call | Before | After |
+    |---|---|---|---|
+    | After a drive (6 ft) | get back | chased 100% | back 100% |
+    | After a drive | crash | chased 100% | unchanged |
+    | After a drive | balance | chased 100% | unchanged |
+    | Perimeter | crash | chased 56%, back 22% | chased 76%, back 0% |
+    | Perimeter | get back | back 97% | back 100% |
+
+    ORB% is unchanged except get back after a drive: 13% → 0%, the shooter's own put-backs given up.
+  - **App path:** `g`, `k`, `s` (seed 0, a missed 17-footer); the 1 runs out past the arc while the ball is on the rim.
+  - 459 tests pass (slow included), ruff clean.
