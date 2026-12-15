@@ -1,8 +1,13 @@
 import random
 from dataclasses import replace
 
-from rogue_ball.sim.commands import Drive
-from rogue_ball.sim.driving import DRIVE_STOP
+import pytest
+
+from rogue_ball import court
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import Drive, PullBack
+from rogue_ball.sim.driving import DRIVE_STOP, PULL_BACK
+from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import OPEN_AT, shot_odds
 from rogue_ball.sim.state import BallHeld
@@ -69,3 +74,61 @@ def test_only_the_ball_handler_can_drive():
     _, (event,) = drive(seconds=0, driver="home-2")
     assert event.kind == "CommandRejected"
     assert "does not hold" in event.reason
+
+
+def _pull_back(state, player="home-1", seconds=0.0):
+    rng = random.Random(0)
+    result = step(state, [PullBack(player)], rng)
+    state = result.state
+    for _ in range(int(seconds * TICK_HZ)):
+        state = step(state, [], rng).state
+    return state, result.events
+
+
+def test_pulling_back_heads_straight_away_from_the_rim():
+    start = five_out_vs_man()
+    state, (event,) = _pull_back(start)
+    assert event.kind == "PullBackStarted"
+    before, target = start.player("home-1").position, state.player("home-1").target
+    rim = start.basket
+    assert target.distance_to(rim) == pytest.approx(before.distance_to(rim) + PULL_BACK)
+    assert rim.angle_to(target) == pytest.approx(rim.angle_to(before))
+
+
+def test_pulling_back_opens_a_gap_while_the_defender_reacts():
+    state, rng = five_out_vs_man(), random.Random(0)
+    gap = lambda s: s.player("home-1").position.distance_to(s.player("away-1").position)
+    start = gap(state)
+    state = step(state, [PullBack("home-1")], rng).state
+    widest = 0.0
+    for _ in range(TICK_HZ):
+        state = step(state, [], rng).state
+        widest = max(widest, gap(state))
+    assert widest > start + 0.5
+
+
+def test_a_stalled_driver_pulls_back_out_of_the_paint():
+    state, _ = drive()
+    assert shot_odds(state, "home-1").zone == "rim"
+    state, _ = _pull_back(state, seconds=2.0)
+    assert state.player("home-1").position.distance_to(state.basket) > DRIVE_STOP + PULL_BACK - 1
+    assert shot_odds(state, "home-1").zone != "rim"
+
+
+def test_pulling_back_stays_in_the_frontcourt_and_in_bounds():
+    start = five_out_vs_man()
+    rim = start.basket
+    near_line = Point(rim.x + 0.5 * (court.HALF_LENGTH - rim.x) * 2 - 2.0, court.WIDTH - 1.0)
+    start = replace(start, players=tuple(replace(p, position=near_line, target=near_line)
+                                         if p.id == "home-1" else p for p in start.players))
+    state, _ = _pull_back(start)
+    target = state.player("home-1").target
+    assert in_frontcourt(replace(state, players=tuple(
+        replace(p, position=target) if p.id == "home-1" else p for p in state.players)),
+        state.player("home-1"))
+    assert 0.0 <= target.y <= court.WIDTH
+
+
+def test_only_the_ball_handler_can_pull_back():
+    _, (event,) = _pull_back(five_out_vs_man(), player="home-2")
+    assert event.kind == "CommandRejected"

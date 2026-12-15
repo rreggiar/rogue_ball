@@ -19,6 +19,8 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
   gambler gets beaten more. In the post (a handler inside the short zone, backing down),
   weight and finishing take the place of burst and handle: size and touch win there.
+- retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
+  giving the ground himself, so he is neither contained nor blowing by anyone.
 - containment: the handler is held to CONTAIN_PACE of the defender's top speed, less for a
   better on-ball defender; a beaten defender is frozen longer if he is slow to react
   (awareness).
@@ -94,6 +96,13 @@ def duel_every(state: GameState, holder: Player, defender: Player) -> int:
     return max(1, round(base / tilt(defender.profile.motor, MOTOR_K)))
 
 
+def retreating(state: GameState, holder: Player) -> bool:
+    """Moving away from the rim he attacks."""
+    rim = state.basket
+    away = (holder.position.x - rim.x, holder.position.y - rim.y)
+    return holder.velocity.x * away[0] + holder.velocity.y * away[1] > 0.0
+
+
 def in_post(state: GameState, holder: Player) -> bool:
     """Close enough to the rim that attacking it is a back-down, not a drive."""
     return holder.position.distance_to(state.basket) < SHORT_WITHIN
@@ -138,6 +147,8 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
         return state, []
     odds = duel_odds(defender, holder, in_post(state, holder))
     roll = rng.random()
+    if roll >= odds.strip and retreating(state, holder):
+        return state, []
     if roll < odds.strip:
         stripped = BallStripped(state.tick, defender.id, holder.id)
         state = change_possession(state, defender.team, defender.id)

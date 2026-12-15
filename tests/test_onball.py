@@ -128,3 +128,20 @@ def test_a_handler_inside_the_short_zone_is_in_the_post(pair):
     rim = state.basket
     near = replace(holder, position=Point(rim.x + 9.0, rim.y))
     assert in_post(state, near) and not in_post(state, holder)
+
+
+def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):
+    """Retreating, he is giving the ground himself: no contain, no beaten; a reach still can."""
+    state, defender, holder = pair
+    away = -1.0 if state.basket.x > holder.position.x else 1.0  # away from the rim
+    holder = replace(holder, velocity=Point(10.0 * away, 0.0))
+    defender = replace(defender, position=Point(holder.position.x - 3.0 * away, 25.0))
+    defender = rated(defender, hands=1.0, discipline=0.0)
+    state = replace(state, tick=DUEL_TICKS * 3, players=tuple(
+        {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
+    kinds = set()
+    for seed in range(300):
+        after, events = duel(state, random.Random(seed))
+        kinds |= {e.kind for e in events}
+        assert after.player(holder.id).contained_until == 0
+    assert kinds == {"BallStripped", "PossessionStarted"}

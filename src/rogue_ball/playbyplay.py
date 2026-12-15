@@ -26,6 +26,7 @@ from rogue_ball.sim.events import (
     PlayCalled,
     PossessionStarted,
     PressureSet,
+    PullBackStarted,
     Rebound,
     Screened,
     ScreenSet,
@@ -59,6 +60,8 @@ def describe(event: Event) -> str | None:
             text = f"five seconds on {who(event.inbounder)}: turnover"
         case DriveStarted():
             text = f"{who(event.player)} drives"
+        case PullBackStarted():
+            text = f"{who(event.player)} pulls back"
         case CutStarted():
             text = f"{who(event.player)} cuts backdoor"
         case LaneJumped():

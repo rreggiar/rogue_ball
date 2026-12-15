@@ -16,6 +16,7 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    PullBack,
     SetCoverage,
     SetDefense,
     SetPressure,
@@ -28,11 +29,12 @@ from rogue_ball.sim.step import step
 
 def test_start_of_possession_lists_shoot_drive_and_four_passes():
     options = on_ball_options(five_out_vs_man(), DEFAULT_KEYMAP, Team.HOME)
-    assert [o.key for o in options] == ["s", "d", "2", "3", "4", "5", "w/e/r/t"]
+    assert [o.key for o in options] == ["s", "d", "j", "2", "3", "4", "5", "w/e/r/t"]
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
     assert options[1].label == "drive at 1: beat 10%, strip 2%"
-    assert options[2].label.startswith("pass to 2: defender ")
+    assert options[2].label == "pull back"
+    assert options[3].label.startswith("pass to 2: defender ")
     assert options[-1].label == "back-cut 2/3/4/5"
 
 
@@ -65,6 +67,7 @@ def test_command_labels():
     assert command_label(Pass("home-1", "home-3")) == "pass to 3"
     assert command_label(Shoot("home-1")) == "shoot"
     assert command_label(Drive("home-1")) == "drive"
+    assert command_label(PullBack("home-1")) == "pull back"
     assert command_label(Cut("home-3")) == "cut 3"
 
 

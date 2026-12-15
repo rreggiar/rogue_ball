@@ -1,7 +1,9 @@
 """Attacking the rim with or without the ball.
 
 Drive: the ball-handler's target becomes a spot at the rim; finishing is a separate
-`Shoot` decision. Cut: an off-ball player runs to a spot beside the rim and, on arrival,
+`Shoot` decision. Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
+in bounds and in the frontcourt), to make space; the on-ball duel can still strip him on
+the way but neither holds nor beats him (sim/onball.py). Cut: an off-ball player runs to a spot beside the rim and, on arrival,
 back to where he started. Both use the normal steering; defenders react through their
 scheme (and, in man, through what they can see).
 """
@@ -9,13 +11,22 @@ scheme (and, in man, through what they can see).
 import math
 from dataclasses import replace
 
+from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import Cut, Drive
-from rogue_ball.sim.events import CommandRejected, CutStarted, DriveStarted, Event
+from rogue_ball.sim.commands import Cut, Drive, PullBack
+from rogue_ball.sim.events import (
+    CommandRejected,
+    CutStarted,
+    DriveStarted,
+    Event,
+    PullBackStarted,
+)
 from rogue_ball.sim.state import BallHeld, GameState
 
 DRIVE_STOP = 3.0  # feet from the rim, on the side the driver comes from
 CUT_STOP = 4.0  # feet from the rim, on the side the cutter comes from
+PULL_BACK = 8.0  # feet a pull back retreats
+INSIDE_LINES = 1.0  # feet a pull back stops short of a sideline, baseline or half court
 
 
 def drive_target(start: Point, rim: Point, stop: float = DRIVE_STOP) -> Point:
@@ -30,6 +41,30 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     target = drive_target(driver.position, state.basket)
     players = tuple(replace(p, target=target) if p.id == driver.id else p for p in state.players)
     event = DriveStarted(state.tick, driver.id, round(target.x, 2), round(target.y, 2))
+    return replace(state, players=players), event
+
+
+def pull_back_target(start: Point, rim: Point, feet: float = PULL_BACK) -> Point:
+    """`feet` further from `rim` along the line from it through `start`, kept in bounds
+    and on `rim`'s half of the floor."""
+    a = rim.angle_to(start)
+    x = start.x + feet * math.cos(a)
+    y = start.y + feet * math.sin(a)
+    if rim.x < court.HALF_LENGTH:
+        x = min(max(x, INSIDE_LINES), court.HALF_LENGTH - INSIDE_LINES)
+    else:
+        x = min(max(x, court.HALF_LENGTH + INSIDE_LINES), court.LENGTH - INSIDE_LINES)
+    return Point(x, min(max(y, INSIDE_LINES), court.WIDTH - INSIDE_LINES))
+
+
+def launch_pull_back(state: GameState, cmd: PullBack) -> tuple[GameState, Event]:
+    if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.player):
+        return state, CommandRejected(state.tick, repr(cmd), "only the ball-handler pulls back")
+    handler = state.player(cmd.player)
+    target = pull_back_target(handler.position, state.basket)
+    players = tuple(replace(p, target=target, route=()) if p.id == handler.id else p
+                    for p in state.players)
+    event = PullBackStarted(state.tick, handler.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
 
 

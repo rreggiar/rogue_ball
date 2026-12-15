@@ -44,6 +44,13 @@ class DriveStarted(Event):
 
 
 @dataclass(frozen=True)
+class PullBackStarted(Event):
+    player: str
+    target_x: float
+    target_y: float
+
+
+@dataclass(frozen=True)
 class CutStarted(Event):
     player: str
 

@@ -16,6 +16,7 @@ from rogue_ball.sim.events import (
     PlayCalled,
     PossessionStarted,
     PressureSet,
+    PullBackStarted,
     Rebound,
     Screened,
     ScreenSet,
@@ -72,3 +73,7 @@ def test_a_dunk_is_called_a_dunk():
 
 def test_catches_are_skipped():
     assert describe(PassCaught(20, "home-1", "home-3")) is None
+
+
+def test_a_pull_back_is_called():
+    assert describe(PullBackStarted(20, "home-1", 30.0, 25.0)) == "00:01  home 1 pulls back"

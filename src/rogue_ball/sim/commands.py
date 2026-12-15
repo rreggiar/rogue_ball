@@ -30,6 +30,13 @@ class Drive(Command):
 
 
 @dataclass(frozen=True)
+class PullBack(Command):
+    """The ball-handler retreats straight away from the rim, to make space."""
+
+    player: str
+
+
+@dataclass(frozen=True)
 class Cut(Command):
     """An off-ball offensive player back-cuts to the rim, then returns to his spot."""
 

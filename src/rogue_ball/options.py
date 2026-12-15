@@ -18,6 +18,7 @@ from rogue_ball.input import (
     CallPressure,
     CycleInbounder,
     PassTo,
+    PullOut,
     Quit,
     SearchAlignments,
     SearchPlays,
@@ -33,6 +34,7 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    PullBack,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -121,6 +123,7 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     choices: list[tuple[Action, str]] = [
         (TakeShot(), f"shoot: {odds.zone} {odds.probability:.0%}"),
         (AttackRim(), _drive_label(state, holder.id)),
+        (PullOut(), "pull back"),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
     outlet = outlet_man(user_team) if wants_outlet(state) else None
@@ -226,6 +229,8 @@ def command_label(cmd: Command) -> str:
             return "shoot"
         case Drive():
             return "drive"
+        case PullBack():
+            return "pull back"
         case Cut():
             return f"cut {cmd.player.split('-')[1]}"
         case SetDefense():

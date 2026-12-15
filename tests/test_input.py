@@ -12,6 +12,7 @@ from rogue_ball.input import (
     CallDefense,
     CallPressure,
     PassTo,
+    PullOut,
     Quit,
     RunPlay,
     SearchPlays,
@@ -24,6 +25,7 @@ from rogue_ball.sim.commands import (
     CallPlay,
     Drive,
     Pass,
+    PullBack,
     SetCoverage,
     SetDefense,
     SetInbounder,
@@ -74,6 +76,13 @@ def test_default_keymap_binds_every_action():
     assert {PassTo(n) for n in range(1, 6)} | {TakeShot(), AttackRim(), TogglePause(), Quit()} <= actions
     assert DEFAULT_KEYMAP["space"] == TogglePause()
     assert DEFAULT_KEYMAP["escape"] == Quit()
+
+
+def test_j_pulls_back_only_with_our_ball():
+    state = five_out_vs_man()
+    assert action_to_command(state, DEFAULT_KEYMAP["j"], Team.HOME) == PullBack("home-1")
+    away_ball = replace(state, ball=BallHeld("away-1"))
+    assert action_to_command(away_ball, PullOut(), Team.HOME) is None
 
 
 def test_d_drives_only_with_our_ball():

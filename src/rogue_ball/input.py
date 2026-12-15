@@ -1,6 +1,6 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
-Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
+Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`) become sim commands via
 `action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `Quit`)
 are handled by the app itself.
@@ -19,6 +19,7 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    PullBack,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -61,6 +62,11 @@ class TakeShot:
 @dataclass(frozen=True)
 class AttackRim:
     """Input action: the ball-handler drives to the rim."""
+
+
+@dataclass(frozen=True)
+class PullOut:
+    """Input action: the ball-handler pulls back, away from the rim."""
 
 
 @dataclass(frozen=True)
@@ -151,8 +157,8 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
-             | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
+SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
+             | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CycleInbounder)
 AppAction = SearchPlays | SearchAlignments | TogglePause | Quit
 Action = SimAction | AppAction
@@ -170,6 +176,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},
     "s": TakeShot(),
     "d": AttackRim(),
+    "j": PullOut(),
     **{key: SendCut(n) for n, key in enumerate("qwert", start=1)},
     "m": CallDefense(Scheme.MAN),
     "z": CallDefense(Scheme.ZONE_2_3),
@@ -240,5 +247,7 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return Shoot(holder.id)
     if isinstance(action, AttackRim):
         return Drive(holder.id)
+    if isinstance(action, PullOut):
+        return PullBack(holder.id)
     target = f"{user_team}-{action.slot}"
     return None if target == holder.id else Pass(holder.id, target)
