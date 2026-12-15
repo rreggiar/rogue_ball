@@ -8,7 +8,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
+from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.events import (
     BallStripped,
     EventLog,
@@ -66,7 +66,7 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
         state = with_sampled_profiles(state, random.Random(roster_seed))
         for line in roster_lines(state):
             log.info("roster: %s", line)
-    coaches = [*(DefensiveCoach(team) for team in Team), *(OffensiveCoach(team) for team in Team)]
+    computers = [Computer(team) for team in Team]
     events: Counter = Counter()
     possessions: Counter = Counter({state.offense: 1})
     shots_vs: Counter = Counter()
@@ -81,8 +81,7 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
     with out.open("w") as f:
         event_log = EventLog(f)
         for _ in range(ticks):
-            commands = [c for coach in coaches for c in coach.call(state, rng)]
-            commands += run_offense(state, rng, Team.HOME) + run_offense(state, rng, Team.AWAY)
+            commands = [c for computer in computers for c in computer.commands(state, rng)]
             result = step(state, commands, rng)
             state = result.state
             event_log.write(result.events)

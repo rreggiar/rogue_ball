@@ -70,3 +70,30 @@ def test_offensive_coach_calls_the_glass_by_its_tendency():
     coach = OffensiveCoach(Team.HOME, play_rate=0.0, glass_weights={Glass.CRASH: 1.0})
     assert coach.call(five_out_vs_man(Team.HOME), random.Random(0)) == [
         SetGlass(Team.HOME, Glass.CRASH)]
+
+
+def _team_of(state, cmd) -> Team:
+    if hasattr(cmd, "team"):
+        return cmd.team
+    who = getattr(cmd, "passer", None) or getattr(cmd, "shooter", None) or cmd.player
+    return state.player(who).team
+
+
+def test_the_computer_commands_only_its_own_team_and_makes_every_kind_of_call():
+    """Two minutes, the computer on both sides: each one's commands are for its team, and
+    between them they call defense, plays and the on-ball play."""
+    from rogue_ball.sim.autopilot import Computer
+    from rogue_ball.sim.step import step
+
+    rng, state = random.Random(2), five_out_vs_man()
+    computers = [Computer(t) for t in Team]
+    kinds = Counter()
+    for _ in range(2 * 60 * 20):
+        commands = []
+        for computer in computers:
+            mine = computer.commands(state, rng)
+            assert all(_team_of(state, c) is computer.team for c in mine)
+            commands += mine
+        kinds.update(type(c).__name__ for c in commands)
+        state = step(state, commands, rng).state
+    assert {"Pass", "Shoot", "CallPlay", "SetDefense"} <= set(kinds)

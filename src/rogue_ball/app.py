@@ -36,7 +36,7 @@ from rogue_ball.playbyplay import describe
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.sim.alignments import ALIGNMENTS
-from rogue_ball.sim.autopilot import run_offense
+from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
 from rogue_ball.sim.setup import five_out_vs_man, roster_lines, with_sampled_profiles
@@ -70,6 +70,7 @@ def main(argv: list[str] | None = None) -> None:
     menu_pause = MenuPause(sim_clock)  # the game stands still while a call menu is open
 
     rng = random.Random(args.seed)
+    computer = Computer(USER_TEAM.opponent)  # the user's team has no autopilot
     roster_seed = args.seed if args.roster_seed is None else args.roster_seed
     state = prev = with_sampled_profiles(five_out_vs_man(), random.Random(roster_seed))
     camera = Camera(look_at(state))
@@ -129,7 +130,7 @@ def main(argv: list[str] | None = None) -> None:
 
             menu_pause.menu(search is not None)
             for _ in range(sim_clock.advance(elapsed)):
-                commands = pending + run_offense(state, rng, USER_TEAM.opponent)
+                commands = pending + computer.commands(state, rng)
                 pending = []
                 result = step(state, commands, rng)
                 prev = state

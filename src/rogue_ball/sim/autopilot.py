@@ -11,6 +11,8 @@ and shooting above carry on while it runs. At the same moment it picks the glass
 (crash or get back) by `glass_weights`.
 Defense: `DefensiveCoach` picks a scheme, a pressure and a screen coverage once at the start
 of each defensive possession.
+`Computer` is everything one team decides: both coaches and the on-ball play. The headless
+runner gives one to each team; the app gives one to the user's opponent only.
 """
 
 import random
@@ -158,3 +160,21 @@ class DefensiveCoach:
 def _pick(weights: dict, rng: random.Random):
     options = list(weights)
     return rng.choices(options, weights=[weights[o] for o in options])[0]
+
+
+@dataclass
+class Computer:
+    """Every decision for `team`, as commands: its defensive coach, its offensive coach and
+    the on-ball play, in that order."""
+
+    team: Team
+    defense: DefensiveCoach | None = None
+    offense: OffensiveCoach | None = None
+
+    def __post_init__(self) -> None:
+        self.defense = self.defense or DefensiveCoach(self.team)
+        self.offense = self.offense or OffensiveCoach(self.team)
+
+    def commands(self, state: GameState, rng: random.Random) -> list[Command]:
+        return (self.defense.call(state, rng) + self.offense.call(state, rng)
+                + run_offense(state, rng, self.team))
