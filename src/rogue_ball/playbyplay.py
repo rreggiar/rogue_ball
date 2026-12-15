@@ -13,6 +13,7 @@ from rogue_ball.sim.events import (
     Event,
     GlassSet,
     Inbounded,
+    InbounderSet,
     LaneJumped,
     PassStarted,
     PassStolen,
@@ -75,6 +76,9 @@ def describe(event: Event) -> str | None:
             text = f"{event.team} defense: {event.pressure}"
         case GlassSet():
             text = f"{event.team} offense: {event.glass}"
+        case InbounderSet():
+            slot = "nearest the rim" if event.slot is None else str(event.slot)
+            text = f"{event.team} inbounder: {slot}"
         case CoverageSet():
             text = f"{event.team} defense: {event.coverage} screens"
         case PlayCalled():

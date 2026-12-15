@@ -1,10 +1,12 @@
 """Made baskets: the ball drops through the net and the other team throws it in.
 
 On a make the ball is dead (BallDead): it falls through the net to the floor under the rim.
-The new offense's player nearest the rim (never the point guard) is the inbounder. He picks
-it up (BallOut), steps out behind the baseline beside the lane and throws it in to the
-point guard, who comes back toward the ball to meet it. Nobody can shoot, drive or pass a
-dead ball; the defense uses the time to get back (sim/transition.py).
+Each team chooses its inbounder by slot (`SetInbounder`); by default it is the player
+nearest the rim other than the point guard, and the point guard receives (the 2 if the 1
+inbounds). The inbounder takes the ball as soon as it is in reach, out of the net if he is
+under it (BallOut), steps out behind the baseline beside the lane and throws it in to the
+receiver, who comes back toward the ball to meet it. Nobody can shoot, drive or pass a dead
+ball; the defense uses the time to get back (sim/transition.py).
 """
 
 import math
@@ -12,10 +14,11 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.events import Event, Inbounded
+from rogue_ball.sim.commands import SetInbounder
+from rogue_ball.sim.events import CommandRejected, Event, Inbounded, InbounderSet
 from rogue_ball.sim.passing import flight_ticks
 from rogue_ball.sim.possession import change_possession, spot_for
-from rogue_ball.sim.state import BallDead, BallInFlight, BallOut, GameState
+from rogue_ball.sim.state import BallDead, BallInFlight, BallOut, GameState, Player, Team
 
 DROP_SECONDS = 0.8  # a ball falls the 10 ft from the rim to the floor in about 0.8 s
 REACH_SECONDS = 0.45  # by then it has fallen below 7 ft: in reach of a player under the rim
@@ -45,12 +48,29 @@ def meet_spot(spot: Point) -> Point:
     return Point(x + toward * MEET_IN, court.WIDTH / 2 + side * MEET_SIDE)
 
 
+def apply_inbound_call(state: GameState, cmd: SetInbounder) -> tuple[GameState, Event]:
+    if cmd.slot is not None and cmd.slot not in range(1, 6):
+        return state, CommandRejected(state.tick, repr(cmd), "inbounder must be slot 1-5")
+    state = replace(state, inbound=state.inbound.set(cmd.team, cmd.slot))
+    return state, InbounderSet(state.tick, str(cmd.team), cmd.slot)
+
+
+def _inbound_pair(state: GameState, offense: Team, rim: Point) -> tuple[Player, Player]:
+    """(inbounder, receiver): the team's chosen slot, else the player nearest the rim
+    other than the point guard; the point guard receives (the 2 if the 1 inbounds)."""
+    slot = state.inbound[offense]
+    if slot is None:
+        receiver = state.player(f"{offense}-1")
+        inbounder = min((p for p in state.team(offense) if p.id != receiver.id),
+                        key=lambda p: p.position.distance_to(rim))
+        return inbounder, receiver
+    return state.player(f"{offense}-{slot}"), state.player(f"{offense}-{1 if slot != 1 else 2}")
+
+
 def dead_ball(state: GameState, tick_hz: int) -> GameState:
     """Hand a made basket to the other team: the ball drops under the rim it went through."""
     rim, offense = state.basket, state.offense.opponent
-    receiver = state.player(f"{offense}-1")
-    inbounder = min((p for p in state.team(offense) if p.id != receiver.id),
-                    key=lambda p: p.position.distance_to(rim))
+    inbounder, receiver = _inbound_pair(state, offense, rim)
     side = 1.0 if receiver.position.y >= rim.y else -1.0
     state = change_possession(state, offense, inbounder.id)
     arrival = state.tick + math.ceil(DROP_SECONDS * tick_hz)

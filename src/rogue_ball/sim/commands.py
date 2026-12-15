@@ -69,6 +69,15 @@ class SetGlass(Command):
 
 
 @dataclass(frozen=True)
+class SetInbounder(Command):
+    """Who throws the ball in for a team after the other team scores: a slot (1-5), or
+    None for the player nearest the rim other than the point guard; lasts until changed."""
+
+    team: Team
+    slot: int | None
+
+
+@dataclass(frozen=True)
 class CallPlay(Command):
     """The offense starts a play; it replaces any play in progress. Passing, shooting
     and driving stay available throughout. `screeners` (player ids) fill the play's

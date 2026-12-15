@@ -161,6 +161,12 @@ class GlassSet(Event):
 
 
 @dataclass(frozen=True)
+class InbounderSet(Event):
+    team: str
+    slot: int | None
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str

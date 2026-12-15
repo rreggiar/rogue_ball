@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import Drive, Pass, Shoot
+from rogue_ball.sim.commands import Drive, Pass, SetInbounder, Shoot
 from rogue_ball.sim.events import CommandRejected, Inbounded, PassCaught
 from rogue_ball.sim.inbound import (
     REACH_SECONDS,
@@ -76,3 +76,30 @@ def test_the_inbounder_steps_out_and_throws_it_in_to_the_point_guard():
     assert thrown_from is not None and thrown_from.x < 0.0
     assert state.ball == BallHeld("away-1")
     assert state.player("away-1").target == spot_for(state.player("away-1"))
+
+
+def chosen(slot):
+    """Away sets its inbounder to `slot`, then home scores."""
+    state = step(five_out_vs_man(), [SetInbounder(Team.AWAY, slot)], random.Random(0)).state
+    return dead_ball(state, TICK_HZ).ball
+
+
+def test_a_team_can_choose_its_inbounder_and_the_1_receives():
+    ball = chosen(5)
+    assert (ball.inbounder, ball.receiver) == ("away-5", "away-1")
+
+
+def test_when_the_1_inbounds_the_2_receives():
+    ball = chosen(1)
+    assert (ball.inbounder, ball.receiver) == ("away-1", "away-2")
+
+
+def test_no_choice_means_the_player_nearest_the_rim():
+    state = step(made_basket(), [SetInbounder(Team.AWAY, None)], random.Random(0)).state
+    assert state.inbound[Team.AWAY] is None
+    assert (state.ball.inbounder, state.ball.receiver) == ("away-4", "away-1")
+
+
+def test_an_inbounder_outside_slots_1_to_5_is_rejected():
+    events = step(five_out_vs_man(), [SetInbounder(Team.AWAY, 6)], random.Random(0)).events
+    assert any(isinstance(e, CommandRejected) for e in events)

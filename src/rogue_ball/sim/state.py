@@ -206,6 +206,21 @@ class GlassCalls:
         return replace(self, **{str(team): glass})
 
 
+@dataclass(frozen=True)
+class InboundCalls:
+    """Who throws the ball in after the other team scores: a slot (1-5) per team, or None
+    for the default, the player nearest the rim other than the point guard."""
+
+    home: int | None = None
+    away: int | None = None
+
+    def __getitem__(self, team: Team) -> int | None:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, slot: int | None) -> "InboundCalls":
+        return replace(self, **{str(team): slot})
+
+
 PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85}
 
 
@@ -261,6 +276,7 @@ class GameState:
     possession: int = 1  # count of possessions so far, starting at 1
     calls: DefenseCalls = DefenseCalls()
     glass: GlassCalls = GlassCalls()
+    inbound: InboundCalls = InboundCalls()
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
 
