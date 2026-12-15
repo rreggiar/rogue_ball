@@ -28,21 +28,22 @@ What this proves: the whole path from input → command → sim step → event �
 src/rogue_ball/
   court.py        constants (dims, rim, arc) + Point; pure
   sim/
-    state.py      Player, Ball, GameState dataclasses
+    state.py      Player, Body, Ball, GameState dataclasses
     commands.py   Command types (Pass, Shoot, Drive, Cut, SetDefense, SetPressure, SetCoverage, CallPlay)
     events.py     Event types + JSONL writer
     step.py       step(state, commands, rng) -> (state, events)
-    setup.py      initial formation (5-out vs man)
+    setup.py      initial formation (5-out vs man); per-slot archetypes (body, speed, acceleration, turn rate)
     facing.py     heading math + who-looks-where policy (pistols, glance)
     vision.py     vision cone, man defenders' memory of their man
     lanes.py      passing-lane reads, steals, lane risk for a would-be pass
     passing.py    pass launch / arrival / validation
-    shooting.py   placeholder shot odds, release, make/miss, rebound
+    shooting.py   placeholder shot odds (contest by reach and trailing angle), release, make/miss, rebound
     driving.py    drive and back-cut commands (set targets / routes)
-    movement.py   arrive steering; routes (waypoints)
+    movement.py   arrive steering; going around an opponent's body (shoulder detour); routes (waypoints)
+    contact.py    opponent body contact: push apart by weight, remove velocity into each other
     defense.py    defensive calls; scheme registry (man shaped by pressure, 2-3 zone); PnR coverages, switches
-    screens.py    screen spot, set, hold (blindside longer), end
-    plays.py      play format: TOML → Play/Step/PlayAction, loud errors; load_playbook
+    screens.py    screen spot; set, then (after switches) catch: hold, blindside longer; end
+    plays.py      play format: TOML → Play/Step/PlayAction (triggers start/screen_set/screen_used/after), loud errors
     playrunner.py CallPlay, advance one step per tick, apply actions (move/screen/use_screen/roll/pop)
     autopilot.py  placeholder AI: offense (passes avoiding read lanes, shoots on a cadence), OffensiveCoach (plays), DefensiveCoach (scheme + pressure + coverage)
   plays/          play files (*.toml), in playbook order
@@ -232,3 +233,9 @@ Each step is small, has a test that runs, and ends with a commit.
 - 10-seed CLI with plays and coverages: mean PPP 1.12 → 0.99, steals 6.4% → 9.1% of possessions, pts/shot by coverage faced drop 0.90 / hedge 0.91 / switch 0.95. All within the test bands.
 - Visual check (PL8): contact sheets of high PnR vs drop and vs switch, and of Spain vs drop, at 2.6 / 3.3 / 4.1 s. They show the screen set at 1's defender, the drop big sinking while the switch big picks up 1, and 2 back-screening the drop big as 5 rolls. In the real app, `F2` queued the play; the event log has ScreenSet → Screened (hold 16) → roll → back-screen set. The offense panel (9 lines) and defense panel (8 lines) both fit clear of the feed. Fixed along the way: the app logged queued commands with the full play repr; it now logs the label.
 - Watch (for 6b): body contact (needed for hedge to matter, and for drives); drop anticipation; the shot contest should discount a trailing defender; a geometric "screen used" trigger instead of the `after` timings; the screener walks from the corner for ~2.5 s before the screen sets; the PPP and steal shift above.
+- 2026-12-14 — TU1–TU7 bodies, contact and timing (`feature/tuning`). Every player has a `Body` (radius from weight, reach from height and wingspan). Speed, acceleration and turn rate come from a per-slot archetype. After movement, overlapping opponents are pushed apart by weight; a held (screened) player gives no ground, and velocity driving into a body is removed. A player whose path runs into an opponent steers for that opponent's shoulder, on the side he is already on. A screener on his way to a screen does not steer around the defender he means to hit. Screens now resolve in three phases, set → switch → catch, so a switched defender is never caught by the screen he switched. The catch reads intent (target direction) because contact zeroes velocity into the screener. The on-ball defender guards 0.25 s ahead of the handler's run while he sees him; off-ball defenders do not, so back-cuts still beat ball-watchers. `goal_side` never puts a defender behind the rim. New trigger `{screen_used = role}` (the screened player is no farther from the rim than the screener) times the roll and Spain's pop. Spain sets 2's back-screen at step 2. Coverage begins once the screener is within 8 ft (`COVERAGE_FROM`). A rolling man is contained on his line to the rim and never stepped out to (`contain_roll`). Contest = distance − reach advantage, stretched up to ×2 for a defender directly behind the shooter. A catch ends the receiver's route. 199 tests pass, ruff clean.
+- Archetype spread (placeholder until item 7): slot 1 → 5 speed 17.5 → 14.5 ft/s, acceleration 28 → 18 ft/s², mean speed 16 kept. With the first spread (17 → 15, 26 → 22) a slot-5 big kept up with a guard on a straight drive. Measured drive from the top, contest at the finish: slots 1–4 on the ball 2.0–3.0 ft (cut off); slot 5 5.4 ft (beaten; length wins ~1 ft back).
+- Measured, roller lead in ft (`_roller_lead`), high / Spain: drop −0.5 / 6.8, hedge 0.8 / 4.7, switch −1.0 / −1.2. Handler contest 1 s into the roll, high PnR: drop 5.2, hedge 4.4, switch 4.4. Hedge now takes handler room that drop gives up; the roller gains little because a hedging big who recovers runs with him (contact). 10 seeds × 10 min: mean PPP 0.99 → 1.01 (sd 0.13), steals 9.1% → 8.3% of 1110 possessions, pts/shot by coverage faced drop 0.91 / hedge 0.91 / switch 0.94. All within bands; no retune.
+- Visual check (TU7): contact sheet of guard drives on an equal guard vs a slot-5 big, and of high PnR vs hedge. The equal guard stays in front to the rim; the big gets beaten to the side and recovers beside the rim. Under hedge, the roll starts slowly with the hedging big on him, then both run to the rim level.
+- Test changes (spec changes, TU work): `test_lanes` travel uses each player's own speed and acceleration. The pressure "risk" side is measured as the help gap at the rim when a drive arrives (R4's plan definition), not the finish odds, because the driver's own equal man dominated those. The drop test checks the big sits deep (it no longer checks that he guards the screener). Spain's back-screen is now at step 2 of the play. "Spain vs switch ≥ plain" became "Spain's edge vs switch is > 3 ft smaller than vs drop", because a switching defense switches the back-screen too, which is correct. "A driver can't run through a planted defender" became "he goes around without ever overlapping". The high-PnR roller no longer needs to reach `CUT_STOP` while a drop big walls him off.
+- Watch: teammates don't collide (plays route the handler straight past his screener). Contact is one pass in player order. Reach and trailing constants (1 ft per ft; ×2 behind) are placeholders. The hedge roll is slow to start because the big stands on the roller. The screener still walks from the corner for ~2.5 s.
