@@ -1,17 +1,24 @@
-"""Pass launch and arrival."""
+"""Pass launch and arrival. A better passer (sim/profile.py) throws a crisper ball:
+PASS_SPEED for an average one, so less time for a defender to read the lane."""
 
 import math
 from dataclasses import replace
 
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassStarted
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState
+from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player
 
-PASS_SPEED = 35.0  # feet per second; placeholder until passer ratings exist
+PASS_SPEED = 35.0  # feet per second, for an average passer
+PASSING_K = 0.3  # 30 ft/s for the worst passer, 41 for the best
 
 
-def flight_ticks(distance: float, tick_hz: int) -> int:
-    return max(1, math.ceil(distance / PASS_SPEED * tick_hz))
+def pass_speed(passer: Player) -> float:
+    return PASS_SPEED * tilt(passer.profile.passing, PASSING_K)
+
+
+def flight_ticks(distance: float, tick_hz: int, speed: float = PASS_SPEED) -> int:
+    return max(1, math.ceil(distance / speed * tick_hz))
 
 
 def _reject(state: GameState, cmd: Pass) -> str | None:
@@ -32,10 +39,11 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, E
     reason = _reject(state, cmd)
     if reason is not None:
         return state, CommandRejected(state.tick, repr(cmd), reason)
-    start = state.player(cmd.passer).position
+    passer = state.player(cmd.passer)
+    start = passer.position
     end = state.player(cmd.receiver).position
     distance = start.distance_to(end)
-    arrival = state.tick + flight_ticks(distance, tick_hz)
+    arrival = state.tick + flight_ticks(distance, tick_hz, pass_speed(passer))
     ball = BallInFlight(cmd.passer, cmd.receiver, start, end, state.tick, arrival)
     event = PassStarted(state.tick, cmd.passer, cmd.receiver, round(distance, 2), arrival)
     return replace(state, ball=ball), event

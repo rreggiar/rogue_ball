@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -59,3 +60,13 @@ def test_second_pass_same_tick_rejected():
 
 def test_flight_ticks_minimum_one():
     assert flight_ticks(0.0, TICK_HZ) == 1
+
+
+def test_a_better_passer_throws_a_crisper_ball():
+    from rogue_ball.sim.passing import PASS_SPEED, pass_speed
+
+    passer = five_out_vs_man().player("home-1")
+    assert pass_speed(passer) == PASS_SPEED
+    sharp = replace(passer, profile=replace(passer.profile, passing=1.0))
+    assert pass_speed(sharp) > PASS_SPEED
+    assert flight_ticks(30.0, TICK_HZ, pass_speed(sharp)) < flight_ticks(30.0, TICK_HZ)
