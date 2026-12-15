@@ -110,7 +110,7 @@ def test_play_and_coverage_keys():
 
 
 def test_number_keys_throw_it_in_when_we_inbound():
-    state = replace(five_out_vs_man(), ball=BallOut("home-4", "home-1", Point(-2.0, 34.0)))
+    state = replace(five_out_vs_man(), ball=BallOut("home-4", "home-1", Point(-2.0, 34.0), 0))
     assert action_to_command(state, PassTo(3), Team.HOME) == Pass("home-4", "home-3")
     assert action_to_command(state, PassTo(4), Team.HOME) is None  # to himself
     assert action_to_command(state, TakeShot(), Team.HOME) is None

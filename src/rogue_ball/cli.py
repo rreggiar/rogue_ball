@@ -11,6 +11,7 @@ from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.events import (
     BallStripped,
     EventLog,
+    FiveSeconds,
     PassStolen,
     PlayCalled,
     PossessionStarted,
@@ -100,6 +101,8 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
                     turnovers[state.player(e.passer).team] += 1
                 elif isinstance(e, BallStripped):
                     turnovers[state.player(e.holder).team] += 1
+                elif isinstance(e, FiveSeconds):
+                    turnovers[state.player(e.inbounder).team] += 1
                 elif isinstance(e, PlayCalled):
                     plays[e.play] += 1
     return Summary(state, events, possessions, shots_vs, points_vs, turnovers,

@@ -43,6 +43,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import duel_odds
 from rogue_ball.sim.shooting import shot_odds
@@ -103,8 +104,10 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
         inbounder = state.player(state.ball.inbounder)
         if inbounder.team is not user_team:
             return []
-        return _keyed(keymap, [_pass_choice(state, inbounder.id, m.id, "inbound")
-                               for m in state.team(user_team) if m.id != inbounder.id])
+        left = max(0.0, COUNT_SECONDS - count(state, TICK_HZ))
+        return [Option("", f"count: {left:.1f} s left")] + _keyed(
+            keymap, [_pass_choice(state, inbounder.id, m.id, "inbound")
+                     for m in state.team(user_team) if m.id != inbounder.id])
     if not isinstance(state.ball, BallHeld):
         return []
     holder = state.player(state.ball.holder)

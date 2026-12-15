@@ -15,6 +15,7 @@ from rogue_ball.sim.events import (
     DefenseSet,
     DriveStarted,
     Event,
+    FiveSeconds,
     GlassSet,
     Inbounded,
     InbounderSet,
@@ -54,6 +55,8 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.passer)} passes to {who(event.receiver)}"
         case Inbounded():
             text = f"{who(event.inbounder)} inbounds to {who(event.receiver)}"
+        case FiveSeconds():
+            text = f"five seconds on {who(event.inbounder)}: turnover"
         case DriveStarted():
             text = f"{who(event.player)} drives"
         case CutStarted():

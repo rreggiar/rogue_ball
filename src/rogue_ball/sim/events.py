@@ -30,6 +30,13 @@ class Inbounded(Event):
 
 
 @dataclass(frozen=True)
+class FiveSeconds(Event):
+    """The inbounder held the ball out of bounds for five seconds: a turnover."""
+
+    inbounder: str
+
+
+@dataclass(frozen=True)
 class DriveStarted(Event):
     player: str
     target_x: float

@@ -8,8 +8,13 @@ under it (BallOut), and steps out behind the baseline beside the lane while the 
 comes back toward the ball to meet it. Once he is out he can throw it in to any teammate (a
 `Pass`: the throw-in is a pass, and a defender may read it). Left alone he throws it to
 the receiver once the receiver is at his spot, or to the first teammate no defender would
-read if the receiver's lane is covered. Nobody can shoot or drive a dead ball; the defense
-uses the time to get back (sim/transition.py).
+read if the receiver's lane is covered. If nobody is open he waits, and at FORCE_SECONDS
+throws to the first open man, else to the receiver anyway. Nobody can shoot or drive a dead
+ball; the defense uses the time to get back (sim/transition.py).
+
+The five-second count runs from the moment he has the ball (BallOut). At COUNT_SECONDS
+without a throw it is a turnover (FiveSeconds): the other team takes it out at the same
+spot, by its player nearest it, to its 1 (the 2 if the 1 takes it out).
 """
 
 import math
@@ -18,7 +23,14 @@ from dataclasses import replace
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Pass, SetInbounder
-from rogue_ball.sim.events import CommandRejected, Event, Inbounded, InbounderSet
+from rogue_ball.sim.events import (
+    CommandRejected,
+    Event,
+    FiveSeconds,
+    Inbounded,
+    InbounderSet,
+    PossessionStarted,
+)
 from rogue_ball.sim.lanes import jump_lane, lane_risk
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.possession import change_possession, spot_for
@@ -41,6 +53,8 @@ INBOUND_SIDE = 9.0  # feet across from the rim: just outside the lane
 MEET_IN = 14.0  # the point guard meets the ball this far in from the baseline
 MEET_SIDE = 14.0  # and this far across from the rim, on the inbounder's side
 MEET_READY = 3.0  # feet: left alone, the inbounder throws once the receiver is this close
+COUNT_SECONDS = 5.0  # the inbounder must throw it in within this long of having it
+FORCE_SECONDS = 4.0  # left alone with nobody open, he throws it in anyway at this count
 
 
 def _baseline(rim_or_spot: Point) -> tuple[float, float]:
@@ -99,11 +113,39 @@ def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Eve
     if isinstance(ball, BallDead) \
             and state.tick >= ball.launch_tick + math.ceil(REACH_SECONDS * tick_hz) \
             and state.player(ball.inbounder).position.distance_to(ball.end) <= PICKUP_RANGE:
-        return replace(state, ball=BallOut(ball.inbounder, ball.receiver, ball.spot)), []
-    if is_set(state) and state.player(ball.receiver).position.distance_to(
-            meet_spot(ball.spot)) <= MEET_READY:
-        return throw_in(state, Pass(ball.inbounder, _open_man(state, ball, tick_hz)), tick_hz)
-    return state, []
+        return replace(state, ball=BallOut(ball.inbounder, ball.receiver, ball.spot,
+                                           state.tick)), []
+    if not isinstance(ball, BallOut):
+        return state, []
+    if count(state, tick_hz) >= COUNT_SECONDS:
+        return five_seconds(state)
+    if not is_set(state):
+        return state, []
+    ready = state.player(ball.receiver).position.distance_to(meet_spot(ball.spot)) <= MEET_READY
+    forced = count(state, tick_hz) >= FORCE_SECONDS
+    target = _open_man(state, ball, tick_hz) if ready or forced else None
+    if target is None and forced:
+        target = ball.receiver
+    if target is None:
+        return state, []
+    return throw_in(state, Pass(ball.inbounder, target), tick_hz)
+
+
+def count(state: GameState, tick_hz: int) -> float:
+    """Seconds on the five-second count (the inbounder has had the ball this long)."""
+    return (state.tick - state.ball.since) / tick_hz
+
+
+def five_seconds(state: GameState) -> tuple[GameState, list[Event]]:
+    """The count ran out: the other team takes the ball out at the same spot."""
+    ball = state.ball
+    offense = state.offense.opponent
+    inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(ball.spot))
+    receiver = f"{offense}-{1 if not inbounder.id.endswith('-1') else 2}"
+    violation = FiveSeconds(state.tick, ball.inbounder)
+    state = change_possession(state, offense, inbounder.id)
+    state = replace(state, ball=BallOut(inbounder.id, receiver, ball.spot, state.tick))
+    return state, [violation, PossessionStarted(state.tick, str(offense), state.possession)]
 
 
 def is_set(state: GameState) -> bool:
@@ -113,13 +155,13 @@ def is_set(state: GameState) -> bool:
         and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE
 
 
-def _open_man(state: GameState, ball: BallOut, tick_hz: int) -> str:
+def _open_man(state: GameState, ball: BallOut, tick_hz: int) -> str | None:
     """The receiver, unless a defender would read that pass: then the first teammate
-    nobody would read, else the receiver anyway."""
+    nobody would read (None if nobody is open)."""
     mates = [ball.receiver, *(p.id for p in state.team(state.offense)
                               if p.id not in (ball.receiver, ball.inbounder))]
     return next((m for m in mates if lane_risk(state, ball.inbounder, m, tick_hz) is None),
-                ball.receiver)
+                None)
 
 
 def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list[Event]]:

@@ -5,8 +5,10 @@ from dataclasses import replace
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, Pass, SetInbounder, Shoot
-from rogue_ball.sim.events import CommandRejected, Inbounded, PassCaught
+from rogue_ball.sim.events import CommandRejected, FiveSeconds, Inbounded, PassCaught
 from rogue_ball.sim.inbound import (
+    COUNT_SECONDS,
+    FORCE_SECONDS,
     REACH_SECONDS,
     dead_ball,
     inbound_targets,
@@ -111,7 +113,7 @@ def out_of_bounds(receiver_at=None, extra=None):
     still near the rim, not yet at the meet spot)."""
     state = made_basket()
     dead = state.ball
-    out = BallOut(dead.inbounder, dead.receiver, dead.spot)
+    out = BallOut(dead.inbounder, dead.receiver, dead.spot, state.tick)
     spots = {"away-4": dead.spot, "away-1": receiver_at or Point(7.0, 27.0), **(extra or {})}
     players = tuple(replace(p, position=spots.get(p.id, p.position)) for p in state.players)
     return replace(state, ball=out, players=players)
@@ -149,3 +151,46 @@ def test_left_alone_he_throws_away_from_a_defender_in_the_receivers_lane():
     thrown, _ = resolve_inbound(state, TICK_HZ)
     assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver != "away-1"
     assert lane_risk(state, "away-4", thrown.ball.receiver, TICK_HZ) is None
+
+
+def covered(after_seconds):
+    """Away-4 out at his spot, away-1 at the meet spot, every pass read: each away
+    receiver has a home defender standing halfway along his lane, facing the ball. The count is at
+    `after_seconds`."""
+    spot = made_basket().ball.spot
+    state = out_of_bounds(receiver_at=meet_spot(spot))
+    mates = [p for p in state.team(Team.AWAY) if p.id != "away-4"]
+    halfway = {f"home-{i}": Point((spot.x + m.position.x) / 2, (spot.y + m.position.y) / 2)
+               for i, m in enumerate(mates, start=1)}
+    players = tuple(replace(p, position=halfway[p.id],
+                            heading=halfway[p.id].angle_to(spot)) if p.id in halfway else p
+                    for p in state.players)
+    since = state.tick - round(after_seconds * TICK_HZ)
+    return replace(state, players=players, ball=replace(state.ball, since=since))
+
+
+def test_with_everyone_covered_he_holds_the_ball():
+    state = covered(after_seconds=1.0)
+    assert all(lane_risk(state, "away-4", m.id, TICK_HZ) is not None
+               for m in state.team(Team.AWAY) if m.id != "away-4")
+    held, events = resolve_inbound(state, TICK_HZ)
+    assert isinstance(held.ball, BallOut) and events == []
+
+
+def test_at_the_force_count_he_throws_to_the_receiver_anyway():
+    thrown, events = resolve_inbound(covered(after_seconds=FORCE_SECONDS), TICK_HZ)
+    assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver == "away-1"
+    assert any(isinstance(e, Inbounded) for e in events)
+
+
+def test_five_seconds_turns_it_over_at_the_same_spot():
+    state = covered(after_seconds=COUNT_SECONDS)
+    spot = state.ball.spot
+    after, events = resolve_inbound(state, TICK_HZ)
+    assert FiveSeconds(state.tick, "away-4") in events
+    assert after.offense is Team.HOME and after.basket == RIM
+    ball = after.ball
+    nearest = min(state.team(Team.HOME), key=lambda p: p.position.distance_to(spot))
+    assert isinstance(ball, BallOut) and ball.spot == spot and ball.since == state.tick
+    assert ball.inbounder == nearest.id
+    assert ball.receiver == ("home-2" if nearest.id == "home-1" else "home-1")

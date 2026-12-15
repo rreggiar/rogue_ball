@@ -69,4 +69,4 @@ def test_the_net_stretches_only_while_the_make_goes_through_it():
 
 
 def test_the_inbounder_carries_the_ball_at_chest_height():
-    assert ball_height(at(BallOut("away-4", "away-1", Point(-2.0, 34.0)), 0)) == PASS_HEIGHT
+    assert ball_height(at(BallOut("away-4", "away-1", Point(-2.0, 34.0), 0), 0)) == PASS_HEIGHT

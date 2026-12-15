@@ -107,8 +107,9 @@ def test_play_panel_on_offense_marks_the_running_play():
 
 
 def test_inbounding_lists_only_the_throw_ins():
-    state = replace(five_out_vs_man(), ball=BallOut("home-4", "home-1", Point(-2.0, 34.0)))
-    options = on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)
+    state = replace(five_out_vs_man(), ball=BallOut("home-4", "home-1", Point(-2.0, 34.0), 0))
+    count, *options = on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)
+    assert (count.key, count.label) == ("", "count: 5.0 s left")
     assert [o.key for o in options] == ["1", "2", "3", "5"]
     assert options[0].label.startswith("inbound to 1: defender ")
     assert on_ball_options(state, DEFAULT_KEYMAP, Team.AWAY) == []
