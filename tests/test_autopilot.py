@@ -1,3 +1,4 @@
+import itertools
 import random
 from collections import Counter
 
@@ -289,23 +290,6 @@ def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
     assert prior["a"] < one.lean(prior)["a"] < leaned["a"] / 5  # one possession each leans less
 
 
-def test_options_with_the_same_record_lean_alike_whatever_the_team_level():
-    """Only differences between options lean, not the team's level: a defense that allows
-    1.2 with both calls keeps its tendency however often it played each (before, the team's
-    mean was shrunk toward the league's 1.0, so the more-played call looked worse)."""
-    from rogue_ball.sim.autopilot import Tally
-
-    prior = {"man": 0.7, "zone": 0.3}
-    for level in (0.0, 1.2):
-        tally = Tally()
-        for _ in range(40):
-            tally.add("man", level)
-        for _ in range(10):
-            tally.add("zone", level)
-        leaned = tally.lean(prior, sign=-1.0)
-        assert abs(leaned["zone"] / leaned["man"] / (0.3 / 0.7) - 1.0) < 1e-9
-
-
 def test_the_scout_records_each_possession_by_the_calls_in_force():
     """Four minutes of a real game: the scout's records add up to the shots' expected
     points (from the event log) and to the finished possessions, per side of the ball."""
@@ -399,3 +383,77 @@ def test_with_numbers_in_the_break_the_handler_attacks_at_once():
         assert isinstance(cmd, Drive | Shoot) or (isinstance(cmd, Pass) and cmd.receiver == "away-2")
         first[type(cmd).__name__] += 1
     assert first["Drive"] > 0
+
+
+def test_options_with_the_same_record_lean_alike_whatever_the_team_level():
+    """Only differences between options lean, not the team's level: a defense that allows
+    1.2 with both calls keeps its tendency however often it played each (before, the team's
+    mean was shrunk toward the league's 1.0, so the more-played call looked worse)."""
+    from rogue_ball.sim.autopilot import Tally
+
+    prior = {"man": 0.7, "zone": 0.3}
+    for level in (0.0, 1.2):
+        tally = Tally()
+        for _ in range(40):
+            tally.add("man", level)
+        for _ in range(10):
+            tally.add("zone", level)
+        leaned = tally.lean(prior, sign=-1.0)
+        assert abs(leaned["zone"] / leaned["man"] / (0.3 / 0.7) - 1.0) < 1e-9
+
+
+GLASS_WEIGHTS_EVEN = {Glass.CRASH: 1.0, Glass.BALANCE: 1.0, Glass.BACK: 1.0}
+
+
+def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
+    """Four minutes of a real game: every own possession with a missed shot is filed under
+    the glass call in force at the miss, valued at its expected points minus those of the
+    other team's next possession."""
+    from rogue_ball.sim.autopilot import GLASS, Computer
+    from rogue_ball.sim.shooting import shot_odds
+    from rogue_ball.sim.state import BallLoose, BallShot
+    from rogue_ball.sim.step import step
+
+    rng, state = random.Random(3), five_out_vs_man()
+    computers = [Computer(t) for t in Team]
+    rows = []  # (offense, glass at its first miss or None, expected points), per possession
+    glass, expected = None, 0.0
+    for _ in range(4 * 60 * 20):
+        commands = [c for computer in computers for c in computer.commands(state, rng)]
+        new = step(state, commands, rng).state
+        if isinstance(new.ball, BallShot) and not isinstance(state.ball, BallShot):
+            expected += shot_odds(state, new.ball.shooter).probability * new.ball.points
+        if isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose):
+            glass = glass or new.glass[new.offense]
+        if new.possession != state.possession:
+            rows.append((state.offense, glass, expected))
+            glass, expected = None, 0.0
+        state = new
+    computers[0].scout.watch(state)
+    want = Counter()
+    n = 0
+    for (off, g, own), (_, _, theirs) in itertools.pairwise(rows):
+        if off is Team.HOME and g is not None:
+            want[g] += own - theirs
+            n += 1
+    tally = computers[0].scout.tallies[GLASS]
+    assert sum(tally.possessions.values()) == n > 5
+    for g in Glass:
+        assert abs(tally.points[g] - want[g]) < 1e-6
+
+
+def test_the_offensive_coach_leans_to_the_glass_call_that_has_paid():
+    from rogue_ball.sim.autopilot import GLASS, Scout
+
+    scout = Scout(Team.HOME)
+    for _ in range(40):
+        scout.tallies[GLASS].add(Glass.CRASH, 0.4)
+        scout.tallies[GLASS].add(Glass.BACK, -0.2)
+    called = Counter()
+    for seed in range(200):
+        coach = OffensiveCoach(Team.HOME, play_rate=0.0, glass_weights=dict(GLASS_WEIGHTS_EVEN),
+                               scout=scout)
+        calls = coach.call(five_out_vs_man(Team.HOME), random.Random(seed))
+        called.update(c.glass for c in calls if isinstance(c, SetGlass))
+    assert called[Glass.CRASH] > 150
+    assert called[Glass.BACK] < 5
