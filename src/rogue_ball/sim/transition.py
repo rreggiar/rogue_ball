@@ -1,9 +1,12 @@
 """Transition defense: getting back after the ball changes hands.
 
-Until the new offense has settled (`possession.settled`) with every defender back, the
-defense plays it by the old rule of transition: protect the rim, stop the ball, then match up.
+Until the new offense has settled (`possession.settled`) with every defender in his own
+half, the defense plays it by the old rule of transition: protect the rim, stop the ball,
+then match up. (Not "every defender nearer the rim than the ball": in the half court the
+ball goes to the corner, the post and the rim, and the break would never end.) A handler
+still driving at the rim has not settled: a rush is the break until it stops.
 
-A defender is back once he is as close to his rim as the ball is. A defender who is not
+Within the break, a defender is back once he is as close to his rim as the ball is. A defender who is not
 back sprints to the rim. Of those who are back, the first back (nearest the rim) stays home
 at the rim while anyone is still running; the rest take the ball first, then the
 unguarded men nearest the rim, each going to the nearest free defender. A matched
@@ -31,6 +34,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
 from rogue_ball.sim.defense import man_targets
+from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.state import (
@@ -105,6 +109,12 @@ def match_up(state: GameState, free: list[Player],
     return matches
 
 
+def driving_at_rim(state: GameState) -> bool:
+    """The ball handler is on a drive to the rim (his target is the drive's stop)."""
+    holder = state.player(state.ball.holder)
+    return holder.target.distance_to(state.basket) <= DRIVE_STOP + 0.5
+
+
 def get_back(state: GameState) -> GameState:
     """Override the defense's targets while in transition; end it once the offense has
     settled and every defender is back."""
@@ -114,7 +124,8 @@ def get_back(state: GameState) -> GameState:
     defenders = state.team(state.offense.opponent)
     back = sorted((d for d in defenders if is_back(d, ball, rim)),
                   key=lambda d: d.position.distance_to(rim))
-    if settled(state) and len(back) == len(defenders):
+    if settled(state) and not driving_at_rim(state) \
+            and all(in_frontcourt(state, d) for d in defenders):
         return replace(pick_up_the_rest(state), transition=False)
     home = protect_spot(rim, ball)
     targets = {d.id: home for d in defenders if d not in back}

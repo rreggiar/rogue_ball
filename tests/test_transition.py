@@ -63,6 +63,17 @@ def test_transition_ends_once_the_offense_settles_with_everyone_back():
     assert not get_back(turned_over({"away-1": Point(70.0, 25.0), **back})).transition
 
 
+def test_transition_ends_with_the_ball_deeper_than_a_defender_once_all_are_in_their_half():
+    """Brought up into the corner: a defender out on the far wing is farther from the rim
+    than the ball, but he is back in his own half, so the half court has begun."""
+    corner = Point(RIM.x - 2.0, 3.0)  # 22 ft from the rim, settled
+    back = {f"home-{i}": Point(80.0, 13.0 + 4 * i) for i in range(1, 5)}
+    back["home-5"] = Point(60.0, 40.0)  # 31 ft out on the weak side
+    state = turned_over({"away-1": corner, **back})
+    assert state.player("home-5").position.distance_to(RIM) > corner.distance_to(RIM)
+    assert not get_back(state).transition
+
+
 def test_after_a_make_the_defense_waits_for_its_men_instead_of_running_out_to_them():
     back = {f"home-{i}": Point(50.0, 10.0 + 7 * i) for i in range(1, 6)}
     state = turned_over(back)  # the ball and every away player are deep at the other end
