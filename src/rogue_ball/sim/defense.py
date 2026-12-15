@@ -11,6 +11,7 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, Event, PressureSet, Switched
+from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
     BallHeld,
@@ -30,6 +31,7 @@ SAG_SPAN = 40.0
 MAX_SAG = 0.4
 # Pressure (0..1) trades help for denial; NORMAL_PRESSURE reproduces the numbers above.
 NORMAL_PRESSURE = 0.5
+GAMBLE_PRESSURE = 0.6  # pressure added by zero discipline (taken off by full discipline)
 TIGHTEST, LOOSEST = 1.5, 4.5  # guard distance at pressure 1 and 0
 DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
 DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
@@ -76,9 +78,10 @@ def threat(state: GameState, man: Player) -> float:
 
 
 def defender_pressure(state: GameState, defender: Player) -> float:
-    """Team call + the defender's own tendency + the threat of his man, clamped to 0..1."""
+    """Team call + the defender's own tendency (an undisciplined one gambles: presses up)
+    + the threat of his man, clamped to 0..1."""
     level = PRESSURE_LEVEL[state.calls.pressure(defender.team)]
-    level += defender.pressure_bias
+    level += GAMBLE_PRESSURE * (AVERAGE - defender.profile.discipline)
     if defender.assignment is not None:
         level += threat(state, state.player(defender.assignment))
     return min(max(level, 0.0), 1.0)

@@ -1,12 +1,13 @@
 """Immutable game state. Positions in court feet, headings in radians (see court.py)."""
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import DEFAULT_ALIGNMENT
 from rogue_ball.sim.plays import Play
+from rogue_ball.sim.profile import Profile
 
 
 class Team(StrEnum):
@@ -57,7 +58,6 @@ class Player:
     man_seen: Point | None = None  # man defenders: where they last saw their man
     unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
-    pressure_bias: float = 0.0  # defenders: own tendency to press (+) or help (-); profile placeholder
     screen_for: str | None = None  # offense: the teammate he is screening for
     screen_side: str = "right"  # left / right of the screened player as he faces the rim,
     # or behind: the rim side of the screened player's defender
@@ -66,6 +66,7 @@ class Player:
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: str | None = None  # defense: the screener who already caught him this screen
     body: Body = Body()
+    profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
 
 
 @dataclass(frozen=True)

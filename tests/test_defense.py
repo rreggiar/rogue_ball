@@ -127,7 +127,7 @@ def test_pressure_call_is_kept_across_possessions_and_moves_defenders():
     assert change_possession(pressed, Team.HOME, "home-1").calls.pressure(Team.AWAY) is Pressure.PRESS
     wing = pressed.player("away-2")
     assert defender_pressure(pressed, wing) == 0.85
-    gambler = replace(wing, pressure_bias=0.3)
+    gambler = replace(wing, profile=replace(wing.profile, discipline=0.0))
     assert defender_pressure(pressed, gambler) == 1.0  # clamped
     normal = step(state, [], random.Random(0)).state
     assert pressed.player("away-2").target.distance_to(pressed.player("home-2").position) < \
