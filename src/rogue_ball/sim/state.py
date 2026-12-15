@@ -25,7 +25,7 @@ AVERAGE_WEIGHT = 215.0  # lb
 
 @dataclass(frozen=True)
 class Body:
-    """A player's size. Placeholder archetypes until sampled players exist (item 7)."""
+    """A player's size: his slot's archetype, or sampled around it (setup.sample_body)."""
 
     height_in: float = 78.0
     weight_lb: float = AVERAGE_WEIGHT

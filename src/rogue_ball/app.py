@@ -39,7 +39,12 @@ from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
-from rogue_ball.sim.setup import five_out_vs_man, roster_lines, with_sampled_profiles
+from rogue_ball.sim.setup import (
+    five_out_vs_man,
+    roster_lines,
+    with_sampled_bodies,
+    with_sampled_profiles,
+)
 from rogue_ball.sim.state import Team
 from rogue_ball.sim.step import DT, step
 
@@ -72,7 +77,9 @@ def main(argv: list[str] | None = None) -> None:
     rng = random.Random(args.seed)
     computer = Computer(USER_TEAM.opponent)  # the user's team has no autopilot
     roster_seed = args.seed if args.roster_seed is None else args.roster_seed
-    state = prev = with_sampled_profiles(five_out_vs_man(), random.Random(roster_seed))
+    roster_rng = random.Random(roster_seed)  # ratings, then bodies
+    state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
+                                       roster_rng)
     camera = Camera(look_at(state))
     pending: list[Command] = []
     search: PlaySearch | AlignmentSearch | None = None

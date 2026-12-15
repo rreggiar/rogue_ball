@@ -19,7 +19,12 @@ from rogue_ball.sim.events import (
     ShotMade,
     ShotTaken,
 )
-from rogue_ball.sim.setup import five_out_vs_man, roster_lines, with_sampled_profiles
+from rogue_ball.sim.setup import (
+    five_out_vs_man,
+    roster_lines,
+    with_sampled_bodies,
+    with_sampled_profiles,
+)
 from rogue_ball.sim.state import Coverage, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -59,11 +64,13 @@ def coverage_faced(state: GameState, shooter: str) -> Coverage:
 
 def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -> Summary:
     """Run `ticks` steps from the opening setup, both teams on autopilot. With a roster
-    seed every player gets sampled ratings; without one everyone is league average."""
+    seed every player gets sampled ratings and a sampled body; without one everyone is
+    league average with his slot's archetype body."""
     rng = random.Random(seed)
     state = five_out_vs_man()
     if roster_seed is not None:
-        state = with_sampled_profiles(state, random.Random(roster_seed))
+        roster_rng = random.Random(roster_seed)  # ratings, then bodies
+        state = with_sampled_bodies(with_sampled_profiles(state, roster_rng), roster_rng)
         for line in roster_lines(state):
             log.info("roster: %s", line)
     computers = [Computer(team) for team in Team]
