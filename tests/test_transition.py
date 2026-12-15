@@ -1,5 +1,6 @@
 import random
 import statistics
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 
 import pytest
@@ -95,33 +96,39 @@ def test_a_zone_sprints_back_and_keeps_its_spots():
     assert state.player("home-1").target == protect_spot(RIM, BALL)
 
 
+def _rush_contests(seed: int) -> list[float]:
+    """Home's holder drives the length of the floor on every possession (the exploit):
+    the contest on each of home's shots over five minutes."""
+    contests = []
+    rng, state = random.Random(seed), five_out_vs_man()
+    coaches = [DefensiveCoach(Team.AWAY), OffensiveCoach(Team.AWAY), DefensiveCoach(Team.HOME)]
+    driving = None
+    for _ in range(5 * 60 * 20):
+        cmds = [c for co in coaches for c in co.call(state, rng)]
+        cmds += run_offense(state, rng, Team.AWAY)
+        if state.offense is Team.HOME and isinstance(state.ball, BallOut):
+            throw = autopilot_throw(state, TICK_HZ)  # the scripted user throws it in
+            cmds += [throw] if throw else []
+        if state.offense is Team.HOME and isinstance(state.ball, BallHeld):
+            holder = state.player(state.ball.holder)
+            if holder.position.distance_to(state.basket) < 5:
+                cmds.append(Shoot(holder.id))
+            elif driving != holder.id:
+                cmds.append(Drive(holder.id))
+                driving = holder.id
+        result = step(state, cmds, rng)
+        state = result.state
+        for e in result.events:
+            if e.kind == "PossessionStarted":
+                driving = None
+            if e.kind == "ShotTaken" and state.player(e.shooter).team is Team.HOME:
+                contests.append(e.contest)
+    return contests
+
+
 @pytest.mark.slow
 def test_a_rush_after_a_change_of_possession_meets_a_contest():
-    """Home's holder drives the length of the floor on every possession (the exploit)."""
-    contests = []
-    for seed in range(3):
-        rng, state = random.Random(seed), five_out_vs_man()
-        coaches = [DefensiveCoach(Team.AWAY), OffensiveCoach(Team.AWAY), DefensiveCoach(Team.HOME)]
-        driving = None
-        for _ in range(5 * 60 * 20):
-            cmds = [c for co in coaches for c in co.call(state, rng)]
-            cmds += run_offense(state, rng, Team.AWAY)
-            if state.offense is Team.HOME and isinstance(state.ball, BallOut):
-                throw = autopilot_throw(state, TICK_HZ)  # the scripted user throws it in
-                cmds += [throw] if throw else []
-            if state.offense is Team.HOME and isinstance(state.ball, BallHeld):
-                holder = state.player(state.ball.holder)
-                if holder.position.distance_to(state.basket) < 5:
-                    cmds.append(Shoot(holder.id))
-                elif driving != holder.id:
-                    cmds.append(Drive(holder.id))
-                    driving = holder.id
-            result = step(state, cmds, rng)
-            state = result.state
-            for e in result.events:
-                if e.kind == "PossessionStarted":
-                    driving = None
-                if e.kind == "ShotTaken" and state.player(e.shooter).team is Team.HOME:
-                    contests.append(e.contest)
+    with ProcessPoolExecutor() as pool:
+        contests = [c for per_seed in pool.map(_rush_contests, range(12)) for c in per_seed]
     assert len(contests) > 30
     assert statistics.mean(contests) < 4.2  # about 5.8 before transition defense
