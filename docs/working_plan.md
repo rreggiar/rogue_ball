@@ -718,3 +718,19 @@ containment effect was a flat rule. The user's rules:
   - **New test.** On either wing, the ball screen's spot is nearer the middle of the floor than the handler's defender.
   - **Checked in the real app** (`side/drive_side.py`, frame `side/out2/300_after_call.png`). Pass to the 3 on the left wing, then `/ 1 5`: the 5 sets the screen on the 3's lane side; before this change it was on his sideline side.
   - 420 tests pass, ruff clean.
+- 2026-12-15 — Wide-open rim attempts (`feature/open-rim-finishes`; user: "wide-open rim attempts should have very high chances of success").
+  - **Change.** `OPEN_RATE["rim"]` 0.70 → 0.86. An open, squared-up attempt is 0.86 for an average finisher, 0.70 for the worst, and capped at MAX_RATE 0.95 for the best. Contest and facing still cut it.
+  - **Test.** At 2 ft, every defender at half court: average ≥ 0.85, worst ≥ 0.70, best ≥ 0.93.
+  - **Measured** (40 seeds, computer's choices). Before: `runs2`, which predates correlated ratings, so not a pure A/B.
+
+    | | before | after |
+    |---|---|---|
+    | rim attempts, mean p | 0.56 | 0.69 |
+    | rim attempts, contest < 3 ft | 0.52 | 0.64 |
+    | rim attempts, contest ≥ 6 ft | 0.69 | 0.83 (n = 10) |
+    | PPP | 1.005 | 1.055 |
+
+  - **Watch.**
+    - Wide-open rim attempts are rare: 10 of 301. Most rim attempts are contested.
+    - There is now a cliff at 4 ft: 0.86 open at the rim against 0.48 for a short shot just outside it.
+  - 421 tests pass, ruff clean.
