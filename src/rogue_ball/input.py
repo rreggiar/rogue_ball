@@ -2,7 +2,7 @@
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`) become sim commands via `action_to_command`;
-app actions (`TogglePause`, `Quit`) are handled by the app itself.
+app actions (`SearchPlays`, `TogglePause`, `Quit`) are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
 can later be loaded from a settings file without touching this module.
@@ -55,9 +55,11 @@ class SendCut:
 
 @dataclass(frozen=True)
 class RunPlay:
-    """Input action: the user's team runs this play from the playbook (by name)."""
+    """Input action: the user's team runs this play from the playbook (by name), with
+    these slots (1-5) as its screeners in order (empty: each role plays its own slot)."""
 
     name: str
+    screeners: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,11 @@ class CallDefense:
 
 
 @dataclass(frozen=True)
+class SearchPlays:
+    """App action: open the play search (see `play_search`)."""
+
+
+@dataclass(frozen=True)
 class TogglePause:
     """App action: pause or resume the sim clock."""
 
@@ -93,7 +100,7 @@ class Quit:
 
 SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
              | CallCoverage)
-AppAction = TogglePause | Quit
+AppAction = SearchPlays | TogglePause | Quit
 Action = SimAction | AppAction
 
 DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
@@ -111,7 +118,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "b": CallCoverage(Coverage.DROP),
     "h": CallCoverage(Coverage.HEDGE),
     "x": CallCoverage(Coverage.SWITCH),
-    **{f"f{n}": RunPlay(name) for n, name in enumerate(DEFAULT_PLAYBOOK, start=1)},
+    "/": SearchPlays(),
     "space": TogglePause(),
     "escape": Quit(),
 }
@@ -124,7 +131,10 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         if action.name not in playbook:
             log.warning("no play named %r in the playbook", action.name)
             return None
-        return CallPlay(user_team, playbook[action.name]) if state.offense is user_team else None
+        if state.offense is not user_team:
+            return None
+        screeners = tuple(f"{user_team}-{slot}" for slot in action.screeners)
+        return CallPlay(user_team, playbook[action.name], screeners)
     if isinstance(action, CallCoverage):
         return SetCoverage(user_team, action.coverage)
     if isinstance(action, CallDefense):

@@ -15,7 +15,7 @@ from rogue_ball.input import (
     CallPressure,
     PassTo,
     Quit,
-    RunPlay,
+    SearchPlays,
     SendCut,
     TakeShot,
     TogglePause,
@@ -94,13 +94,17 @@ def _marked(keymap: dict[str, Action], choices: list[tuple[Action, str, bool]],
 
 
 def play_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The plays bound to keys, while the user's team is on offense; the running play is
-    marked. Calling one never blocks passing, shooting or driving."""
+    """The play-search key, while the user's team is on offense, with the running play
+    named. Calling one never blocks passing, shooting or driving."""
     if state.offense is not user_team:
         return []
-    running = state.play.play.name if state.play is not None else None
-    plays = [a for a in keymap.values() if isinstance(a, RunPlay)]
-    return _marked(keymap, [(a, f"run {a.name}", a.name == running) for a in plays], "running")
+    key = key_for(keymap, SearchPlays())
+    if key is None:
+        return []
+    label = "call a play"
+    if state.play is not None:
+        label += f" (running: {state.play.play.name})"
+    return [Option(key, label)]
 
 
 def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
@@ -140,5 +144,6 @@ def command_label(cmd: Command) -> str:
         case SetCoverage():
             return f"coverage: {cmd.coverage}"
         case CallPlay():
-            return f"play: {cmd.play.name}"
+            screens = ", ".join(s.split("-")[1] for s in cmd.screeners)
+            return f"play: {cmd.play.name}" + (f" (screens: {screens})" if screens else "")
     return repr(cmd)

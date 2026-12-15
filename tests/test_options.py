@@ -87,12 +87,15 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
 def test_play_panel_on_offense_marks_the_running_play():
     state = five_out_vs_man(Team.HOME)
     labels = [(o.key, o.label) for o in play_options(state, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == [("f1", "run high pick and roll"), ("f2", "run spain pick and roll")]
+    assert labels == [("/", "call a play")]
     assert play_options(five_out_vs_man(Team.AWAY), DEFAULT_KEYMAP, Team.HOME) == []
     running = step(state, [CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"])],
                    random.Random(0)).state
     labels = [o.label for o in play_options(running, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == ["run high pick and roll", "run spain pick and roll (running)"]
+    assert labels == ["call a play (running: spain pick and roll)"]
     assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["high pick and roll"])) \
         == "play: high pick and roll"
+    assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"],
+                                  ("home-4", "home-3"))) \
+        == "play: spain pick and roll (screens: 4, 3)"
     assert command_label(SetCoverage(Team.HOME, Coverage.HEDGE)) == "coverage: hedge"

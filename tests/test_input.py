@@ -13,6 +13,7 @@ from rogue_ball.input import (
     PassTo,
     Quit,
     RunPlay,
+    SearchPlays,
     TakeShot,
     TogglePause,
     action_to_command,
@@ -95,10 +96,10 @@ def test_pressure_keys_call_the_users_pressure_on_either_end():
 
 def test_play_and_coverage_keys():
     offense, defense = five_out_vs_man(Team.HOME), five_out_vs_man(Team.AWAY)
-    assert DEFAULT_KEYMAP["f1"] == RunPlay("high pick and roll")
-    assert action_to_command(offense, DEFAULT_KEYMAP["f2"], Team.HOME) == \
-        CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"])
-    assert action_to_command(defense, DEFAULT_KEYMAP["f1"], Team.HOME) is None
+    assert DEFAULT_KEYMAP["/"] == SearchPlays()
+    assert action_to_command(offense, RunPlay("spain pick and roll", (4, 3)), Team.HOME) == \
+        CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"], ("home-4", "home-3"))
+    assert action_to_command(defense, RunPlay("high pick and roll"), Team.HOME) is None
     assert action_to_command(offense, RunPlay("no such play"), Team.HOME) is None
     assert DEFAULT_KEYMAP["h"] == CallCoverage(Coverage.HEDGE)
     assert action_to_command(defense, DEFAULT_KEYMAP["x"], Team.HOME) == \

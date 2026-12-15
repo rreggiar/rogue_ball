@@ -9,7 +9,14 @@ from pathlib import Path
 import pygame
 
 from rogue_ball.clock import FixedStepClock
-from rogue_ball.input import DEFAULT_KEYMAP, Quit, TogglePause, action_to_command
+from rogue_ball.input import (
+    DEFAULT_KEYMAP,
+    DEFAULT_PLAYBOOK,
+    Quit,
+    SearchPlays,
+    TogglePause,
+    action_to_command,
+)
 from rogue_ball.options import (
     command_label,
     defense_options,
@@ -17,6 +24,7 @@ from rogue_ball.options import (
     on_ball_options,
     play_options,
 )
+from rogue_ball.play_search import PlaySearch, handler_slot, press, search_panel
 from rogue_ball.playbyplay import describe
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
@@ -54,6 +62,7 @@ def main(argv: list[str] | None = None) -> None:
     state = prev = five_out_vs_man()
     camera = Camera(look_at(state))
     pending: list[Command] = []
+    search: PlaySearch | None = None
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
@@ -68,10 +77,23 @@ def main(argv: list[str] | None = None) -> None:
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     running = False
-                if ev.type != pygame.KEYDOWN or pygame.key.name(ev.key) not in keymap:
+                if ev.type != pygame.KEYDOWN:
                     continue
-                action = keymap[pygame.key.name(ev.key)]
-                if isinstance(action, Quit):
+                name = pygame.key.name(ev.key)
+                if search is not None:  # an open search takes every key
+                    pressed = press(search, name, ev.unicode, DEFAULT_PLAYBOOK,
+                                    handler_slot(state, USER_TEAM))
+                    search, action = pressed.search, pressed.call
+                    if action is None:
+                        continue
+                elif name in keymap:
+                    action = keymap[name]
+                else:
+                    continue
+                if isinstance(action, SearchPlays):
+                    if state.offense is USER_TEAM:
+                        search = PlaySearch()
+                elif isinstance(action, Quit):
                     running = False
                 elif isinstance(action, TogglePause):
                     sim_clock.toggle_pause()
@@ -98,11 +120,17 @@ def main(argv: list[str] | None = None) -> None:
                         feed.append(line)
 
             on_defense = state.offense is not USER_TEAM
+            if on_defense:
+                search = None  # the ball changed hands: no play to call
             options = (defense_options(state, keymap, USER_TEAM) if on_defense else
                        on_ball_options(state, keymap, USER_TEAM)
                        + play_options(state, keymap, USER_TEAM))
+            title = "on defense" if on_defense else "on ball"
+            if search is not None:
+                title, options = search_panel(search, DEFAULT_PLAYBOOK,
+                                              handler_slot(state, USER_TEAM))
             hud = Hud(options=options,
-                      title="on defense" if on_defense else "on ball",
+                      title=title,
                       queued=[command_label(c) for c in pending],
                       feed=list(feed), hint=hint_line(keymap))
             camera = camera.follow(look_at(state), elapsed)
