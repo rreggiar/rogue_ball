@@ -2,8 +2,9 @@ import random
 
 import pytest
 
+from rogue_ball.court import Point
 from rogue_ball.sim.commands import Pass, SetDefense
-from rogue_ball.sim.defense import GUARD_DISTANCE, goal_side, man_target
+from rogue_ball.sim.defense import GUARD_DISTANCE, NORMAL_PRESSURE, goal_side, man_target
 from rogue_ball.sim.setup import five_out_vs_man, new_possession
 from rogue_ball.sim.state import BallHeld, Scheme, Team
 from rogue_ball.sim.step import step
@@ -95,3 +96,14 @@ def test_switching_back_to_man_rematches():
     for d in state.team(Team.AWAY):
         man = state.player(d.assignment).position
         assert d.position.distance_to(man) < 16.0
+
+
+def test_pressure_shapes_the_man_target():
+    rim, ball, man = Point(5.25, 25.0), Point(30.25, 25.0), Point(22.6, 42.3)
+    normal = man_target(man, ball, rim)
+    assert man_target(man, ball, rim, NORMAL_PRESSURE) == normal
+    pack, press = man_target(man, ball, rim, 0.2), man_target(man, ball, rim, 0.85)
+    assert press.distance_to(man) < normal.distance_to(man) < pack.distance_to(man)
+    assert press.distance_to(rim) > normal.distance_to(rim) > pack.distance_to(rim)
+    # denying: on the ball side of his man
+    assert press.distance_to(ball) < man.distance_to(ball)

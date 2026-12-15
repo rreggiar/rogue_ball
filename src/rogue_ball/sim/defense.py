@@ -13,12 +13,17 @@ from rogue_ball.sim.commands import SetDefense
 from rogue_ball.sim.events import DefenseSet, Event
 from rogue_ball.sim.state import GameState, Player, Scheme, ball_position
 
-GUARD_DISTANCE = 3.0  # feet goal-side of the assignment
-# Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the ball,
-# reaching MAX_SAG (fraction of the way to the ball) at SAG_START + SAG_SPAN feet. Placeholder.
+GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
+# Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
+# line, reaching MAX_SAG (fraction of the way) at SAG_START + SAG_SPAN feet. Placeholder.
 SAG_START = 12.0
 SAG_SPAN = 40.0
 MAX_SAG = 0.4
+# Pressure (0..1) trades help for denial; NORMAL_PRESSURE reproduces the numbers above.
+NORMAL_PRESSURE = 0.5
+TIGHTEST, LOOSEST = 1.5, 4.5  # guard distance at pressure 1 and 0
+DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
+DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
 
 
 def goal_side(man: Point, rim: Point, distance: float) -> Point:
@@ -26,16 +31,29 @@ def goal_side(man: Point, rim: Point, distance: float) -> Point:
     return Point(man.x + distance * math.cos(a), man.y + distance * math.sin(a))
 
 
-def man_target(man: Point, ball: Point, rim: Point) -> Point:
-    """Goal-side of `man`, pulled toward the help line the farther `man` is from the ball.
+def _toward(a: Point, b: Point, frac: float) -> Point:
+    return Point(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
 
-    The pull aims at the midpoint of ball and rim, not the ball itself, so the defender
-    stands off the ball-man line (a flat triangle) and can keep both in view.
+
+def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRESSURE) -> Point:
+    """Where a man defender stands, given how hard he is guarding (`pressure`, 0..1).
+
+    Low pressure: looser, and pulled farther toward the help line (the midpoint of ball and
+    rim, so he stands off the ball-man line and can keep both in view). High pressure:
+    tighter, little sag, and off the ball he slides into the passing lane (deny).
+    That is the trade: pressure contests the catch but leaves the paint empty and puts
+    the defender's back to a back-cut.
     """
-    base = goal_side(man, rim, GUARD_DISTANCE)
-    sag = min(max((man.distance_to(ball) - SAG_START) / SAG_SPAN, 0.0), MAX_SAG)
-    help_x, help_y = (ball.x + rim.x) / 2, (ball.y + rim.y) / 2
-    return Point(base.x + (help_x - base.x) * sag, base.y + (help_y - base.y) * sag)
+    guard = LOOSEST + (TIGHTEST - LOOSEST) * pressure
+    base = goal_side(man, rim, guard)
+    max_sag = MAX_SAG * (1.0 - pressure) / (1.0 - NORMAL_PRESSURE)
+    sag = min(max((man.distance_to(ball) - SAG_START) / SAG_SPAN, 0.0), max_sag)
+    spot = _toward(base, _toward(ball, rim, 0.5), sag)
+    from_ball = man.distance_to(ball)
+    if pressure > DENY_FROM and from_ball > DENY_DISTANCE:
+        deny = _toward(man, ball, DENY_DISTANCE / from_ball)
+        spot = _toward(spot, deny, (pressure - DENY_FROM) / (1.0 - DENY_FROM))
+    return spot
 
 
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
