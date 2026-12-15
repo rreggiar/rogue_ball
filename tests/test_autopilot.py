@@ -13,7 +13,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Coverage, Glass, Pressure, Team
+from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Pressure, Team
 
 
 def test_coach_calls_once_per_own_defensive_possession():
@@ -24,10 +24,14 @@ def test_coach_calls_once_per_own_defensive_possession():
     assert coach.call(state, rng) == []  # same possession: no second call
 
 
+STAY_PUT = {"pressure_weights": {Pressure.NORMAL: 1.0}, "coverage_weights": {Coverage.DROP: 1.0},
+            "break_weights": {BreakDefense.NORMAL: 1.0}}  # the starting calls
+
+
 def test_coach_is_quiet_on_offense_and_skips_unchanged_calls():
     rng = random.Random(0)
     assert DefensiveCoach(Team.HOME, zone_rate=1.0).call(five_out_vs_man(Team.HOME), rng) == []
-    man_coach = DefensiveCoach(Team.AWAY, zone_rate=0.0)
+    man_coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
     state = five_out_vs_man(Team.HOME)
     assert man_coach.call(state, rng) == []  # already in man
     later = change_possession(change_possession(state, Team.AWAY, "away-1"), Team.HOME, "home-1")
@@ -204,3 +208,41 @@ def test_the_handler_drives_only_a_favourable_matchup():
     assert even[("Drive", None)] == 0
     beats_his_man = _decisions(_player_profile(five_out_vs_man(), "home-1", handle=0.8))
     assert beats_his_man[("Drive", None)] > 40
+
+
+
+def _break_calls(state, seeds=range(400)):
+    from rogue_ball.sim.commands import SetBreakDefense
+
+    picks = Counter()
+    for seed in seeds:
+        calls = DefensiveCoach(Team.AWAY).call(state, random.Random(seed))
+        picks.update(c.call for c in calls if isinstance(c, SetBreakDefense))
+    return picks
+
+
+def test_the_break_call_leans_to_the_press_with_better_guards_and_back_against_a_push():
+    from dataclasses import replace
+
+    from rogue_ball.sim.state import Pace
+
+    state = five_out_vs_man(Team.HOME)  # away defends
+    even = _break_calls(state)
+    assert even[BreakDefense.PRESS] > 0 and even[BreakDefense.GET_BACK] > 0
+    for slot in (1, 2):
+        state = _player_profile(state, f"away-{slot}", hands=0.8, on_ball_d=0.8)
+    assert _break_calls(state)[BreakDefense.PRESS] > 1.5 * even[BreakDefense.PRESS]
+    pushed = replace(five_out_vs_man(Team.HOME),
+                     pace=five_out_vs_man().pace.set(Team.HOME, Pace.PUSH))
+    assert _break_calls(pushed)[BreakDefense.GET_BACK] > 1.5 * even[BreakDefense.GET_BACK]
+
+
+def test_rebounders_crash_the_glass_more():
+    from rogue_ball.sim.autopilot import GLASS_WEIGHTS, glass_lean
+
+    average = glass_lean(GLASS_WEIGHTS, five_out_vs_man().team(Team.HOME))
+    assert average == GLASS_WEIGHTS
+    boards = _with_profiles(five_out_vs_man(), Team.HOME, rebounding=0.8, motor=0.8)
+    lean = glass_lean(GLASS_WEIGHTS, boards.team(Team.HOME))
+    assert lean[Glass.CRASH] > 2 * GLASS_WEIGHTS[Glass.CRASH]
+    assert lean[Glass.BACK] < GLASS_WEIGHTS[Glass.BACK] / 2

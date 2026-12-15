@@ -13,9 +13,11 @@ within `OUTLET_READY` of the outlet spot and nobody would read the pass.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
 has been brought up; the passing
 and shooting above carry on while it runs. At the same moment it picks the glass call
-(crash or get back) by `glass_weights`.
-Defense: `DefensiveCoach` picks a scheme, a pressure and a screen coverage once at the start
-of each defensive possession.
+(crash or get back) by `glass_weights`, leaned to crash by the team's rebounding and motor.
+Defense: `DefensiveCoach` picks a scheme, a pressure, a screen coverage and a break defense
+once at the start of each defensive possession. The break call leans to the press when its
+guards win the on-ball duel against the other team's guards, and to get back when the
+other team pushes.
 `StyleCoach` picks the team's alignment and pace from its roster, once per stretch of its
 possessions: each alignment is weighted by how well the players fit its spots (shooters
 beyond the arc, finishers and rebounders inside), the push by the team's motor and speed.
@@ -36,6 +38,7 @@ from rogue_ball.sim.commands import (
     Drive,
     Pass,
     SetAlignment,
+    SetBreakDefense,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -55,6 +58,7 @@ from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
+    BreakDefense,
     Coverage,
     GameState,
     Glass,
@@ -171,7 +175,7 @@ class OffensiveCoach:
             return []
         self.last_possession = state.possession
         calls: list[Command] = []
-        glass = _pick(self.glass_weights, rng)
+        glass = _pick(glass_lean(self.glass_weights, state.team(self.team)), rng)
         if glass is not state.glass[self.team]:
             calls.append(SetGlass(self.team, glass))
         half_court = [p for p in self.playbook.values() if not p.transition]
@@ -180,24 +184,61 @@ class OffensiveCoach:
         return calls
 
 
+GLASS_K = 6.0  # crash weight multiplier e**(k x (team crash rating - average)); back: the inverse
+
+
+def glass_lean(weights: dict[Glass, float], players: tuple[Player, ...]) -> dict[Glass, float]:
+    """The coach's glass tendency leaned by the roster: a team that rebounds and plays hard
+    (mean of rebounding and motor) crashes more and gets back less; even when average."""
+    crash = sum(p.profile.rebounding + p.profile.motor for p in players) / (2 * len(players))
+    lean = {Glass.CRASH: tilt(crash, GLASS_K), Glass.BACK: tilt(crash, -GLASS_K)}
+    return {g: w * lean.get(g, 1.0) for g, w in weights.items()}
+
+
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
 PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
 COVERAGE_WEIGHTS = {Coverage.DROP: 0.5, Coverage.HEDGE: 0.25, Coverage.SWITCH: 0.25}  # placeholder
+BREAK_WEIGHTS = {BreakDefense.NORMAL: 0.6, BreakDefense.GET_BACK: 0.2,
+                 BreakDefense.PRESS: 0.2}  # placeholder
+PUSH_GET_BACK = 3.0  # get back is this many times as likely against a team that pushes
+PRESS_SLOTS = (1, 2)  # the press picks up the ball handlers: these slots against theirs
+
+
+def press_favour(state: GameState, team: Team) -> float:
+    """How `team`'s guards fare pressing the other team's: mean over PRESS_SLOTS of
+    (strip odds / average) / (beaten odds / average) in the on-ball duel, slot on slot.
+    1.0 for average players built alike."""
+    favours = []
+    for slot in PRESS_SLOTS:
+        odds = duel_odds(state.player(f"{team}-{slot}"), state.player(f"{team.opponent}-{slot}"))
+        favours.append((odds.strip / BASE_STRIP) / (odds.beaten / BASE_BEATEN))
+    return sum(favours) / len(favours)
+
+
+def break_lean(weights: dict[BreakDefense, float], state: GameState,
+               team: Team) -> dict[BreakDefense, float]:
+    """The coach's break tendency leaned by the matchup: the press by `press_favour`, get
+    back by PUSH_GET_BACK when the other team pushes."""
+    pushing = state.pace[team.opponent] is Pace.PUSH
+    lean = {BreakDefense.PRESS: press_favour(state, team),
+            BreakDefense.GET_BACK: PUSH_GET_BACK if pushing else 1.0}
+    return {b: w * lean.get(b, 1.0) for b, w in weights.items()}
 
 
 @dataclass
 class DefensiveCoach:
-    """Calls a scheme, a pressure and a screen coverage for `team` once per defensive
-    possession.
+    """Calls a scheme, a pressure, a screen coverage and a break defense for `team` once per
+    defensive possession.
 
-    `pressure_weights` and `coverage_weights` are the coach's tendencies (placeholders for
-    the coach model).
+    `pressure_weights`, `coverage_weights` and `break_weights` are the coach's tendencies
+    (placeholders for the coach model); the break call is leaned by `break_lean`.
     """
 
     team: Team
     zone_rate: float = ZONE_RATE
     pressure_weights: dict[Pressure, float] = field(default_factory=lambda: dict(PRESSURE_WEIGHTS))
     coverage_weights: dict[Coverage, float] = field(default_factory=lambda: dict(COVERAGE_WEIGHTS))
+    break_weights: dict[BreakDefense, float] = field(default_factory=lambda: dict(BREAK_WEIGHTS))
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
@@ -207,6 +248,7 @@ class DefensiveCoach:
         scheme = Scheme.ZONE_2_3 if rng.random() < self.zone_rate else Scheme.MAN
         pressure = _pick(self.pressure_weights, rng)
         coverage = _pick(self.coverage_weights, rng)
+        break_call = _pick(break_lean(self.break_weights, state, self.team), rng)
         calls: list[Command] = []
         if scheme is not state.calls[self.team]:
             calls.append(SetDefense(self.team, scheme))
@@ -214,6 +256,8 @@ class DefensiveCoach:
             calls.append(SetPressure(self.team, pressure))
         if coverage is not state.calls.coverage(self.team):
             calls.append(SetCoverage(self.team, coverage))
+        if break_call is not state.calls.break_defense(self.team):
+            calls.append(SetBreakDefense(self.team, break_call))
         return calls
 
 
