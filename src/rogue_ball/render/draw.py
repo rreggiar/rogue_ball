@@ -130,10 +130,11 @@ def _draw_options(surface, font, hud: Hud) -> None:
     x, y = OPTIONS_TOP_LEFT
     if hud.options:
         surface.blit(font.render(hud.title, True, DIM_TEXT), (x, y))
-        for i, option in enumerate(hud.options, start=1):
-            key = font.render(option.key.upper(), True, KEY_TEXT)
+        keys = [font.render(option.key.upper(), True, KEY_TEXT) for option in hud.options]
+        label_x = x + max(28, max(k.get_width() for k in keys) + 12)  # keys can be "W/E/R/T"
+        for i, (key, option) in enumerate(zip(keys, hud.options, strict=True), start=1):
             surface.blit(key, (x, y + i * LINE_HEIGHT))
-            surface.blit(font.render(option.label, True, TEXT), (x + 28, y + i * LINE_HEIGHT))
+            surface.blit(font.render(option.label, True, TEXT), (label_x, y + i * LINE_HEIGHT))
         y += (len(hud.options) + 1) * LINE_HEIGHT
     for i, text in enumerate(hud.queued):
         surface.blit(font.render(f"queued: {text}", True, KEY_TEXT), (x, y + i * LINE_HEIGHT))
