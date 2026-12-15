@@ -22,27 +22,33 @@ What this proves: the whole path from input → command → sim step → event �
 - **Logging:** `logging` for diagnostics (stderr). Game events go to a structured JSONL event log under `runs/` (git-ignored).
 - **Git:** one branch per step group (`feature/scaffold`, `feature/sim-core`, …), a commit per step, and I don't merge.
 
-## 2. module map (tracer bullet only)
+## 2. module map (kept current)
 
 ```
 src/rogue_ball/
   court.py        constants (dims, rim, arc) + Point; pure
   sim/
     state.py      Player, Ball, GameState dataclasses
-    commands.py   Command types (Pass)
+    commands.py   Command types (Pass, Shoot, Drive)
     events.py     Event types + JSONL writer
     step.py       step(state, commands, rng) -> (state, events)
     setup.py      initial formation (5-out vs man)
     facing.py     heading math + who-looks-where policy
     passing.py    pass launch / arrival / validation
-    autopilot.py  placeholder AI (random swing passes) for headless runs
+    shooting.py   placeholder shot odds, release, make/miss, rebound
+    driving.py    drive-to-rim command (sets the handler's target)
+    movement.py   arrive steering
+    defense.py    man-to-man targets with ball-side sag
+    autopilot.py  placeholder AI (swing passes, shoots on a cadence) for any team
   clock.py        fixed-timestep accumulator, pause, speed
   render/
     iso.py        court_to_screen / screen_to_court (pure math, no pygame)
     draw.py       pygame drawing: court, sprites, facing wedge, ball
-  input.py        rebindable keymap: key name → action → sim command (pure)
+  input.py        rebindable keymap: key name → action → sim command / app action (pure)
+  options.py      on-ball choices + hint line, labelled from the keymap (pure)
+  playbyplay.py   event → one play-by-play line (pure)
   app.py          pygame window, input → commands, main loop
-  cli.py          headless runner: --seed --ticks --out
+  cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
 tests/
 ```
 
@@ -132,3 +138,5 @@ Each step is small, has a test that runs, and ends with a commit.
 - Process note: one commit (`4ca5625`) went in with a failing test because `| tail` hid pytest's exit code; fixed in the next commit and all test commands since run under `set -o pipefail`.
 - 2026-12-14 — P1–P5 possession loop (`feature/possession`): score + possession reset, `Shoot` with placeholder odds (zone × contest × facing), rebounds (ORB 0.25), autopilot for either team, `S` shoots via keymap, score HUD. Render no longer interpolates across a possession reset (players teleport). Three seeded 10-minute headless games: 46–52 possessions per team, 1.06–1.34 pts/poss; autopilot takes only threes (it shoots from the 5-out spots), 33% make rate, ORB 20% on seed 1. Visual check: injected `S` → `ShotTaken` p=0.31 made → HUD `HOME 3 AWAY 0`; away autopilot then shot, missed, home defensive rebound. 81 tests pass, ruff clean.
 - Watch: PPP sits at the top of the sanity band with all-three diets; calibrating needs the player model (item 7), not tuning now.
+- 2026-12-14 — D1–D6 decision UI (`feature/decision-ui`): pause/quit go through the keymap; `Drive` command bound to `D` (handler runs to 3 ft from the rim, defender follows); on-ball options panel (shoot zone + %, drive, pass targets with nearest-defender distance) with keys read from the keymap; queued commands shown while paused; play-by-play feed (shot lines show odds, not the result). Visual check: pause → `D` queued → resume → `DriveStarted` → `S` mid-drive → short-zone shot 32% made → feed and HUD update; `escape` quits. 101 tests pass, ruff clean.
+- Watch: a completed drive gives ~54% at the rim with a 3 ft contest (≈1.08 pts) vs ~31% from three (≈0.93); the placeholder favours driving. No collisions yet: the driver passes through the defender. Both wait for ratings (item 7) and screens/bodies (item 6).
