@@ -7,11 +7,12 @@ def test_shipped_plays_load():
     book = load_playbook()
     assert list(book) == ["high pick and roll", "spain pick and roll"]
     high = book["high pick and roll"]
-    assert [s.trigger.kind for s in high.steps] == ["start", "screen_set", "after"]
+    assert [s.trigger.kind for s in high.steps] == ["start", "screen_set", "screen_used"]
+    assert high.steps[2].trigger.by == 5
     (screen,) = high.steps[0].actions
     assert (screen.do, screen.role, screen.screen_for, screen.side) == ("screen", 5, 1, "right")
     spain = book["spain pick and roll"]
-    assert spain.steps[2].actions[1].side == "behind"
+    assert spain.steps[1].actions[1].side == "behind"
     assert spain.steps[3].actions[0].to == (24.0, 0.0)
 
 
@@ -33,3 +34,8 @@ def test_bad_plays_fail_loudly(data, message):
     with pytest.raises(PlayError, match="file.toml") as err:
         parse_play(data, "file.toml")
     assert message in str(err.value)
+
+
+def test_screen_used_trigger_parses():
+    play = parse_play(_one(trigger={"screen_used": 5}), "file.toml")
+    assert (play.steps[0].trigger.kind, play.steps[0].trigger.by) == ("screen_used", 5)

@@ -3,7 +3,7 @@ import random
 import pytest
 
 from rogue_ball.sim.commands import CallPlay, SetCoverage
-from rogue_ball.sim.defense import DROP_DEPTH
+from rogue_ball.sim.defense import DROP_DEPTH, GUARD_DISTANCE
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Coverage, Team
@@ -26,12 +26,14 @@ def _screen_window(coverage):
             yield state, events
 
 
-def test_drop_sinks_toward_the_rim_while_the_screen_is_set():
+def test_drop_sits_deep_instead_of_guarding_the_screener():
     window = [state for state, _ in _screen_window(Coverage.DROP)]
-    depth = [st.player("away-5").position.distance_to(st.basket) for st in window]
-    assert window[-1].player("away-5").assignment == "home-5"
-    assert depth[-1] < depth[0] - 2.0
-    assert window[-1].player("away-5").target.distance_to(window[-1].basket) <= DROP_DEPTH + 0.1
+    for st in window:
+        big, screener = st.player("away-5"), st.player("home-5")
+        assert big.assignment == "home-5"
+        guarding_depth = screener.position.distance_to(st.basket) - GUARD_DISTANCE
+        assert big.position.distance_to(st.basket) < guarding_depth - 2.0
+        assert big.target.distance_to(st.basket) <= DROP_DEPTH + 0.1
 
 
 def test_hedge_steps_out_to_the_handler():
@@ -66,3 +68,16 @@ def test_coverage_call_event_and_default():
     (event,) = result.events
     assert (event.kind, event.coverage) == ("CoverageSet", "switch")
     assert result.state.calls.coverage(Team.AWAY) is Coverage.SWITCH
+
+
+def test_contain_roll_never_steps_back_out():
+    from dataclasses import replace
+
+    from rogue_ball.court import LEFT_RIM, Point
+    from rogue_ball.sim.defense import contain_roll
+    big = replace(five_out_vs_man().player("away-5"), position=Point(LEFT_RIM.x + 12, LEFT_RIM.y))
+    roller = Point(LEFT_RIM.x + 22, LEFT_RIM.y)
+    spot = contain_roll(big, roller, LEFT_RIM)
+    assert spot.distance_to(LEFT_RIM) == pytest.approx(12.0)  # stays down, on the roll line
+    near = Point(LEFT_RIM.x + 8, LEFT_RIM.y)
+    assert contain_roll(big, near, LEFT_RIM).distance_to(LEFT_RIM) == pytest.approx(8 - GUARD_DISTANCE)

@@ -5,7 +5,7 @@ A play only moves players. Passing, shooting and driving stay the caller's decis
     name = "high pick and roll"
 
     [[steps]]
-    trigger = "start"                       # or { screen_set = 5 } or { after = 0.4 }
+    trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 } or { after = 0.4 }
     actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
 
 Roles are slots 1-5. Spots are [feet from the rim, degrees] (0 = toward half court,
@@ -36,8 +36,8 @@ class PlayError(ValueError):
 
 @dataclass(frozen=True)
 class Trigger:
-    kind: str  # start | screen_set | after
-    by: int | None = None  # screen_set: the screener's role
+    kind: str  # start | screen_set | screen_used | after
+    by: int | None = None  # screen_set / screen_used: the screener's role
     seconds: float = 0.0  # after: seconds since the step before began
 
 
@@ -73,12 +73,13 @@ def _trigger(raw, where: str) -> Trigger:
         return Trigger("start")
     if isinstance(raw, dict) and len(raw) == 1:
         ((kind, value),) = raw.items()
-        if kind == "screen_set":
-            return Trigger("screen_set", by=_role(value, where))
+        if kind in ("screen_set", "screen_used"):
+            return Trigger(kind, by=_role(value, where))
         if kind == "after" and isinstance(value, int | float) and value >= 0:
             return Trigger("after", seconds=float(value))
     raise PlayError(f"{where}: unknown trigger {raw!r} "
-                    "(use \"start\", {{ screen_set = <role> }} or {{ after = <seconds> }})")
+                    "(use \"start\", {{ screen_set = <role> }}, {{ screen_used = <role> }} "
+                    "or {{ after = <seconds> }})")
 
 
 def _spot(raw, where: str) -> tuple[float, float]:

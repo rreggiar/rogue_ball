@@ -33,6 +33,7 @@ DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
 DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
 # Screen coverage, for the defender of a screener whose screen is set. Placeholders.
 DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened for
+COVERAGE_FROM = 8.0  # feet: the coverage starts once the screener is this close to his man
 
 
 def goal_side(man: Point, rim: Point, distance: float) -> Point:
@@ -80,10 +81,13 @@ def defender_pressure(state: GameState, defender: Player) -> float:
 
 
 def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
-    """Where the screener's defender stands while the screen is set (None: guard him)."""
-    if not screener.screen_set:
+    """Where the screener's defender stands while the screen is coming or set
+    (None: guard him). He reads it early, so a drop is already sinking at the set."""
+    if screener.screen_for is None:
         return None
     screened = state.player(screener.screen_for).position
+    if not screener.screen_set and screener.position.distance_to(screened) > COVERAGE_FROM:
+        return None
     coverage = state.calls.coverage(screener.team.opponent)
     if coverage is Coverage.DROP:
         from_rim = state.basket.distance_to(screened)
@@ -94,6 +98,14 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
     return None  # switch: handled by switch_on_screens
 
 
+def contain_roll(defender: Player, roller: Point, rim: Point) -> Point:
+    """On the roller's line to the rim, GUARD_DISTANCE in front of him, but never farther
+    out than the defender already is: a big who has dropped stays down and meets the roll."""
+    depth = min(defender.position.distance_to(rim), roller.distance_to(rim) - GUARD_DISTANCE)
+    from_rim = rim.distance_to(roller)
+    return _toward(rim, roller, max(depth, 0.0) / from_rim) if from_rim > 0 else rim
+
+
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
     ball = ball_position(state)
     targets = {}
@@ -101,6 +113,9 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if d.assignment is None:
             continue
         man = state.player(d.assignment)
+        if man.rolling:
+            targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
+            continue
         targets[d.id] = screen_coverage_target(state, man) or man_target(
             d.man_seen or man.position, ball, state.basket, defender_pressure(state, d))
     return targets

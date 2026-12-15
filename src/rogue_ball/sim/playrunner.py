@@ -1,8 +1,10 @@
 """Runs the offense's called play, one step at a time, by moving players.
 
 A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
-is set, `after` once enough seconds have passed since the step before. The play only moves
-players; every other command stays available while it runs. It ends after its last step,
+is set, `screen_used` once the player he screens for has come level with him (no farther
+from the rim), `after` once enough seconds have passed since the step before. A step whose
+trigger never holds leaves the play waiting. The play only moves players; every other
+command stays available while it runs. It ends after its last step,
 when another play is called, or with the possession (a new possession starts with none).
 """
 
@@ -16,7 +18,7 @@ from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded,
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.screens import end_screen
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.state import GameState, RunningPlay
+from rogue_ball.sim.state import GameState, Player, RunningPlay
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +44,18 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
         return True
     if trigger.kind == "screen_set":
         return state.player(_role_id(state, trigger.by)).screen_set
+    if trigger.kind == "screen_used":
+        return _screen_used(state, state.player(_role_id(state, trigger.by)))
     return state.tick - running.step_tick >= round(trigger.seconds * tick_hz)
+
+
+def _screen_used(state: GameState, screener: Player) -> bool:
+    """The player he screens for has come level with him: no farther from the rim."""
+    if not screener.screen_set:
+        return False
+    rim = state.basket
+    return state.player(screener.screen_for).position.distance_to(rim) \
+        <= screener.position.distance_to(rim)
 
 
 def _set(state: GameState, pid: str, **changes) -> GameState:

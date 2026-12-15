@@ -39,6 +39,28 @@ def test_high_pick_and_roll_runs_to_the_end():
     assert roller.position.distance_to(state.basket) <= CUT_STOP + 0.5
 
 
+def test_roll_fires_as_the_handler_comes_off_the_screen():
+    """The roll waits for the handler to get level with the screener, not for a clock."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands, trail = [CallPlay(Team.HOME, HIGH)], {}
+    for _ in range(120):
+        result = step(state, commands, rng)
+        state, commands = result.state, []
+        trail[state.tick] = state
+        rolls = [e for e in result.events if e.kind == "PlayStepped" and e.step == 3]
+        if rolls:
+            break
+    (roll,) = rolls
+
+    def handler_past(tick):
+        s = trail[tick]
+        rim = s.basket
+        return (s.player("home-1").position.distance_to(rim)
+                <= s.player("home-5").position.distance_to(rim))
+
+    assert handler_past(roll.tick - 1) and not handler_past(roll.tick - 2)
+
+
 def _widest_gap(state, rng, ticks, first=()):
     widest, commands = 0.0, list(first)
     for _ in range(ticks):
@@ -100,8 +122,21 @@ def test_spain_back_screen_catches_the_rollers_defender_from_behind():
     assert back.defender == "away-5" and back.hold_ticks == BLINDSIDE_HOLD
 
 
-@pytest.mark.parametrize("coverage", list(Coverage))
+@pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE])
 def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage):
     plain, _ = _roller_lead(HIGH, coverage)
     spain, _ = _roller_lead(SPAIN, coverage)
     assert spain > plain + 1.5
+
+
+def test_a_switching_defense_switches_the_back_screen_too():
+    """Switch-everything takes most of Spain's edge: the back-screen is switched as well."""
+    plain, _ = _roller_lead(HIGH, Coverage.SWITCH)
+    spain, events = _roller_lead(SPAIN, Coverage.SWITCH)
+    assert any(e.kind == "Switched" and "away-2" in (e.defender, e.other) for e in events)
+    assert spain >= plain
+
+
+def test_drop_big_meets_the_roll_instead_of_stepping_up_to_it():
+    lead, _ = _roller_lead(HIGH, Coverage.DROP)
+    assert lead < 3.0
