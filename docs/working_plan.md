@@ -43,15 +43,15 @@ src/rogue_ball/
     transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches)
     inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`) steps out; the throw-in is a pass (number keys, or the default to the open receiver)
     alignments.py offensive alignments: 12 basic sets (hooptactics) as polar spots per slot; five out is the default
-    breaks.py     getting the ball up after a change of hands: the 1's outlet run (`outlet_targets`, `wants_outlet`)
+    breaks.py     getting the ball up after a change of hands: the 1's outlet run (`outlet_targets`), pace call (`SetPace` push/pull; push sprints and fills lanes, `fill_lanes`), numbers read (`numbers`)
     possession.py change possession in place (no teleport), alignment spot per slot (`spot_for`), `SetAlignment`, frontcourt / settled; starts transition
     driving.py    drive and back-cut commands (set targets / routes)
     movement.py   arrive steering; going around an opponent's body (shoulder detour); routes (waypoints)
     contact.py    opponent body contact: push apart by weight, remove velocity into each other
     defense.py    defensive calls; scheme registry (man shaped by pressure, 2-3 zone); PnR coverages, switches
     screens.py    screen spot; set, then (after switches) catch: hold, blindside longer; end
-    plays.py      play format: TOML → Play/Step/PlayAction (triggers start/screen_set/screen_used/after), loud errors
-    playrunner.py CallPlay, advance one step per tick, apply actions (move/screen/use_screen/roll/pop)
+    plays.py      play format: TOML → Play/Step/PlayAction (triggers start/screen_set/screen_used/after; optional `transition = true`), loud errors
+    playrunner.py CallPlay, advance one step per tick, apply actions (move/screen/use_screen/roll/pop); a play ending in transition flows into the alignment
     autopilot.py  placeholder AI: offense (passes avoiding read lanes, shoots on a cadence), OffensiveCoach (plays), DefensiveCoach (scheme + pressure + coverage)
   plays/          play files (*.toml), in playbook order
   clock.py        fixed-timestep accumulator, pause, speed
@@ -381,3 +381,34 @@ A break stays decisions-only. The outlet and the throw-ahead are passes. Push or
     - PPP of those possessions: 0.983 (was 0.991), within noise.
     - The extra pass costs about 0.4 s under pull. Speed should come from push (B2).
   - 312 tests pass, ruff clean.
+- 2026-12-15 **CP6 B2–B6: push or pull, numbers, drag screen, measure, look (`feature/breaks`).**
+  - **B2 pace (39ed0c3).** `SetPace` / `PaceSet`, default pull; `f` toggles; the panel shows "pace: pull (toggle)" on offense and on defense; play-by-play "home offense: push the ball up".
+    - Pull is today's bring-up, unchanged (the suite passed untouched).
+    - Push: the new offense moves at 1.25x speed while in transition, with no stamina cost yet. The 2 and 3 fill the corner lanes on their alignment side; the 4 (the 5 if the 4 has the ball) runs to the rim. Each then flows to his spot (a one-waypoint route). Lanes are filled once the ball is live, by runners still in the backcourt. After a make that starts at the throw-in.
+    - Spec change: the plan said "everyone walks" under pull, but players already moved at full speed. So pull stays as it was and push is the sprint.
+  - **B3 numbers (a763f90).** Attackers level with or ahead of the ball (3 ft slack, handler included) against defenders between the ball and the rim. Shown as the first panel line, "numbers: 3 on 2", while the ball is held in transition. It is information only.
+  - **B4 drag screen (1c42935).** `plays/03_drag_screen.toml`: the trailer (role 5) screens for the handler, who comes off it, then the trailer rolls. Plays take an optional `transition = true`, and the half-court coach skips those. A play that ends in transition sends its free players to their alignment spots (`possession.to_spots`, now shared with the alignment call).
+    - Spec change: the shipped-playbook lists in test_plays, test_play_search and test_cli expectations now include the drag screen.
+  - **Fix (f9375f2).** A runner who catches a throw-ahead dribbled on into his corner lane. He now leaves the lane for his spot.
+  - **B5 measured.** 40 seeds × 10 min each, autopilot both sides, both teams on the same pace call; pull first, then push:
+    - PPP: 0.981 (se 0.027) vs 0.996 (se 0.025). The difference is noise.
+    - Possessions per 10 min: 59 vs 62.
+    - ORB: 16.5% vs 18.0%.
+    - Pts/shot, transition vs half court: 0.941 vs 0.940 under pull; 0.948 vs 0.974 under push. **Transition has no scoring edge.**
+    - Pts/possession by origin under pull: after a defensive board 0.98, after a make 1.05, after a steal 0.85 (130 possessions).
+    - Time from a defensive board to a frontcourt hold: median 3.0 s vs 3.4 s (push vs pull); p90 4.1 vs 4.8.
+    - **The mechanic works: push reaches half court with a numbers advantage on 56% of defensive-board breaks, against 36% under pull.**
+    - **The autopilot doesn't use it:** only ~8% of crossings get a shot within 2 s. Early shots are no better with the advantage than without (0.91 vs 0.99 pts/shot on 107 and 82 shots). The cause is the decision-maker: a 1.5 s cadence, shot selection that ignores the odds, and a coach that waits until the ball is settled. That belongs to the Computer milestone, so no retune here.
+    - The corner-three lead holds: 18–19% of shots after a make vs 12–13% after a defensive board. Still open for the Inbounds item.
+    - Scripts (scratch): `breaks/b5.py`, `breaks/numbers_at_cross.py`, `breaks/outlet_time.py`.
+  - **B6 look.** A real autopilot game on push (seed 3), with frames at the board, the outlet, the catch (drag called), the screen set and the roll.
+    - The 1 releases to the sideline at the free-throw line extended, and the outlet reaches him.
+    - In the earlier run the 1 threw ahead to the 2 in his lane for a real 2 on 0 that the AI let die.
+    - The drag sets above the arc beside the 1.
+    - The panel reads "outlet to 1", then "numbers: 2 on 0".
+  - **Watch.**
+    - The numbers read at the moment of a board counts the shooting team's crashers as behind the ball ("4 on 1"). That is true but short-lived.
+    - A play's cast holds after the ball moves, so a drag called for one handler chases him after he passes.
+    - Defense has no counter to push yet (get back, press).
+    - No stamina.
+  - 327 tests pass, ruff clean.
