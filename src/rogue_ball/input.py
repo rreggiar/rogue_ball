@@ -1,7 +1,7 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallGlass`, `CallAlignment`, `TogglePace`) become sim commands via
+`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`) become sim commands via
 `action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `Quit`)
 are handled by the app itself.
 
@@ -20,6 +20,7 @@ from rogue_ball.sim.commands import (
     Drive,
     Pass,
     SetAlignment,
+    SetBreakDefense,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -31,6 +32,7 @@ from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
+    BreakDefense,
     Coverage,
     GameState,
     Glass,
@@ -98,6 +100,13 @@ class CallDefense:
 
 
 @dataclass(frozen=True)
+class CallBreakDefense:
+    """Input action: how the user's team defends the other team's break (from now on)."""
+
+    call: BreakDefense
+
+
+@dataclass(frozen=True)
 class CallGlass:
     """Input action: what the user's team does when it shoots (crash or get back)."""
 
@@ -137,7 +146,7 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
-             | CallCoverage | CallGlass | CallAlignment | TogglePace)
+             | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace)
 AppAction = SearchPlays | SearchAlignments | TogglePause | Quit
 Action = SimAction | AppAction
 
@@ -156,6 +165,9 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "b": CallCoverage(Coverage.DROP),
     "h": CallCoverage(Coverage.HEDGE),
     "x": CallCoverage(Coverage.SWITCH),
+    "u": CallBreakDefense(BreakDefense.NORMAL),
+    "y": CallBreakDefense(BreakDefense.GET_BACK),
+    "o": CallBreakDefense(BreakDefense.PRESS),
     "c": CallGlass(Glass.CRASH),
     "v": CallGlass(Glass.BALANCE),
     "g": CallGlass(Glass.BACK),
@@ -184,6 +196,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetDefense(user_team, action.scheme)
     if isinstance(action, CallPressure):
         return SetPressure(user_team, action.pressure)
+    if isinstance(action, CallBreakDefense):
+        return SetBreakDefense(user_team, action.call)
     if isinstance(action, CallGlass):
         return SetGlass(user_team, action.glass)
     if isinstance(action, CallAlignment):

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from rogue_ball.input import (
     Action,
     AttackRim,
+    CallBreakDefense,
     CallCoverage,
     CallDefense,
     CallGlass,
@@ -31,6 +32,7 @@ from rogue_ball.sim.commands import (
     Drive,
     Pass,
     SetAlignment,
+    SetBreakDefense,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -43,6 +45,7 @@ from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
+    BreakDefense,
     Coverage,
     GameState,
     Glass,
@@ -165,7 +168,7 @@ def glass_options(state: GameState, keymap: dict[str, Action], user_team: Team) 
 
 
 def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The defensive calls (scheme, pressure, screen coverage), while the user's team is on
+    """The defensive calls (scheme, pressure, screen coverage, break defense), while the user's team is on
     defense; the current ones are marked."""
     if state.offense is user_team:
         return []
@@ -174,6 +177,8 @@ def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team
     choices += [(CallPressure(p), str(p), p is calls.pressure(user_team)) for p in Pressure]
     choices += [(CallCoverage(c), f"{c} screens", c is calls.coverage(user_team))
                 for c in Coverage]
+    choices += [(CallBreakDefense(b), f"break: {b}", b is calls.break_defense(user_team))
+                for b in BreakDefense]
     return _marked(keymap, choices, "current")
 
 
@@ -202,6 +207,8 @@ def command_label(cmd: Command) -> str:
             return f"glass: {cmd.glass}"
         case SetPace():
             return f"pace: {cmd.pace}"
+        case SetBreakDefense():
+            return f"break: {cmd.call}"
         case SetAlignment():
             return f"alignment: {cmd.name}"
         case SetCoverage():

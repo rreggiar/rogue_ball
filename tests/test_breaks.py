@@ -314,3 +314,21 @@ def test_the_press_lets_go_once_the_ball_crosses_half_court():
                                                                     BreakDefense.NORMAL)), 1)
     assert [d.target for d in pressed.team(Team.HOME)] == \
         [d.target for d in normal.team(Team.HOME)]
+
+
+def test_the_break_keys_set_the_call_and_the_panel_and_play_by_play_show_it():
+    from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
+    from rogue_ball.options import command_label, defense_options
+    from rogue_ball.playbyplay import describe
+    from rogue_ball.sim.commands import SetBreakDefense
+
+    state = five_out_vs_man(Team.AWAY)  # home on defense
+    cmd = action_to_command(state, DEFAULT_KEYMAP["y"], Team.HOME)
+    assert cmd == SetBreakDefense(Team.HOME, BreakDefense.GET_BACK)
+    assert command_label(cmd) == "break: get back"
+    result = step(state, [cmd], random.Random(0))
+    labels = [o.label for o in defense_options(result.state, DEFAULT_KEYMAP, Team.HOME)]
+    assert "break: get back (current)" in labels
+    assert "break: full-court press" in labels
+    (event,) = [e for e in result.events if e.kind == "BreakDefenseSet"]
+    assert describe(event).endswith("home defense: get back")
