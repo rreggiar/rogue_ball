@@ -40,8 +40,8 @@ src/rogue_ball/
     shooting.py   placeholder shot odds, release, make/miss, rebound
     driving.py    drive and back-cut commands (set targets / routes)
     movement.py   arrive steering; routes (waypoints)
-    defense.py    defensive calls; scheme registry (man with ball-side sag, 2-3 zone)
-    autopilot.py  placeholder AI: offense (passes avoiding read lanes, shoots on a cadence) + DefensiveCoach
+    defense.py    defensive calls; scheme registry (man shaped by pressure, 2-3 zone)
+    autopilot.py  placeholder AI: offense (passes avoiding read lanes, shoots on a cadence) + DefensiveCoach (scheme + pressure)
   clock.py        fixed-timestep accumulator, pause, speed
   render/
     iso.py        court_to_screen / screen_to_court (pure math, no pygame)
@@ -189,3 +189,6 @@ Each step is small, has a test that runs, and ends with a commit.
 - Test change (V4): `test_produced_pass_is_accepted_by_sim` asserted the pass was the only event; a skip to 4 is now also read (`LaneJumped`), so it asserts the first event is `PassStarted`. Intent unchanged.
 - Visual check (V6): skip pass to 4 from the top, seeds 1–5 → read every time, stolen 3/5 (feed: "away 2 jumps the lane", "steals it from home 1", away ball). Back-cut by 2 → defender 6 ft behind at the rim, pass completed. Found and fixed: the "W/E/R/T" key overlapped its label.
 - Watch (for 6b): the cutter turns back at the rim with no dwell, and a catch does not end his route, so a late pass meets him on the way out (short 48% instead of rim). Lane reads assume the defender starts from rest; only one defender reads each pass; no deflections.
+- 2026-12-14 — R1–R5 defensive pressure (`feature/defensive-pressure`). `man_target` takes a pressure 0..1 (guard distance 4.5 → 1.5 ft, sag scaled by 1−p, deny above 0.6); p = 0.5 reproduces the old targets exactly. Pressure = team call (`k` pack 0.2 / `n` normal 0.5 / `p` press 0.85) + `Player.pressure_bias` (profile placeholder) + `threat` of the man (placeholder 0), clamped. The AI coach calls pressure 20/60/20. Measured trade, 5-out with the ball at the top, pack → normal → press: open-three exposure (mean three odds of the four off-ball shooters) 36% → 35% → 29%; drive finish 41% → 43% → 46%; back-cutter's separation at the rim 4.7 → 8.7 → 8.8 ft. Tests assert press vs pack direction on all three. 10-seed games: three odds faced 33.5% (pack) vs 30.2% (press). 143 tests pass, ruff clean. Visual: same away possession under pack vs press, side by side, shows a packed paint with open corners vs tight denial with an empty paint.
+- Test change (R3, spec change): the defense panel test now expects the three pressure lines after the two schemes.
+- Watch: the autopilot never drives or cuts, so in CLI games pressing has only its upside; the risk and miss sides only pay off for a user (or, later, play-driven AI) who attacks them. Normal pressure already loses a wing back-cutter (8.7 ft), so pack vs normal is where the miss trade is felt; tune in 6b. Pressure sizes are bounded by the placeholder shot model (contest factor saturates at 6 ft).
