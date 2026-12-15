@@ -755,3 +755,15 @@ containment effect was a flat rule. The user's rules:
     - Dunks by slot: 1: 46, 2: 55, 3: 17, 4: 61, 5: 64.
   - **Watch.** Bodies are fixed per slot, so every player can dunk and lift differs only by slot. Sampling bodies (height, weight, speed) per player would make dunking a trait.
   - 426 tests pass, ruff clean.
+- 2026-12-15 — Idle players refill the alignment (`feature/return-to-spots`; user: "players run a failed action and then just stay wherever they ended up — they should return to their alignment / rotate through").
+  - **`sim/spacing.py`, `refill_spots`.** A step phase after the play runner, for both teams, so the user's side gets it too. It runs in the half court with the ball held and no play running, once a second (`REFILL_EVERY`), so a roller or driver lingers a beat.
+    - An offensive player is idle when he has no ball, screen, roll or route, has got within 2 ft of his target, and is more than 2 ft from every alignment spot.
+    - Spots are claimed first by teammates standing on them, then by busy or moving teammates (the free spot nearest where each is headed). Idle players take the open spots that make their total walk shortest. So players **rotate** into whatever spot is free instead of each going back to his own slot's spot.
+  - **Tests.**
+    - A player left at the rim fills the open spot, not his own slot's, which the ball handler is on.
+    - A roller clears out to a spot after the pick and roll.
+  - **Spec change.** `test_vision` back-cut gap: the cutter (set by target, not a `Cut` with a route back) now leaves the rim once idle, so the gap is measured only while he is still on the cut. Order kept: awareness 1.0 / 0.5 / 0.0 → 8.64 / 9.34 / 9.41 ft.
+  - **Measured** (8 seeds × 10 min, sampled rosters; `spacing/parked.py`):
+    - Free half-court offensive player-ticks spent still and > 4 ft from every spot: 16.1% → 6.2%.
+    - PPP over 40 seeds: 1.091 → 1.084 (noise).
+  - 428 tests pass, ruff clean.
