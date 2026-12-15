@@ -27,10 +27,15 @@ def goal_side(man: Point, rim: Point, distance: float) -> Point:
 
 
 def man_target(man: Point, ball: Point, rim: Point) -> Point:
-    """Goal-side of `man`, pulled toward the ball the farther `man` is from it."""
+    """Goal-side of `man`, pulled toward the help line the farther `man` is from the ball.
+
+    The pull aims at the midpoint of ball and rim, not the ball itself, so the defender
+    stands off the ball-man line (a flat triangle) and can keep both in view.
+    """
     base = goal_side(man, rim, GUARD_DISTANCE)
     sag = min(max((man.distance_to(ball) - SAG_START) / SAG_SPAN, 0.0), MAX_SAG)
-    return Point(base.x + (ball.x - base.x) * sag, base.y + (ball.y - base.y) * sag)
+    help_x, help_y = (ball.x + rim.x) / 2, (ball.y + rim.y) / 2
+    return Point(base.x + (help_x - base.x) * sag, base.y + (help_y - base.y) * sag)
 
 
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
