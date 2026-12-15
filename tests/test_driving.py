@@ -5,6 +5,7 @@ from rogue_ball.sim.commands import Drive
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import OPEN_AT, shot_odds
+from rogue_ball.sim.state import BallHeld
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -33,23 +34,35 @@ def test_on_ball_defender_follows_the_drive():
     assert odds.contest < OPEN_AT
 
 
-def _drive_at(slot: int) -> float:
-    """Contest on home-1's drive when his on-ball defender is built like slot `slot`."""
+def _drive_at(slot: int, seed: int) -> float | None:
+    """Contest on home-1's drive, when he reaches the rim zone, with his on-ball defender
+    built like slot `slot`; None if he never gets there (stripped)."""
     kind = ARCHETYPES[slot]
     state = five_out_vs_man()
     state = replace(state, players=tuple(
         replace(p, body=kind.body, max_speed=kind.max_speed, acceleration=kind.acceleration,
                 turn_rate=kind.turn_rate) if p.id == "away-1" else p for p in state.players))
-    rng = random.Random(0)
+    rng = random.Random(seed)
     state = step(state, [Drive("home-1")], rng).state
-    for _ in range(int(3.0 * TICK_HZ)):
+    for _ in range(int(4.0 * TICK_HZ)):
         state = step(state, [], rng).state
-    return shot_odds(state, "home-1").contest
+        driver = state.player("home-1")
+        if not isinstance(state.ball, BallHeld) or state.ball.holder != driver.id:
+            return None
+        if driver.position.distance_to(state.basket) <= DRIVE_STOP + 0.2:
+            return shot_odds(state, "home-1").contest
+    return None
+
+
+def _mean_contest(slot: int, seeds: int = 20) -> float:
+    contests = [c for c in (_drive_at(slot, k) for k in range(seeds)) if c is not None]
+    return sum(contests) / len(contests)
 
 
 def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
-    """The big's length wins some of it back, but the shot is far less contested."""
-    assert _drive_at(5) > _drive_at(1) + 2.0
+    """The duel's odds, not a rule: a slow big is beaten more often, so on average the
+    driver arrives at the rim far more open than against a guard his size."""
+    assert _mean_contest(5) > _mean_contest(1) + 2.0
 
 
 def test_only_the_ball_handler_can_drive():

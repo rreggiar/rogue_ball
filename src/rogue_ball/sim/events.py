@@ -58,6 +58,18 @@ class StealMissed(Event):
 
 
 @dataclass(frozen=True)
+class BallStripped(Event):
+    defender: str
+    holder: str
+
+
+@dataclass(frozen=True)
+class BeatenOnBall(Event):
+    holder: str
+    defender: str
+
+
+@dataclass(frozen=True)
 class CoverageSet(Event):
     team: str
     coverage: str

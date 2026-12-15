@@ -80,8 +80,8 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
 
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
-    A player held on a screen does not move; a pushing offense and a defense getting back
-    sprint."""
+    A player held on a screen (or beaten on the ball) does not move; a pushing offense and
+    a defense getting back sprint; a contained handler slows (`onball`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
     players = []
@@ -89,7 +89,10 @@ def update_movement(state: GameState, dt: float) -> GameState:
         if p.held_until > state.tick:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
-        mover = replace(p, max_speed=p.max_speed * PUSH_SPRINT) if p.team in sprint else p
+        top = p.max_speed * (PUSH_SPRINT if p.team in sprint else 1.0)
+        if p.contained_until > state.tick:
+            top = min(top, p.contain_pace)
+        mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)))
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos == p.target:

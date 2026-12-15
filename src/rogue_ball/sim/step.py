@@ -37,6 +37,7 @@ from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
+from rogue_ball.sim.onball import duel
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
@@ -63,7 +64,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), steals, passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step,
+    defender), steals, on-ball duels (contain, strip, beaten), passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
@@ -111,6 +112,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         events.append(event)
     state, steal_events = resolve_steal(state, rng)
     events.extend(steal_events)
+    state, duel_events = duel(state, rng)
+    events.extend(duel_events)
     state, flight_events = resolve_flight(state)
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng, TICK_HZ)

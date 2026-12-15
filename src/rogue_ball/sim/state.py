@@ -65,6 +65,8 @@ class Player:
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: str | None = None  # defense: the screener who already caught him this screen
+    contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
+    contain_pace: float = 0.0  # feet per second: his top speed while contained (sim/onball.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
 

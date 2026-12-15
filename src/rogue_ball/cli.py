@@ -9,6 +9,7 @@ from pathlib import Path
 
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.events import (
+    BallStripped,
     EventLog,
     PassStolen,
     PlayCalled,
@@ -92,6 +93,8 @@ def simulate(seed: int, ticks: int, out: Path) -> Summary:
                     points_by_coverage[coverage_faced(state, e.shooter)] += e.points
                 elif isinstance(e, PassStolen):
                     turnovers[state.player(e.passer).team] += 1
+                elif isinstance(e, BallStripped):
+                    turnovers[state.player(e.holder).team] += 1
                 elif isinstance(e, PlayCalled):
                     plays[e.play] += 1
     return Summary(state, events, possessions, shots_vs, points_vs, turnovers,

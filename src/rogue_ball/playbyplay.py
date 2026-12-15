@@ -6,6 +6,8 @@ but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival
 
 from rogue_ball.sim.events import (
     AlignmentSet,
+    BallStripped,
+    BeatenOnBall,
     BreakDefenseSet,
     CommandRejected,
     CoverageSet,
@@ -60,6 +62,14 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.defender)} jumps the lane"
         case PassStolen():
             text = f"{who(event.defender)} steals it from {who(event.passer)}"
+        case BallStripped():
+            text = f"{who(event.defender)} strips {who(event.holder)}"
+        case BeatenOnBall():
+            text = f"{who(event.holder)} beats {who(event.defender)} off the dribble"
+        case BallStripped():
+            text = f"{who(event.defender)} strips {who(event.holder)}"
+        case BeatenOnBall():
+            text = f"{who(event.holder)} beats {who(event.defender)} off the dribble"
         case StealMissed():
             text = f"{who(event.defender)} can't get a hand on it"
         case ShotTaken():

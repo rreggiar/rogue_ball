@@ -1,0 +1,110 @@
+import random
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import SetBreakDefense
+from rogue_ball.sim.onball import (
+    BASE_BEATEN,
+    BASE_STRIP,
+    BEATEN_TICKS,
+    CONTAIN_PACE,
+    DUEL_TICKS,
+    PRESS_DUEL_TICKS,
+    beaten_ticks,
+    contain_pace,
+    duel,
+    duel_every,
+    duel_odds,
+)
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BreakDefense, Team
+from rogue_ball.sim.step import step
+
+
+def rated(player, **ratings):
+    return replace(player, profile=replace(player.profile, **ratings))
+
+
+@pytest.fixture
+def pair():
+    """home-1 with the ball against away-1, built alike (both slot 1)."""
+    state = five_out_vs_man()
+    return state, state.player("away-1"), state.player("home-1")
+
+
+def test_two_average_players_built_alike_duel_at_the_base_odds(pair):
+    state, defender, holder = pair
+    odds = duel_odds(defender, holder)
+    assert odds.strip == pytest.approx(BASE_STRIP)
+    assert odds.beaten == pytest.approx(BASE_BEATEN)
+    assert duel_every(state, holder, defender) == DUEL_TICKS
+    assert contain_pace(defender) == pytest.approx(CONTAIN_PACE * defender.max_speed)
+    assert beaten_ticks(defender) == BEATEN_TICKS
+
+
+def test_a_good_handle_is_stripped_less_and_beats_his_man_more(pair):
+    _, defender, holder = pair
+    base, good = duel_odds(defender, holder), duel_odds(defender, rated(holder, handle=0.9))
+    assert good.strip < base.strip
+    assert good.beaten > base.beaten
+
+
+def test_quick_hands_strip_more_and_a_rattled_handler_coughs_it_up(pair):
+    _, defender, holder = pair
+    base = duel_odds(defender, holder).strip
+    assert duel_odds(rated(defender, hands=0.9), holder).strip > base
+    assert duel_odds(defender, rated(holder, composure=0.1)).strip > base
+
+
+def test_a_good_on_ball_defender_is_beaten_less_and_contains_tighter(pair):
+    _, defender, holder = pair
+    stopper = rated(defender, on_ball_d=0.9)
+    assert duel_odds(stopper, holder).beaten < duel_odds(defender, holder).beaten
+    assert contain_pace(stopper) < contain_pace(defender)
+
+
+def test_a_gambler_strips_more_and_is_beaten_more(pair):
+    _, defender, holder = pair
+    base, gambler = duel_odds(defender, holder), duel_odds(rated(defender, discipline=0.1), holder)
+    assert gambler.strip > base.strip
+    assert gambler.beaten > base.beaten
+
+
+def test_a_slow_big_is_beaten_more_than_a_guard(pair):
+    state, guard, holder = pair
+    big = state.player("away-5")
+    assert duel_odds(big, holder).beaten > duel_odds(guard, holder).beaten
+
+
+def test_motor_attacks_the_ball_more_often_and_awareness_recovers_sooner(pair):
+    state, defender, holder = pair
+    assert duel_every(state, holder, rated(defender, motor=0.9)) < DUEL_TICKS
+    assert beaten_ticks(rated(defender, awareness=0.9)) < BEATEN_TICKS
+
+
+def test_the_press_raises_how_often_the_ball_is_attacked_in_the_backcourt(pair):
+    state, defender, holder = pair
+    state = step(state, [SetBreakDefense(Team.AWAY, BreakDefense.PRESS)], random.Random(0)).state
+    backcourt_x = 94.0 - state.basket.x
+    holder = replace(holder, position=Point(backcourt_x, 25.0))
+    state = replace(state, transition=True, players=tuple(holder if p.id == holder.id else p
+                                                          for p in state.players))
+    assert duel_every(state, holder, defender) == PRESS_DUEL_TICKS
+
+
+def test_a_contained_handler_moves_no_faster_than_his_defender_gives_ground(pair):
+    state, defender, holder = pair
+    toward = state.basket
+    holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
+    near = Point(holder.position.x + (-3.0 if toward.x < holder.position.x else 3.0), 25.0)
+    defender = replace(defender, position=near)
+    state = replace(state, tick=DUEL_TICKS * 3, players=tuple(
+        {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
+    assert random.Random(0).random() > BASE_STRIP + BASE_BEATEN  # seed 0 rolls a contain
+    state, events = duel(state, random.Random(0))
+    assert events == []
+    held = state.player(holder.id)
+    assert held.contained_until == state.tick + DUEL_TICKS
+    assert held.contain_pace == pytest.approx(contain_pace(defender))

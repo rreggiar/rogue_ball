@@ -1,0 +1,144 @@
+"""On-ball defense: the handler's defender can contain him, strip him, or get beaten.
+
+While the ball is held by a handler on the move (faster than ON_THE_MOVE) and an opponent is
+goal side of him within REACH, that defender duels him every so often. One roll, three
+outcomes, the risk / reward / miss of guarding the ball:
+
+- strip (reward): the defender takes the ball; the possession changes.
+- beaten (miss): the defender is frozen for a moment and the handler goes by.
+- contained (the rest): the defender stays in front; until the next duel the handler
+  can go no faster than the defender gives ground (`contain_pace`).
+
+Calls set how often a duel happens; the players' profiles set who wins it and by how much
+(sim/profile.py):
+
+- incidence: every DUEL_TICKS, or PRESS_DUEL_TICKS while a full-court press is on the ball
+  in the offense's backcourt; a defender with more motor attacks the ball more often.
+- strip odds: the defender's hands and length against the handler's handle; a handler
+  without composure coughs it up more; a gambler (low discipline) reaches more.
+- beaten odds: burst (first step x top speed) and handle against on-ball defense; a
+  gambler gets beaten more.
+- containment: the handler is held to CONTAIN_PACE of the defender's top speed, less for a
+  better on-ball defender; a beaten defender is frozen longer if he is slow to react
+  (awareness).
+"""
+
+import logging
+import random
+from dataclasses import dataclass, replace
+
+from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PossessionStarted
+from rogue_ball.sim.possession import change_possession, in_frontcourt
+from rogue_ball.sim.profile import edge, tilt
+from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player
+
+log = logging.getLogger(__name__)
+
+DUEL_TICKS = 10  # 0.5 s at 20 Hz between duels
+PRESS_DUEL_TICKS = 4  # 0.2 s: a press attacks the ball more often
+REACH = 4.0  # feet: a defender this close, goal side, is guarding the ball
+ON_THE_MOVE = 2.0  # feet per second: a handler slower than this is not attacking anyone
+CONTAIN_PACE = 0.8  # share of the defender's top speed a contained handler is held to
+BEATEN_TICKS = 10  # 0.5 s a beaten average defender stands frozen
+
+# Placeholder odds for two average players, and how hard each profile input moves them
+# (`edge` / `tilt` exponents: at the extremes a factor of e**k).
+BASE_STRIP = 0.02
+BASE_BEATEN = 0.10
+SKILL_K = 2.0  # hands vs handle, handle vs on-ball D
+COMPOSURE_K = 1.0
+GAMBLE_K = 1.0  # discipline: a gambler strips and gets beaten more
+MOTOR_K = 1.0  # incidence
+CONTAIN_K = 0.5  # on-ball D tightens the contain pace
+AWARENESS_K = 1.0  # recovery from a beat
+
+
+@dataclass(frozen=True)
+class DuelOdds:
+    strip: float
+    beaten: float
+
+
+def _speed(p: Player) -> float:
+    return (p.velocity.x ** 2 + p.velocity.y ** 2) ** 0.5
+
+
+def _burst(p: Player) -> float:
+    return p.acceleration * p.max_speed
+
+
+def ball_defender(state: GameState) -> Player | None:
+    """The opponent guarding the ball: goal side of a moving handler, within REACH, not
+    frozen; the nearest such one."""
+    ball = state.ball
+    if not isinstance(ball, BallHeld):
+        return None
+    holder = state.player(ball.holder)
+    if _speed(holder) < ON_THE_MOVE:
+        return None
+    rim = state.basket
+    guards = [d for d in state.team(holder.team.opponent)
+              if d.position.distance_to(holder.position) <= REACH
+              and d.position.distance_to(rim) < holder.position.distance_to(rim)
+              and d.held_until <= state.tick]
+    return min(guards, key=lambda d: d.position.distance_to(holder.position), default=None)
+
+
+def duel_every(state: GameState, holder: Player, defender: Player) -> int:
+    """Ticks between duels: the incidence. The call sets it; the defender's motor scales it."""
+    pressing = state.calls.break_defense(state.offense.opponent) is BreakDefense.PRESS
+    pressed = pressing and state.transition and not in_frontcourt(state, holder)
+    base = PRESS_DUEL_TICKS if pressed else DUEL_TICKS
+    return max(1, round(base / tilt(defender.profile.motor, MOTOR_K)))
+
+
+def duel_odds(defender: Player, holder: Player) -> DuelOdds:
+    """Who wins a duel, from the two profiles; BASE_STRIP / BASE_BEATEN when both are
+    average and built alike."""
+    d, h = defender.profile, holder.profile
+    gamble = tilt(d.discipline, -GAMBLE_K)
+    length = (defender.body.wingspan_in / holder.body.wingspan_in) ** 2
+    strip = (BASE_STRIP * edge(d.hands, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K)
+             * gamble * length)
+    quickness = (_burst(holder) / _burst(defender)) ** 2
+    beaten = BASE_BEATEN * quickness * edge(h.handle, d.on_ball_d, SKILL_K) * gamble
+    strip = min(strip, 1.0)
+    return DuelOdds(strip=strip, beaten=min(beaten, 1.0 - strip))
+
+
+def contain_pace(defender: Player) -> float:
+    """Feet per second a handler is held to while this defender contains him."""
+    return defender.max_speed * CONTAIN_PACE / tilt(defender.profile.on_ball_d, CONTAIN_K)
+
+
+def beaten_ticks(defender: Player) -> int:
+    return max(1, round(BEATEN_TICKS / tilt(defender.profile.awareness, AWARENESS_K)))
+
+
+def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """Run the on-ball duel on duel ticks; see the module docstring."""
+    defender = ball_defender(state)
+    if defender is None:
+        return state, []
+    holder = state.player(state.ball.holder)
+    every = duel_every(state, holder, defender)
+    if state.tick % every:
+        return state, []
+    odds = duel_odds(defender, holder)
+    roll = rng.random()
+    if roll < odds.strip:
+        stripped = BallStripped(state.tick, defender.id, holder.id)
+        state = change_possession(state, defender.team, defender.id)
+        return state, [stripped, PossessionStarted(state.tick, str(state.offense),
+                                                   state.possession)]
+    if roll < odds.strip + odds.beaten:
+        frozen = replace(defender, held_until=state.tick + beaten_ticks(defender))
+        return _update(state, frozen), [BeatenOnBall(state.tick, holder.id, defender.id)]
+    log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
+    held = replace(holder, contained_until=state.tick + every, contain_pace=contain_pace(defender))
+    return _update(state, held), []
+
+
+def _update(state: GameState, player: Player) -> GameState:
+    return replace(state, players=tuple(player if p.id == player.id else p
+                                        for p in state.players))
