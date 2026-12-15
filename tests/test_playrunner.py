@@ -1,14 +1,18 @@
 import random
 
-from rogue_ball.sim.commands import CallPlay, Pass
+import pytest
+
+from rogue_ball.sim.commands import CallPlay, Pass, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.screens import BLINDSIDE_HOLD
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Team
+from rogue_ball.sim.state import Coverage, Team
 from rogue_ball.sim.step import step
 
 BOOK = load_playbook()
 HIGH = BOOK["high pick and roll"]
+SPAIN = BOOK["spain pick and roll"]
 
 
 def _run(state, rng, ticks, first=()):
@@ -70,3 +74,34 @@ def test_new_possession_drops_the_play():
     state, rng = five_out_vs_man(), random.Random(0)
     state, _ = _run(state, rng, 3, [CallPlay(Team.HOME, HIGH)])
     assert new_possession(state, Team.AWAY).play is None
+
+
+def _roller_lead(play, coverage):
+    """Best lead the roller (home-5) gets on his defender during the roll, in feet nearer
+    the rim; plus every event."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [SetCoverage(Team.AWAY, coverage), CallPlay(Team.HOME, play)]
+    lead, events = -99.0, []
+    for _ in range(160):
+        result = step(state, commands, rng)
+        state, commands = result.state, []
+        events.extend(result.events)
+        roller = state.player("home-5")
+        if roller.rolling:
+            (guard,) = [d for d in state.team(Team.AWAY) if d.assignment == "home-5"]
+            lead = max(lead, guard.position.distance_to(state.basket)
+                       - roller.position.distance_to(state.basket))
+    return lead, events
+
+
+def test_spain_back_screen_catches_the_rollers_defender_from_behind():
+    _, events = _roller_lead(SPAIN, Coverage.DROP)
+    (back,) = [e for e in events if e.kind == "Screened" and e.screener == "home-2"]
+    assert back.defender == "away-5" and back.hold_ticks == BLINDSIDE_HOLD
+
+
+@pytest.mark.parametrize("coverage", list(Coverage))
+def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage):
+    plain, _ = _roller_lead(HIGH, coverage)
+    spain, _ = _roller_lead(SPAIN, coverage)
+    assert spain > plain + 1.5

@@ -119,7 +119,8 @@ def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
             continue
         on_screener = [d for d in state.team(defending) if d.assignment == s.id]
         on_screened = [d for d in state.team(defending) if d.assignment == s.screen_for]
-        if not on_screener or not on_screened or on_screener[0].screened_by == s.id:
+        if not on_screener or not on_screened or s.id in (on_screener[0].screened_by,
+                                                           on_screened[0].screened_by):
             continue
         a, b = on_screener[0], on_screened[0]
         swapped = {a.id: replace(a, assignment=b.assignment, man_seen=None, screened_by=s.id),
