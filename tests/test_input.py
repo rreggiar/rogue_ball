@@ -18,6 +18,7 @@ from rogue_ball.input import (
     TakeShot,
     TogglePause,
     action_to_command,
+    next_inbounder,
 )
 from rogue_ball.sim.commands import (
     CallPlay,
@@ -25,6 +26,7 @@ from rogue_ball.sim.commands import (
     Pass,
     SetCoverage,
     SetDefense,
+    SetInbounder,
     SetPressure,
     Shoot,
 )
@@ -113,3 +115,15 @@ def test_number_keys_throw_it_in_when_we_inbound():
     assert action_to_command(state, PassTo(4), Team.HOME) is None  # to himself
     assert action_to_command(state, TakeShot(), Team.HOME) is None
     assert action_to_command(state, PassTo(3), Team.AWAY) is None
+
+
+def test_i_cycles_the_inbounder_through_default_and_slots():
+    state = five_out_vs_man()
+    seen = []
+    for _ in range(7):
+        cmd = action_to_command(state, DEFAULT_KEYMAP["i"], Team.HOME)
+        assert cmd == SetInbounder(Team.HOME, next_inbounder(state.inbound[Team.HOME]))
+        state = replace(state, inbound=state.inbound.set(Team.HOME, cmd.slot))
+        seen.append(cmd.slot)
+    assert seen == [1, 2, 3, 4, 5, None, 1]
+    assert state.inbound[Team.AWAY] is None

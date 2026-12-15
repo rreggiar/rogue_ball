@@ -26,6 +26,7 @@ from rogue_ball.options import (
     defense_options,
     glass_options,
     hint_line,
+    inbounder_options,
     on_ball_options,
     pace_options,
     play_options,
@@ -147,6 +148,7 @@ def main(argv: list[str] | None = None) -> None:
                        + glass_options(state, keymap, USER_TEAM))
             options += alignment_options(state, keymap, USER_TEAM)
             options += pace_options(state, keymap, USER_TEAM)
+            options += inbounder_options(state, keymap, USER_TEAM)
             title = "on defense" if on_defense else "on ball"
             if isinstance(search, AlignmentSearch):
                 title, options = alignment_search.search_panel(

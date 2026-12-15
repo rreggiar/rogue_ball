@@ -16,6 +16,7 @@ from rogue_ball.input import (
     CallDefense,
     CallGlass,
     CallPressure,
+    CycleInbounder,
     PassTo,
     Quit,
     SearchAlignments,
@@ -37,6 +38,7 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetInbounder,
     SetPace,
     SetPressure,
     Shoot,
@@ -170,6 +172,16 @@ def pace_options(state: GameState, keymap: dict[str, Action], user_team: Team) -
     return [Option(key, f"pace: {state.pace[user_team]} (toggle)")]
 
 
+def inbounder_options(state: GameState, keymap: dict[str, Action],
+                      user_team: Team) -> list[Option]:
+    """The inbounder key (who throws it in after a make), with the current choice named."""
+    key = key_for(keymap, CycleInbounder())
+    if key is None:
+        return []
+    slot = state.inbound[user_team]
+    return [Option(key, f"inbounder: {'default' if slot is None else slot} (cycle)")]
+
+
 def glass_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
     """The glass calls (crash or get back on a shot), while the user's team is on offense;
     the current one is marked."""
@@ -225,6 +237,8 @@ def command_label(cmd: Command) -> str:
             return f"alignment: {cmd.name}"
         case SetCoverage():
             return f"coverage: {cmd.coverage}"
+        case SetInbounder():
+            return f"inbounder: {'default' if cmd.slot is None else cmd.slot}"
         case CallPlay():
             screens = ", ".join(s.split("-")[1] for s in cmd.screeners)
             return f"play: {cmd.play.name}" + (f" (screens: {screens})" if screens else "")

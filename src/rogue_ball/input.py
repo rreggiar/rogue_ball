@@ -1,7 +1,7 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`) become sim commands via
+`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`) become sim commands via
 `action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `Quit`)
 are handled by the app itself.
 
@@ -24,6 +24,7 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetInbounder,
     SetPace,
     SetPressure,
     Shoot,
@@ -126,6 +127,11 @@ class TogglePace:
 
 
 @dataclass(frozen=True)
+class CycleInbounder:
+    """Input action: step the user's inbounder after a make: default, then slots 1-5."""
+
+
+@dataclass(frozen=True)
 class SearchAlignments:
     """App action: open the alignment search (see `alignment_search`)."""
 
@@ -146,9 +152,17 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
-             | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace)
+             | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
+             | CycleInbounder)
 AppAction = SearchPlays | SearchAlignments | TogglePause | Quit
 Action = SimAction | AppAction
+
+def next_inbounder(slot: int | None) -> int | None:
+    """The inbounder after `slot` in the cycle default (None), 1, 2, 3, 4, 5, default."""
+    if slot is None:
+        return 1
+    return slot + 1 if slot < 5 else None
+
 
 DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 
@@ -174,6 +188,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "/": SearchPlays(),
     "a": SearchAlignments(),
     "f": TogglePace(),
+    "i": CycleInbounder(),
     "space": TogglePause(),
     "escape": Quit(),
 }
@@ -205,6 +220,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if isinstance(action, TogglePace):
         pace = Pace.PULL if state.pace[user_team] is Pace.PUSH else Pace.PUSH
         return SetPace(user_team, pace)
+    if isinstance(action, CycleInbounder):
+        return SetInbounder(user_team, next_inbounder(state.inbound[user_team]))
     if isinstance(action, SendCut):
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None

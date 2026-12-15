@@ -7,6 +7,7 @@ from rogue_ball.options import (
     command_label,
     defense_options,
     hint_line,
+    inbounder_options,
     on_ball_options,
     play_options,
 )
@@ -124,3 +125,12 @@ def test_the_drive_line_shows_a_mismatch():
     drive = on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)[1].label
     assert drive.startswith("drive at 5: beat ")
     assert int(drive.split("beat ")[1].split("%")[0]) > 10
+
+
+def test_inbounder_option_names_the_current_choice():
+    state = five_out_vs_man()
+    assert [o.label for o in inbounder_options(state, DEFAULT_KEYMAP, Team.HOME)] \
+        == ["inbounder: default (cycle)"]
+    state = replace(state, inbound=state.inbound.set(Team.HOME, 4))
+    assert [(o.key, o.label) for o in inbounder_options(state, DEFAULT_KEYMAP, Team.HOME)] \
+        == [("i", "inbounder: 4 (cycle)")]
