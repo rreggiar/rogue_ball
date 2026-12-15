@@ -42,7 +42,8 @@ src/rogue_ball/
     glass.py      crash or get back: crashers in, safeties back on the release
     transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches)
     inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`) steps out; the throw-in is a pass (number keys, or the default to the open receiver)
-    possession.py change possession in place (no teleport), five-out spot per slot, frontcourt / settled; starts transition
+    alignments.py offensive alignments: 12 basic sets (hooptactics) as polar spots per slot; five out is the default
+    possession.py change possession in place (no teleport), alignment spot per slot (`spot_for`), `SetAlignment`, frontcourt / settled; starts transition
     driving.py    drive and back-cut commands (set targets / routes)
     movement.py   arrive steering; going around an opponent's body (shoulder detour); routes (waypoints)
     contact.py    opponent body contact: push apart by weight, remove velocity into each other
@@ -61,6 +62,7 @@ src/rogue_ball/
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
   play_search.py  `/` play search: type to narrow, digits name screeners (pure)
+  alignment_search.py `a` alignment search: type to narrow, enter sets it (pure)
   playbyplay.py   event → one play-by-play line (pure)
   app.py          pygame window, input → commands, main loop
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
@@ -294,3 +296,36 @@ Each step is small, has a test that runs, and ends with a commit.
   - **Spec change.** `test_glass::test_crashing_wins_more_boards_and_leaves_fewer_back` uses 6 seeds instead of 3. Over 12 seeds the crash-minus-back rebound gap is 0.22, but 3 seeds gave 0.143 against the 0.15 threshold once the pickup timing shifted the rng stream. The threshold is unchanged.
   - **Gaps.** No key for `SetInbounder` yet, no press (`jump_lane` is the only pressure on the throw-in), no 5-second count.
   - 279 tests pass, ruff clean. Frames rendered again: the ball shows in front of the hoop at the swish.
+
+- 2026-12-14 — Offensive alignments (`feature/alignments`, from `feature/inbound-choices`; user request, before CP6). Source: the hooptactics "5 offenses" page. It names twelve sets and their purposes, but the spots exist only in its diagrams, so ours are standard court locations (top, slots, wings, free-throw line extended, corners, elbows, high post, blocks, stack above the block), to tune later.
+  - **Sets** (`sim/alignments.py`, slot 1 = PG … 5 = C):
+    - five out (default; hooptactics' open/spread/donut);
+    - four out one in;
+    - single stack, double stack;
+    - three out two in;
+    - two-three high;
+    - one four high, one four low;
+    - mid screen;
+    - horns;
+    - one three one;
+    - overload.
+    - Strong-side sets lean to the +90 sideline. Mirroring comes later.
+  - **A standing call, not a play** (the user's rule). `SetAlignment(team, name)` sets `GameState.alignment` (`AlignmentCalls`) and lasts until changed. Event `AlignmentSet`; unknown names are rejected.
+  - **Where it applies.**
+    - `possession.spot_for(state, p)` reads the team's alignment for every reset: change of possession, an offensive rebound and the throw-in.
+    - Set on offense with no play running, the free players walk to their new spots at once. The handler keeps the ball where he is. Screeners, rollers and cutters finish first.
+    - Set during a play, it waits for the next reset.
+    - Set on defense, it applies on the next possession.
+    - A play called out of an alignment never changes it. After the play, players stay where the play left them (unchanged behaviour).
+  - **UI.** `a` opens a name search, like `/` for plays: letters narrow it, enter or tab takes the top match, backspace and escape work as in the play search. It works on offense and on defense, and the panel shows "alignment (current)".
+  - **Fix.** The on-ball panel was already at its 11-row limit (pinned at y=470). It now grows up from the hint line (`draw.options_top`).
+  - **Checks.**
+    - All 12 sets settle on their spots within 4 s; mid screen's 5 is pushed 2.8 ft by the 1's defender.
+    - Frames rendered.
+    - Driven in the real app with scripted keys `a h o enter`, which queues "alignment: horns" and logs `AlignmentSet`.
+  - **Spec change.** `spot_for` takes the state (two test call sites updated).
+  - **Gaps.**
+    - The AI always plays five out.
+    - No mirrored (left-side) variants.
+    - Plays' spots are absolute, not relative to the alignment.
+  - 306 tests pass, ruff clean.
