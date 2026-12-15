@@ -712,3 +712,9 @@ containment effect was a flat rule. The user's rules:
   - **Note.** On a wing, the plays as written (`side = "right"`) send the handler toward the baseline. Whether a wing ball screen should send him middle instead is a play-authoring choice for later.
   - **Checked in the real app** (`side/drive_side.py`). Pass to the 3 on the left wing, then `/ 1 5`: the high pick and roll was called with hand −1 and the 5 set the screen beside the 3.
   - **Tests.** A new parametrized test: top → the set's hand, right wing +1, left wing −1. The existing set-hand test still passes (its handler is at the top). 418 tests pass, ruff clean.
+- 2026-12-15 — Wing ball screens send the handler middle (`feature/wing-screens-middle`; user decision).
+  - **Change.** A `left`/`right` screen for the ball handler, when he stands more than `CENTER_BAND` (5 ft) off the middle, is set on his middle side whatever the play names: right wing → his left, left wing → his right. At the top, the play's side (mirrored with the play) still holds. `behind` screens are untouched.
+  - **Spec change.** `test_a_play_runs_on_the_side_of_the_floor_the_ball_is_on` expected the play's side on the wings (right wing "right", left wing "left"); it now expects the middle side ("left" / "right"). This follows the user's decision.
+  - **New test.** On either wing, the ball screen's spot is nearer the middle of the floor than the handler's defender.
+  - **Checked in the real app** (`side/drive_side.py`, frame `side/out2/300_after_call.png`). Pass to the 3 on the left wing, then `/ 1 5`: the 5 sets the screen on the 3's lane side; before this change it was on his sideline side.
+  - 420 tests pass, ruff clean.
