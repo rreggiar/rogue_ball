@@ -687,4 +687,4 @@ containment effect was a flat rule. The user's rules:
     - Rim attempts are too rare. The levers are the computer's shot selection (now `feature/computer-learns`), cuts and post entries.
     - How much congestion should cost in turnovers is a tuning call for the user.
     - Correlated ratings (next) decide whether the block player is a big finisher.
-  - 413 tests pass, ruff clean.
+  - 409 tests pass, ruff clean.
