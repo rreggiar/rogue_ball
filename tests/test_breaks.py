@@ -238,3 +238,13 @@ def test_a_play_ending_in_the_half_court_leaves_its_players_where_it_sent_them()
     two = result.state.player("home-2")
     assert "PlayEnded" in [e.kind for e in result.events] and not result.state.transition
     assert two.target != spot_for(result.state, two)
+
+
+def test_a_runner_who_catches_a_throw_ahead_leaves_his_lane_for_his_spot():
+    state = run(pushing_board("away-5"), 1)
+    assert state.player("away-2").route  # filling his corner lane
+    state = placed(state, {"away-1": (40, 25)})
+    state = replace(state, ball=BallHeld("away-2"))  # he has caught the throw-ahead
+    state = run(state, 1)
+    two = state.player("away-2")
+    assert two.route == () and two.target == spot_for(state, two)

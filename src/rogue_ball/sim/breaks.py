@@ -13,7 +13,8 @@ alignment at the normal pace. Push: the new offense sprints (`PUSH_SPRINT` times
 speed) while in transition, the 2 and 3 fill the corner lanes on their alignment side and
 a big (the 4, or the 5 if the 4 has the ball) runs to the rim; each then flows on to his
 alignment spot. Lanes are filled once the ball is live (a rebound, a steal, the throw-in
-after a make), by runners still in the backcourt. Push will cost stamina, and defenses will counter it (get back, press).
+after a make), by runners still in the backcourt. A runner who catches the ball (a
+throw-ahead) stops filling his lane and heads for his spot; attacking is his call. Push will cost stamina, and defenses will counter it (get back, press).
 
 Numbers. In transition, the attackers level with or ahead of the ball (the handler
 included) against the defenders between the ball and the rim: a 3 on 2. It is information
@@ -106,9 +107,24 @@ def _lane(state: GameState, p: Player, holder: str | None) -> Point | None:
     return corner
 
 
+def _off_lane_with_ball(state: GameState) -> GameState:
+    """A runner who has the ball leaves his lane for his alignment spot."""
+    if not isinstance(state.ball, BallHeld):
+        return state
+    holder = state.player(state.ball.holder)
+    if not holder.route or holder.target != _lane(state, holder, None):
+        return state
+    return replace(state, players=tuple(
+        replace(p, target=p.route[-1], route=()) if p.id == holder.id else p
+        for p in state.players))
+
+
 def fill_lanes(state: GameState) -> GameState:
     """On a push with a live ball, runners still in the backcourt take their lanes, then
-    their alignment spots. A running play leaves them alone."""
+    their alignment spots; one who gets the ball leaves his lane. A running play leaves
+    them alone."""
+    if state.transition and state.play is None:
+        state = _off_lane_with_ball(state)
     if not pushing(state) or state.play is not None \
             or not isinstance(state.ball, BallHeld | BallInFlight):
         return state
