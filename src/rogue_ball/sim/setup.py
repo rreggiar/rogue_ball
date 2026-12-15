@@ -80,9 +80,14 @@ def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
 
 
 def with_sampled_profiles(state: GameState, rng: random.Random) -> GameState:
-    """Give every player a sampled profile (in player order, so a seed gives one roster)."""
-    return replace(state, players=tuple(replace(p, profile=sample_profile(rng))
+    """Give every player a sampled profile leaned to his slot's position (in player
+    order, so a seed gives one roster)."""
+    return replace(state, players=tuple(replace(p, profile=sample_profile(rng, _slot(p)))
                                         for p in state.players))
+
+
+def _slot(player: Player) -> int:
+    return int(player.id.split("-")[1])
 
 
 def roster_lines(state: GameState) -> list[str]:

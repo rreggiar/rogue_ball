@@ -48,8 +48,39 @@ def tilt(rating: float, k: float) -> float:
     return edge(rating, AVERAGE, k)
 
 
-def sample_profile(rng: random.Random) -> Profile:
-    """Every rating drawn independently from a normal around the league average, clipped to
-    0..1. A placeholder until item 7 samples correlated ratings from real players."""
-    return Profile(**{f.name: min(1.0, max(0.0, rng.gauss(AVERAGE, RATING_SD)))
-                      for f in fields(Profile)})
+# Placeholder loadings until item 7 fits them to real players. Each rating is
+# AVERAGE + RATING_SD x (its loadings on the player's factors + its own noise), the noise
+# scaled so that every rating keeps the same spread whatever its loadings.
+TALENT = 0.35  # one overall-quality factor every skill and mental rating loads on
+SHOOTING = 0.6  # one touch factor shared by the three and mid-range ratings
+SIZE = {  # loadings on the position factor: + for bigs, - for guards
+    "handle": -0.6, "passing": -0.3, "three": -0.45, "on_ball_d": -0.3,
+    "finishing": 0.4, "rebounding": 0.7, "screening": 0.6,
+}
+SLOT_SIZE = 0.8  # how much of the position factor the lineup slot sets; the rest is the player
+
+
+def position_factor(slot: int | None, rng: random.Random) -> float:
+    """Standard normal across a lineup: slot 1 is a guard (-), slot 5 a big (+), plus the
+    player's own lean. Without a slot, any player in the league."""
+    if slot is None:
+        return rng.gauss(0.0, 1.0)
+    by_slot = (slot - 3) / math.sqrt(2)  # -1.41 ... +1.41: unit variance over slots 1-5
+    return SLOT_SIZE * by_slot + math.sqrt(1 - SLOT_SIZE ** 2) * rng.gauss(0.0, 1.0)
+
+
+def sample_profile(rng: random.Random, slot: int | None = None) -> Profile:
+    """A player's ratings from three shared factors (talent, shooting touch, position)
+    plus each rating's own noise, around the league average, clipped to 0..1. Correlated
+    like real players are; a placeholder until item 7 samples them from real players."""
+    talent, touch = rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)
+    size = position_factor(slot, rng)
+    ratings = {}
+    for f in fields(Profile):
+        loads = [(TALENT, talent), (SIZE.get(f.name, 0.0), size)]
+        if f.name in ("three", "mid"):
+            loads.append((SHOOTING, touch))
+        own = math.sqrt(1.0 - sum(k * k for k, _ in loads))
+        z = sum(k * factor for k, factor in loads) + own * rng.gauss(0.0, 1.0)
+        ratings[f.name] = min(1.0, max(0.0, AVERAGE + RATING_SD * z))
+    return Profile(**ratings)
