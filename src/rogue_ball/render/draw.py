@@ -46,7 +46,8 @@ NET_PULL = 0.6  # extra drop of the net, as a share of NET_DROP, at full stretch
 NET_SQUEEZE = 0.25  # the net's bottom narrows by this share of the rim radius
 
 LINE_HEIGHT = 20
-OPTIONS_TOP_LEFT = (12, 470)  # below the court's left edge
+OPTIONS_LEFT = 12
+OPTIONS_ABOVE_BOTTOM = 34  # the panel's last line ends this far above the window's bottom, over the hint
 FEED_TOP_LEFT = (860, 10)  # above the court's top-right edge
 
 
@@ -192,8 +193,15 @@ def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float):
     surface.blit(label, label.get_rect(midleft=(sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6, sy)))
 
 
+def options_top(window_height: int, hud: Hud) -> int:
+    """Screen y of the options panel's first line: the panel grows upward from just above
+    the hint line, so a longer list never runs off the window."""
+    lines = (len(hud.options) + 1 if hud.options else 0) + len(hud.queued)
+    return window_height - OPTIONS_ABOVE_BOTTOM - lines * LINE_HEIGHT
+
+
 def _draw_options(surface, font, hud: Hud) -> None:
-    x, y = OPTIONS_TOP_LEFT
+    x, y = OPTIONS_LEFT, options_top(surface.get_height(), hud)
     if hud.options:
         surface.blit(font.render(hud.title, True, DIM_TEXT), (x, y))
         keys = [font.render(option.key.upper(), True, KEY_TEXT) for option in hud.options]
