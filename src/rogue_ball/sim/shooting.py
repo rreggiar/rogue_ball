@@ -4,7 +4,9 @@ Placeholder model, until item 7 calibrates it:
     p(make) = open-shot rate for the zone x shooter's skill x contest factor x facing factor
 
 The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
-finishing; short and mid, mid; threes, three. It is 1.0 for an average shooter. Composure
+finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) blends the two
+by distance: all finishing at the rim's edge, all mid-range at the short zone's far edge.
+It is 1.0 for an average shooter. Composure
 shrinks (or, below average, grows) what a contest costs.
 
 Contest is the nearest defender's effective distance: real distance, less his reach over
@@ -27,12 +29,14 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.inbound import dead_ball
-from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.profile import Profile, tilt
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
 # Make rate for an uncontested, squared-up shot, by zone.
 OPEN_RATE = {"rim": 0.70, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 0.40}
+RIM_WITHIN = 4.0  # feet: closer than this is a shot at the rim
+SHORT_WITHIN = 14.0  # feet: closer than this (and not at the rim) is a short shot
 DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
 DEEP_PENALTY = 0.015
 MIN_RATE = 0.02
@@ -69,9 +73,9 @@ def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
     if three:
         along = abs(spot.x - state.basket.x)
         return ("corner3" if along <= court.CORNER_THREE_ALONG else "three"), distance, True
-    if distance < 4.0:
+    if distance < RIM_WITHIN:
         return "rim", distance, False
-    if distance < 14.0:
+    if distance < SHORT_WITHIN:
         return "short", distance, False
     return "mid", distance, False
 
@@ -88,12 +92,23 @@ def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> flo
     return reach * (1.0 + TRAILING_STRETCH * behind)
 
 
+def skill_factor(profile: Profile, zone: str, distance: float) -> float:
+    """The shooter's odds multiplier for the zone; see the module docstring."""
+    finishing = tilt(profile.finishing, FINISHING_K)
+    if zone == "rim":
+        return finishing
+    shooting = tilt(getattr(profile, ZONE_SKILL[zone]), SHOOTING_K)
+    if zone != "short":
+        return shooting
+    w = min(1.0, max(0.0, (distance - RIM_WITHIN) / (SHORT_WITHIN - RIM_WITHIN)))
+    return finishing ** (1 - w) * shooting ** w
+
+
 def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     shooter = state.player(shooter_id)
     zone, distance, three = zone_of(state, shooter_id)
     rate = OPEN_RATE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
-    skill = getattr(shooter.profile, ZONE_SKILL[zone])
-    rate *= tilt(skill, FINISHING_K if zone == "rim" else SHOOTING_K)
+    rate *= skill_factor(shooter.profile, zone, distance)
 
     defenders = state.team(shooter.team.opponent)
     contest = min(contest_distance(shooter, d, state.basket) for d in defenders)

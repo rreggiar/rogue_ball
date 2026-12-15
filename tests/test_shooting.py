@@ -171,6 +171,17 @@ def test_the_zones_skill_moves_the_odds_and_only_that_skill():
     assert shot_odds(rate(at_rim, "home-1", finishing=0.9), "home-1").probability > rim
 
 
+@pytest.mark.parametrize("feet, better", [(5.0, "finisher"), (13.0, "shooter")])
+def test_a_short_shot_leans_on_finishing_close_and_on_mid_range_farther_out(feet, better):
+    s = five_out_vs_man()
+    at = move(s, "home-1", Point(s.basket.x + feet, s.basket.y))
+    finisher = shot_odds(rate(at, "home-1", finishing=0.9, mid=0.1), "home-1").probability
+    shooter = shot_odds(rate(at, "home-1", finishing=0.1, mid=0.9), "home-1").probability
+    assert (finisher > shooter) == (better == "finisher")
+    assert shot_odds(rate(at, "home-1", three=0.9), "home-1").probability == \
+        shot_odds(at, "home-1").probability  # average elsewhere: the zone's rate untouched
+
+
 def test_composure_shrinks_what_a_contest_costs():
     s = five_out_vs_man()
     holder = s.player("home-1").position
