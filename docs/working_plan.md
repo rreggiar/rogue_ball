@@ -69,6 +69,17 @@ Each step is small, has a test that runs, and ends with a commit.
 ## 4. after the tracer bullet (ordered, each its own branch; detailed when we get there)
 
 1. **Movement:** players move to target spots with max speed/acceleration; defenders track their man; offense holds spacing.
+
+   Detailed steps (`feature/movement`):
+
+   | # | step | test / verification |
+   |---|---|---|
+   | M1 | `Player` gains `velocity`, `target`, `max_speed`, `acceleration`, `assignment`. Setup fills them (offense target = its spot; defender assigned to the same-numbered player). | existing tests still pass; every defender has an offensive assignment |
+   | M2 | `sim/movement.py`: "arrive" steering. Desired speed = min(max speed, √(2·accel·distance)) so players slow down into the target; velocity changes by at most accel·dt per tick; positions are clamped to the court. | tests: converges and stops; speed never above max; per-tick velocity change capped; stays in bounds |
+   | M3 | `sim/defense.py`: man-to-man target = goal-side of the assignment, sagging toward the ball the farther the assignment is from it (ball-you-man). Offense keeps its target (holds spacing). Step order: commands → flight → targets → move → facing. | tests: on-ball defender settles 3 ft goal-side; after a skip pass the far-side defenders sag toward the ball; determinism still holds |
+   | M4 | Visual check: headless app run with an injected pass; screenshot shows defenders shifted | screenshot + event log |
+
+   Placeholders (speed 16 ft/s, accel 24 ft/s², sag curve) are constants until player ratings exist. Offense movement comes from plays (item 6), not here.
 2. **Possession loop (minimal rules):** `Shoot` command → make/miss from a placeholder shot model (zone, contest distance, shooter facing) → rebound → possession change → score. The game can now be played.
 3. **Decision UI:** on-ball options when paused (pass targets, shoot, attack the rim) bound to keys via the keymap, and a play-by-play panel fed by the event log. Pause/quit keys move into the keymap too.
 4. **Defensive calls:** `SetDefense` command (man, zone, PnR coverage: hedge, drop, switch). The opponent AI issues the same commands.
