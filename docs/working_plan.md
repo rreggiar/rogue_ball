@@ -32,12 +32,14 @@ src/rogue_ball/
     commands.py   Command types (Pass, Shoot, Drive, Cut, SetDefense, SetPressure, SetCoverage, CallPlay)
     events.py     Event types + JSONL writer
     step.py       step(state, commands, rng) -> (state, events)
-    setup.py      initial formation (5-out vs man); per-slot archetypes (body, speed, acceleration, turn rate)
+    setup.py      initial formation (5-out vs man); per-slot archetypes (body, speed, acceleration, turn rate); baskets
     facing.py     heading math + who-looks-where policy (pistols, glance)
     vision.py     vision cone, man defenders' memory of their man
     lanes.py      passing-lane reads, steals, lane risk for a would-be pass
     passing.py    pass launch / arrival / validation
-    shooting.py   placeholder shot odds (contest by reach and trailing angle), release, make/miss, rebound
+    shooting.py   placeholder shot odds (contest by reach and trailing angle), release, make/miss (a miss caroms off the rim)
+    rebounding.py carom landing spot, crashers, race to the loose ball (reach counts), offensive/defensive rebound
+    possession.py change possession in place (no teleport), five-out spot per slot, frontcourt / settled
     driving.py    drive and back-cut commands (set targets / routes)
     movement.py   arrive steering; going around an opponent's body (shoulder detour); routes (waypoints)
     contact.py    opponent body contact: push apart by weight, remove velocity into each other
@@ -49,7 +51,8 @@ src/rogue_ball/
   plays/          play files (*.toml), in playbook order
   clock.py        fixed-timestep accumulator, pause, speed
   render/
-    iso.py        court_to_screen / screen_to_court (pure math, no pygame)
+    iso.py        court_to_screen / screen_to_court (pure math, no pygame); fit the court, or centre on a point
+    camera.py     follows the play: looks between ball and attacked rim, eases, 1.5x zoom (pure math)
     draw.py       pygame drawing: court, sprites, facing wedge, ball
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
@@ -255,3 +258,6 @@ Each step is small, has a test that runs, and ends with a commit.
 - Visual check (TU7): contact sheet of guard drives on an equal guard vs a slot-5 big, and of high PnR vs hedge. The equal guard stays in front to the rim; the big gets beaten to the side and recovers beside the rim. Under hedge, the roll starts slowly with the hedging big on him, then both run to the rim level.
 - Test changes (spec changes, TU work): `test_lanes` travel uses each player's own speed and acceleration. The pressure "risk" side is measured as the help gap at the rim when a drive arrives (R4's plan definition), not the finish odds, because the driver's own equal man dominated those. The drop test checks the big sits deep (it no longer checks that he guards the screener). Spain's back-screen is now at step 2 of the play. "Spain vs switch ≥ plain" became "Spain's edge vs switch is > 3 ft smaller than vs drop", because a switching defense switches the back-screen too, which is correct. "A driver can't run through a planted defender" became "he goes around without ever overlapping". The high-PnR roller no longer needs to reach `CUT_STOP` while a drop big walls him off.
 - Watch: teammates don't collide (plays route the handler straight past his screener). Contact is one pass in player order. Reach and trailing constants (1 ft per ft; ×2 behind) are placeholders. The hedge roll is slow to start because the big stands on the roller. The screener still walks from the corner for ~2.5 s.
+- 2026-12-14 — CP1–CP3 continuous court (`feature/continuous-court`, branched from the unmerged `feature/tuning`). CP1: `change_possession` replaces `new_possession`. Nobody teleports; across a make, a defensive rebound and a steal no one moves more than his speed allows in a tick (+1 ft contact slack). After a make the new offense's player nearest that rim takes the ball. The autopilot shoots only from the frontcourt, and the coach calls a play only once the handler is within 30 ft of the rim. CP2: `render/camera.py` looks 35% of the way from the ball to the attacked rim and eases toward it (time constant 0.35 s), at 1.5x the whole-court fit. 2.0x cut off the weak-side corner. CP3: a miss caroms to a landing spot (`BallLoose`): 3–7 ft plus 0.25 ft per foot of shot length, centred on the long side, sd 1 rad, kept 1 ft inside the lines. Players within 15 ft of the spot crash it, along with each team's nearest. Once it is down, the closest player within 2.5 ft gets it, with reach counting 1 ft per ft over average. Contact does the boxing out. 216 tests pass, ruff clean.
+- Measured (10 seeds × 10 min): CP1 alone: PPP 1.02 (sd 0.25), 713 possessions (was 1110 with the teleport, so the bring-up costs ~35% of pace), steals 9.4%. After CP3: PPP 0.96 (sd 0.18), 697 possessions, steals 7.2%. Mean carom 8.9 ft; the ball is loose for 1.0 s on average (max 1.7 s). Rebounds by slot 1→5: 40 / 67 / 118 / 108 / 91. **ORB 6.1%** (NBA ≈ 25%): from five-out nobody crashes before the miss, and goal-side defenders win the race.
+- Spec changes (CP1–CP3): the `new_possession` test moved to `test_possession.py` as `change_possession` keeps tick/score and flips offense in place. After a make the ball goes to the new offense's player nearest the rim, not slot 1. A rebound is no longer instant, so `run_shot` steps until someone holds the ball. "Misses go to both kinds of rebound" now puts a home big 5 ft from the rim: with five-out spacing and no crash call the offense never gets the board. The CP3 ORB band (≈25%) moves to CP4, which adds the crash call and crashing on the release.
