@@ -238,7 +238,7 @@ Gameplay mechanics and fundamentals need a lot of fine-tuning before the gamepla
    - more sets.
 
    **Done 2026-12-15** (`feature/alignment-sets`; see the log).
-4. **The computer runs basic plays and chooses alignments**, through the same commands as the user.
+4. **The computer runs basic plays and chooses alignments**, through the same commands as the user. **First pass done 2026-12-15** (`feature/computer-coach`, built by a subagent in parallel; see the log).
 
 Then, not yet ordered:
 - more fine-tuning of mechanics and fundamentals;
@@ -614,3 +614,43 @@ containment effect was a flat rule. The user's rules:
     - The panels render numbered and marked PAUSED.
   - **Gap.** Only the first 9 sets are numbered: one three one, overload, horns and box need a letter first.
   - 395 tests pass, ruff clean.
+- 2026-12-15 — The computer's play, first pass (`feature/computer-coach`; order item 4). Built by a subagent in its own worktree while the sets and menus were done on main; rebased onto main and reviewed before merging.
+  - **One decision-maker per team.** `Computer(team)` runs the defensive coach, the style coach, the offensive coach, then `run_offense`. All of it goes out as the user's command types.
+    - The CLI gives one to each team.
+    - The app gives one to the opponent only. Before, the opponent had `run_offense` alone, with no coaches.
+  - **Style coach** (new). Every 4 own possessions it picks an alignment.
+    - Each alignment is weighted e^(20 × (fit − 0.5)). Fit = the mean over slots of the player's skill at his spot: three beyond the arc, mid for a long two, (finishing + rebounding)/2 inside 14 ft.
+    - It reads ALIGNMENTS by name, so new sets join automatically. Left twins weigh the same as their right sets, since the arc is symmetric.
+    - Pace: push weight tilt(team motor, 6) × speed / 16, against pull 1.
+  - **On ball.**
+    - Shoot chance = 0.3 × (expected points from `shot_odds` / 0.9)².
+    - Passes go to clean lanes, weighted by the receiver's squared-up expected points, squared.
+    - Drive when `duel_odds` against the nearest defender beat an average matchup: chance 0.25 × (favour − 1). Never on an even matchup.
+  - **Defensive coach** now calls the break defense.
+    - Weights: normal 0.6, get back 0.2, press 0.2.
+    - The press is multiplied by the strip/beaten favour of its slots 1–2 against theirs. Get back × 3 against a team that pushes.
+    - Glass leans to crash with team rebounding and motor.
+  - **Spec change.** test_autopilot's "skips unchanged calls" now pins the pressure, coverage and break weights to the starting calls. It had relied on seeded draws landing on the defaults, and the extra break draw shifted them.
+  - **Checked on the app path.**
+    - The subagent's `computer/app_path.py`: home only through `action_to_command`; away issued every call type, all for its own team.
+    - After the rebase, `menus/drive_app.py` ran in the real app: the menus, the pause and the user's calls all work with the computer opponent.
+  - **Measured.** 40 seeds × 10 min, sampled rosters, computer on both sides (`computer/measure.py`). Measured before the rebase, so the book had 3 plays and there were no left twins.
+
+    | | before | + style | + on ball | final |
+    |---|---|---|---|---|
+    | PPP (se) | 1.015 (0.025) | 0.887 (0.022) | 0.996 (0.025) | 0.990 (0.028) |
+    | TOV/poss | 0.099 | 0.114 | 0.097 | 0.110 |
+    | drives / game | 0 | 0 | 16.2 | 17.2 |
+    | p(make) of shots taken | 0.346 | 0.366 | 0.410 | 0.411 |
+    | shot share, top / bottom shooter tercile | 0.329 / 0.320 | 0.351 / 0.314 | 0.386 / 0.287 | 0.373 / 0.302 |
+    | shot share, team's best shooter | 0.198 | 0.217 | 0.260 | 0.242 |
+
+    Break calls by possession: normal 51%, get back 29%, press 20% (none before). All 12 alignments were used, 36–67 calls each. Push 180 vs pull 139 calls.
+  - **Watch.**
+    - Alignment variety alone cost 0.13 PPP. Likely cause: post spots shoot short twos on their mid rating. Next: measure PPP by alignment.
+    - Better shots (p 0.35 → 0.41) did not raise PPP.
+    - Independent ratings make the roster leans nearly random (item 7).
+    - No shot clock.
+    - The 1.5 s cadence still ignores transition numbers.
+    - Press favour is slot on slot, not who picks up the ball.
+  - 404 tests pass, ruff clean.
