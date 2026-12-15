@@ -22,6 +22,7 @@ from rogue_ball.input import (
     TakeShot,
     TogglePause,
 )
+from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
@@ -96,7 +97,9 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
         (AttackRim(), "drive to the rim"),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
-    choices += [_pass_choice(state, holder.id, m.id, "pass") for m in mates]
+    outlet = outlet_man(user_team) if wants_outlet(state) else None
+    choices += [_pass_choice(state, holder.id, m.id, "outlet" if m.id == outlet else "pass")
+                for m in mates]
     options = _keyed(keymap, choices)
     cuts = [(key_for(keymap, SendCut(int(m.id.split("-")[1]))), m.id.split("-")[1]) for m in mates]
     cuts = [(k, slot) for k, slot in cuts if k is not None]

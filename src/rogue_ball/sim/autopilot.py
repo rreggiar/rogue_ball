@@ -3,6 +3,8 @@
 Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`,
 and only from the frontcourt) or passes to a random teammate, preferring one whose lane no defender would read (the
 same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
+Off the cadence, a backcourt holder in transition throws the outlet as soon as the 1 is
+within `OUTLET_READY` of the outlet spot and nobody would read the pass.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
 has been brought up; the passing
 and shooting above carry on while it runs. At the same moment it picks the glass call
@@ -14,6 +16,7 @@ of each defensive possession.
 import random
 from dataclasses import dataclass, field
 
+from rogue_ball.sim.breaks import outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
@@ -33,15 +36,19 @@ from rogue_ball.sim.step import TICK_HZ
 DECISION_EVERY = 30  # ticks
 SHOOT_CHANCE = 0.3
 MISREAD_CHANCE = 0.15  # share of passes thrown without checking the lane
+OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
                 every: int = DECISION_EVERY, shoot_chance: float = SHOOT_CHANCE) -> list[Command]:
     if state.offense is not team or not isinstance(state.ball, BallHeld):
         return []
+    holder = state.player(state.ball.holder)
+    outlet = _outlet(state, holder.id)
+    if outlet is not None:
+        return [outlet]
     if state.tick % every != 0:
         return []
-    holder = state.player(state.ball.holder)
     if rng.random() < shoot_chance and in_frontcourt(state, holder):
         return [Shoot(holder.id)]
     teammates = [p.id for p in state.team(team) if p.id != holder.id]
@@ -49,6 +56,19 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [Pass(holder.id, rng.choice(teammates))]
     safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None]
     return [Pass(holder.id, rng.choice(safe or teammates))]
+
+
+def _outlet(state: GameState, holder: str) -> Pass | None:
+    """The outlet pass, if it is on and the 1 is there for it with a clean lane."""
+    if not wants_outlet(state):
+        return None
+    one = state.player(outlet_man(state.offense))
+    spot = outlet_spot(state, state.player(holder).position.y)
+    if one.position.distance_to(spot) > OUTLET_READY:
+        return None
+    if lane_risk(state, holder, one.id, TICK_HZ) is not None:
+        return None
+    return Pass(holder, one.id)
 
 
 PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
