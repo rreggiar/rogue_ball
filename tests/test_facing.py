@@ -45,4 +45,5 @@ def test_defenders_converge_on_ball():
         assert wrap_angle(p.heading - p.target_heading) == pytest.approx(0, abs=1e-9)
     holder = state.player(state.ball.holder) if isinstance(state.ball, BallHeld) else None
     assert holder is not None
-    assert holder.heading == pytest.approx(holder.position.angle_to(state.basket))
+    to_basket = holder.position.angle_to(state.basket)
+    assert wrap_angle(holder.heading - to_basket) == pytest.approx(0, abs=1e-9)
