@@ -61,6 +61,18 @@ Access: Sports Reference rate-limits automated requests (historically ~20 req/mi
 ### 3.5 rating layer
 Raw stats are *outcomes* of skill × role × team context. The sim needs *skill* ratings (shooting by zone, finishing, passing vision, handle, on-ball D, help D, rebounding, speed, IQ/awareness → turn rate & read speed). We need an explicit, documented mapping stats → ratings, and the sim's output stats should round-trip back to roughly the input stats (core calibration test).
 
+**As built (2026-12-15, `sim/profile.py`).** Each `Player` carries a frozen `Profile`.
+- Skill ratings: `handle`, `on_ball_d`, `hands`, `passing`, `three`, `mid`, `finishing`, `rebounding`, `screening`.
+- Mental ratings: `awareness`, `discipline`, `composure`, `motor`.
+- Each rating is a league percentile in 0..1. Every player is at 0.5 until item 7 maps stats onto these ratings.
+- Physical traits stay on `Player` in real units: body, `max_speed`, `acceleration`, `turn_rate`.
+- `edge(a, b, k) = exp(k·(a−b))` gives the multiplier for one player against another; `tilt(r, k)` gives it against the league. At even ratings each mechanic returns exactly its base constant.
+- **Rule (user):** calls set how often a contest happens (incidence); profiles set who wins it (odds); mismatches show up through odds, never through special-case rules.
+- In use so far:
+  - `discipline` sets defender pressure (it replaced `pressure_bias`);
+  - the on-ball duel (`sim/onball.py`) uses handle, on_ball_d, hands, composure, discipline, motor, awareness, wingspan and burst.
+- The other mechanics (lanes, screens, vision, shots, rebounds, get back) are still on constants. Working plan P5+ wires them one at a time.
+
 ### 3.6 plays (X's and O's)
 No open, machine-readable playbook dataset exists (searched 2026-12-14). Plays are coaching knowledge published as diagrams. Plan: **author our own play definitions as data** — roles (1–5), starting spots in court feet, ordered actions (screen, cut, pass, handoff, roll/pop) with triggers — using public diagrams as *reference only* (don't copy diagram art). Starter list: high PnR, Spain PnR, horns (+ horns stagger/flare), stagger/floppy, Chicago (pin-down → DHO), elevator, box/BLOB later.
 

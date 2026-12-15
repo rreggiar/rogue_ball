@@ -29,6 +29,7 @@ src/rogue_ball/
   court.py        constants (dims, rim, arc) + Point; pure
   sim/
     state.py      Player, Body, Ball, GameState dataclasses
+    profile.py    Profile: skill and mental ratings (percentiles, 0.5 = league average); `edge` / `tilt` turn a rating gap into an odds multiplier
     commands.py   Command types (Pass, Shoot, Drive, Cut, SetDefense, SetPressure, SetCoverage, CallPlay)
     events.py     Event types + JSONL writer
     step.py       step(state, commands, rng) -> (state, events)
@@ -40,14 +41,15 @@ src/rogue_ball/
     shooting.py   placeholder shot odds (contest by reach and trailing angle), release, make/miss (a miss caroms off the rim)
     rebounding.py carom landing spot, crashers, weighted roll for the loose ball (distance, reach, defensive edge), offensive/defensive rebound
     glass.py      crash or get back: crashers in, safeties back on the release
-    transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches)
+    transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches); break call (`SetBreakDefense`): get back sprints, press picks up the ball goal side and fronts the outlet
+    onball.py     on-ball duel: contain / strip / beaten; calls set incidence, profiles set odds and the contain pace
     inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`) steps out; the throw-in is a pass (number keys, or the default to the open receiver)
     alignments.py offensive alignments: 12 basic sets (hooptactics) as polar spots per slot; five out is the default
     breaks.py     getting the ball up after a change of hands: the 1's outlet run (`outlet_targets`), pace call (`SetPace` push/pull; push sprints and fills lanes, `fill_lanes`), numbers read (`numbers`)
     possession.py change possession in place (no teleport), alignment spot per slot (`spot_for`), `SetAlignment`, frontcourt / settled; starts transition
     driving.py    drive and back-cut commands (set targets / routes)
     movement.py   arrive steering; going around an opponent's body (shoulder detour); routes (waypoints)
-    contact.py    opponent body contact: push apart by weight, remove velocity into each other
+    contact.py    opponent body contact: push apart by weight (repeated passes until none overlap), remove velocity into each other
     defense.py    defensive calls; scheme registry (man shaped by pressure, 2-3 zone); PnR coverages, switches
     screens.py    screen spot; set, then (after switches) catch: hold, blindside longer; end
     plays.py      play format: TOML → Play/Step/PlayAction (triggers start/screen_set/screen_used/after; optional `transition = true`), loud errors
@@ -259,7 +261,7 @@ A break stays decisions-only. The outlet and the throw-ahead are passes. Push or
 | B5 | Measure (folds in CP7). Over many seeds, compare PPP in transition vs the half court and pushed vs pulled. Also: pace (possessions per 10 min), offensive rebound %, and the corner-three lead from the CP5 follow-up. Retune only where a band breaks. | CLI evidence in the log |
 | B6 | Visual check: an outlet and a push into a 3-on-2, and a drag screen. | screenshots + event log |
 
-#### Player profiles, pulled forward from item 7 (user's direction, 2026-12-15) — PROPOSED, for review
+#### Player profiles, pulled forward from item 7 (user's direction, 2026-12-15) — approved, P1–P4 done (`feature/player-profiles`)
 
 Why now: the on-ball duel (press counter) showed a mismatch disappearing because the
 containment effect was a flat rule. The user's rules:
@@ -464,3 +466,32 @@ containment effect was a flat rule. The user's rules:
     - Defense has no counter to push yet (get back, press).
     - No stamina.
   - 327 tests pass, ruff clean.
+- 2026-12-15 — Transition counters (`feature/transition-counters`).
+  - **Break defense call:** `SetBreakDefense(team, normal / get back / press)`, keys u / y / o, with a panel line and a play-by-play line.
+    - Get back sprints the defense home.
+    - The press picks up the ball 3 ft goal side and fronts the outlet man, until the ball reaches the frontcourt.
+  - **A pass-out keeps the play running:** the screener still screens for the original handler (test added).
+  - **Spec change:** test_options' defense-panel lists gained the three break lines.
+  - **Evidence:** ticks until all five defenders are back vs push: normal 114, get back 71, press 125.
+  - Position alone, the press was a net loss (64% numbers advantage at the crossing). That led to the on-ball duel below.
+- 2026-12-15 — Player profiles P1–P4 (`feature/player-profiles`).
+  - **P1:** `Profile` (skill + mental percentiles, all 0.5) and `edge` / `tilt`.
+    - `discipline` replaces `pressure_bias`: `GAMBLE_PRESSURE = 0.6 × (0.5 − discipline)`.
+    - **Spec change:** test_defense's gambler is `discipline=0.0`, not `pressure_bias=0.3`. Both clamp to 1.0.
+  - **P2:** contact separation repeats until no opponents overlap (cap 32 passes). A squeeze against a planted player halves its overlap each pass: 4 passes leave 0.06 ft, 32 leave 5e-10 ft. On its own it moved no test.
+  - **P3:** the on-ball duel (`sim/onball.py`), every 0.5 s (0.2 s under a backcourt press) while a moving handler has a defender goal side within 4 ft.
+    - Odds and contain pace come from profiles and builds; the module docstring gives the mapping.
+    - **Spec change:** the quick-guard drive test measured the contest 3 s after the drive began, on one seed. By 3 s the driver has been parked at the rim for about a second and a beaten defender has recovered. It now measures at arrival, averaged over 20 seeds; the assertion is unchanged (big > guard + 2 ft).
+    - Contest at arrival, 60 seeds: vs guard 4.41 ft, wing 6.39, big 11.62 (no duel: 2.81 / 2.36 / 1.99).
+    - Beaten at least once: 24/60, 38/60, 53/60.
+  - **P4:** push vs each break call, seeds 0–29, 10-minute autopilot games (`breaks/numbers_at_cross.py`). Per break, before the crossing:
+
+    | break defense | to cross (median) | advantage at crossing | strips | beaten | lane jumps |
+    |---|---|---|---|---|---|
+    | normal | 3.0 s | 56% | 0.018 | 0.158 | 0.066 |
+    | get back | 3.0 s | 37% | 0.025 | 0.166 | 0.054 |
+    | press | 3.0 s | 62% | 0.075 | 0.342 | 0.041 |
+
+    The press now forces 4× the strips. It is beaten twice as often and concedes slightly more advantages: a real risk / reward call. Get back remains the counter to push. Time to cross does not move (a 1 s bin; finer timing is unmeasured).
+  - **Watch:** all profiles are 0.5, so only builds create mismatches today. The duel can't tell a press trap from a single pickup. Strips are counted per crossing, so the strip rate is slightly overstated.
+  - 348 tests pass, ruff clean.
