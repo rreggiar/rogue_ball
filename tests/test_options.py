@@ -29,7 +29,7 @@ from rogue_ball.sim.step import step
 
 def test_start_of_possession_lists_shoot_drive_and_four_passes():
     options = on_ball_options(five_out_vs_man(), DEFAULT_KEYMAP, Team.HOME)
-    assert [o.key for o in options] == ["s", "d", "j", "2", "3", "4", "5", "w/e/r/t"]
+    assert [o.key for o in options] == ["s", "k", "j", "2", "3", "4", "5", "w/e/r/t"]
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
     assert options[1].label == "drive at 1: beat 10%, strip 2%"
@@ -75,7 +75,7 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
     assert defense_options(five_out_vs_man(Team.HOME), DEFAULT_KEYMAP, Team.HOME) == []
     state = five_out_vs_man(Team.AWAY)
     labels = [(o.key, o.label) for o in defense_options(state, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == [("m", "man (current)"), ("z", "2-3 zone"), ("k", "pack the paint"),
+    assert labels == [("m", "man (current)"), ("z", "2-3 zone"), ("l", "pack the paint"),
                       ("n", "normal pressure (current)"), ("p", "press shooters"),
                       ("b", "drop screens (current)"), ("h", "hedge screens"),
                       ("x", "switch screens"), ("u", "break: normal transition (current)"),

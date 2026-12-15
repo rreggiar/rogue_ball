@@ -85,9 +85,10 @@ def test_j_pulls_back_only_with_our_ball():
     assert action_to_command(away_ball, PullOut(), Team.HOME) is None
 
 
-def test_d_drives_only_with_our_ball():
+def test_k_drives_only_with_our_ball():
     state = five_out_vs_man()
-    assert action_to_command(state, DEFAULT_KEYMAP["d"], Team.HOME) == Drive("home-1")
+    assert action_to_command(state, DEFAULT_KEYMAP["k"], Team.HOME) == Drive("home-1")
+    assert "d" not in DEFAULT_KEYMAP
     away_ball = replace(state, ball=BallHeld("away-1"))
     assert action_to_command(away_ball, AttackRim(), Team.HOME) is None
 
@@ -102,7 +103,7 @@ def test_defense_keys_call_for_the_user_team(key, scheme):
 def test_pressure_keys_call_the_users_pressure_on_either_end():
     assert DEFAULT_KEYMAP["p"] == CallPressure(Pressure.PRESS)
     for offense in Team:
-        cmd = action_to_command(five_out_vs_man(offense), DEFAULT_KEYMAP["k"], Team.HOME)
+        cmd = action_to_command(five_out_vs_man(offense), DEFAULT_KEYMAP["l"], Team.HOME)
         assert cmd == SetPressure(Team.HOME, Pressure.PACK)
 
 
