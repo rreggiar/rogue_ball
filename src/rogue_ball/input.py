@@ -1,8 +1,9 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallGlass`) become sim commands via `action_to_command`;
-app actions (`SearchPlays`, `TogglePause`, `Quit`) are handled by the app itself.
+`CallPressure`, `CallCoverage`, `CallGlass`, `CallAlignment`) become sim commands via
+`action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `Quit`)
+are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
 can later be loaded from a settings file without touching this module.
@@ -18,6 +19,7 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    SetAlignment,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -101,6 +103,18 @@ class CallGlass:
 
 
 @dataclass(frozen=True)
+class CallAlignment:
+    """Input action: the user's team spreads in this alignment (from now on)."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class SearchAlignments:
+    """App action: open the alignment search (see `alignment_search`)."""
+
+
+@dataclass(frozen=True)
 class SearchPlays:
     """App action: open the play search (see `play_search`)."""
 
@@ -116,8 +130,8 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
-             | CallCoverage | CallGlass)
-AppAction = SearchPlays | TogglePause | Quit
+             | CallCoverage | CallGlass | CallAlignment)
+AppAction = SearchPlays | SearchAlignments | TogglePause | Quit
 Action = SimAction | AppAction
 
 DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
@@ -139,6 +153,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "v": CallGlass(Glass.BALANCE),
     "g": CallGlass(Glass.BACK),
     "/": SearchPlays(),
+    "a": SearchAlignments(),
     "space": TogglePause(),
     "escape": Quit(),
 }
@@ -163,6 +178,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetPressure(user_team, action.pressure)
     if isinstance(action, CallGlass):
         return SetGlass(user_team, action.glass)
+    if isinstance(action, CallAlignment):
+        return SetAlignment(user_team, action.name)
     if isinstance(action, SendCut):
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None

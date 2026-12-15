@@ -2,6 +2,7 @@ import pytest
 
 from rogue_ball.playbyplay import describe, game_clock
 from rogue_ball.sim.events import (
+    AlignmentSet,
     CommandRejected,
     CoverageSet,
     CutStarted,
@@ -47,6 +48,7 @@ def test_game_clock():
     (CoverageSet(20, "away", "hedge"), "00:01  away defense: hedge screens"),
     (InbounderSet(20, "away", 5), "00:01  away inbounder: 5"),
     (InbounderSet(20, "away", None), "00:01  away inbounder: nearest the rim"),
+    (AlignmentSet(20, "home", "horns"), "00:01  home offense: horns"),
     (PlayCalled(20, "home", "spain pick and roll"), "00:01  home runs spain pick and roll"),
     (ScreenSet(20, "home-5", "home-1"), "00:01  home 5 sets a screen for 1"),
     (Screened(20, "away-1", "home-5", 16), "00:01  away 1 is caught on the screen"),

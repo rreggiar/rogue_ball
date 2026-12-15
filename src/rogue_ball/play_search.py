@@ -11,7 +11,7 @@ A play with no screens is called as soon as it is taken. The ball handler cannot
 and nobody screens twice; such a number is ignored.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from rogue_ball.input import RunPlay
@@ -44,7 +44,8 @@ def handler_slot(state: GameState, team: Team) -> int | None:
     return None
 
 
-def matches(playbook: Mapping[str, Play], query: str) -> list[str]:
+def matches(playbook: Collection[str], query: str) -> list[str]:
+    """Names in `playbook` (any collection of names) that start with, then contain, `query`."""
     q = query.strip().lower()
     starts = [name for name in playbook if name.lower().startswith(q)]
     return starts + [name for name in playbook if q in name.lower() and name not in starts]

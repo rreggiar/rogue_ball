@@ -16,6 +16,7 @@ from rogue_ball.input import (
     CallPressure,
     PassTo,
     Quit,
+    SearchAlignments,
     SearchPlays,
     SendCut,
     TakeShot,
@@ -27,6 +28,7 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    SetAlignment,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -128,6 +130,16 @@ def play_options(state: GameState, keymap: dict[str, Action], user_team: Team) -
     return [Option(key, label)]
 
 
+def alignment_options(state: GameState, keymap: dict[str, Action],
+                      user_team: Team) -> list[Option]:
+    """The alignment-search key, on offense or defense (a call made on defense waits for
+    the next possession), with the current alignment named."""
+    key = key_for(keymap, SearchAlignments())
+    if key is None:
+        return []
+    return [Option(key, f"alignment ({state.alignment[user_team]})")]
+
+
 def glass_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
     """The glass calls (crash or get back on a shot), while the user's team is on offense;
     the current one is marked."""
@@ -173,6 +185,8 @@ def command_label(cmd: Command) -> str:
             return f"pressure: {cmd.pressure}"
         case SetGlass():
             return f"glass: {cmd.glass}"
+        case SetAlignment():
+            return f"alignment: {cmd.name}"
         case SetCoverage():
             return f"coverage: {cmd.coverage}"
         case CallPlay():

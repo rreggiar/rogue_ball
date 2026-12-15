@@ -8,16 +8,20 @@ from pathlib import Path
 
 import pygame
 
+from rogue_ball import alignment_search
+from rogue_ball.alignment_search import AlignmentSearch
 from rogue_ball.clock import FixedStepClock
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
     Quit,
+    SearchAlignments,
     SearchPlays,
     TogglePause,
     action_to_command,
 )
 from rogue_ball.options import (
+    alignment_options,
     command_label,
     defense_options,
     glass_options,
@@ -29,6 +33,7 @@ from rogue_ball.play_search import PlaySearch, handler_slot, press, search_panel
 from rogue_ball.playbyplay import describe
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
+from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
@@ -63,7 +68,7 @@ def main(argv: list[str] | None = None) -> None:
     state = prev = five_out_vs_man()
     camera = Camera(look_at(state))
     pending: list[Command] = []
-    search: PlaySearch | None = None
+    search: PlaySearch | AlignmentSearch | None = None
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +86,12 @@ def main(argv: list[str] | None = None) -> None:
                 if ev.type != pygame.KEYDOWN:
                     continue
                 name = pygame.key.name(ev.key)
-                if search is not None:  # an open search takes every key
+                if isinstance(search, AlignmentSearch):  # an open search takes every key
+                    picked = alignment_search.press(search, name, ev.unicode, list(ALIGNMENTS))
+                    search, action = picked.search, picked.call
+                    if action is None:
+                        continue
+                elif search is not None:
                     pressed = press(search, name, ev.unicode, DEFAULT_PLAYBOOK,
                                     handler_slot(state, USER_TEAM))
                     search, action = pressed.search, pressed.call
@@ -94,6 +104,8 @@ def main(argv: list[str] | None = None) -> None:
                 if isinstance(action, SearchPlays):
                     if state.offense is USER_TEAM:
                         search = PlaySearch()
+                elif isinstance(action, SearchAlignments):
+                    search = AlignmentSearch()
                 elif isinstance(action, Quit):
                     running = False
                 elif isinstance(action, TogglePause):
@@ -121,14 +133,18 @@ def main(argv: list[str] | None = None) -> None:
                         feed.append(line)
 
             on_defense = state.offense is not USER_TEAM
-            if on_defense:
+            if on_defense and isinstance(search, PlaySearch):
                 search = None  # the ball changed hands: no play to call
             options = (defense_options(state, keymap, USER_TEAM) if on_defense else
                        on_ball_options(state, keymap, USER_TEAM)
                        + play_options(state, keymap, USER_TEAM)
                        + glass_options(state, keymap, USER_TEAM))
+            options += alignment_options(state, keymap, USER_TEAM)
             title = "on defense" if on_defense else "on ball"
-            if search is not None:
+            if isinstance(search, AlignmentSearch):
+                title, options = alignment_search.search_panel(
+                    search, list(ALIGNMENTS), state.alignment[USER_TEAM])
+            elif search is not None:
                 title, options = search_panel(search, DEFAULT_PLAYBOOK,
                                               handler_slot(state, USER_TEAM))
             hud = Hud(options=options,
