@@ -84,3 +84,18 @@ def test_handler_slot_is_the_users_holder_only():
     state = five_out_vs_man()
     assert handler_slot(state, Team.HOME) == 1
     assert handler_slot(state, Team.AWAY) is None
+
+
+def test_before_any_letter_the_rows_are_numbered_and_a_number_takes_that_play():
+    _, rows = search_panel(PlaySearch(), BOOK, 1)
+    assert [(r.key, r.label) for r in rows[:5]] == [
+        ("1", "high pick and roll"), ("2", "spain pick and roll"), ("3", "drag screen"),
+        ("4", "pick and pop"), ("5", "horns")]
+    taken = press(PlaySearch(), "2", "2", BOOK, 1)
+    assert taken.call is None and taken.search.play == "spain pick and roll"
+    assert press(PlaySearch(), "9", "9", BOOK, 1).search == PlaySearch()  # no row 9
+
+
+def test_after_letters_a_number_still_names_the_screener():
+    taken = press(PlaySearch("hi"), "5", "5", BOOK, 1)
+    assert taken.call == RunPlay("high pick and roll", (5,))

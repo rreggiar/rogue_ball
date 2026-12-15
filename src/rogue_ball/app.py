@@ -10,7 +10,7 @@ import pygame
 
 from rogue_ball import alignment_search
 from rogue_ball.alignment_search import AlignmentSearch
-from rogue_ball.clock import FixedStepClock
+from rogue_ball.clock import FixedStepClock, MenuPause
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
@@ -67,6 +67,7 @@ def main(argv: list[str] | None = None) -> None:
     font = pygame.font.Font(None, 22)
     frame_clock = pygame.time.Clock()
     sim_clock = FixedStepClock(step_seconds=DT)
+    menu_pause = MenuPause(sim_clock)  # the game stands still while a call menu is open
 
     rng = random.Random(args.seed)
     roster_seed = args.seed if args.roster_seed is None else args.roster_seed
@@ -126,6 +127,7 @@ def main(argv: list[str] | None = None) -> None:
                         pending.append(cmd)
                         log.info("queued %s for tick %d", command_label(cmd), state.tick + 1)
 
+            menu_pause.menu(search is not None)
             for _ in range(sim_clock.advance(elapsed)):
                 commands = pending + run_offense(state, rng, USER_TEAM.opponent)
                 pending = []

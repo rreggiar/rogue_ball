@@ -1,9 +1,11 @@
 """Calling a play by name, from the keyboard. Pure; no pygame.
 
-    /            open the search (bound in the keymap)
+    /            open the menu (bound in the keymap); the game pauses while it is open
+    1-9          before any letter: take that row
     letters      narrow it: names that start with the text first, then names containing it
     enter / tab  take the top match
-    1-5          take the top match and name its first screener; then each next screener
+    1-5          after letters: take the top match and name its first screener;
+                 once a play is taken: each next screener
     backspace    undo the last letter or screener (back to the search from the first)
     escape       close without calling
 
@@ -20,7 +22,7 @@ from rogue_ball.sim.plays import Play
 from rogue_ball.sim.state import BallHeld, GameState, Team
 
 SLOTS = "12345"
-SHOWN = 5  # matches listed at once
+SHOWN = 9  # rows listed at once; before any letter they are numbered 1-9
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,10 @@ def press(search: PlaySearch, key: str, text: str, playbook: Mapping[str, Play],
         return Pressed(replace(search, query=search.query[:-1]))
     if key in ("return", "tab"):
         return _take(search, playbook, found[0]) if found else Pressed(search)
+    if not search.query and len(key) == 1 and key.isdigit():
+        row = int(key) - 1
+        listed = found[:SHOWN]
+        return _take(search, playbook, listed[row]) if 0 <= row < len(listed) else Pressed(search)
     if key in SLOTS:
         if not found:
             return Pressed(search)
@@ -103,7 +109,10 @@ def search_panel(search: PlaySearch, playbook: Mapping[str, Play],
     """Title and key + label lines for the HUD while the search is open."""
     if search.play is None:
         found = matches(playbook, search.query)[:SHOWN]
-        rows = [Option("enter" if i == 0 else "", name) for i, name in enumerate(found)]
+        if search.query:
+            rows = [Option("enter" if i == 0 else "", name) for i, name in enumerate(found)]
+        else:
+            rows = [Option(str(i), name) for i, name in enumerate(found, start=1)]
         if not found:
             rows = [Option("", "no play matches")]
         return f"play: {search.query}_", [*rows, Option("esc", "cancel")]

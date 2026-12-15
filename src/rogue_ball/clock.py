@@ -31,3 +31,19 @@ class FixedStepClock:
 
     def toggle_pause(self) -> None:
         self.paused = not self.paused
+
+
+@dataclass
+class MenuPause:
+    """Holds `clock` still while a call menu is open; on close, puts it back as it was
+    (a game paused before the menu stays paused)."""
+
+    clock: FixedStepClock
+    _was_paused: bool | None = None  # None: no menu open
+
+    def menu(self, is_open: bool) -> None:
+        """Tell it whether a menu is open now (call after every key)."""
+        if is_open and self._was_paused is None:
+            self._was_paused, self.clock.paused = self.clock.paused, True
+        elif not is_open and self._was_paused is not None:
+            self.clock.paused, self._was_paused = self._was_paused, None

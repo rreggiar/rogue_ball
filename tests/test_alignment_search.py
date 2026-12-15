@@ -33,13 +33,12 @@ def test_typing_narrows_and_enter_takes_the_top_match():
 def test_a_name_containing_the_text_matches_after_those_starting_with_it():
     title, rows = search_panel(typed("four"), NAMES, DEFAULT_ALIGNMENT)
     labels = [r.label for r in rows]
-    assert labels[:3] == ["four out one in", "four out one in left", "one four high"]
+    assert labels[:3] == ["four out one in", "one four high", "one four low"]  # no twins
     assert title == "alignment: four_"
 
 
-def test_number_keys_backspace_escape_and_no_match():
+def test_backspace_escape_and_no_match():
     search = typed("one")
-    assert press(search, "1", "1", NAMES).search == search  # numbers do nothing here
     assert press(search, "backspace", "", NAMES).search == AlignmentSearch("on")
     assert press(search, "escape", "", NAMES).search is None
     nothing = typed("zzz")
@@ -64,3 +63,28 @@ def test_a_picked_alignment_becomes_a_standing_call_on_offense_or_defense():
         assert command_label(cmd) == "alignment: horns"
         state = step(state, [cmd], random.Random(0)).state
         assert state.alignment[team] == "horns"
+
+
+def test_the_menu_lists_the_sets_numbered_and_a_number_takes_that_row():
+    title, rows = search_panel(AlignmentSearch(), NAMES, DEFAULT_ALIGNMENT)
+    assert title == "alignment: _"
+    assert [(r.key, r.label) for r in rows[:2]] == [("1", "five out (current)"),
+                                                    ("2", "four out one in")]
+    assert not any(r.label.endswith(" left") for r in rows)
+    assert press(AlignmentSearch(), "4", "4", NAMES).call == CallAlignment("double stack")
+    assert press(typed("hor"), "1", "1", NAMES).call == CallAlignment("horns")
+    assert press(AlignmentSearch(), "0", "0", NAMES).search == AlignmentSearch()  # no row 0
+
+
+def test_a_set_with_a_left_twin_asks_for_the_side_next():
+    side = press(typed("over"), "return", "\r", NAMES)
+    assert side.call is None and side.search == AlignmentSearch(base="overload")
+    title, rows = search_panel(side.search, NAMES, "overload left")
+    assert title == "overload: which side?"
+    assert [(r.key, r.label) for r in rows[:2]] == [("1", "right"), ("2", "left (current)")]
+    for key in ("1", "r", "return"):
+        assert press(side.search, key, key, NAMES).call == CallAlignment("overload")
+    for key in ("2", "l"):
+        assert press(side.search, key, key, NAMES).call == CallAlignment("overload left")
+    assert press(side.search, "backspace", "", NAMES).search == AlignmentSearch()
+    assert press(side.search, "escape", "", NAMES).search is None

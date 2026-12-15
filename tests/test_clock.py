@@ -1,6 +1,6 @@
 import pytest
 
-from rogue_ball.clock import FixedStepClock
+from rogue_ball.clock import FixedStepClock, MenuPause
 
 
 def test_steps_match_elapsed_time():
@@ -28,3 +28,14 @@ def test_alpha_in_unit_interval(elapsed):
     clock = FixedStepClock(step_seconds=1 / 20)
     clock.advance(elapsed)
     assert 0.0 <= clock.alpha < 1.0
+
+
+@pytest.mark.parametrize("paused_before", [False, True])
+def test_a_menu_holds_the_clock_and_closing_it_restores_the_pause(paused_before):
+    clock = FixedStepClock(step_seconds=1 / 20, paused=paused_before)
+    pause = MenuPause(clock)
+    pause.menu(True)
+    pause.menu(True)  # every key while open: still held
+    assert clock.paused and clock.advance(1.0) == 0
+    pause.menu(False)
+    assert clock.paused is paused_before
