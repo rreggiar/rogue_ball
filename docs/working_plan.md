@@ -146,6 +146,16 @@ Each step is small, has a test that runs, and ends with a commit.
 
    Proposed design (to detail on its own branch before code): one number per defender, `pressure` in 0..1, which replaces the fixed sag. Low pressure = sag toward the help line (today's behaviour); high pressure = tight on the man and, off the ball, in the passing lane (deny), facing the ball. The three outcomes then come from the geometry already in the sim rather than from new rolls: tight → the three is contested (reward); far from the paint → the drive's rim contest is weaker (risk); denying, with his back to the basket → the V2 vision memory loses a back-cutter (miss). Pressure = scheme base + coach tendency + player profile (placeholder trait until item 7) + threat of the man guarded (placeholder until shooter ratings). Exposed to the user as a call (e.g. "press shooters" / "pack the paint"), so it is a decision with visible trade-offs.
 
+   Detailed steps (`feature/defensive-pressure`):
+
+   | # | step | test / verification |
+   |---|---|---|
+   | R1 | `man_target(..., pressure)`: guard distance 4.5 → 1.5 ft and max sag `MAX_SAG·(1−p)/0.5` as pressure goes 0 → 1; above `DENY_FROM` (0.6) an off-ball defender slides toward the deny spot, 3 ft from his man on the ball line. p = 0.5 reproduces today's targets exactly. | tests: p=0.5 unchanged; higher p → closer to man, farther from rim; deny spot on the ball side |
+   | R2 | Pressure sources: `Pressure` call per team (pack the paint 0.2 / normal 0.5 / press shooters 0.85) in `DefenseCalls`; `Player.pressure_bias` (profile placeholder, 0); threat of the man guarded (placeholder, 0). `defender_pressure(state, d)` = clamp(sum). `SetPressure(team, level)` command → `PressureSet` event. | tests: call stored and kept across possessions; bias shifts a single defender |
+   | R3 | Keys `k` pack / `n` normal / `p` press (rebindable), defense panel lists them with the current one marked; play-by-play line; `DefensiveCoach` also calls a pressure (placeholder weights 20/60/20). | tests: keymap → command; panel; coach calls |
+   | R4 | The triangle, measured in fixed scenarios at pack vs press: **reward** = closeout distance when a swing pass to the wing is caught; **risk** = nearest defender to the rim when a drive from the top arrives; **miss** = peak separation on a wing back-cut. CLI reports points per possession by pressure faced. | tests: press has the smaller closeout, the emptier rim and the bigger back-cut separation; seed-averaged PPP band holds |
+   | R5 | Visual check: same possession under pack and press, screenshots side by side. | screenshots + event log |
+
 6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR. PnR coverages (hedge, drop, switch, ice) arrive here as defensive calls, moved from item 4.
 6b. **Tuning pass (user's call, 2026-12-14):** after item 6, tune movement, behaviour and the options panel against play in the app before the player model.
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
