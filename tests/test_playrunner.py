@@ -7,7 +7,7 @@ from rogue_ball.sim.commands import CallPlay, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
-from rogue_ball.sim.screens import BLINDSIDE_HOLD
+from rogue_ball.sim.screens import BLINDSIDE_HOLD, screen_spot
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
@@ -230,10 +230,20 @@ def test_the_popper_ends_on_the_spot_the_set_gives_slot_1(name, alignment):
 
 @pytest.mark.parametrize(("holder", "hand", "side"),
                          [("home-1", 1, "right"),  # at the top: the set's hand (five out: right)
-                          ("home-2", 1, "right"),  # right wing
-                          ("home-3", -1, "left")])  # left wing: the play runs mirrored
+                          ("home-2", 1, "left"),  # right wing: his left is the middle
+                          ("home-3", -1, "right")])  # left wing: mirrored; his right is the middle
 def test_a_play_runs_on_the_side_of_the_floor_the_ball_is_on(holder, hand, side):
     state = replace(five_out_vs_man(), ball=BallHeld(holder))
     state, _ = _run(state, random.Random(0), 1, [CallPlay(Team.HOME, HIGH)])
     assert state.play.hand == hand
     assert state.player("home-5").screen_side == side
+
+
+@pytest.mark.parametrize("holder", ["home-2", "home-3"])
+def test_a_ball_screen_on_a_wing_sends_the_handler_middle(holder):
+    state = replace(five_out_vs_man(), ball=BallHeld(holder))
+    state, _ = _run(state, random.Random(0), 1, [CallPlay(Team.HOME, HIGH)])
+    rim = state.basket
+    defender = state.player(f"away-{holder[-1]}").position
+    spot = screen_spot(state, state.player("home-5"))
+    assert abs(spot.y - rim.y) < abs(defender.y - rim.y)  # the screen is on his middle side

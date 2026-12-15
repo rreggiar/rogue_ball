@@ -18,6 +18,8 @@ alignment spots.
 A play is written for the right side of the floor and runs mirrored (screen sides and
 spots) on the left: the side the ball is on when it is called, or, with the ball in the
 middle (within CENTER_BAND of the rim-to-half-court line), the side the set leans to.
+A ball screen on a wing is set on the handler's middle side, whatever side the play
+names, so it sends him middle (user, 2026-12-15).
 """
 
 import logging
@@ -66,12 +68,28 @@ def play_hand(state: GameState, handler: str | None) -> int:
     """+1 to run the play as written (right side), -1 mirrored: the ball's side of the
     floor, or the set's hand with the ball in the middle."""
     if handler is not None:
-        rim, at = state.basket, state.player(handler).position
-        toward_center = 1.0 if rim.x < court.HALF_LENGTH else -1.0
-        right = (at.y - rim.y) * toward_center  # feet to the attacker's right (setup.spot_from_rim)
+        right = _to_the_right(state, handler)
         if abs(right) > CENTER_BAND:
             return 1 if right > 0 else -1
     return hand(state.alignment[state.offense])
+
+
+def _to_the_right(state: GameState, pid: str) -> float:
+    """Feet the player stands to the attacker's right of the middle (setup.spot_from_rim)."""
+    rim, at = state.basket, state.player(pid).position
+    toward_center = 1.0 if rim.x < court.HALF_LENGTH else -1.0
+    return (at.y - rim.y) * toward_center
+
+
+def _screen_side(state: GameState, action: PlayAction, mirrored: bool) -> str:
+    """The side to screen on: the play's (mirrored with it), except a ball screen on a
+    wing, set on the handler's middle side. On the right wing his left is the middle."""
+    screened = _role_id(state, action.screen_for)
+    if action.side != "behind" and screened == _handler(state):
+        right = _to_the_right(state, screened)
+        if abs(right) > CENTER_BAND:
+            return "left" if right > 0 else "right"
+    return MIRRORED_SIDE[action.side] if mirrored else action.side
 
 
 def _handler(state: GameState) -> str | None:
@@ -138,7 +156,7 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     me = state.player(pid)
     if action.do == "screen":
         return _set(state, pid, screen_for=_role_id(state, action.screen_for),
-                    screen_side=MIRRORED_SIDE[action.side] if mirrored else action.side,
+                    screen_side=_screen_side(state, action, mirrored),
                     screen_set=False, route=())
     if action.do == "use_screen":
         screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set]
