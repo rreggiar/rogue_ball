@@ -207,6 +207,27 @@ class GlassCalls:
         return replace(self, **{str(team): glass})
 
 
+class Pace(StrEnum):
+    """How a team brings the ball up after it changes hands."""
+
+    PUSH = "push"  # sprint: the wings fill the corner lanes, a big runs to the rim
+    PULL = "pull"  # bring it up into the alignment at a normal pace
+
+
+@dataclass(frozen=True)
+class PaceCalls:
+    """Each team's pace call, used whenever it gets the ball."""
+
+    home: Pace = Pace.PULL
+    away: Pace = Pace.PULL
+
+    def __getitem__(self, team: Team) -> Pace:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, pace: Pace) -> "PaceCalls":
+        return replace(self, **{str(team): pace})
+
+
 @dataclass(frozen=True)
 class InboundCalls:
     """Who throws the ball in after the other team scores: a slot (1-5) per team, or None
@@ -294,6 +315,7 @@ class GameState:
     glass: GlassCalls = GlassCalls()
     inbound: InboundCalls = InboundCalls()
     alignment: AlignmentCalls = AlignmentCalls()
+    pace: PaceCalls = PaceCalls()
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
 

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from rogue_ball.sim.plays import Play
-from rogue_ball.sim.state import Coverage, Glass, Pressure, Scheme, Team
+from rogue_ball.sim.state import Coverage, Glass, Pace, Pressure, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -66,6 +66,14 @@ class SetGlass(Command):
 
     team: Team
     glass: Glass
+
+
+@dataclass(frozen=True)
+class SetPace(Command):
+    """A team's pace after it gets the ball (push or pull); lasts until changed."""
+
+    team: Team
+    pace: Pace
 
 
 @dataclass(frozen=True)

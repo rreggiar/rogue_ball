@@ -1,7 +1,7 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallGlass`, `CallAlignment`) become sim commands via
+`CallPressure`, `CallCoverage`, `CallGlass`, `CallAlignment`, `TogglePace`) become sim commands via
 `action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `Quit`)
 are handled by the app itself.
 
@@ -23,6 +23,7 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetPace,
     SetPressure,
     Shoot,
 )
@@ -33,6 +34,7 @@ from rogue_ball.sim.state import (
     Coverage,
     GameState,
     Glass,
+    Pace,
     Pressure,
     Scheme,
     Team,
@@ -110,6 +112,11 @@ class CallAlignment:
 
 
 @dataclass(frozen=True)
+class TogglePace:
+    """Input action: flip the user's team between pushing and pulling the ball up."""
+
+
+@dataclass(frozen=True)
 class SearchAlignments:
     """App action: open the alignment search (see `alignment_search`)."""
 
@@ -130,7 +137,7 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
-             | CallCoverage | CallGlass | CallAlignment)
+             | CallCoverage | CallGlass | CallAlignment | TogglePace)
 AppAction = SearchPlays | SearchAlignments | TogglePause | Quit
 Action = SimAction | AppAction
 
@@ -154,6 +161,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "g": CallGlass(Glass.BACK),
     "/": SearchPlays(),
     "a": SearchAlignments(),
+    "f": TogglePace(),
     "space": TogglePause(),
     "escape": Quit(),
 }
@@ -180,6 +188,9 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetGlass(user_team, action.glass)
     if isinstance(action, CallAlignment):
         return SetAlignment(user_team, action.name)
+    if isinstance(action, TogglePace):
+        pace = Pace.PULL if state.pace[user_team] is Pace.PUSH else Pace.PUSH
+        return SetPace(user_team, pace)
     if isinstance(action, SendCut):
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None

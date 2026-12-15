@@ -5,7 +5,7 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from rogue_ball.sim.breaks import outlet_targets
+from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
@@ -17,6 +17,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetGlass,
     SetInbounder,
+    SetPace,
     SetPressure,
     Shoot,
 )
@@ -64,7 +65,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defender), steals, passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (in transition they get back first; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; a lane jumper chases, the shooting team crashes or gets back, crashers go
+    targets (in transition they get back first; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
     players turn.
     """
@@ -94,6 +95,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_coverage_call(state, cmd)
         elif isinstance(cmd, SetGlass):
             state, event = apply_glass_call(state, cmd)
+        elif isinstance(cmd, SetPace):
+            state, event = apply_pace_call(state, cmd)
         elif isinstance(cmd, SetAlignment):
             state, event = apply_alignment_call(state, cmd)
         elif isinstance(cmd, SetInbounder):
@@ -123,6 +126,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = get_back(state)
     state = inbound_targets(state)
     state = outlet_targets(state)
+    state = fill_lanes(state)
     state = chase_lane(state)
     state = send_to_glass(state)
     state = crash_boards(state)

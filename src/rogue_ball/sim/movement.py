@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.breaks import PUSH_SPRINT, pushing
 from rogue_ball.sim.state import GameState, Player
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
@@ -78,13 +79,15 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
 
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
-    A player held on a screen does not move."""
+    A player held on a screen does not move; a pushing offense sprints."""
+    sprint = state.offense if pushing(state) else None
     players = []
     for p in state.players:
         if p.held_until > state.tick:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
-        pos, vel = steer(p, dt, detour(p, in_the_way(state, p)))
+        mover = replace(p, max_speed=p.max_speed * PUSH_SPRINT) if p.team is sprint else p
+        pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)))
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos == p.target:
             p = replace(p, target=p.route[0], route=p.route[1:])

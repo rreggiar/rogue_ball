@@ -1,11 +1,12 @@
 import random
+from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.sim.breaks import outlet_spot, wants_outlet
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.possession import change_possession, in_frontcourt, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.state import BallHeld, Pace, Team
 from rogue_ball.sim.step import step
 
 
@@ -75,3 +76,73 @@ def test_the_autopilot_throws_the_outlet_once_the_1_is_there():
         if passes:
             break
     assert passes and passes[0].passer == "away-3" and passes[0].receiver == "away-1"
+
+
+def pushing_board(rebounder: str):
+    state = five_out_vs_man(Team.HOME)
+    state = replace(state, pace=state.pace.set(Team.AWAY, Pace.PUSH))
+    return change_possession(state, Team.AWAY, rebounder)
+
+
+def test_pace_starts_at_pull_and_is_set_by_command():
+    from rogue_ball.sim.commands import SetPace
+    from rogue_ball.sim.events import PaceSet
+
+    state = five_out_vs_man(Team.HOME)
+    assert state.pace[Team.HOME] is state.pace[Team.AWAY] is Pace.PULL
+    result = step(state, [SetPace(Team.AWAY, Pace.PUSH)], random.Random(0))
+    assert result.state.pace[Team.AWAY] is Pace.PUSH
+    assert any(isinstance(e, PaceSet) and e.pace == "push" for e in result.events)
+
+
+def test_on_a_push_the_wings_fill_the_corners_and_a_big_runs_to_the_rim():
+    state = run(pushing_board("away-5"), 1)
+    rim = state.basket
+    two, three, four = (state.player(f"away-{n}") for n in (2, 3, 4))
+    assert two.target.y != three.target.y  # opposite corners
+    for wing in (two, three):
+        assert abs(wing.target.x - rim.x) < 1.0  # level with the rim: the corner
+        assert wing.route == (spot_for(state, wing),)
+    assert four.target.distance_to(rim) < 5.0 and four.route == (spot_for(state, four),)
+
+
+def test_the_5_runs_to_the_rim_when_the_4_has_the_ball():
+    state = run(pushing_board("away-4"), 1)
+    assert state.player("away-5").target.distance_to(state.basket) < 5.0
+
+
+def _ticks_to_frontcourt(state, ids, limit=400):
+    rng = random.Random(0)
+    for tick in range(limit):
+        if all(in_frontcourt(state, state.player(i)) for i in ids):
+            return tick
+        state = step(state, [], rng).state
+    return limit
+
+
+def test_a_push_gets_the_runners_over_half_court_sooner_than_a_pull():
+    runners = ("away-2", "away-3", "away-4")
+    pull = _ticks_to_frontcourt(defensive_board("away-5"), runners)
+    push = _ticks_to_frontcourt(pushing_board("away-5"), runners)
+    assert push < pull
+
+
+def test_the_pace_key_toggles_between_push_and_pull():
+    from rogue_ball.input import TogglePace, action_to_command
+    from rogue_ball.sim.commands import SetPace
+
+    state = five_out_vs_man(Team.HOME)
+    assert action_to_command(state, TogglePace(), Team.HOME) == SetPace(Team.HOME, Pace.PUSH)
+    state = replace(state, pace=state.pace.set(Team.HOME, Pace.PUSH))
+    assert action_to_command(state, TogglePace(), Team.HOME) == SetPace(Team.HOME, Pace.PULL)
+
+
+def test_the_panel_shows_the_pace_and_the_play_by_play_names_it():
+    from rogue_ball.input import DEFAULT_KEYMAP
+    from rogue_ball.options import pace_options
+    from rogue_ball.playbyplay import describe
+    from rogue_ball.sim.events import PaceSet
+
+    state = five_out_vs_man(Team.HOME)
+    assert [o.label for o in pace_options(state, DEFAULT_KEYMAP, Team.HOME)] == ["pace: pull (toggle)"]
+    assert describe(PaceSet(3, "home", "push")).endswith("home offense: push the ball up")

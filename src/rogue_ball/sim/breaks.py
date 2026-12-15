@@ -7,17 +7,29 @@ ball is over half court, he heads for his alignment spot. If the 1 rebounds, he 
 up himself. The outlet pass is the holder's decision (a `Pass` like any other).
 
 The outlet man is the 1 for now; it will be tunable and assignable by player aptitude.
+
+Pace. A team's standing call (`SetPace`), push or pull. Pull brings the ball up into the
+alignment at the normal pace. Push: the new offense sprints (`PUSH_SPRINT` times its
+speed) while in transition, the 2 and 3 fill the corner lanes on their alignment side and
+a big (the 4, or the 5 if the 4 has the ball) runs to the rim; each then flows on to his
+alignment spot. Lanes are filled once the ball is live (a rebound, a steal, the throw-in
+after a make), by runners still in the backcourt. Push will cost stamina, and defenses will counter it (get back, press).
 """
 
 from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.commands import SetPace
+from rogue_ball.sim.events import PaceSet
 from rogue_ball.sim.possession import in_frontcourt, spot_for
-from rogue_ball.sim.setup import BASKETS
-from rogue_ball.sim.state import BallHeld, GameState, Team
+from rogue_ball.sim.setup import BASKETS, spot_from_rim
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Pace, Player, Team
 
 OUTLET_FROM_SIDELINE = 4.0  # feet in from the sideline
+PUSH_SPRINT = 1.25  # speed multiple of a pushing offense
+CORNER_LANE = (22.0, 90.0)  # (feet from the rim, degrees), mirrored to the runner's side
+RIM_LANE = (4.0, 0.0)  # in front of the rim
 
 
 def outlet_man(team: Team) -> str:
@@ -60,3 +72,47 @@ def outlet_targets(state: GameState) -> GameState:
         return state
     return replace(state, players=tuple(replace(p, target=target) if p.id == man.id else p
                                         for p in state.players))
+
+
+def apply_pace_call(state: GameState, cmd: SetPace) -> tuple[GameState, PaceSet]:
+    state = replace(state, pace=state.pace.set(cmd.team, cmd.pace))
+    return state, PaceSet(state.tick, str(cmd.team), str(cmd.pace))
+
+
+def pushing(state: GameState) -> bool:
+    """The offense is pushing the ball up: in transition with a push call."""
+    return state.transition and state.pace[state.offense] is Pace.PUSH
+
+
+def _lane(state: GameState, p: Player, holder: str | None) -> Point | None:
+    """Where `p` runs on a push, or None if he has no lane (the 1, the trailer, the ball)."""
+    slot = int(p.id.split("-")[1])
+    rim_runner = 5 if holder == f"{p.team}-4" else 4
+    if p.id == holder or slot not in (2, 3, rim_runner):
+        return None
+    if slot == rim_runner:
+        return spot_from_rim(state.basket, *RIM_LANE)
+    spot = spot_for(state, p)
+    side_y = spot.y if spot.y != state.basket.y else p.position.y
+    distance, angle = CORNER_LANE
+    corner = spot_from_rim(state.basket, distance, angle)
+    if (corner.y > state.basket.y) != (side_y > state.basket.y):
+        corner = spot_from_rim(state.basket, distance, -angle)
+    return corner
+
+
+def fill_lanes(state: GameState) -> GameState:
+    """On a push with a live ball, runners still in the backcourt take their lanes, then
+    their alignment spots. A running play leaves them alone."""
+    if not pushing(state) or state.play is not None \
+            or not isinstance(state.ball, BallHeld | BallInFlight):
+        return state
+    holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
+    players = []
+    for p in state.players:
+        lane = _lane(state, p, holder) if p.team is state.offense else None
+        if lane is not None and p.target != lane and not p.route \
+                and not in_frontcourt(state, p):
+            p = replace(p, target=lane, route=(spot_for(state, p),))
+        players.append(p)
+    return replace(state, players=tuple(players))
