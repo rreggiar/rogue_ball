@@ -26,9 +26,10 @@ def typed(keys, handler=1, search=None):
 
 
 def test_names_that_start_with_the_text_come_first():
-    assert matches(BOOK, "") == ["high pick and roll", "spain pick and roll", "drag screen"]
+    assert matches(BOOK, "") == ["high pick and roll", "spain pick and roll", "drag screen",
+                                 "pick and pop", "horns"]
     assert matches(BOOK, "sp") == ["spain pick and roll"]
-    assert matches(BOOK, "pick") == ["high pick and roll", "spain pick and roll"]
+    assert matches(BOOK, "pick") == ["pick and pop", "high pick and roll", "spain pick and roll"]
     assert matches(BOOK, "HIGH") == ["high pick and roll"]
     assert matches(BOOK, "zzz") == []
 
@@ -72,7 +73,8 @@ def test_the_panel_lists_matches_then_asks_for_each_screener():
     title, rows = search_panel(PlaySearch("p"), BOOK, 1)
     assert title == "play: p_"
     assert [(r.key, r.label) for r in rows] == [
-        ("enter", "high pick and roll"), ("", "spain pick and roll"), ("esc", "cancel")]
+        ("enter", "pick and pop"), ("", "high pick and roll"), ("", "spain pick and roll"),
+        ("esc", "cancel")]
     title, rows = search_panel(PlaySearch("s", "spain pick and roll", (5,)), BOOK, 1)
     assert title == "spain pick and roll: who sets screen 2 of 2?"
     assert rows[0].key == "2/3/4"

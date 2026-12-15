@@ -1,0 +1,22 @@
+# Horns: the 4 takes the left elbow while the 5 screens for the ball handler (role 1) on
+# the right. The handler comes off it, the 5 rolls, and the 4 pops to the top of the set
+# (slot 1's spot), so the roller has a passer behind him.
+name = "horns"
+
+[[steps]]
+trigger = "start"
+actions = [
+    { do = "screen", role = 5, for = 1, side = "right" },
+    { do = "move", role = 4, to = [15.0, -24.0] },
+]
+
+[[steps]]
+trigger = { screen_set = 5 }
+actions = [{ do = "use_screen", role = 1 }]
+
+[[steps]]
+trigger = { screen_used = 5 }
+actions = [
+    { do = "roll", role = 5 },
+    { do = "pop", role = 4, to = { slot = 1 } },
+]

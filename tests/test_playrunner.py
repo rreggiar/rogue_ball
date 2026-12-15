@@ -3,9 +3,10 @@ from dataclasses import replace
 
 import pytest
 
-from rogue_ball.sim.commands import CallPlay, Pass, SetCoverage
+from rogue_ball.sim.commands import CallPlay, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.screens import BLINDSIDE_HOLD
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Coverage, Team
@@ -214,3 +215,14 @@ def test_a_screener_pick_that_does_not_fit_is_rejected(screeners):
     result = step(five_out_vs_man(), [CallPlay(Team.HOME, HIGH, screeners=screeners)],
                   random.Random(0))
     assert result.events[0].kind == "CommandRejected" and result.state.play is None
+
+
+@pytest.mark.parametrize("alignment", ["five out", "four out one in left"])
+@pytest.mark.parametrize("name", ["pick and pop", "horns"])
+def test_the_popper_ends_on_the_spot_the_set_gives_slot_1(name, alignment):
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 1, [SetAlignment(Team.HOME, alignment)])
+    state, events = _run(state, rng, 200, [CallPlay(Team.HOME, BOOK[name])])
+    assert [e.kind for e in events].count("PlayEnded") == 1
+    top = slot_spot(state, Team.HOME, 1)
+    assert state.player("home-4").position.distance_to(top) < 2.0
