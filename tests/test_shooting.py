@@ -182,6 +182,18 @@ def test_a_short_shot_leans_on_finishing_close_and_on_mid_range_farther_out(feet
         shot_odds(at, "home-1").probability  # average elsewhere: the zone's rate untouched
 
 
+def test_a_wide_open_shot_at_the_rim_almost_always_goes_in():
+    s = five_out_vs_man()
+    rim = s.basket
+    s = move(s, "home-1", Point(rim.x + 2.0, rim.y), heading=0.0)
+    s = move(s, "home-1", heading=s.player("home-1").position.angle_to(rim))
+    for i in range(1, 6):  # every defender back at half court
+        s = move(s, f"away-{i}", Point(court.HALF_LENGTH, 5.0 + 8 * i))
+    assert shot_odds(s, "home-1").probability >= 0.85
+    assert shot_odds(rate(s, "home-1", finishing=0.0), "home-1").probability >= 0.7
+    assert shot_odds(rate(s, "home-1", finishing=1.0), "home-1").probability >= 0.93
+
+
 def test_composure_shrinks_what_a_contest_costs():
     s = five_out_vs_man()
     holder = s.player("home-1").position

@@ -34,7 +34,7 @@ from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
 # Make rate for an uncontested, squared-up shot, by zone.
-OPEN_RATE = {"rim": 0.70, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 0.40}
+OPEN_RATE = {"rim": 0.86, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 0.40}
 RIM_WITHIN = 4.0  # feet: closer than this is a shot at the rim
 SHORT_WITHIN = 14.0  # feet: closer than this (and not at the rim) is a short shot
 DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
@@ -42,7 +42,7 @@ DEEP_PENALTY = 0.015
 MIN_RATE = 0.02
 MAX_RATE = 0.95
 SHOOTING_K = 0.6  # three at 0.40 open: 0.30 for the worst shooter, 0.54 for the best
-FINISHING_K = 0.4  # rim at 0.70 open: 0.57 ... 0.86
+FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 COMPOSURE_K = 0.5
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
