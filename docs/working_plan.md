@@ -127,7 +127,21 @@ Each step is small, has a test that runs, and ends with a commit.
 
    Moved to item 6: PnR coverages (hedge, drop, switch, ice) only mean something once screens exist, so they arrive with screens as more `SetDefense` options. Other zones (3-2, 1-3-1, box-and-one) are later entries in the scheme registry.
 5. **Turnovers and vision:** passing-lane steals and deflections, where a defender's vision cone and turn rate decide whether they react. Back-cuts follow from this.
+
+   Detailed steps (`feature/vision-turnovers`):
+
+   | # | step | test / verification |
+   |---|---|---|
+   | V1 | Vision: `sees(player, point)` with a cone of half-angle `VISION_HALF_ANGLE` (placeholder 60°). Facing policy: the on-ball defender faces his man; an off-ball man defender faces the bisector of ball and man ("pistols") when both fit in the cone, otherwise he watches the ball. Offense and zone defenders unchanged. | tests: cone edges; pistols when the spread fits; ball-watching when it doesn't |
+   | V2 | Memory: man defenders keep `man_seen`, the last place they saw their man; their target and facing use it, and it updates only while the man is in the cone. After `GLANCE_AFTER` (0.75 s) unseen the defender turns toward `man_seen` to look. | tests: a man moving behind a ball-watching defender is not tracked until the glance; once seen again, tracking resumes |
+   | V3 | Routes: `Player.route` (waypoints; on arrival the next one becomes the target). `Cut(player)` command: back-cut to a spot beside the rim, then back to the spot he left. Keys `q w e r t` = cut for 1–5. | tests: the route is followed and ends at the start spot; holder cannot cut; keymap |
+   | V4 | Lane reads and steals. At a pass, each defender who sees the passer and can reach a point on the pass line before the ball (reaction time + travel from rest, minus reach) jumps the lane (`intercept` target). A jumper who gets within reach of the ball rolls `STEAL_CHANCE`: a steal ends the possession (`PassStolen`), a miss (`StealMissed`) leaves him out of position. | tests: a skip pass over a sagging defender who sees it gets read; a pass behind a defender who doesn't see it never does; both roll outcomes; CLI counts turnovers; the averaged PPP band still holds |
+   | V5 | Options panel: a pass label adds "lane risk" when some defender could read it; one line for the cut keys. | tests: label appears for a risky skip, not for a safe swing |
+   | V6 | Visual check: a back-cut behind a ball-watching defender → open pass at the rim; a skip pass read and stolen. | screenshots + event log |
+
+   Deflections (loose balls) are left out: a failed steal is a whiff, not a tipped ball.
 6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR. PnR coverages (hedge, drop, switch, ice) arrive here as defensive calls, moved from item 4.
+6b. **Tuning pass (user's call, 2026-12-14):** after item 6, tune movement, behaviour and the options panel against play in the app before the player model.
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
 8. **Coach, playbook modifiers, team priorities.**
 9. **Roguelite meta-loop:** design deferred.
