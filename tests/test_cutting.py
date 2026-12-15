@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -110,3 +111,16 @@ def test_tapping_a_cut_key_twice_quickly_cuts_through():
     assert taps.read(SendCut(3), 2.0) == SendCut(3)  # too slow
     state = five_out_vs_man()
     assert action_to_command(state, SendCut(2, through=True), Team.HOME) == Cut("home-2", through=True)
+
+
+def test_a_cut_through_runs_under_the_rim_without_stopping():
+    state, rng = five_out_vs_man(), random.Random(0)
+    state = step(state, [Cut("home-2", through=True)], rng).state
+    speeds = []
+    while state.player("home-2").position.distance_to(state.basket) > CUT_STOP + 3:
+        state = step(state, [], rng).state
+    while state.player("home-2").position.distance_to(state.basket) < CUT_STOP + 3:
+        state = step(state, [], rng).state
+        v = state.player("home-2").velocity
+        speeds.append(math.hypot(v.x, v.y))
+    assert min(speeds) > 6.0

@@ -4,6 +4,11 @@ A player whose straight path to his target runs into an opponent's body steers f
 opponent's shoulder instead (the side he is already on), keeping his speed for the real
 target. Whether he gets by is then a race: the opponent's own steering may cut him off,
 and body contact (contact.py) stops him running through.
+
+A route's waypoints are run through, not stopped at: a player slows into a waypoint only
+as much as the turn there needs (`corner_speed`: none going straight on, to a stop for an
+about-face), and takes the next waypoint once within PASS_THROUGH of the current one, so a
+cut through the lane is one motion while a cut back out the way he came still stops.
 """
 
 import math
@@ -18,6 +23,7 @@ from rogue_ball.sim.transition import getting_back
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
 LOOKAHEAD = 8.0  # feet: opponents farther along the path than this are not avoided yet
 AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
+PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
 
 
 def _length(v: Point) -> float:
@@ -46,16 +52,29 @@ def detour(p: Player, opponents: tuple[Player, ...]) -> Point | None:
     return Point(blocker.position.x - uy * clear * away, blocker.position.y + ux * clear * away)
 
 
+def corner_speed(p: Player) -> float:
+    """The speed p can carry through his target onto the next leg of his route: his top
+    speed scaled by how little he turns there (cosine of the turn; 0 past a right angle)."""
+    if not p.route:
+        return 0.0
+    ax, ay = p.target.x - p.position.x, p.target.y - p.position.y
+    bx, by = p.route[0].x - p.target.x, p.route[0].y - p.target.y
+    a, b = math.hypot(ax, ay), math.hypot(bx, by)
+    if a == 0 or b == 0:
+        return 0.0
+    return p.max_speed * max(0.0, (ax * bx + ay * by) / (a * b))
+
+
 def steer(p: Player, dt: float, aim: Point | None = None) -> tuple[Point, Point]:
     """Next (position, velocity): head for the target (via `aim`, if going around someone),
-    slowing so as to stop on the target."""
+    slowing for his route's next turn, or to stop at its end."""
     dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
     dist = math.hypot(dx, dy)
     max_dv = p.acceleration * dt
     if dist <= ARRIVE_EPS and _length(p.velocity) <= max_dv:
         return p.target, Point(0.0, 0.0)
     # fastest speed from which the player can still brake to a stop within `dist`
-    speed = min(p.max_speed, math.sqrt(2 * p.acceleration * dist))
+    speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
     if aim is not None:
         dx, dy = aim.x - p.position.x, aim.y - p.position.y
         dist = math.hypot(dx, dy)
@@ -95,7 +114,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
         mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)))
         p = replace(p, position=pos, velocity=vel)
-        if p.route and pos == p.target:
+        if p.route and pos.distance_to(p.target) <= PASS_THROUGH:
             p = replace(p, target=p.route[0], route=p.route[1:])
         elif p.rolling and pos == p.target:
             p = replace(p, rolling=False)
