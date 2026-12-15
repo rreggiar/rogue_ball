@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 rogue-ball = "rogue_ball:main"
+rogue-ball-sim = "rogue_ball.cli:main"
 
 [build-system]
 requires = ["hatchling"]
