@@ -9,7 +9,7 @@ from rogue_ball import court
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
-from rogue_ball.sim.glass import CRASH_DEPTH, FOLLOW_WITHIN, back_spot, send_to_glass
+from rogue_ball.sim.glass import BACK_SPOTS, CRASH_DEPTH, FOLLOW_WITHIN, back_spot, send_to_glass
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.state import BallLoose, BallShot, Glass, GlassCalls, Team
@@ -38,13 +38,27 @@ def test_the_glass_call_is_a_team_call_that_lasts():
     assert result.events[0] == GlassSet(1, "away", "get back")
 
 
-def test_crashers_head_in_and_safeties_get_back_on_the_release():
-    state = shot_up(Glass.CRASH)  # the shooter, home-1, is the deepest man
-    others = [p for p in by_distance(state) if p.id != "home-1"]
-    sent = send_to_glass(state)
-    for p in [state.player("home-1"), *others[:3]]:  # the shooter and the 3 nearest crash
-        assert abs(sent.player(p.id).target.distance_to(RIM) - CRASH_DEPTH) < 1e-9
-    assert sent.player(others[3].id).target == back_spot(Team.HOME, 0)
+def _roles(sent):
+    """Each home player's role from his target: crash (near the rim) or back (a safety spot)."""
+    backs = {back_spot(Team.HOME, n) for n in range(len(BACK_SPOTS))}
+    return {p.id: "crash" if p.target.distance_to(RIM) <= CRASH_DEPTH + 1e-9
+            else "back" if p.target in backs else "hold" for p in sent.team(Team.HOME)}
+
+
+def test_crash_sends_all_five_in():
+    assert set(_roles(send_to_glass(shot_up(Glass.CRASH))).values()) == {"crash"}
+
+
+def test_get_back_sends_all_five_back_each_to_his_own_spot():
+    sent = send_to_glass(shot_up(Glass.BACK))
+    assert set(_roles(sent).values()) == {"back"}
+    assert len({p.target for p in sent.team(Team.HOME)}) == 5
+
+
+def test_balance_sends_the_bigs_in_and_everyone_else_back():
+    roles = _roles(send_to_glass(shot_up(Glass.BALANCE)))  # home-1 shoots a three
+    assert roles == {"home-1": "back", "home-2": "back", "home-3": "back",
+                     "home-4": "crash", "home-5": "crash"}
 
 
 def _shooter_inside(glass: Glass, feet: float = 6.0):
@@ -57,8 +71,7 @@ def _shooter_inside(glass: Glass, feet: float = 6.0):
 
 
 def test_get_back_sends_the_shooter_back_even_from_under_the_rim():
-    sent = send_to_glass(_shooter_inside(Glass.BACK))
-    assert sent.player("home-1").target in {back_spot(Team.HOME, n) for n in range(4)}
+    assert _roles(send_to_glass(_shooter_inside(Glass.BACK)))["home-1"] == "back"
 
 
 def test_balance_leaves_a_shooter_under_the_rim_to_follow_his_shot():
@@ -66,7 +79,8 @@ def test_balance_leaves_a_shooter_under_the_rim_to_follow_his_shot():
     assert send_to_glass(state).player("home-1").target.distance_to(RIM) <= CRASH_DEPTH
 
 
-@pytest.mark.parametrize("glass, chases", [(Glass.BACK, False), (Glass.CRASH, True)])
+@pytest.mark.parametrize("glass, chases", [(Glass.BACK, False), (Glass.CRASH, True),
+                                           (Glass.BALANCE, True)])
 def test_the_shooter_chases_the_carom_only_if_the_call_says_so(glass, chases):
     state = _shooter_inside(glass)
     landing = court.Point(RIM.x + 8.0, RIM.y + 3.0)  # right by him
@@ -75,12 +89,12 @@ def test_the_shooter_chases_the_carom_only_if_the_call_says_so(glass, chases):
     assert (after.player("home-1").target == landing) is chases
 
 
-def test_get_back_sends_four_to_their_own_end_and_nobody_in():
+def test_get_back_sends_five_to_their_own_end_and_nobody_in():
     state = shot_up(Glass.BACK)
     sent = send_to_glass(state)
     own = court.RIGHT_RIM
     back = [p for p in sent.team(Team.HOME) if p.target.distance_to(own) < court.HALF_LENGTH]
-    assert len(back) == 4
+    assert len(back) == 5
     assert all(p.target.distance_to(RIM) > CRASH_DEPTH for p in sent.team(Team.HOME))
 
 
@@ -136,7 +150,7 @@ def test_crashing_wins_more_boards_and_leaves_fewer_back():
 def test_balance_sends_a_mid_range_shooter_back_even_from_nearest_the_rim():
     state = _shooter_inside(Glass.BALANCE, feet=16.0)  # still nearer than any teammate
     assert by_distance(state)[0].id == "home-1"
-    assert send_to_glass(state).player("home-1").target in {back_spot(Team.HOME, n) for n in range(4)}
+    assert _roles(send_to_glass(state))["home-1"] == "back"
 
 
 def test_a_mid_range_shooter_on_balance_leaves_the_carom_to_others():
@@ -148,3 +162,11 @@ def test_a_mid_range_shooter_on_balance_leaves_the_carom_to_others():
 
 def test_a_shooter_may_follow_only_a_short_shot_or_closer():
     assert FOLLOW_WITHIN == SHORT_WITHIN
+
+
+def test_on_get_back_nobody_chases_the_carom():
+    state = _shooter_inside(Glass.BACK)
+    landing = court.Point(RIM.x + 8.0, RIM.y + 3.0)
+    state = replace(state, ball=BallLoose(RIM, landing, state.tick, state.tick + 10, "home-1", 6.0))
+    after = step(state, [], random.Random(0)).state
+    assert all(p.target != landing for p in after.team(Team.HOME))

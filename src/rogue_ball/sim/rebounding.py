@@ -71,14 +71,17 @@ def grab_distance(p: Player, spot: Point) -> float:
 
 def crashers(state: GameState, spot: Point) -> set[str]:
     """Who goes for the ball: everyone near it, and each team's nearest player; never the
-    shooting team's safeties, who are getting back (sim/glass.py)."""
+    shooting team's safeties, who are getting back (sim/glass.py), so a team all getting
+    back sends nobody."""
     back = set() if not isinstance(state.ball, BallLoose) else \
         {p.id for p in glass_roles(state, state.ball.shooter, state.ball.shot_distance)[1]}
     free = [p for p in state.players if p.id not in back]
     near = {p.id for p in free if p.position.distance_to(spot) <= CRASH_RANGE}
     for team in (state.offense, state.offense.opponent):
-        near.add(min((p for p in free if p.team is team),
-                     key=lambda p: p.position.distance_to(spot)).id)
+        nearest = min((p for p in free if p.team is team),
+                      key=lambda p: p.position.distance_to(spot), default=None)
+        if nearest is not None:
+            near.add(nearest.id)
     return near
 
 

@@ -204,9 +204,6 @@ class Glass(StrEnum):
     BACK = "get back"
 
 
-# (crashers, safeties) sent on the release: nearest the rim crash, farthest get back
-GLASS_SENDS = {Glass.CRASH: (4, 1), Glass.BALANCE: (2, 2), Glass.BACK: (0, 4)}
-
 
 @dataclass(frozen=True)
 class GlassCalls:
