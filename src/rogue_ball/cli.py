@@ -17,7 +17,7 @@ from rogue_ball.sim.events import (
     ShotMade,
     ShotTaken,
 )
-from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.setup import five_out_vs_man, roster_lines, with_sampled_profiles
 from rogue_ball.sim.state import Coverage, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -55,10 +55,15 @@ def coverage_faced(state: GameState, shooter: str) -> Coverage:
     return state.calls.coverage(state.player(shooter).team.opponent)
 
 
-def simulate(seed: int, ticks: int, out: Path) -> Summary:
-    """Run `ticks` steps from the opening setup, both teams on autopilot."""
+def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -> Summary:
+    """Run `ticks` steps from the opening setup, both teams on autopilot. With a roster
+    seed every player gets sampled ratings; without one everyone is league average."""
     rng = random.Random(seed)
     state = five_out_vs_man()
+    if roster_seed is not None:
+        state = with_sampled_profiles(state, random.Random(roster_seed))
+        for line in roster_lines(state):
+            log.info("roster: %s", line)
     coaches = [*(DefensiveCoach(team) for team in Team), *(OffensiveCoach(team) for team in Team)]
     events: Counter = Counter()
     possessions: Counter = Counter({state.offense: 1})
@@ -107,9 +112,10 @@ def run(argv: list[str] | None = None) -> Summary:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--ticks", type=int, default=600 * TICK_HZ, help="default: 10 minutes")
     parser.add_argument("--out", type=Path, default=Path("runs/sim.jsonl"))
+    parser.add_argument("--roster-seed", type=int, help="sample player ratings from this seed")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    summary = simulate(args.seed, args.ticks, args.out)
+    summary = simulate(args.seed, args.ticks, args.out, args.roster_seed)
     for team in Team:
         log.info("%s: %d pts, %d possessions, %.3f pts/poss, %d turnovers", team,
                  summary.state.score[team], summary.possessions[team],

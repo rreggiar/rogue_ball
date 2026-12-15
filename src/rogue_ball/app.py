@@ -38,7 +38,7 @@ from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
-from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.setup import five_out_vs_man, roster_lines, with_sampled_profiles
 from rogue_ball.sim.state import Team
 from rogue_ball.sim.step import DT, step
 
@@ -53,6 +53,8 @@ log = logging.getLogger("rogue_ball.app")
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--roster-seed", type=int,
+                        help="seed for the sampled player ratings (default: --seed)")
     parser.add_argument("--log", type=Path, default=Path("runs/play.jsonl"))
     parser.add_argument("--screenshot", type=Path, help="save one frame after ~1 s and exit")
     args = parser.parse_args(argv)
@@ -66,14 +68,17 @@ def main(argv: list[str] | None = None) -> None:
     sim_clock = FixedStepClock(step_seconds=DT)
 
     rng = random.Random(args.seed)
-    state = prev = five_out_vs_man()
+    roster_seed = args.seed if args.roster_seed is None else args.roster_seed
+    state = prev = with_sampled_profiles(five_out_vs_man(), random.Random(roster_seed))
     camera = Camera(look_at(state))
     pending: list[Command] = []
     search: PlaySearch | AlignmentSearch | None = None
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
-    log.info("seed=%d event log -> %s", args.seed, args.log)
+    log.info("seed=%d roster seed=%d event log -> %s", args.seed, roster_seed, args.log)
+    for line in roster_lines(state):
+        log.info("roster: %s", line)
 
     frames = 0
     with args.log.open("w") as f:

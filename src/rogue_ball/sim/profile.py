@@ -12,9 +12,11 @@ even, e**k at the extremes.
 """
 
 import math
-from dataclasses import dataclass
+import random
+from dataclasses import dataclass, fields
 
 AVERAGE = 0.5
+RATING_SD = 0.15  # spread of sampled ratings: about 1 in 20 players is above 0.8 in a given rating
 
 
 @dataclass(frozen=True)
@@ -44,3 +46,10 @@ def edge(a: float, b: float, k: float) -> float:
 def tilt(rating: float, k: float) -> float:
     """Odds multiplier for one rating against the league average: 1.0 at AVERAGE."""
     return edge(rating, AVERAGE, k)
+
+
+def sample_profile(rng: random.Random) -> Profile:
+    """Every rating drawn independently from a normal around the league average, clipped to
+    0..1. A placeholder until item 7 samples correlated ratings from real players."""
+    return Profile(**{f.name: min(1.0, max(0.0, rng.gauss(AVERAGE, RATING_SD)))
+                      for f in fields(Profile)})

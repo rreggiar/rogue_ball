@@ -495,3 +495,13 @@ containment effect was a flat rule. The user's rules:
     The press now forces 4× the strips. It is beaten twice as often and concedes slightly more advantages: a real risk / reward call. Get back remains the counter to push. Time to cross does not move (a 1 s bin; finer timing is unmeasured).
   - **Watch:** all profiles are 0.5, so only builds create mismatches today. The duel can't tell a press trap from a single pickup. Strips are counted per crossing, so the strip rate is slightly overstated.
   - 348 tests pass, ruff clean.
+- 2026-12-15 — Sampled ratings (`feature/sampled-ratings`, from `feature/player-profiles`; user request: "quickly make the ratings sample from a normal dist, make that playable").
+  - `sample_profile`: each rating is N(0.5, 0.15), clipped to 0..1, drawn independently. A placeholder until item 7 adds correlated ratings.
+  - `with_sampled_profiles(state, rng)`. The app samples by default (`--roster-seed`, default `--seed`; its own rng, so the game rng is untouched). The CLI samples only with `--roster-seed`, so tests and the earlier measurements stay on average players.
+  - Each player's ratings are logged at the start.
+  - The drive line now reads "drive at N: beat X%, strip Y%": per-duel odds against the nearest defender.
+  - **Spec change:** test_options' start-of-possession test checks the drive label.
+  - Real runs:
+    - app, seed 3: the panel shows "drive at 1: beat 6%, strip 1%";
+    - CLI, seed 3 / roster 3: 54 possessions, 10 beaten on ball.
+  - 352 tests pass.

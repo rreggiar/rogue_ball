@@ -30,6 +30,7 @@ def test_start_of_possession_lists_shoot_drive_and_four_passes():
     assert [o.key for o in options] == ["s", "d", "2", "3", "4", "5", "w/e/r/t"]
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
+    assert options[1].label == "drive at 1: beat 10%, strip 2%"
     assert options[2].label.startswith("pass to 2: defender ")
     assert options[-1].label == "back-cut 2/3/4/5"
 
@@ -110,3 +111,16 @@ def test_inbounding_lists_only_the_throw_ins():
     assert [o.key for o in options] == ["1", "2", "3", "5"]
     assert options[0].label.startswith("inbound to 1: defender ")
     assert on_ball_options(state, DEFAULT_KEYMAP, Team.AWAY) == []
+
+
+def test_the_drive_line_shows_a_mismatch():
+    """A slow big switched onto the handler: the drive line's beat odds go up."""
+    state = five_out_vs_man()
+    big, guard = state.player("away-5"), state.player("away-1")
+    state = replace(state, players=tuple(
+        replace(big, position=guard.position) if p.id == "away-5" else
+        replace(guard, position=big.position) if p.id == "away-1" else p
+        for p in state.players))
+    drive = on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)[1].label
+    assert drive.startswith("drive at 5: beat ")
+    assert int(drive.split("beat ")[1].split("%")[0]) > 10

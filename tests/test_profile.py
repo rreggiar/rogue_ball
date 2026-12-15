@@ -1,7 +1,10 @@
 import math
+import random
+import statistics
+from dataclasses import fields
 
-from rogue_ball.sim.profile import AVERAGE, Profile, edge, tilt
-from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.profile import AVERAGE, Profile, edge, sample_profile, tilt
+from rogue_ball.sim.setup import five_out_vs_man, roster_lines, with_sampled_profiles
 
 
 def test_every_rating_starts_at_the_league_average():
@@ -17,3 +20,26 @@ def test_a_rating_edge_moves_the_odds_symmetrically():
     assert edge(1.0, 0.0, 1.0) == math.e
     assert math.isclose(edge(0.8, 0.3, 1.5) * edge(0.3, 0.8, 1.5), 1.0)
     assert tilt(1.0, 2.0) > 1.0 > tilt(0.0, 2.0)
+
+
+def test_sampled_profiles_spread_around_the_average_within_bounds():
+    profiles = [sample_profile(random.Random(k)) for k in range(400)]
+    values = [getattr(p, f.name) for p in profiles for f in fields(Profile)]
+    assert all(0.0 <= v <= 1.0 for v in values)
+    assert abs(sum(values) / len(values) - AVERAGE) < 0.01
+    assert 0.12 < statistics.pstdev(values) < 0.16
+
+
+def test_a_roster_seed_gives_one_roster():
+    state = five_out_vs_man()
+    a = with_sampled_profiles(state, random.Random(7))
+    b = with_sampled_profiles(state, random.Random(7))
+    assert a.players == b.players
+    assert len({p.profile for p in a.players}) == len(a.players)
+
+
+def test_roster_lines_name_each_player_and_his_ratings():
+    lines = roster_lines(with_sampled_profiles(five_out_vs_man(), random.Random(1)))
+    assert len(lines) == 10
+    assert lines[0].startswith("home-1 handle=0.")
+    assert "motor=" in lines[-1]

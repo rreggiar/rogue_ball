@@ -1,12 +1,14 @@
 """Initial formations."""
 
 import math
-from dataclasses import dataclass
+import random
+from dataclasses import dataclass, replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT
 from rogue_ball.sim.defense import man_target
+from rogue_ball.sim.profile import sample_profile
 from rogue_ball.sim.state import BallHeld, Body, GameState, Player, Team
 
 STILL = Point(0.0, 0.0)
@@ -71,3 +73,15 @@ def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
                                assignment=f"{offense}-{i}"))
     return GameState(tick=0, players=tuple(players), ball=BallHeld(f"{offense}-1"),
                      offense=offense, basket=basket)
+
+
+def with_sampled_profiles(state: GameState, rng: random.Random) -> GameState:
+    """Give every player a sampled profile (in player order, so a seed gives one roster)."""
+    return replace(state, players=tuple(replace(p, profile=sample_profile(rng))
+                                        for p in state.players))
+
+
+def roster_lines(state: GameState) -> list[str]:
+    """One line per player: id, then his ratings, for the log at the start of a game."""
+    return [p.id + " " + " ".join(f"{k}={v:.2f}" for k, v in vars(p.profile).items())
+            for p in state.players]

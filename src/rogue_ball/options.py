@@ -2,7 +2,8 @@
 
 Labels take their key from the keymap, so rebinding a key changes what the panel shows.
 An action with no key bound is left out. A pass a defender would jump is marked
-"lane risk" (the same read the sim makes when the ball is thrown).
+"lane risk" (the same read the sim makes when the ball is thrown). The drive line shows the
+on-ball duel odds against the nearest defender (sim/onball.py), so a mismatch is visible.
 """
 
 from dataclasses import dataclass
@@ -41,6 +42,7 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.onball import duel_odds
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
@@ -79,6 +81,16 @@ def _pass_choice(state: GameState, passer: str, mate: str, verb: str) -> tuple[A
     return PassTo(slot), label
 
 
+def _drive_label(state: GameState, holder_id: str) -> str:
+    """'drive at 5: beat 34%, strip 2%': per-duel odds against the nearest defender."""
+    holder = state.player(holder_id)
+    defender = min(state.team(holder.team.opponent),
+                   key=lambda d: d.position.distance_to(holder.position))
+    odds = duel_odds(defender, holder)
+    return (f"drive at {defender.id.split('-')[1]}: "
+            f"beat {odds.beaten:.0%}, strip {odds.strip:.0%}")
+
+
 def _keyed(keymap: dict[str, Action], choices: list[tuple[Action, str]]) -> list[Option]:
     keyed = ((key_for(keymap, action), label) for action, label in choices)
     return [Option(key, label) for key, label in keyed if key is not None]
@@ -101,7 +113,7 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     shown = [Option("", f"numbers: {read[0]} on {read[1]}")] if read is not None else []
     choices: list[tuple[Action, str]] = [
         (TakeShot(), f"shoot: {odds.zone} {odds.probability:.0%}"),
-        (AttackRim(), "drive to the rim"),
+        (AttackRim(), _drive_label(state, holder.id)),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
     outlet = outlet_man(user_team) if wants_outlet(state) else None
