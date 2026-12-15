@@ -20,6 +20,7 @@ import logging
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.alignments import hand
 from rogue_ball.sim.commands import CallPlay
 from rogue_ball.sim.driving import CUT_STOP, drive_target
 from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded, PlayStepped
@@ -50,7 +51,7 @@ def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
             state = end_screen(state, p.id)
     chosen = dict(zip(roles, cmd.screeners, strict=False))
     running = RunningPlay(cmd.play, index=0, step_tick=state.tick,
-                          cast=cast(state, chosen))
+                          cast=cast(state, chosen), hand=hand(state.alignment[cmd.team]))
     log.debug("%s cast %s", cmd.play.name, running.cast)
     return replace(state, play=running), PlayCalled(state.tick, str(cmd.team), cmd.play.name)
 
@@ -109,12 +110,18 @@ def _set(state: GameState, pid: str, **changes) -> GameState:
                                         for p in state.players))
 
 
+MIRRORED_SIDE = {"left": "right", "right": "left", "behind": "behind"}
+
+
 def _apply(state: GameState, action: PlayAction) -> GameState:
+    """Carry out one play action; a mirrored play swaps its screen sides and spots."""
+    mirrored = state.play.hand < 0
     pid = _role_id(state, action.role)
     me = state.player(pid)
     if action.do == "screen":
         return _set(state, pid, screen_for=_role_id(state, action.screen_for),
-                    screen_side=action.side, screen_set=False, route=())
+                    screen_side=MIRRORED_SIDE[action.side] if mirrored else action.side,
+                    screen_set=False, route=())
     if action.do == "use_screen":
         screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set]
         if not screeners:
@@ -130,7 +137,9 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     if action.do == "roll":
         return _set(state, pid, target=drive_target(me.position, state.basket, CUT_STOP),
                     route=(), rolling=True)
-    return _set(state, pid, target=spot_from_rim(state.basket, *action.to), route=())
+    distance, angle = action.to
+    return _set(state, pid, target=spot_from_rim(state.basket, distance,
+                                                 -angle if mirrored else angle), route=())
 
 
 def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:

@@ -3,7 +3,7 @@ import random
 import pytest
 
 from rogue_ball import court
-from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT
+from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT, hand
 from rogue_ball.sim.commands import CallPlay, SetAlignment
 from rogue_ball.sim.events import AlignmentSet, CommandRejected
 from rogue_ball.sim.plays import load_playbook
@@ -90,3 +90,32 @@ def test_the_alignment_survives_possessions():
     assert state.alignment[Team.HOME] == "overload"
     block = spot_from_rim(BASKETS[Team.HOME], *ALIGNMENTS["overload"][4])
     assert state.player("home-5").target == block
+
+
+def test_a_left_set_mirrors_its_right_set_and_only_strong_side_sets_get_one():
+    assert ALIGNMENTS["overload left"] == tuple((d, -a) for d, a in ALIGNMENTS["overload"])
+    assert "five out left" not in ALIGNMENTS and "horns left" not in ALIGNMENTS
+    assert hand("overload left") == -1 and hand("overload") == hand("five out") == 1
+
+
+@pytest.mark.parametrize("team", list(Team))
+def test_a_right_set_stands_on_the_attackers_right_at_either_end(team):
+    rim = BASKETS[team]
+    toward_center = 1.0 if rim.x < court.HALF_LENGTH else -1.0
+    # facing the rim, the attacker's right is +y at the left rim and -y at the right one
+    for name in ("overload", "overload left"):
+        block = spot_from_rim(rim, *ALIGNMENTS[name][4])
+        assert (block.y - rim.y) * toward_center * hand(name) > 0, (team, name)
+
+
+@pytest.mark.parametrize(("alignment", "side", "hand_"),
+                         [("overload", "right", 1), ("overload left", "left", -1)])
+def test_a_play_runs_on_the_hand_of_the_set_it_is_called_from(alignment, side, hand_):
+    state = five_out_vs_man(Team.HOME)
+    state, _ = call(state, SetAlignment(Team.HOME, alignment))
+    spain = load_playbook()["spain pick and roll"]
+    state, _ = call(state, CallPlay(Team.HOME, spain, ("home-5", "home-2")))
+    assert state.play.hand == hand_
+    assert state.player("home-5").screen_side == side
+    distance, angle = spain.steps[0].actions[1].to
+    assert state.player("home-2").target == spot_from_rim(state.basket, distance, hand_ * angle)

@@ -33,7 +33,7 @@ def test_typing_narrows_and_enter_takes_the_top_match():
 def test_a_name_containing_the_text_matches_after_those_starting_with_it():
     title, rows = search_panel(typed("four"), NAMES, DEFAULT_ALIGNMENT)
     labels = [r.label for r in rows]
-    assert labels[:3] == ["four out one in", "one four high", "one four low"]
+    assert labels[:3] == ["four out one in", "four out one in left", "one four high"]
     assert title == "alignment: four_"
 
 
