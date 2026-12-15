@@ -6,13 +6,16 @@ from rogue_ball.sim.events import (
     CutStarted,
     DefenseSet,
     DriveStarted,
+    LaneJumped,
     PassCaught,
     PassStarted,
+    PassStolen,
     PossessionStarted,
     Rebound,
     ShotMade,
     ShotMissed,
     ShotTaken,
+    StealMissed,
 )
 
 
@@ -25,6 +28,9 @@ def test_game_clock():
     (PassStarted(20, "home-1", "home-3", 24.0, 34), "00:01  home 1 passes to home 3"),
     (DriveStarted(20, "home-1", 8.2, 25.0), "00:01  home 1 drives"),
     (CutStarted(20, "home-4"), "00:01  home 4 cuts backdoor"),
+    (LaneJumped(20, "away-2"), "00:01  away 2 jumps the lane"),
+    (PassStolen(20, "away-2", "home-1"), "00:01  away 2 steals it from home 1"),
+    (StealMissed(20, "away-2"), "00:01  away 2 can't get a hand on it"),
     (ShotMade(20, "away-2", 3, 3, 5), "00:01  away 2 scores 3: home 3, away 5"),
     (ShotMissed(20, "home-4"), "00:01  home 4 misses"),
     (Rebound(20, "away-5", False), "00:01  defensive rebound, away 5"),

@@ -10,12 +10,15 @@ from rogue_ball.sim.events import (
     DefenseSet,
     DriveStarted,
     Event,
+    LaneJumped,
     PassStarted,
+    PassStolen,
     PossessionStarted,
     Rebound,
     ShotMade,
     ShotMissed,
     ShotTaken,
+    StealMissed,
 )
 from rogue_ball.sim.step import TICK_HZ
 
@@ -39,6 +42,12 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.player)} drives"
         case CutStarted():
             text = f"{who(event.player)} cuts backdoor"
+        case LaneJumped():
+            text = f"{who(event.defender)} jumps the lane"
+        case PassStolen():
+            text = f"{who(event.defender)} steals it from {who(event.passer)}"
+        case StealMissed():
+            text = f"{who(event.defender)} can't get a hand on it"
         case ShotTaken():
             text = (f"{who(event.shooter)} shoots: {event.zone}, {event.distance:.0f} ft, "
                     f"{event.probability:.0%}")

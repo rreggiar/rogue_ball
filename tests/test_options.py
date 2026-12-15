@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from rogue_ball.input import DEFAULT_KEYMAP, PassTo, TogglePause
 from rogue_ball.options import command_label, defense_options, hint_line, on_ball_options
-from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
+from rogue_ball.sim.commands import Cut, Drive, Pass, SetDefense, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Scheme, Team
 from rogue_ball.sim.step import step
@@ -11,10 +11,17 @@ from rogue_ball.sim.step import step
 
 def test_start_of_possession_lists_shoot_drive_and_four_passes():
     options = on_ball_options(five_out_vs_man(), DEFAULT_KEYMAP, Team.HOME)
-    assert [o.key for o in options] == ["s", "d", "2", "3", "4", "5"]
+    assert [o.key for o in options] == ["s", "d", "2", "3", "4", "5", "w/e/r/t"]
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
     assert options[2].label.startswith("pass to 2: defender ")
+    assert options[-1].label == "back-cut 2/3/4/5"
+
+
+def test_lane_risk_marks_skips_over_a_sagging_wing_not_swings():
+    labels = {o.key: o.label for o in on_ball_options(five_out_vs_man(), DEFAULT_KEYMAP, Team.HOME)}
+    assert labels["4"].endswith(", lane risk") and labels["5"].endswith(", lane risk")
+    assert "lane risk" not in labels["2"] and "lane risk" not in labels["3"]
 
 
 def test_rebinding_changes_the_panel():
@@ -40,6 +47,7 @@ def test_command_labels():
     assert command_label(Pass("home-1", "home-3")) == "pass to 3"
     assert command_label(Shoot("home-1")) == "shoot"
     assert command_label(Drive("home-1")) == "drive"
+    assert command_label(Cut("home-3")) == "cut 3"
 
 
 def test_defense_panel_only_on_defense_and_marks_the_call():
