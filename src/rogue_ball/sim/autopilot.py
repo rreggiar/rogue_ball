@@ -62,6 +62,7 @@ from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
+    BallLoose,
     BallOut,
     BallShot,
     BreakDefense,
@@ -193,7 +194,7 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 
 
 # The coaches' families of calls, as the scout records them.
-ALIGNMENT, PACE, PLAY = "alignment", "pace", "play"  # on offense
+ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
 NO_PLAY = "no play"  # the play family's option of calling none
 PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.49 / spread of true option values 0.08)**2
@@ -203,10 +204,12 @@ LEARN_K = 40.0  # weight multiplier e**(k x edge in expected points per possessi
 @dataclass
 class Tally:
     """One family's record in this game: for each option, the possessions played with it
-    in force and the expected points they yielded."""
+    in force and the expected points they yielded. `prior` is the possessions the team's
+    mean counts for in each option's (`lean`)."""
 
     possessions: Counter = field(default_factory=Counter)
     points: Counter = field(default_factory=Counter)
+    prior: float = PRIOR_POSSESSIONS
 
     def add(self, option, points: float) -> None:
         self.possessions[option] += 1
@@ -215,7 +218,7 @@ class Tally:
     def lean(self, weights: dict, sign: float = 1.0, key=lambda option: option) -> dict:
         """`weights` (the prior: roster fit, coach tendency) times
         e**(sign x LEARN_K x (the option's mean - the team's mean)). Each option's mean is
-        shrunk toward the team's by PRIOR_POSSESSIONS, so a short record leans little and
+        shrunk toward the team's by `prior` possessions, so a short record leans little and
         an untried option not at all. The team's mean is the plain mean of the record: only
         differences between options lean, never the team's level (shrinking the team's mean
         toward a league mean would make every option's edge grow with its use, and so lean
@@ -228,13 +231,18 @@ class Tally:
         leaned = {}
         for option, weight in weights.items():
             k = key(option)
-            mean = (PRIOR_POSSESSIONS * team + self.points[k]) \
-                / (PRIOR_POSSESSIONS + self.possessions[k])
+            mean = (self.prior * team + self.points[k]) / (self.prior + self.possessions[k])
             leaned[option] = weight * math.exp(sign * LEARN_K * (mean - team))
         return leaned
 
 
-OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY)
+OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY, GLASS)
+
+
+def glass_tally() -> Tally:
+    """The glass record: a net of two possessions, with about twice the variance of one
+    (measured sd 0.73 against 0.49), so twice the prior possessions."""
+    return Tally(prior=2 * PRIOR_POSSESSIONS)
 
 
 @dataclass
@@ -249,13 +257,21 @@ class Scout:
     (measured: sd 0.49 per possession against 1.25 for points). The calls in force are read
     from the state when the possession ends; the play is the one run in it, or NO_PLAY if
     the ball was brought up without one.
+
+    The glass call pays on one end and costs on the other: an own possession with a missed
+    shot is filed under the glass call in force at its first miss, valued at its expected
+    points minus those of the other team's next possession (offensive boards won against
+    transition points allowed). Possessions without a miss never brought the glass into play.
     """
 
     team: Team
-    tallies: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))
+    tallies: dict[str, Tally] = field(
+        default_factory=lambda: defaultdict(Tally, {GLASS: glass_tally()}))
     last: GameState | None = None
     expected: float = 0.0  # expected points so far in the current possession
     play: str | None = None  # the play run in the current possession, if any
+    missed_with: Glass | None = None  # the glass call at the first miss of an own possession
+    glass_owed: tuple[Glass, float] | None = None  # (call, own expected points) to net
 
     def watch(self, state: GameState) -> None:
         """See one more tick; call with every state, in order."""
@@ -265,6 +281,9 @@ class Scout:
         ball = state.ball
         if isinstance(ball, BallShot) and ball.launch_tick == state.tick:
             self.expected += shot_odds(before, ball.shooter).probability * ball.points
+        if (isinstance(ball, BallLoose) and not isinstance(before.ball, BallLoose)
+                and state.offense is self.team and self.missed_with is None):
+            self.missed_with = state.glass[self.team]
         if state.possession != before.possession:
             self._close(before)
         if state.offense is self.team:
@@ -287,7 +306,19 @@ class Scout:
                 self.tallies[family].add(option, self.expected)
         log.debug("%s scout: possession %d (%s) yielded %.2f with %s", self.team,
                   state.possession, state.offense, self.expected, options)
-        self.expected, self.play = 0.0, None
+        self._net_glass(state)
+        self.expected, self.play, self.missed_with = 0.0, None, None
+
+    def _net_glass(self, state: GameState) -> None:
+        """Owe the glass call an own possession with a miss; pay it with the next one."""
+        if state.offense is self.team:
+            owed = None if self.missed_with is None else (self.missed_with, self.expected)
+            self.glass_owed = owed
+        elif self.glass_owed is not None:
+            glass, own = self.glass_owed
+            self.tallies[GLASS].add(glass, own - self.expected)
+            log.debug("%s scout: %s netted %.2f", self.team, glass, own - self.expected)
+            self.glass_owed = None
 
     def lean(self, family: str, weights: dict, key=lambda option: option) -> dict:
         """`weights` leaned by the family's record (`Tally.lean`): toward more points on
@@ -330,7 +361,8 @@ class OffensiveCoach:
             return []
         self.last_possession = state.possession
         calls: list[Command] = []
-        glass = _pick(glass_lean(self.glass_weights, state.team(self.team)), rng)
+        glass = _pick(_lean(self.scout, GLASS, glass_lean(self.glass_weights,
+                                                          state.team(self.team))), rng)
         if glass is not state.glass[self.team]:
             calls.append(SetGlass(self.team, glass))
         half_court = {p.name: p for p in self.playbook.values() if not p.transition}
