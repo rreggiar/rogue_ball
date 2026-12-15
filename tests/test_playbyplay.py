@@ -65,5 +65,10 @@ def test_shot_line_shows_odds_but_not_the_result():
     assert line == "00:01  home 1 shoots: three, 25 ft, 31%"
 
 
+def test_a_dunk_is_called_a_dunk():
+    line = describe(ShotTaken(20, "home-5", "rim", 2.0, 9.0, 0.0, 0.98, True, 30, dunk=True))
+    assert line == "00:01  home 5 goes up for the dunk: 2 ft, 98%"
+
+
 def test_catches_are_skipped():
     assert describe(PassCaught(20, "home-1", "home-3")) is None

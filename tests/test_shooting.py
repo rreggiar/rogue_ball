@@ -1,6 +1,7 @@
 import math
 import random
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 
@@ -192,6 +193,48 @@ def test_a_wide_open_shot_at_the_rim_almost_always_goes_in():
     assert shot_odds(s, "home-1").probability >= 0.85
     assert shot_odds(rate(s, "home-1", finishing=0.0), "home-1").probability >= 0.7
     assert shot_odds(rate(s, "home-1", finishing=1.0), "home-1").probability >= 0.93
+
+
+def _alone_at(feet, shooter="home-1", body=None):
+    """The shooter `feet` out in front of the rim, squared up, every defender at half court."""
+    s = five_out_vs_man()
+    rim = s.basket
+    s = move(s, shooter, Point(rim.x + feet, rim.y))
+    s = move(s, shooter, heading=s.player(shooter).position.angle_to(rim))
+    for i in range(1, 6):
+        s = move(s, f"away-{i}", Point(court.HALF_LENGTH, 5.0 + 8 * i))
+    if body is not None:
+        s = replace(s, players=tuple(replace(p, body=body) if p.id == shooter else p
+                                     for p in s.players))
+    return s
+
+
+def test_open_odds_fall_smoothly_from_the_rim_to_mid_range():
+    """No cliff at a zone's edge: each half foot changes the odds a little, never up."""
+    feet = [1.0 + 0.5 * k for k in range(30)]  # 1 ... 15.5 ft
+    odds = [shot_odds(_alone_at(f, "home-3"), "home-3").probability for f in feet]
+    steps = [b - a for a, b in pairwise(odds)]
+    assert all(step <= 1e-9 for step in steps)
+    assert max(-step for step in steps) < 0.08  # the old rim edge dropped 0.38 at once
+
+
+def test_a_big_dunks_an_open_look_almost_every_time():
+    odds = shot_odds(_alone_at(2.0, "home-5"), "home-5")
+    assert odds.dunk and 0.97 <= odds.probability <= 0.99
+
+
+def test_lift_decides_how_sure_the_dunk_is():
+    """Height and burst: a short, slow player gets less from a dunk than a tall one."""
+    s = _alone_at(2.0, "home-5")
+    big = shot_odds(s, "home-5").probability
+    small = replace(s.player("home-5"), body=replace(s.player("home-5").body, height_in=72.0),
+                    acceleration=16.0, max_speed=14.0)
+    s_small = replace(s, players=tuple(small if p.id == "home-5" else p for p in s.players))
+    assert shot_odds(s_small, "home-5").probability < big
+
+
+def test_no_dunk_away_from_the_rim():
+    assert not shot_odds(_alone_at(6.0, "home-5"), "home-5").dunk
 
 
 def test_composure_shrinks_what_a_contest_costs():

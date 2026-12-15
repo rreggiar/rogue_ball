@@ -134,6 +134,7 @@ class ShotTaken(Event):
     probability: float
     made: bool  # rolled at release; revealed by ShotMade / ShotMissed on arrival
     arrival_tick: int
+    dunk: bool = False
 
 
 @dataclass(frozen=True)

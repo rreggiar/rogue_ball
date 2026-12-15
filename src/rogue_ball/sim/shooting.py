@@ -1,7 +1,15 @@
 """Shot odds, release and result.
 
 Placeholder model, until item 7 calibrates it:
-    p(make) = open-shot rate for the zone x shooter's skill x contest factor x facing factor
+    p(make) = open-shot rate x shooter's skill x contest factor x facing factor
+
+The open rate of a two falls smoothly with distance (OPEN_TWO: near-certain at the rim,
+easing to mid-range), so no zone edge is a cliff; a three's is its zone's.
+
+A dunk: near the rim, a player whose lift (standing reach + vertical, from his height and
+burst) clears the rim by enough has his open rate raised toward DUNK_RATE, all the way
+for a lift of DUNK_LIFT or more, fading out between DUNK_FULL and DUNK_WITHIN feet. Contest
+and facing still apply. Shots inside DUNK_CALL by a player who clears the rim are dunks.
 
 The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
 finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) blends the two
@@ -16,6 +24,7 @@ the shooter's, stretched when he is behind the shooter (a trailing hand bothers 
 import math
 import random
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from rogue_ball import court
 from rogue_ball.sim.commands import Shoot
@@ -33,14 +42,25 @@ from rogue_ball.sim.profile import Profile, tilt
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
-# Make rate for an uncontested, squared-up shot, by zone.
-OPEN_RATE = {"rim": 0.86, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 0.40}
+# Make rate for an uncontested, squared-up shot by an average shooter: a two by distance,
+# (feet, rate) points joined by straight lines and flat beyond the ends; a three by zone.
+OPEN_TWO = ((2.0, 0.86), (8.0, 0.48), (14.0, 0.46))
+OPEN_THREE = {"corner3": 0.43, "three": 0.40}
 RIM_WITHIN = 4.0  # feet: closer than this is a shot at the rim
 SHORT_WITHIN = 14.0  # feet: closer than this (and not at the rim) is a short shot
 DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
 DEEP_PENALTY = 0.015
 MIN_RATE = 0.02
 MAX_RATE = 0.95
+DUNK_RATE = 0.99  # an open dunk by a player with lift to spare
+DUNK_LIFT = 8.0  # inches over DUNK_CLEARS that earn the full dunk rate
+DUNK_CLEARS = 126.0  # inches: the rim (120) plus room to put the ball through
+DUNK_FULL = 2.0  # feet from the rim: inside this the dunk counts in full
+DUNK_WITHIN = 5.0  # feet: beyond this no dunk
+DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a dunk
+REACH_PER_HEIGHT = 1.33  # standing reach as a multiple of height
+AVERAGE_VERTICAL = 28.0  # inches, for a player of AVERAGE_BURST
+AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype (setup.py)
 SHOOTING_K = 0.6  # three at 0.40 open: 0.30 for the worst shooter, 0.54 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 COMPOSURE_K = 0.5
@@ -64,6 +84,7 @@ class ShotOdds:
     contest: float
     facing_off: float  # radians
     probability: float
+    dunk: bool = False
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
@@ -107,8 +128,14 @@ def skill_factor(profile: Profile, zone: str, distance: float) -> float:
 def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     shooter = state.player(shooter_id)
     zone, distance, three = zone_of(state, shooter_id)
-    rate = OPEN_RATE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
+    if three:
+        rate = OPEN_THREE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
+    else:
+        rate = open_two(distance)
     rate *= skill_factor(shooter.profile, zone, distance)
+    lift = lift_over_rim(shooter)
+    rate += (DUNK_RATE - rate) * dunk_share(lift, distance)
+    dunk = lift > 0 and distance < DUNK_CALL
 
     defenders = state.team(shooter.team.opponent)
     contest = min(contest_distance(shooter, d, state.basket) for d in defenders)
@@ -119,8 +146,34 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     over = max(0.0, off - SQUARE_WITHIN) / (math.pi - SQUARE_WITHIN)
     facing_factor = 1.0 - (1.0 - BACKWARDS_FACTOR) * over
 
-    p = min(MAX_RATE, max(MIN_RATE, rate * contest_factor * facing_factor))
-    return ShotOdds(zone, distance, three, contest, off, p)
+    cap = DUNK_RATE if dunk else MAX_RATE
+    p = min(cap, max(MIN_RATE, rate * contest_factor * facing_factor))
+    return ShotOdds(zone, distance, three, contest, off, p, dunk)
+
+
+def open_two(distance: float) -> float:
+    """OPEN_TWO at `distance` feet: straight lines between its points."""
+    (near, high), *_ = OPEN_TWO
+    if distance <= near:
+        return high
+    for (d0, r0), (d1, r1) in pairwise(OPEN_TWO):
+        if distance <= d1:
+            return r0 + (r1 - r0) * (distance - d0) / (d1 - d0)
+    return OPEN_TWO[-1][1]
+
+
+def lift_over_rim(player: Player) -> float:
+    """Inches his reach at the top of his jump clears DUNK_CLEARS by (negative: short)."""
+    burst = player.max_speed * player.acceleration
+    vertical = AVERAGE_VERTICAL * math.sqrt(burst / AVERAGE_BURST)
+    return REACH_PER_HEIGHT * player.body.height_in + vertical - DUNK_CLEARS
+
+
+def dunk_share(lift: float, distance: float) -> float:
+    """How far the open rate moves toward DUNK_RATE: by lift, faded out with distance."""
+    by_lift = min(1.0, max(0.0, lift / DUNK_LIFT))
+    near = min(1.0, max(0.0, (DUNK_WITHIN - distance) / (DUNK_WITHIN - DUNK_FULL)))
+    return by_lift * near
 
 
 def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
@@ -136,7 +189,7 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
                     3 if odds.three else 2)
     event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
-                      round(odds.probability, 4), made, arrival)
+                      round(odds.probability, 4), made, arrival, odds.dunk)
     return replace(state, ball=ball), event
 
 

@@ -75,6 +75,9 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.holder)} beats {who(event.defender)} off the dribble"
         case StealMissed():
             text = f"{who(event.defender)} can't get a hand on it"
+        case ShotTaken(dunk=True):
+            text = (f"{who(event.shooter)} goes up for the dunk: {event.distance:.0f} ft, "
+                    f"{event.probability:.0%}")
         case ShotTaken():
             text = (f"{who(event.shooter)} shoots: {event.zone}, {event.distance:.0f} ft, "
                     f"{event.probability:.0%}")
