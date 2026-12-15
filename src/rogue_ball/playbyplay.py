@@ -12,6 +12,7 @@ from rogue_ball.sim.events import (
     DriveStarted,
     Event,
     GlassSet,
+    Inbounded,
     LaneJumped,
     PassStarted,
     PassStolen,
@@ -45,6 +46,8 @@ def describe(event: Event) -> str | None:
     match event:
         case PassStarted():
             text = f"{who(event.passer)} passes to {who(event.receiver)}"
+        case Inbounded():
+            text = f"{who(event.inbounder)} inbounds to {who(event.receiver)}"
         case DriveStarted():
             text = f"{who(event.player)} drives"
         case CutStarted():

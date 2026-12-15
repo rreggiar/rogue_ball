@@ -62,7 +62,7 @@ def test_reverses_without_exceeding_acceleration(player):
 def test_stays_in_bounds(player):
     p = replace(player, target=Point(-20.0, court.WIDTH + 20.0))
     for t in walk(p, 200):
-        assert 0.0 <= t.position.x <= court.LENGTH
+        assert -court.BASELINE_APRON <= t.position.x <= court.LENGTH + court.BASELINE_APRON
         assert 0.0 <= t.position.y <= court.WIDTH
 
 

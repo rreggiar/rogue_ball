@@ -116,7 +116,31 @@ class BallLoose:
     arrival_tick: int
 
 
-Ball = BallHeld | BallInFlight | BallShot | BallLoose
+@dataclass(frozen=True)
+class BallDead:
+    """After a make: the ball drops through the net to the floor under the rim (`end`) on
+    `arrival_tick` and lies there until `inbounder` picks it up to throw it in from
+    `spot`, out of bounds, to `receiver`."""
+
+    start: Point  # the rim
+    end: Point  # the floor under it
+    launch_tick: int
+    arrival_tick: int
+    inbounder: str
+    receiver: str
+    spot: Point
+
+
+@dataclass(frozen=True)
+class BallOut:
+    """The inbounder has the dead ball and is taking it out to `spot` to throw it in."""
+
+    inbounder: str
+    receiver: str
+    spot: Point
+
+
+Ball = BallHeld | BallInFlight | BallShot | BallLoose | BallDead | BallOut
 
 
 @dataclass(frozen=True)
@@ -255,6 +279,8 @@ def ball_position(state: GameState) -> Point:
     ball = state.ball
     if isinstance(ball, BallHeld):
         return state.player(ball.holder).position
+    if isinstance(ball, BallOut):
+        return state.player(ball.inbounder).position
     frac = (state.tick - ball.launch_tick) / (ball.arrival_tick - ball.launch_tick)
     frac = min(max(frac, 0.0), 1.0)
     return Point(ball.start.x + (ball.end.x - ball.start.x) * frac,

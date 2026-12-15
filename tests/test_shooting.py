@@ -9,6 +9,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
     CommandRejected,
+    Inbounded,
     PossessionStarted,
     Rebound,
     ShotMade,
@@ -68,7 +69,7 @@ def run_shot(seed, shooter="home-1", state=None):
     result = step(state, [Shoot(shooter)], rng)
     events.extend(result.events)
     state = result.state
-    while not isinstance(state.ball, BallHeld):  # the shot, then any loose ball
+    while not isinstance(state.ball, BallHeld):  # the shot, then a loose or dead ball
         result = step(state, [], rng)
         events.extend(result.events)
         state = result.state
@@ -84,8 +85,9 @@ def test_made_three_scores_three_and_hands_over():
             made = next(e for e in events if isinstance(e, ShotMade))
             assert made.points == 3 and state.score.home == 3
             assert any(isinstance(e, PossessionStarted) for e in events)
-            taker = min(state.team(Team.AWAY), key=lambda p: p.position.distance_to(court.LEFT_RIM))
-            assert state.offense is Team.AWAY and state.ball == BallHeld(taker.id)  # nearest the rim
+            inbound = next(e for e in events if isinstance(e, Inbounded))
+            assert inbound.inbounder != "away-1" and inbound.receiver == "away-1"
+            assert state.offense is Team.AWAY and state.ball == BallHeld("away-1")  # thrown in
             return
     pytest.fail("no make in 50 seeds")
 

@@ -18,7 +18,16 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.defense import man_targets
 from rogue_ball.sim.possession import settled
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Scheme, ball_position
+from rogue_ball.sim.state import (
+    BallDead,
+    BallHeld,
+    BallInFlight,
+    BallOut,
+    GameState,
+    Player,
+    Scheme,
+    ball_position,
+)
 
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
 STICKY = 4.0  # feet: a defender keeps his man unless a free defender is this much closer
@@ -35,11 +44,11 @@ def is_back(defender: Player, ball: Point, rim: Point) -> bool:
 
 
 def ball_man(state: GameState) -> str | None:
-    """The player the ball is with or headed to."""
+    """The player the ball is with or headed to (after a make: the inbound receiver)."""
     ball = state.ball
     if isinstance(ball, BallHeld):
         return ball.holder
-    if isinstance(ball, BallInFlight):
+    if isinstance(ball, BallInFlight | BallDead | BallOut):
         return ball.receiver
     return None
 

@@ -63,7 +63,8 @@ def steer(p: Player, dt: float, aim: Point | None = None) -> tuple[Point, Point]
     if dv > max_dv:
         dvx, dvy = dvx / dv * max_dv, dvy / dv * max_dv
     vel = Point(p.velocity.x + dvx, p.velocity.y + dvy)
-    pos = Point(min(max(p.position.x + vel.x * dt, 0.0), court.LENGTH),
+    pos = Point(min(max(p.position.x + vel.x * dt, -court.BASELINE_APRON),
+                    court.LENGTH + court.BASELINE_APRON),
                 min(max(p.position.y + vel.y * dt, 0.0), court.WIDTH))
     return pos, vel
 

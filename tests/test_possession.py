@@ -62,7 +62,8 @@ def test_nobody_teleports_across_a_make_and_the_new_offense_brings_it_up():
         state, rng = five_out_vs_man(), random.Random(seed)
         state = replace(state, players=tuple(replace(p, position=Point(7.0, 25.0))
                                              if p.id == "home-1" else p for p in state.players))
-        state, events, worst = _play_on(state, rng, [Shoot("home-1")], 8 * 20)
+        # 12 s: the make, the drop through the net and the throw-in (~3.5 s), then the bring-up
+        state, events, worst = _play_on(state, rng, [Shoot("home-1")], 12 * 20)
         if any(e.kind == "ShotMade" for e in events):
             break
     else:

@@ -22,7 +22,7 @@ from rogue_ball.sim.events import (
     ShotTaken,
 )
 from rogue_ball.sim.facing import wrap_angle
-from rogue_ball.sim.possession import change_possession
+from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
@@ -113,16 +113,14 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
 
 def resolve_shot(state: GameState, rng: random.Random,
                  tick_hz: int) -> tuple[GameState, list[Event]]:
-    """On arrival: a make scores and hands the ball over in place; a miss comes off the rim."""
+    """On arrival: a make scores and goes dead for the other team to throw in (sim/inbound.py);
+    a miss comes off the rim."""
     ball = state.ball
     if not (isinstance(ball, BallShot) and state.tick >= ball.arrival_tick):
         return state, []
     if ball.made:
         score = state.score.add(state.offense, ball.points)
         made = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)
-        # minimal rules: no inbound pass; whoever is nearest the rim takes it from there
-        taker = min(state.team(state.offense.opponent),
-                    key=lambda p: p.position.distance_to(state.basket))
-        state = change_possession(replace(state, score=score), state.offense.opponent, taker.id)
+        state = dead_ball(replace(state, score=score), tick_hz)
         return state, [made, PossessionStarted(state.tick, str(state.offense), state.possession)]
     return replace(state, ball=carom(state, ball, rng, tick_hz)), [ShotMissed(state.tick, ball.shooter)]

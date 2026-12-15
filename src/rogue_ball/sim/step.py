@@ -29,6 +29,7 @@ from rogue_ball.sim.driving import launch_cut, launch_drive
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
+from rogue_ball.sim.inbound import inbound_targets, resolve_inbound
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
@@ -56,10 +57,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), steals, passes and shots resolve, a loose ball is rebounded, the called play takes its next step,
+    defender), steals, passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (in transition they get back first; a lane jumper chases, the shooting team crashes or gets back, crashers go
+    targets (in transition they get back first; an inbounder fetches a dead ball and steps out; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
     players turn.
     """
@@ -98,6 +99,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(shot_events)
     state, board_events = resolve_rebound(state, rng)
     events.extend(board_events)
+    state, inbound_events = resolve_inbound(state, TICK_HZ)
+    events.extend(inbound_events)
     state, play_events = advance_play(state, TICK_HZ)
     events.extend(play_events)
     state = update_memory(state)
@@ -106,6 +109,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         events.extend(phase_events)
     state = update_defense_targets(state)
     state = get_back(state)
+    state = inbound_targets(state)
     state = chase_lane(state)
     state = send_to_glass(state)
     state = crash_boards(state)
