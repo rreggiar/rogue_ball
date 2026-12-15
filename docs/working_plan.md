@@ -1,11 +1,11 @@
 # working plan
 
 North star: [overview.md](overview.md). Context and decisions: [codebase_knowledge.md](codebase_knowledge.md).
-Status: **draft, awaiting review** (2026-12-14). No code written.
+Status: **tracer bullet complete (T0–T10)**, 2026-12-14. Awaiting review before phase 2.
 
 ## 0. goal of the tracer bullet
 
-A window shows an isometric full court with 10 player sprites, each showing which way it faces. A fixed-tick simulation runs underneath. **Space** pauses and resumes. **Clicking a teammate** while the ball-handler has the ball queues a `Pass` command. The ball travels, the receiver catches it, defenders turn toward the ball, and every step is written to a JSONL event log.
+A window shows an isometric full court with 10 player sprites, each showing which way it faces. A fixed-tick simulation runs underneath. **Space** pauses and resumes. **Number keys 1–5** (rebindable keymap) queue a `Pass` to that teammate while the user's team holds the ball. The ball travels, the receiver catches it, defenders turn toward the ball, and every step is written to a JSONL event log.
 
 The same simulation runs headless from the CLI with a seed and gives byte-identical event logs on repeat runs.
 
@@ -33,10 +33,14 @@ src/rogue_ball/
     events.py     Event types + JSONL writer
     step.py       step(state, commands, rng) -> (state, events)
     setup.py      initial formation (5-out vs man)
+    facing.py     heading math + who-looks-where policy
+    passing.py    pass launch / arrival / validation
+    autopilot.py  placeholder AI (random swing passes) for headless runs
   clock.py        fixed-timestep accumulator, pause, speed
   render/
     iso.py        court_to_screen / screen_to_court (pure math, no pygame)
     draw.py       pygame drawing: court, sprites, facing wedge, ball
+  input.py        rebindable keymap: key name → action → sim command (pure)
   app.py          pygame window, input → commands, main loop
   cli.py          headless runner: --seed --ticks --out
 tests/
@@ -54,19 +58,19 @@ Each step is small, has a test that runs, and ends with a commit.
 | T3 | `sim/state.py` + `setup.py`: 10 players (5-out offense, man-to-man defenders 3 ft goal-side), ball held by PG | tests: 5 per team, defenders between man and rim, ball holder on offense |
 | T4 | `sim/step.py` with no commands: tick advances, nothing else changes | tests: tick count; same seed → equal states; sim package does not import pygame |
 | T5 | heading + turn rate: each player has a `target_heading`; heading moves toward it, capped at `turn_rate·dt`. Defenders target the ball. | tests: turn never exceeds the cap; heading converges; wrap-around at ±π |
-| T6 | `Pass` command: ball becomes in flight with travel time = distance / pass speed; on arrival the receiver holds it and turns toward the passer. Events `PassStarted`, `PassCaught`. Invalid passes (to self, opponent, ball not held) are rejected with an event. | tests: arrival tick matches distance; holder changes; invalid commands rejected; events emitted in order |
+| T6 | `Pass` command: ball becomes in flight with travel time = distance / pass speed; on arrival the receiver holds it and squares up to the basket (changed from "turns toward the passer": a receiver already watches the incoming ball). Events `PassStarted`, `PassCaught`. Invalid passes (to self, opponent, ball not held) are rejected with an event. | tests: arrival tick matches distance; holder changes; invalid commands rejected; events emitted in order |
 | T7 | `events.py` JSONL writer + `cli.py` (`uv run rogue-ball-sim --seed 1 --ticks 200 --out runs/x.jsonl`) with a scripted pass sequence | tests: two runs with the same seed give byte-identical logs; log parses as JSON per line |
 | T8 | `clock.py`: fixed-timestep accumulator (20 Hz sim), pause/resume, max-steps-per-frame guard, interpolation alpha | tests with an injected fake time source: N seconds → 20·N steps; paused → 0 steps; alpha ∈ [0,1) |
 | T9 | `render/draw.py` + `app.py`: window, court lines, sprites (team colour circle + facing wedge), ball, positions interpolated between ticks; Space = pause with a "PAUSED" overlay | test: render one frame to an off-screen `Surface` with `SDL_VIDEODRIVER=dummy` and check the pixel at a projected player position is that team's colour. Manual: launch with `uv run rogue-ball`, see the court |
-| T10 | input: click → `screen_to_court` → nearest offensive player within a radius → `Pass` command queued for the next tick | test: pure function `pick_player(court_pt, state)`. Manual: click a teammate, watch the ball travel, check the event log |
+| T10 | input: number key → keymap action `PassTo(n)` → `Pass` command queued for the next tick (changed from click-to-pass at user request; keymap is rebindable) | tests: key → command, rebinding, ignored when not our ball / in flight / self; produced command accepted by sim. Manual: press 2–5, watch the ball travel, check the event log |
 
-**Tracer bullet done when:** T0–T10 tests pass, a manual run shows pause and click-to-pass working, and a headless seeded run writes a deterministic log. Then I stop for your review.
+**Tracer bullet done when:** T0–T10 tests pass, a manual run shows pause and key-to-pass working, and a headless seeded run writes a deterministic log. Then I stop for your review.
 
 ## 4. after the tracer bullet (ordered, each its own branch; detailed when we get there)
 
 1. **Movement:** players move to target spots with max speed/acceleration; defenders track their man; offense holds spacing.
 2. **Possession loop (minimal rules):** `Shoot` command → make/miss from a placeholder shot model (zone, contest distance, shooter facing) → rebound → possession change → score. The game can now be played.
-3. **Decision UI:** on-ball menu when paused (pass targets, shoot, attack the rim) and a play-by-play panel fed by the event log.
+3. **Decision UI:** on-ball options when paused (pass targets, shoot, attack the rim) bound to keys via the keymap, and a play-by-play panel fed by the event log. Pause/quit keys move into the keymap too.
 4. **Defensive calls:** `SetDefense` command (man, zone, PnR coverage: hedge, drop, switch). The opponent AI issues the same commands.
 5. **Turnovers and vision:** passing-lane steals and deflections, where a defender's vision cone and turn rate decide whether they react. Back-cuts follow from this.
 6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR.
@@ -82,4 +86,10 @@ Each step is small, has a test that runs, and ends with a commit.
 
 ## 6. progress log
 
-- 2026-12-14 — plan drafted; awaiting review.
+- 2026-12-14 — plan drafted and approved.
+- 2026-12-14 — T0 scaffold (`feature/scaffold`). Python 3.13.1, pygame-ce 2.5.8, pytest 9.2, ruff 0.17.
+- 2026-12-14 — T1–T2 court geometry + iso projection (`feature/court-geometry`).
+- 2026-12-14 — T3–T7 sim core, pass command, JSONL log, headless CLI (`feature/sim-core`). Same seed → byte-identical log verified by test.
+- 2026-12-14 — T8–T10 clock, renderer, key-to-pass (`feature/clock-render`). Fixes found along the way: player labels were drawn over neighbouring sprites (now a second pass, to the right); facing wedge lengthened to 3.6 ft for readability.
+- 2026-12-14 — end-to-end check: real app run headless with an injected `3` key press → `Pass(home-1, home-3)` queued → `PassStarted` at tick 17 → screenshot shows ball in flight and defenders turning. 56 tests pass, ruff clean.
+- Process note: one commit (`4ca5625`) went in with a failing test because `| tail` hid pytest's exit code; fixed in the next commit and all test commands since run under `set -o pipefail`.
