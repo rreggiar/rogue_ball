@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.court import Point
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
@@ -28,7 +29,7 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Coverage, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, BallOut, Coverage, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -104,3 +105,11 @@ def test_play_and_coverage_keys():
     assert DEFAULT_KEYMAP["h"] == CallCoverage(Coverage.HEDGE)
     assert action_to_command(defense, DEFAULT_KEYMAP["x"], Team.HOME) == \
         SetCoverage(Team.HOME, Coverage.SWITCH)
+
+
+def test_number_keys_throw_it_in_when_we_inbound():
+    state = replace(five_out_vs_man(), ball=BallOut("home-4", "home-1", Point(-2.0, 34.0)))
+    assert action_to_command(state, PassTo(3), Team.HOME) == Pass("home-4", "home-3")
+    assert action_to_command(state, PassTo(4), Team.HOME) is None  # to himself
+    assert action_to_command(state, TakeShot(), Team.HOME) is None
+    assert action_to_command(state, PassTo(3), Team.AWAY) is None

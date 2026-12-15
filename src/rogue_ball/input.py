@@ -25,7 +25,16 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.plays import Play, load_playbook
-from rogue_ball.sim.state import BallHeld, Coverage, GameState, Glass, Pressure, Scheme, Team
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallOut,
+    Coverage,
+    GameState,
+    Glass,
+    Pressure,
+    Scheme,
+    Team,
+)
 
 log = logging.getLogger(__name__)
 
@@ -158,6 +167,11 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
         return Cut(cutter) if state.offense is user_team and cutter != holder else None
+    if isinstance(state.ball, BallOut):  # throwing it in: number keys only
+        inbounder = state.ball.inbounder
+        target = f"{user_team}-{action.slot}" if isinstance(action, PassTo) else inbounder
+        ours = state.player(inbounder).team is user_team
+        return Pass(inbounder, target) if ours and target != inbounder else None
     if not isinstance(state.ball, BallHeld):
         return None
     holder = state.player(state.ball.holder)

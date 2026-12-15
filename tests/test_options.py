@@ -1,6 +1,7 @@
 import random
 from dataclasses import replace
 
+from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, DEFAULT_PLAYBOOK, PassTo, TogglePause
 from rogue_ball.options import (
     command_label,
@@ -20,7 +21,7 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Coverage, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, BallOut, Coverage, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -99,3 +100,11 @@ def test_play_panel_on_offense_marks_the_running_play():
                                   ("home-4", "home-3"))) \
         == "play: spain pick and roll (screens: 4, 3)"
     assert command_label(SetCoverage(Team.HOME, Coverage.HEDGE)) == "coverage: hedge"
+
+
+def test_inbounding_lists_only_the_throw_ins():
+    state = replace(five_out_vs_man(), ball=BallOut("home-4", "home-1", Point(-2.0, 34.0)))
+    options = on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)
+    assert [o.key for o in options] == ["1", "2", "3", "5"]
+    assert options[0].label.startswith("inbound to 1: defender ")
+    assert on_ball_options(state, DEFAULT_KEYMAP, Team.AWAY) == []

@@ -35,7 +35,16 @@ from rogue_ball.sim.commands import (
 )
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import BallHeld, Coverage, GameState, Glass, Pressure, Scheme, Team
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallOut,
+    Coverage,
+    GameState,
+    Glass,
+    Pressure,
+    Scheme,
+    Team,
+)
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -54,7 +63,26 @@ def _nearest_defender(state: GameState, player_id: str) -> float:
     return min(d.position.distance_to(p.position) for d in state.team(p.team.opponent))
 
 
+def _pass_choice(state: GameState, passer: str, mate: str, verb: str) -> tuple[Action, str]:
+    slot = int(mate.split("-")[1])
+    label = f"{verb} to {slot}: defender {_nearest_defender(state, mate):.0f} ft"
+    if lane_risk(state, passer, mate, TICK_HZ) is not None:
+        label += ", lane risk"
+    return PassTo(slot), label
+
+
+def _keyed(keymap: dict[str, Action], choices: list[tuple[Action, str]]) -> list[Option]:
+    keyed = ((key_for(keymap, action), label) for action, label in choices)
+    return [Option(key, label) for key, label in keyed if key is not None]
+
+
 def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
+    if isinstance(state.ball, BallOut):
+        inbounder = state.player(state.ball.inbounder)
+        if inbounder.team is not user_team:
+            return []
+        return _keyed(keymap, [_pass_choice(state, inbounder.id, m.id, "inbound")
+                               for m in state.team(user_team) if m.id != inbounder.id])
     if not isinstance(state.ball, BallHeld):
         return []
     holder = state.player(state.ball.holder)
@@ -66,17 +94,8 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
         (AttackRim(), "drive to the rim"),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
-    for mate in mates:
-        slot = int(mate.id.split("-")[1])
-        label = f"pass to {slot}: defender {_nearest_defender(state, mate.id):.0f} ft"
-        if lane_risk(state, holder.id, mate.id, TICK_HZ) is not None:
-            label += ", lane risk"
-        choices.append((PassTo(slot), label))
-    options = []
-    for action, label in choices:
-        key = key_for(keymap, action)
-        if key is not None:
-            options.append(Option(key, label))
+    choices += [_pass_choice(state, holder.id, m.id, "pass") for m in mates]
+    options = _keyed(keymap, choices)
     cuts = [(key_for(keymap, SendCut(int(m.id.split("-")[1]))), m.id.split("-")[1]) for m in mates]
     cuts = [(k, slot) for k, slot in cuts if k is not None]
     if cuts:
