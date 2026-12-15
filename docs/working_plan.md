@@ -654,3 +654,37 @@ containment effect was a flat rule. The user's rules:
     - The 1.5 s cadence still ignores transition numbers.
     - Press favour is slot on slot, not who picks up the ball.
   - 404 tests pass, ruff clean.
+- 2026-12-15 — PPP by alignment; short shots and post-ups (`feature/post-shots`; user's next item 1).
+  - **Measured, with the computer's alignment choice** (40 seeds × 10 min, `post/per_alignment.py`). Spread 1.09 → 0.75, but only about 150 possessions per set (se ≈ 0.1). A rerun reshuffled the order, so most of that spread was noise.
+  - **Measured, each base set held fixed** by both teams (20 seeds × 10 min, about 1300 possessions each, se ≈ 0.035; `post/fixed_alignment.py`, after the changes below):
+
+    | set | PPP | TOV/poss | drives /100 | post-ups /100 | rim | short | mid | three (all) |
+    |---|---|---|---|---|---|---|---|---|
+    | mid screen | 1.111 | 0.104 | 17.4 | 1.9 | 0.04 | 0.08 | 0.15 | 0.74 |
+    | five out | 1.097 | 0.092 | 17.5 | 1.9 | 0.03 | 0.09 | 0.08 | 0.81 |
+    | single stack | 1.046 | 0.107 | 15.6 | 5.0 | 0.05 | 0.19 | 0.11 | 0.64 |
+    | one four low | 1.030 | 0.107 | 17.5 | 6.2 | 0.07 | 0.18 | 0.14 | 0.61 |
+    | three out two in | 1.020 | 0.096 | 17.5 | 6.1 | 0.07 | 0.18 | 0.08 | 0.67 |
+    | horns | 1.000 | 0.116 | 17.9 | 2.0 | 0.04 | 0.09 | 0.23 | 0.64 |
+    | four out one in | 0.984 | 0.121 | 19.7 | 4.3 | 0.05 | 0.14 | 0.27 | 0.55 |
+    | overload | 0.958 | 0.097 | 18.3 | 3.9 | 0.06 | 0.13 | 0.15 | 0.66 |
+    | one three one | 0.955 | 0.118 | 21.3 | 6.0 | 0.09 | 0.19 | 0.37 | 0.35 |
+    | one four high | 0.920 | 0.136 | 24.9 | 2.3 | 0.06 | 0.11 | 0.47 | 0.37 |
+    | two-three high | 0.905 | 0.128 | 21.2 | 3.2 | 0.05 | 0.10 | 0.32 | 0.53 |
+    | box | 0.867 | 0.141 | 20.6 | 8.3 | 0.12 | 0.25 | 0.32 | 0.31 |
+    | double stack | 0.850 | 0.157 | 13.1 | 12.0 | 0.11 | 0.45 | 0.14 | 0.31 |
+
+  - **Reading.**
+    - The zone make rates are realistic (short 0.41, rim 0.56).
+    - The gap comes from three things: the shot mix (elbow and high-post sets take mid-range jumpers, stacks take short ones), turnovers in packed sets (0.13–0.16 against 0.09), and almost no rim attempts anywhere (3–12%; real teams take about 30%).
+  - **Changes.**
+    - A short shot (4–14 ft) blends finishing into mid-range by distance, geometrically: all finishing at 4 ft, all mid at 14 ft. An average shooter's odds are unchanged.
+    - **Post-ups.** A handler inside 14 ft duels on size and touch: beaten odds use (weight ratio)² × edge(finishing, on-ball D) in place of burst and handle. Strip odds are unchanged.
+    - The user's drive line reads "post up at N" there, with the post odds.
+    - The computer may drive or post up from 6 ft out (was 10).
+  - **Effect.** Small: rim share went 8% → 9% under the computer's choice. The computer posts up only when it already wins the matchup, and the user rarely has a reason to.
+  - **Open.**
+    - Rim attempts are too rare. The levers are the computer's shot selection (now `feature/computer-learns`), cuts and post entries.
+    - How much congestion should cost in turnovers is a tuning call for the user.
+    - Correlated ratings (next) decide whether the block player is a big finisher.
+  - 413 tests pass, ruff clean.
