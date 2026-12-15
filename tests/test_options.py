@@ -35,7 +35,7 @@ def test_start_of_possession_lists_shoot_drive_and_four_passes():
     assert options[1].label == "drive at 1: beat 10%, strip 2%"
     assert options[2].label == "pull back"
     assert options[3].label.startswith("pass to 2: defender ")
-    assert options[-1].label == "back-cut 2/3/4/5"
+    assert options[-1].label == "back-cut 2/3/4/5 (twice: through)"
 
 
 def test_lane_risk_marks_skips_over_a_sagging_wing_not_swings():

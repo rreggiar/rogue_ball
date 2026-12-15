@@ -14,6 +14,7 @@ from rogue_ball.clock import FixedStepClock, MenuPause
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
+    DoubleTap,
     Quit,
     SearchAlignments,
     SearchPlays,
@@ -94,6 +95,7 @@ def main(argv: list[str] | None = None) -> None:
     with args.log.open("w") as f:
         event_log = EventLog(f)
         running = True
+        taps = DoubleTap()
         while running:
             elapsed = frame_clock.tick(FPS) / 1000.0
             for ev in pygame.event.get():
@@ -114,7 +116,7 @@ def main(argv: list[str] | None = None) -> None:
                     if action is None:
                         continue
                 elif name in keymap:
-                    action = keymap[name]
+                    action = taps.read(keymap[name], pygame.time.get_ticks() / 1000.0)
                 else:
                     continue
                 if isinstance(action, SearchPlays):

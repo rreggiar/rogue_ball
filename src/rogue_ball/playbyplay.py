@@ -63,7 +63,7 @@ def describe(event: Event) -> str | None:
         case PullBackStarted():
             text = f"{who(event.player)} pulls back"
         case CutStarted():
-            text = f"{who(event.player)} cuts backdoor"
+            text = f"{who(event.player)} cuts {'through' if event.through else 'backdoor'}"
         case LaneJumped():
             text = f"{who(event.defender)} jumps the lane"
         case PassStolen():

@@ -134,7 +134,7 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     cuts = [(k, slot) for k, slot in cuts if k is not None]
     if cuts:
         options.append(Option("/".join(k for k, _ in cuts),
-                              "back-cut " + "/".join(slot for _, slot in cuts)))
+                              "back-cut " + "/".join(slot for _, slot in cuts) + " (twice: through)"))
     return shown + options
 
 

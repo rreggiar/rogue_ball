@@ -8,6 +8,7 @@ back to where he started. Both use the normal steering; defenders react through 
 scheme (and, in man, through what they can see).
 """
 
+import logging
 import math
 from dataclasses import replace
 
@@ -21,7 +22,10 @@ from rogue_ball.sim.events import (
     Event,
     PullBackStarted,
 )
+from rogue_ball.sim.spacing import cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, GameState
+
+log = logging.getLogger(__name__)
 
 DRIVE_STOP = 3.0  # feet from the rim, on the side the driver comes from
 CUT_STOP = 4.0  # feet from the rim, on the side the cutter comes from
@@ -83,7 +87,12 @@ def launch_cut(state: GameState, cmd: Cut) -> tuple[GameState, Event]:
     if reason is not None:
         return state, CommandRejected(state.tick, repr(cmd), reason)
     cutter = state.player(cmd.player)
+    left = home_spot(state, cutter.route[-1] if cutter.route else cutter.position)
+    exit_to, moves = cut_through(state, cutter, left) if cmd.through else (left, {})
     spot = drive_target(cutter.position, state.basket, CUT_STOP)
-    players = tuple(replace(p, target=spot, route=(cutter.position,)) if p.id == cutter.id else p
+    players = tuple(replace(p, target=spot, route=(exit_to,)) if p.id == cutter.id
+                    else replace(p, target=moves[p.id]) if p.id in moves else p
                     for p in state.players)
-    return replace(state, players=players), CutStarted(state.tick, cutter.id)
+    log.debug("%s cuts%s, out to (%.1f, %.1f); fill %s", cutter.id, " through" if cmd.through else "",
+              exit_to.x, exit_to.y, moves)
+    return replace(state, players=players), CutStarted(state.tick, cutter.id, cmd.through)

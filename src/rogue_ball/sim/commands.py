@@ -38,9 +38,11 @@ class PullBack(Command):
 
 @dataclass(frozen=True)
 class Cut(Command):
-    """An off-ball offensive player back-cuts to the rim, then returns to his spot."""
+    """An off-ball offensive player back-cuts to the rim, then returns to his alignment
+    spot; cutting `through`, he comes out on the far side and the outs rotate to fill."""
 
     player: str
+    through: bool = False
 
 
 @dataclass(frozen=True)

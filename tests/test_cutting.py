@@ -1,12 +1,16 @@
 import random
+from dataclasses import replace
 
 import pytest
 
-from rogue_ball.input import DEFAULT_KEYMAP, SendCut, action_to_command
+from rogue_ball.court import Point
+from rogue_ball.input import DEFAULT_KEYMAP, DoubleTap, SendCut, action_to_command
 from rogue_ball.sim.commands import Cut, Pass
 from rogue_ball.sim.driving import CUT_STOP
+from rogue_ball.sim.possession import slot_spot, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Team
+from rogue_ball.sim.spacing import ON_SPOT
+from rogue_ball.sim.state import AlignmentCalls, Team
 from rogue_ball.sim.step import step
 
 
@@ -50,3 +54,59 @@ def test_cut_keys():
     assert action_to_command(state, DEFAULT_KEYMAP["e"], Team.HOME) == Cut("home-3")
     assert action_to_command(state, SendCut(1), Team.HOME) is None  # the holder
     assert action_to_command(five_out_vs_man(Team.AWAY), SendCut(3), Team.HOME) is None
+
+
+def _run(state, commands, ticks):
+    rng = random.Random(0)
+    result = step(state, commands, rng)
+    state, closest = result.state, {}
+    for _ in range(ticks):
+        state = step(state, [], rng).state
+        for p in state.players:
+            closest[p.id] = min(closest.get(p.id, 99.0), p.position.distance_to(state.basket))
+    return result, state, closest
+
+
+def test_a_cutter_who_drifted_returns_to_his_alignment_spot_not_where_he_was():
+    state = five_out_vs_man()
+    spot = spot_for(state, state.player("home-4"))
+    drifted = Point(spot.x - 4.0, spot.y)
+    state = replace(state, players=tuple(replace(p, position=drifted, target=drifted)
+                                         if p.id == "home-4" else p for p in state.players))
+    state = step(state, [Cut("home-4")], random.Random(0)).state
+    assert state.player("home-4").route == (spot,)
+
+
+def test_cutting_through_the_wing_fills_the_far_corner_and_rotates_the_outs():
+    start = five_out_vs_man()  # 1 top (ball), 2 right wing, 3 left wing, 4 right corner, 5 left
+    spots = {p.id: spot_for(start, p) for p in start.team(Team.HOME)}
+    result, state, closest = _run(start, [Cut("home-2", through=True)], 300)
+    assert [(e.kind, e.through) for e in result.events] == [("CutStarted", True)]
+    assert closest["home-2"] <= CUT_STOP + 0.2
+    ends = {"home-1": "home-1", "home-2": "home-5", "home-3": "home-2", "home-4": "home-4",
+            "home-5": "home-3"}  # player -> whose spot he ends on
+    for pid, owner in ends.items():
+        assert state.player(pid).position.distance_to(spots[owner]) < ON_SPOT, pid
+
+
+def test_an_inside_cutter_cuts_and_comes_back_instead_of_shifting_the_outs():
+    state = five_out_vs_man()
+    state = replace(state, alignment=AlignmentCalls(home="four out one in"))
+    block = slot_spot(state, Team.HOME, 5)
+    state = replace(state, players=tuple(replace(p, position=block, target=block)
+                                         if p.id == "home-5" else p for p in state.players))
+    through = step(state, [Cut("home-5", through=True)], random.Random(0)).state
+    plain = step(state, [Cut("home-5")], random.Random(0)).state
+    assert through.player("home-5").route == (block,)
+    assert through.players == plain.players
+
+
+def test_tapping_a_cut_key_twice_quickly_cuts_through():
+    taps = DoubleTap()
+    assert taps.read(SendCut(2), 0.0) == SendCut(2)
+    assert taps.read(SendCut(2), 0.2) == SendCut(2, through=True)
+    assert taps.read(SendCut(2), 0.3) == SendCut(2)  # a third tap starts over
+    assert taps.read(SendCut(3), 0.4) == SendCut(3)  # another teammate
+    assert taps.read(SendCut(3), 2.0) == SendCut(3)  # too slow
+    state = five_out_vs_man()
+    assert action_to_command(state, SendCut(2, through=True), Team.HOME) == Cut("home-2", through=True)

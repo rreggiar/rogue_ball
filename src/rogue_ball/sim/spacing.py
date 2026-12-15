@@ -8,6 +8,12 @@ is headed; the rest are open, and the idle players take the open spots that make
 total walk shortest, so they rotate into whatever spot is free rather than each going
 back to his own slot's. They look up only every REFILL_EVERY seconds, so a roller or
 driver lingers a beat where he ended up.
+
+A cutter comes back to the alignment spot nearest where he left (`home_spot`). One who
+cuts through (`cut_through`) comes out instead at the far end of the outs (the perimeter
+spots, OUT_FROM feet or more from the rim) on the other side of the rim from where he
+left, and each out between slides one spot back toward the spot he left, skipping the
+ball-handler and anyone busy. An inside cutter just comes back.
 """
 
 import logging
@@ -15,6 +21,7 @@ from dataclasses import replace
 from itertools import permutations
 
 from rogue_ball.court import Point
+from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
@@ -22,6 +29,7 @@ log = logging.getLogger(__name__)
 
 REFILL_EVERY = 1.0  # seconds between looks
 ON_SPOT = 2.0  # feet: this close to a spot is on it, to his target is there
+OUT_FROM = 20.0  # feet from the rim: a spot this far out is on the perimeter
 
 
 def _busy(state: GameState, p: Player) -> bool:
@@ -60,3 +68,34 @@ def refill_spots(state: GameState, tick_hz: int) -> GameState:
         log.debug("%s refills the spot at (%.1f, %.1f)", pid, s.x, s.y)
     return replace(state, players=tuple(replace(p, target=go[p.id]) if p.id in go else p
                                         for p in state.players))
+
+
+def home_spot(state: GameState, at: Point) -> Point:
+    """The offense's alignment spot nearest `at`: where a cutter who left it comes back."""
+    spots = [slot_spot(state, state.offense, slot)
+             for slot in range(1, len(ALIGNMENTS[state.alignment[state.offense]]) + 1)]
+    return min(spots, key=at.distance_to)
+
+
+def cut_through(state: GameState, cutter: Player, left: Point) -> tuple[Point, dict[str, Point]]:
+    """Where a cutter who left the spot `left` comes out, and who slides where to fill
+    behind him (module docstring)."""
+    table = ALIGNMENTS[state.alignment[state.offense]]
+    outs = sorted((angle, slot_spot(state, state.offense, slot))
+                  for slot, (distance, angle) in enumerate(table, start=1) if distance >= OUT_FROM)
+    at = [i for i, (_, s) in enumerate(outs) if s == left]
+    if not at:
+        return left, {}
+    i, angle = at[0], outs[at[0]][0]
+    if angle == 0:  # from the top: away from the ball
+        ball = state.player(state.ball.holder).position if isinstance(state.ball, BallHeld) else left
+        angle = 1 if outs[0][1].distance_to(ball) > outs[-1][1].distance_to(ball) else -1
+    path = outs[i - 1::-1] if angle > 0 and i > 0 else outs[i + 1:] if angle < 0 else []
+    free = [p for p in state.team(state.offense) if p.id != cutter.id and not _busy(state, p)]
+    vacancy, moves = left, {}
+    for _, spot in path:
+        on = [p for p in free if p.position.distance_to(spot) <= ON_SPOT]
+        if on:
+            moves[on[0].id] = vacancy
+            vacancy = spot
+    return vacancy, moves

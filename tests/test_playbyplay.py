@@ -37,6 +37,7 @@ def test_game_clock():
     (PassStarted(20, "home-1", "home-3", 24.0, 34), "00:01  home 1 passes to home 3"),
     (DriveStarted(20, "home-1", 8.2, 25.0), "00:01  home 1 drives"),
     (CutStarted(20, "home-4"), "00:01  home 4 cuts backdoor"),
+    (CutStarted(20, "home-4", through=True), "00:01  home 4 cuts through"),
     (PressureSet(20, "away", "press shooters"), "00:01  away defense: press shooters"),
     (LaneJumped(20, "away-2"), "00:01  away 2 jumps the lane"),
     (PassStolen(20, "away-2", "home-1"), "00:01  away 2 steals it from home 1"),

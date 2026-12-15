@@ -53,6 +53,7 @@ class PullBackStarted(Event):
 @dataclass(frozen=True)
 class CutStarted(Event):
     player: str
+    through: bool = False
 
 
 @dataclass(frozen=True)

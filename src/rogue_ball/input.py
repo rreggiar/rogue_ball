@@ -71,9 +71,11 @@ class PullOut:
 
 @dataclass(frozen=True)
 class SendCut:
-    """Input action: the teammate wearing this number (1-5) back-cuts."""
+    """Input action: the teammate wearing this number (1-5) back-cuts; `through`, he cuts
+    through and the outs rotate (a double tap; see `DoubleTap`)."""
 
     slot: int
+    through: bool = False
 
 
 @dataclass(frozen=True)
@@ -170,6 +172,27 @@ def next_inbounder(slot: int | None) -> int | None:
     return slot + 1 if slot < 5 else None
 
 
+DOUBLE_TAP = 0.35  # seconds: a second press of the same cut key this soon cuts through
+
+
+@dataclass
+class DoubleTap:
+    """Turns a second press of the same cut key within DOUBLE_TAP seconds into a cut
+    through. The first press cuts at once; the second upgrades it. `now` is wall time,
+    so it works paused too."""
+
+    last: tuple[SendCut, float] | None = None
+
+    def read(self, action: Action, now: float) -> Action:
+        if not isinstance(action, SendCut):
+            return action
+        if self.last is not None and self.last[0] == action and now - self.last[1] <= DOUBLE_TAP:
+            self.last = None
+            return SendCut(action.slot, through=True)
+        self.last = (action, now)
+        return action
+
+
 DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 
 DEFAULT_KEYMAP: dict[str, Action] = {
@@ -232,7 +255,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if isinstance(action, SendCut):
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
-        return Cut(cutter) if state.offense is user_team and cutter != holder else None
+        ours = state.offense is user_team and cutter != holder
+        return Cut(cutter, action.through) if ours else None
     if isinstance(state.ball, BallOut):  # throwing it in: number keys only
         inbounder = state.ball.inbounder
         target = f"{user_team}-{action.slot}" if isinstance(action, PassTo) else inbounder
