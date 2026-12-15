@@ -238,6 +238,7 @@ class GameState:
     calls: DefenseCalls = DefenseCalls()
     glass: GlassCalls = GlassCalls()
     play: RunningPlay | None = None
+    transition: bool = False  # the ball changed hands and the new offense has not settled
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

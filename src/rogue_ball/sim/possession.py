@@ -2,8 +2,8 @@
 
 Nobody is teleported: the ball changes hands where it is, and both teams play on from
 where they stand. The new offense heads for its five-out spots at the other end (the
-bring-up); the new defense picks up its natural matchups (slot i on slot i) and gets back
-through its normal scheme targets.
+bring-up); the new defense starts from its natural matchups (slot i on slot i) and is in
+transition (sim/transition.py) until the offense settles.
 """
 
 from dataclasses import replace
@@ -45,7 +45,8 @@ def change_possession(state: GameState, offense: Team, holder: str) -> GameState
             p = replace(p, assignment=f"{offense}-{_slot(p)}")
         players.append(p)
     return replace(state, players=tuple(players), ball=BallHeld(holder), offense=offense,
-                   basket=basket, possession=state.possession + 1, play=None)
+                   basket=basket, possession=state.possession + 1, play=None,
+                   transition=True)
 
 
 def in_frontcourt(state: GameState, p: Player) -> bool:

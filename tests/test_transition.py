@@ -1,0 +1,95 @@
+import random
+import statistics
+from dataclasses import replace
+
+from rogue_ball import court
+from rogue_ball.court import Point
+from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
+from rogue_ball.sim.commands import Drive, Shoot
+from rogue_ball.sim.defense import update_defense_targets, zone_2_3_targets
+from rogue_ball.sim.possession import change_possession
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, DefenseCalls, Scheme, Team
+from rogue_ball.sim.step import step
+from rogue_ball.sim.transition import get_back, protect_spot
+
+RIM = court.RIGHT_RIM  # away attacks it after the change; home defends it
+BALL = Point(30.0, 25.0)
+
+
+def turned_over(at: dict[str, Point]):
+    """Away has just rebounded at BALL, attacking RIM; home players placed per `at`,
+    the rest of home trailing the ball near the other rim."""
+    state = change_possession(five_out_vs_man(), Team.AWAY, "away-1")
+    trailing = {f"home-{i}": Point(15.0, 10.0 + 7 * i) for i in range(1, 6)}
+    spots = {"away-1": BALL, **trailing, **at}
+    players = tuple(replace(p, position=spots.get(p.id, p.position)) for p in state.players)
+    return replace(state, players=players)
+
+
+def test_the_first_defender_back_protects_the_rim_and_the_rest_sprint_to_it():
+    state = get_back(turned_over({"home-3": Point(80.0, 25.0)}))
+    home = protect_spot(RIM, BALL)
+    assert state.player("home-3").target == home
+    assert state.player("home-3").assignment is None
+    for i in (1, 2, 4, 5):
+        assert state.player(f"home-{i}").target == home
+
+
+def test_the_next_defender_back_stops_the_ball():
+    state = get_back(turned_over({"home-3": Point(80.0, 25.0), "home-4": Point(40.0, 25.0)}))
+    assert state.player("home-3").assignment is None
+    assert state.player("home-4").assignment == "away-1"
+    assert state.player("home-4").target.distance_to(RIM) < BALL.distance_to(RIM)
+
+
+def test_once_all_five_are_back_everyone_has_a_man_and_they_can_cross_match():
+    back = {f"home-{i}": Point(60.0, 10.0 + 7 * i) for i in range(1, 5)}
+    back["home-5"] = Point(35.0, 25.0)  # the big is nearest the ball
+    state = get_back(turned_over(back))
+    men = [state.player(f"home-{i}").assignment for i in range(1, 6)]
+    assert None not in men and len(set(men)) == 5
+    assert state.player("home-5").assignment == "away-1"
+
+
+def test_transition_ends_when_the_offense_settles():
+    state = turned_over({"away-1": Point(70.0, 25.0)})
+    assert state.transition
+    assert not get_back(state).transition
+
+
+def test_a_zone_sprints_back_and_keeps_its_spots():
+    state = turned_over({"home-3": Point(85.0, 20.0)})
+    state = replace(state, calls=DefenseCalls(home=Scheme.ZONE_2_3))
+    zone = zone_2_3_targets(state, state.team(Team.HOME))
+    state = get_back(update_defense_targets(state))
+    assert state.player("home-3").target == zone["home-3"]
+    assert state.player("home-1").target == protect_spot(RIM, BALL)
+
+
+def test_a_rush_after_a_change_of_possession_meets_a_contest():
+    """Home's holder drives the length of the floor on every possession (the exploit)."""
+    contests = []
+    for seed in range(3):
+        rng, state = random.Random(seed), five_out_vs_man()
+        coaches = [DefensiveCoach(Team.AWAY), OffensiveCoach(Team.AWAY), DefensiveCoach(Team.HOME)]
+        driving = None
+        for _ in range(5 * 60 * 20):
+            cmds = [c for co in coaches for c in co.call(state, rng)]
+            cmds += run_offense(state, rng, Team.AWAY)
+            if state.offense is Team.HOME and isinstance(state.ball, BallHeld):
+                holder = state.player(state.ball.holder)
+                if holder.position.distance_to(state.basket) < 5:
+                    cmds.append(Shoot(holder.id))
+                elif driving != holder.id:
+                    cmds.append(Drive(holder.id))
+                    driving = holder.id
+            result = step(state, cmds, rng)
+            state = result.state
+            for e in result.events:
+                if e.kind == "PossessionStarted":
+                    driving = None
+                if e.kind == "ShotTaken" and state.player(e.shooter).team is Team.HOME:
+                    contests.append(e.contest)
+    assert len(contests) > 30
+    assert statistics.mean(contests) < 4.2  # about 5.8 before transition defense
