@@ -1,11 +1,15 @@
+from dataclasses import replace
+
 import pygame
 import pytest
 
 from rogue_ball import court
-from rogue_ball.render.draw import RIM, SHADOW, TEAM_COLOURS, draw_frame
-from rogue_ball.render.elevation import RIM_HEIGHT
+from rogue_ball.render.draw import BALL, RIM, SHADOW, TEAM_COLOURS, draw_frame
+from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
 from rogue_ball.render.iso import IsoProjection
+from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import ball_position
 
 
 @pytest.fixture(scope="module")
@@ -38,3 +42,14 @@ def test_the_rim_is_drawn_raised_above_its_floor_spot(font):
     assert RIM in raised
     fx, fy = proj.to_screen(court.LEFT_RIM)
     assert surface.get_at((round(fx), round(fy)))[:3] == SHADOW  # only a shadow on the floor
+
+
+@pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
+def test_a_make_is_drawn_in_front_of_the_hoop_at_either_end(font, rim):
+    surface = pygame.Surface((1280, 720))
+    state = dead_ball(replace(five_out_vs_man(), basket=rim), 20)
+    state = replace(state, tick=state.tick + 2)
+    proj = IsoProjection.centred_on(rim, 12.0, 1280, 720)
+    draw_frame(surface, proj, font, state, state, alpha=0.0, paused=False)
+    sx, sy = proj.to_screen(ball_position(state), ball_height(state))
+    assert surface.get_at((round(sx), round(sy)))[:3] == BALL

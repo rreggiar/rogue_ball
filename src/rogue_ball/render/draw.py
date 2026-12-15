@@ -213,6 +213,15 @@ def _draw_feed(surface, font, hud: Hud) -> None:
         surface.blit(font.render(line, True, colour), (x, y + i * LINE_HEIGHT))
 
 
+def _ball_depth(proj: IsoProjection, floor: Point, depth: float) -> float:
+    """A ball at a rim (going in, dropping through the net) is drawn over that hoop: the
+    stanchion stands nearer the viewer than the rim at one end and would hide it."""
+    for rim in (court.LEFT_RIM, court.RIGHT_RIM):
+        if floor.distance_to(rim) <= RIM_RADIUS + BALL_RADIUS_FT:
+            return max(depth, proj.to_screen(_hoop_base(rim))[1] + 0.5)
+    return depth
+
+
 def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.Font,
                prev: GameState, cur: GameState, alpha: float, paused: bool,
                hud: Hud = Hud()) -> None:
@@ -233,7 +242,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         bx, by = proj.to_screen(floor)
         r = BALL_RADIUS_FT * proj.scale
         pygame.draw.ellipse(surface, SHADOW, (bx - r, by - r / 2, 2 * r, r))
-        items.append((by, partial(_draw_ball, surface, proj, floor, height)))
+        items.append((_ball_depth(proj, floor, by), partial(_draw_ball, surface, proj, floor, height)))
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
