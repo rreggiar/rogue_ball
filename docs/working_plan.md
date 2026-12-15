@@ -259,6 +259,58 @@ A break stays decisions-only. The outlet and the throw-ahead are passes. Push or
 | B5 | Measure (folds in CP7). Over many seeds, compare PPP in transition vs the half court and pushed vs pulled. Also: pace (possessions per 10 min), offensive rebound %, and the corner-three lead from the CP5 follow-up. Retune only where a band breaks. | CLI evidence in the log |
 | B6 | Visual check: an outlet and a push into a 3-on-2, and a drag screen. | screenshots + event log |
 
+#### Player profiles, pulled forward from item 7 (user's direction, 2026-12-15) — PROPOSED, for review
+
+Why now: the on-ball duel (press counter) showed a mismatch disappearing because the
+containment effect was a flat rule. The user's rules:
+- mismatches show up through odds, not rules;
+- calls set how often a contest happens; profiles set who wins it;
+- every mechanic is governed by the player profiles to some extent: mental and skill
+  attributes as well as physical ones.
+
+**Shape.** A frozen `Profile` on each `Player`, in three groups.
+- Each skill and mental rating is a league percentile in 0..1. 0.5 means league average, which is what item 7's BBRef mapping will produce.
+- Physical stays in real units (inches, pounds, ft/s): the body plus speed, acceleration and turn rate, which already exist.
+- Every player starts at 0.5. With average ratings each mechanic reproduces today's constant exactly, so this layer lands without moving any test.
+- A shared helper turns a rating edge into an odds multiplier: `edge(a, b, k) = exp(k·(a − b))`, so 1.0 when even. Mechanics use it instead of each inventing its own curve.
+
+| group | attribute | what it governs (first use) |
+|---|---|---|
+| physical | height, weight, wingspan, speed, acceleration, turn rate (exist) | movement, contact, reach, contest |
+| skill | `handle` | on-ball duel: beaten / strip odds for the handler |
+| skill | `on_ball_d` | on-ball duel: contain / beaten odds for the defender |
+| skill | `hands` | strip odds; lane-steal odds |
+| skill | `passing` | pass speed; lane-read margin |
+| skill | `shooting` (three, mid), `finishing` | make odds by zone |
+| skill | `rebounding` | board weight |
+| skill | `screening` | screen hold time |
+| mental | `awareness` | lane reaction time, glance interval (back cuts), seeing a screen |
+| mental | `discipline` | gambles: per-defender pressure bias (replaces `pressure_bias`), lane jumps, strip attempts vs beaten odds |
+| mental | `composure` | strip odds and shot odds under contest |
+| mental | `motor` | duel incidence, getting back, crashing |
+
+**Mechanic map**, from the defense audit (2026-12-15). Each entry gives the call that sets the *incidence* and the profile inputs that set the *odds* or the *effect*.
+
+| mechanic | incidence (calls) | odds / effect (profiles) |
+|---|---|---|
+| on-ball duel | break call (press), pressure; × defender motor | strip: hands, wingspan vs handle, composure. Beaten: burst + handle vs on-ball D, discipline. Contained: the handler moves at the *defender's* pace, scaled by on-ball D |
+| lane steal | pressure (deny) | read: awareness. Steal: hands, reach vs passing |
+| screen hold | coverage | hold: screener weight + screening vs defender weight + awareness |
+| vision / back cut | pressure (deny) | glance interval: awareness |
+| shot make | — | shooting / finishing, composure, contest (wingspan) |
+| rebounds | glass call | reach, weight, rebounding, motor |
+| get back | break call | speed, motor |
+
+**Steps** (each tested; neutral profiles keep the suite unchanged; seeded tests compare odds over many seeds, not one seed):
+
+| step | what | test |
+|---|---|---|
+| P1 | `Profile` + `edge`; every player at 0.5; `pressure_bias` folds into `discipline` | suite unchanged; edge(0.5, 0.5) == 1 |
+| P2 | Contact fix: repeat the separation pass until no overlap; re-baseline the seeded tests that shift, with evidence their intent holds | no overlap through a play |
+| P3 | On-ball duel on profiles (the uncommitted `sim/onball.py`): incidence from calls × motor, odds and contain effect from profiles | over many seeds: a quick guard gets past a slow big more often *and* ends less contested; a high-handle handler is stripped less; the press raises duels per possession |
+| P4 | Press re-measured against push: time to cross, numbers at the crossing, strips | CLI evidence |
+| P5+ | Wire the other rows of the mechanic map, one mechanic per commit (lanes, screens, vision, shots, rebounds, get back) | each: a mismatch moves the odds the expected way over many seeds |
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
