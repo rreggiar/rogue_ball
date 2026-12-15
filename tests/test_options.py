@@ -1,9 +1,9 @@
 import random
 from dataclasses import replace
 
-from rogue_ball.input import DEFAULT_KEYMAP, PassTo
-from rogue_ball.options import on_ball_options
-from rogue_ball.sim.commands import Pass
+from rogue_ball.input import DEFAULT_KEYMAP, PassTo, TogglePause
+from rogue_ball.options import command_label, hint_line, on_ball_options
+from rogue_ball.sim.commands import Drive, Pass, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Team
 from rogue_ball.sim.step import step
@@ -28,3 +28,15 @@ def test_no_options_without_our_ball():
     assert on_ball_options(replace(state, ball=BallHeld("away-1")), DEFAULT_KEYMAP, Team.HOME) == []
     in_flight = step(state, [Pass("home-1", "home-2")], random.Random(0)).state
     assert on_ball_options(in_flight, DEFAULT_KEYMAP, Team.HOME) == []
+
+
+def test_hint_line_follows_the_keymap():
+    assert hint_line(DEFAULT_KEYMAP) == "SPACE pause   ESCAPE quit"
+    keymap = {k: a for k, a in DEFAULT_KEYMAP.items() if a != TogglePause()} | {"p": TogglePause()}
+    assert hint_line(keymap) == "P pause   ESCAPE quit"
+
+
+def test_command_labels():
+    assert command_label(Pass("home-1", "home-3")) == "pass to 3"
+    assert command_label(Shoot("home-1")) == "shoot"
+    assert command_label(Drive("home-1")) == "drive"

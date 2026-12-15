@@ -6,7 +6,8 @@ An action with no key bound is left out.
 
 from dataclasses import dataclass
 
-from rogue_ball.input import Action, AttackRim, PassTo, TakeShot
+from rogue_ball.input import Action, AttackRim, PassTo, Quit, TakeShot, TogglePause
+from rogue_ball.sim.commands import Command, Drive, Pass, Shoot
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import BallHeld, GameState, Team
 
@@ -48,3 +49,21 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
         if key is not None:
             options.append(Option(key, label))
     return options
+
+
+def hint_line(keymap: dict[str, Action]) -> str:
+    """App keys (pause, quit) for the bottom hint, read from the keymap."""
+    parts = [(key_for(keymap, TogglePause()), "pause"), (key_for(keymap, Quit()), "quit")]
+    return "   ".join(f"{k.upper()} {what}" for k, what in parts if k is not None)
+
+
+def command_label(cmd: Command) -> str:
+    """Short text for a queued command."""
+    match cmd:
+        case Pass():
+            return f"pass to {cmd.receiver.split('-')[1]}"
+        case Shoot():
+            return "shoot"
+        case Drive():
+            return "drive"
+    return repr(cmd)

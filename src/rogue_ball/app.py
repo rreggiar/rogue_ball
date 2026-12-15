@@ -3,13 +3,16 @@
 import argparse
 import logging
 import random
+from collections import deque
 from pathlib import Path
 
 import pygame
 
 from rogue_ball.clock import FixedStepClock
 from rogue_ball.input import DEFAULT_KEYMAP, Quit, TogglePause, action_to_command
-from rogue_ball.render.draw import draw_frame
+from rogue_ball.options import command_label, hint_line, on_ball_options
+from rogue_ball.playbyplay import describe
+from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Command
@@ -20,6 +23,7 @@ from rogue_ball.sim.step import DT, step
 
 WINDOW = (1280, 720)
 FPS = 60
+FEED_LINES = 10
 USER_TEAM = Team.HOME
 
 log = logging.getLogger("rogue_ball.app")
@@ -45,6 +49,7 @@ def main(argv: list[str] | None = None) -> None:
     state = prev = five_out_vs_man()
     pending: list[Command] = []
     keymap = DEFAULT_KEYMAP
+    feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
     log.info("seed=%d event log -> %s", args.seed, args.log)
 
@@ -83,8 +88,14 @@ def main(argv: list[str] | None = None) -> None:
                 event_log.write(result.events)
                 for e in result.events:
                     log.info("%s", e)
+                    line = describe(e)
+                    if line is not None:
+                        feed.append(line)
 
-            draw_frame(screen, proj, font, prev, state, sim_clock.alpha, sim_clock.paused)
+            hud = Hud(options=on_ball_options(state, keymap, USER_TEAM),
+                      queued=[command_label(c) for c in pending],
+                      feed=list(feed), hint=hint_line(keymap))
+            draw_frame(screen, proj, font, prev, state, sim_clock.alpha, sim_clock.paused, hud)
             pygame.display.flip()
 
             frames += 1

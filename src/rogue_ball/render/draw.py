@@ -1,11 +1,14 @@
 """pygame drawing of the court, players and ball. Reads state, never changes it."""
 
 import math
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 import pygame
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.options import Option
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team, ball_position
@@ -17,12 +20,28 @@ RIM = (230, 90, 40)
 BALL = (215, 105, 30)
 BALL_OUTLINE = (40, 25, 15)
 TEXT = (235, 235, 235)
+DIM_TEXT = (150, 152, 160)
+KEY_TEXT = (250, 200, 90)
 TEAM_COLOURS = {Team.HOME: (200, 60, 60), Team.AWAY: (55, 95, 190)}
 
 PLAYER_RADIUS_FT = 1.3
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
+
+LINE_HEIGHT = 20
+OPTIONS_TOP_LEFT = (12, 470)  # below the court's left edge
+FEED_TOP_LEFT = (860, 10)  # above the court's top-right edge
+
+
+@dataclass(frozen=True)
+class Hud:
+    """Text the app wants on screen besides the game itself."""
+
+    options: Sequence[Option] = ()
+    queued: Sequence[str] = ()
+    feed: Sequence[str] = ()  # oldest first
+    hint: str = ""
 
 
 def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) -> list[Point]:
@@ -106,8 +125,29 @@ def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float):
     surface.blit(label, label.get_rect(midleft=(sx + PLAYER_RADIUS_FT * proj.scale + 6, sy)))
 
 
+def _draw_options(surface, font, hud: Hud) -> None:
+    x, y = OPTIONS_TOP_LEFT
+    if hud.options:
+        surface.blit(font.render("on ball", True, DIM_TEXT), (x, y))
+        for i, option in enumerate(hud.options, start=1):
+            key = font.render(option.key.upper(), True, KEY_TEXT)
+            surface.blit(key, (x, y + i * LINE_HEIGHT))
+            surface.blit(font.render(option.label, True, TEXT), (x + 28, y + i * LINE_HEIGHT))
+        y += (len(hud.options) + 1) * LINE_HEIGHT
+    for i, text in enumerate(hud.queued):
+        surface.blit(font.render(f"queued: {text}", True, KEY_TEXT), (x, y + i * LINE_HEIGHT))
+
+
+def _draw_feed(surface, font, hud: Hud) -> None:
+    x, y = FEED_TOP_LEFT
+    for i, line in enumerate(hud.feed):
+        colour = TEXT if i == len(hud.feed) - 1 else DIM_TEXT
+        surface.blit(font.render(line, True, colour), (x, y + i * LINE_HEIGHT))
+
+
 def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.Font,
-               prev: GameState, cur: GameState, alpha: float, paused: bool) -> None:
+               prev: GameState, cur: GameState, alpha: float, paused: bool,
+               hud: Hud = Hud()) -> None:
     """Draw `cur`, interpolated from `prev` by `alpha` in [0, 1)."""
     surface.fill(BACKGROUND)
     draw_court(surface, proj)
@@ -123,8 +163,10 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         bx, by = proj.to_screen(ball)
         pygame.draw.circle(surface, BALL, (bx, by), BALL_RADIUS_FT * proj.scale)
         pygame.draw.circle(surface, BALL_OUTLINE, (bx, by), BALL_RADIUS_FT * proj.scale, 1)
-    hint = font.render("SPACE pause   1-5 pass to teammate   S shoot   ESC quit", True, TEXT)
+    hint = font.render(hud.hint, True, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
+    _draw_options(surface, font, hud)
+    _draw_feed(surface, font, hud)
     score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
                         f"possession {cur.possession}", True, TEXT)
     surface.blit(score, (12, 10))
