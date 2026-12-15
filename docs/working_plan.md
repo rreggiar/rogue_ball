@@ -81,6 +81,18 @@ Each step is small, has a test that runs, and ends with a commit.
 
    Placeholders (speed 16 ft/s, accel 24 ft/s², sag curve) are constants until player ratings exist. Offense movement comes from plays (item 6), not here.
 2. **Possession loop (minimal rules):** `Shoot` command → make/miss from a placeholder shot model (zone, contest distance, shooter facing) → rebound → possession change → score. The game can now be played.
+
+   Detailed steps (`feature/possession`):
+
+   | # | step | test / verification |
+   |---|---|---|
+   | P1 | `GameState` gains `score` and `possession` count. Each team attacks a fixed rim (home → left, away → right). `new_possession(state, team)` resets to the five-out/man formation for that team, keeping tick and score. | tests: formation for each team at its own rim; score and tick preserved; possession count increments |
+   | P2 | `Shoot` command → `shot_probability(state, shooter)`: zone base rate × contest factor (nearest defender distance) × facing factor (shooter heading vs rim). Make/miss is rolled at release and logged with the probability; the ball flies to the rim and the result lands on arrival. Made shot → points (2 or 3) → new possession for the other team. | tests: probability in (0,1); tighter contest → lower; facing away → lower; three-pointer worth 3; same seed → same outcome; invalid shots rejected |
+   | P3 | Miss → rebound. Placeholder: offensive rebound with p = 0.25; the rebounder is that team's player nearest the rim. Offensive rebound keeps the possession going; a defensive rebound starts a new possession. | tests: both branches reached across seeds; ball ends with the right team; events in order |
+   | P4 | `autopilot` runs a whole offense (swing passes, shoots on a cadence) for any team through the same commands. Headless CLI runs both teams and reports score, possessions and points per possession. App: `s` shoots (keymap), the away team is run by the autopilot, and the score shows on screen. | tests: 10-minute headless game is deterministic and gives points per possession in a sane band (0.6–1.4; sanity, not calibration) |
+   | P5 | Visual check: headless app run with injected keys; screenshot | screenshot + event log |
+
+   Not in this item: turnovers (come with item 5, passing lanes), transition (a possession change teleports to the new formation), shot clock, fouls.
 3. **Decision UI:** on-ball options when paused (pass targets, shoot, attack the rim) bound to keys via the keymap, and a play-by-play panel fed by the event log. Pause/quit keys move into the keymap too.
 4. **Defensive calls:** `SetDefense` command (man, zone, PnR coverage: hedge, drop, switch). The opponent AI issues the same commands.
 5. **Turnovers and vision:** passing-lane steals and deflections, where a defender's vision cone and turn rate decide whether they react. Back-cuts follow from this.
@@ -103,4 +115,5 @@ Each step is small, has a test that runs, and ends with a commit.
 - 2026-12-14 — T3–T7 sim core, pass command, JSONL log, headless CLI (`feature/sim-core`). Same seed → byte-identical log verified by test.
 - 2026-12-14 — T8–T10 clock, renderer, key-to-pass (`feature/clock-render`). Fixes found along the way: player labels were drawn over neighbouring sprites (now a second pass, to the right); facing wedge lengthened to 3.6 ft for readability.
 - 2026-12-14 — end-to-end check: real app run headless with an injected `3` key press → `Pass(home-1, home-3)` queued → `PassStarted` at tick 17 → screenshot shows ball in flight and defenders turning. 56 tests pass, ruff clean.
+- 2026-12-14 — M1–M4 movement (`feature/movement`): arrive steering, man-to-man goal-side targets with ball-side sag. Screenshot after a pass to the corner shows closeout + help defenders sagging into the lane. 67 tests pass.
 - Process note: one commit (`4ca5625`) went in with a failing test because `| tail` hid pytest's exit code; fixed in the next commit and all test commands since run under `set -o pipefail`.
