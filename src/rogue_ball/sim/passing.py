@@ -42,9 +42,12 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, E
 
 
 def resolve_flight(state: GameState) -> tuple[GameState, list[Event]]:
-    """Complete a pass whose arrival tick has been reached."""
+    """Complete a pass whose arrival tick has been reached. The catch ends the receiver's
+    route: he finishes the run he is on (a cutter to the rim) instead of heading back out."""
     ball = state.ball
     if isinstance(ball, BallInFlight) and state.tick >= ball.arrival_tick:
         caught = PassCaught(state.tick, ball.passer, ball.receiver)
-        return replace(state, ball=BallHeld(ball.receiver)), [caught]
+        players = tuple(replace(p, route=()) if p.id == ball.receiver else p
+                        for p in state.players)
+        return replace(state, ball=BallHeld(ball.receiver), players=players), [caught]
     return state, []
