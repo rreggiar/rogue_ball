@@ -1,17 +1,32 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
-Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `CallDefense`,
-`CallPressure`) become sim commands via `action_to_command`;
+Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `SendCut`, `RunPlay`, `CallDefense`,
+`CallPressure`, `CallCoverage`) become sim commands via `action_to_command`;
 app actions (`TogglePause`, `Quit`) are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
 can later be loaded from a settings file without touching this module.
 """
 
+import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 
-from rogue_ball.sim.commands import Command, Cut, Drive, Pass, SetDefense, SetPressure, Shoot
-from rogue_ball.sim.state import BallHeld, GameState, Pressure, Scheme, Team
+from rogue_ball.sim.commands import (
+    CallPlay,
+    Command,
+    Cut,
+    Drive,
+    Pass,
+    SetCoverage,
+    SetDefense,
+    SetPressure,
+    Shoot,
+)
+from rogue_ball.sim.plays import Play, load_playbook
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Pressure, Scheme, Team
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -39,6 +54,20 @@ class SendCut:
 
 
 @dataclass(frozen=True)
+class RunPlay:
+    """Input action: the user's team runs this play from the playbook (by name)."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class CallCoverage:
+    """Input action: the user's team plays screens with this coverage."""
+
+    coverage: Coverage
+
+
+@dataclass(frozen=True)
 class CallPressure:
     """Input action: call the user's team's defensive pressure."""
 
@@ -62,9 +91,12 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = PassTo | TakeShot | AttackRim | SendCut | CallDefense | CallPressure
+SimAction = (PassTo | TakeShot | AttackRim | SendCut | RunPlay | CallDefense | CallPressure
+             | CallCoverage)
 AppAction = TogglePause | Quit
 Action = SimAction | AppAction
+
+DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 
 DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},
@@ -76,13 +108,25 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "k": CallPressure(Pressure.PACK),
     "n": CallPressure(Pressure.NORMAL),
     "p": CallPressure(Pressure.PRESS),
+    "b": CallCoverage(Coverage.DROP),
+    "h": CallCoverage(Coverage.HEDGE),
+    "x": CallCoverage(Coverage.SWITCH),
+    **{f"f{n}": RunPlay(name) for n, name in enumerate(DEFAULT_PLAYBOOK, start=1)},
     "space": TogglePause(),
     "escape": Quit(),
 }
 
 
-def action_to_command(state: GameState, action: SimAction, user_team: Team) -> Command | None:
+def action_to_command(state: GameState, action: SimAction, user_team: Team,
+                      playbook: Mapping[str, Play] = DEFAULT_PLAYBOOK) -> Command | None:
     """Turn an input action into a sim command, or None if it makes no sense right now."""
+    if isinstance(action, RunPlay):
+        if action.name not in playbook:
+            log.warning("no play named %r in the playbook", action.name)
+            return None
+        return CallPlay(user_team, playbook[action.name]) if state.offense is user_team else None
+    if isinstance(action, CallCoverage):
+        return SetCoverage(user_team, action.coverage)
     if isinstance(action, CallDefense):
         return SetDefense(user_team, action.scheme)
     if isinstance(action, CallPressure):

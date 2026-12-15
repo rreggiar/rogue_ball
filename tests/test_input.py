@@ -5,18 +5,29 @@ import pytest
 
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
+    DEFAULT_PLAYBOOK,
     AttackRim,
+    CallCoverage,
     CallDefense,
     CallPressure,
     PassTo,
     Quit,
+    RunPlay,
     TakeShot,
     TogglePause,
     action_to_command,
 )
-from rogue_ball.sim.commands import Drive, Pass, SetDefense, SetPressure, Shoot
+from rogue_ball.sim.commands import (
+    CallPlay,
+    Drive,
+    Pass,
+    SetCoverage,
+    SetDefense,
+    SetPressure,
+    Shoot,
+)
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -80,3 +91,15 @@ def test_pressure_keys_call_the_users_pressure_on_either_end():
     for offense in Team:
         cmd = action_to_command(five_out_vs_man(offense), DEFAULT_KEYMAP["k"], Team.HOME)
         assert cmd == SetPressure(Team.HOME, Pressure.PACK)
+
+
+def test_play_and_coverage_keys():
+    offense, defense = five_out_vs_man(Team.HOME), five_out_vs_man(Team.AWAY)
+    assert DEFAULT_KEYMAP["f1"] == RunPlay("high pick and roll")
+    assert action_to_command(offense, DEFAULT_KEYMAP["f2"], Team.HOME) == \
+        CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"])
+    assert action_to_command(defense, DEFAULT_KEYMAP["f1"], Team.HOME) is None
+    assert action_to_command(offense, RunPlay("no such play"), Team.HOME) is None
+    assert DEFAULT_KEYMAP["h"] == CallCoverage(Coverage.HEDGE)
+    assert action_to_command(defense, DEFAULT_KEYMAP["x"], Team.HOME) == \
+        SetCoverage(Team.HOME, Coverage.SWITCH)

@@ -3,6 +3,7 @@ import pytest
 from rogue_ball.playbyplay import describe, game_clock
 from rogue_ball.sim.events import (
     CommandRejected,
+    CoverageSet,
     CutStarted,
     DefenseSet,
     DriveStarted,
@@ -10,13 +11,17 @@ from rogue_ball.sim.events import (
     PassCaught,
     PassStarted,
     PassStolen,
+    PlayCalled,
     PossessionStarted,
     PressureSet,
     Rebound,
+    Screened,
+    ScreenSet,
     ShotMade,
     ShotMissed,
     ShotTaken,
     StealMissed,
+    Switched,
 )
 
 
@@ -38,6 +43,11 @@ def test_game_clock():
     (Rebound(20, "away-5", False), "00:01  defensive rebound, away 5"),
     (PossessionStarted(20, "away", 2), "00:01  away ball"),
     (DefenseSet(20, "home", "2-3 zone"), "00:01  home defense: 2-3 zone"),
+    (CoverageSet(20, "away", "hedge"), "00:01  away defense: hedge screens"),
+    (PlayCalled(20, "home", "spain pick and roll"), "00:01  home runs spain pick and roll"),
+    (ScreenSet(20, "home-5", "home-1"), "00:01  home 5 sets a screen for 1"),
+    (Screened(20, "away-1", "home-5", 16), "00:01  away 1 is caught on the screen"),
+    (Switched(20, "away-1", "away-5"), "00:01  away 1 and 5 switch"),
     (CommandRejected(20, "Shoot(...)", "shooter does not hold the ball"),
      "00:01  rejected: shooter does not hold the ball"),
 ])

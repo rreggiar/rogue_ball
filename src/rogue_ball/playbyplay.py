@@ -6,6 +6,7 @@ but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival
 
 from rogue_ball.sim.events import (
     CommandRejected,
+    CoverageSet,
     CutStarted,
     DefenseSet,
     DriveStarted,
@@ -13,13 +14,17 @@ from rogue_ball.sim.events import (
     LaneJumped,
     PassStarted,
     PassStolen,
+    PlayCalled,
     PossessionStarted,
     PressureSet,
     Rebound,
+    Screened,
+    ScreenSet,
     ShotMade,
     ShotMissed,
     ShotTaken,
     StealMissed,
+    Switched,
 )
 from rogue_ball.sim.step import TICK_HZ
 
@@ -64,6 +69,16 @@ def describe(event: Event) -> str | None:
             text = f"{event.team} defense: {event.scheme}"
         case PressureSet():
             text = f"{event.team} defense: {event.pressure}"
+        case CoverageSet():
+            text = f"{event.team} defense: {event.coverage} screens"
+        case PlayCalled():
+            text = f"{event.team} runs {event.play}"
+        case ScreenSet():
+            text = f"{who(event.screener)} sets a screen for {event.screened_for.split('-')[1]}"
+        case Screened():
+            text = f"{who(event.defender)} is caught on the screen"
+        case Switched():
+            text = f"{who(event.defender)} and {event.other.split('-')[1]} switch"
         case CommandRejected():
             text = f"rejected: {event.reason}"
         case _:

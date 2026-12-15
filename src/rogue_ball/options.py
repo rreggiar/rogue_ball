@@ -10,18 +10,30 @@ from dataclasses import dataclass
 from rogue_ball.input import (
     Action,
     AttackRim,
+    CallCoverage,
     CallDefense,
     CallPressure,
     PassTo,
     Quit,
+    RunPlay,
     SendCut,
     TakeShot,
     TogglePause,
 )
-from rogue_ball.sim.commands import Command, Cut, Drive, Pass, SetDefense, SetPressure, Shoot
+from rogue_ball.sim.commands import (
+    CallPlay,
+    Command,
+    Cut,
+    Drive,
+    Pass,
+    SetCoverage,
+    SetDefense,
+    SetPressure,
+    Shoot,
+)
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import BallHeld, GameState, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -71,19 +83,37 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     return options
 
 
-def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The defensive calls (scheme, then pressure), while the user's team is on defense;
-    the current scheme and pressure are marked."""
-    if state.offense is user_team:
-        return []
-    choices = [(CallDefense(s), str(s), s is state.calls[user_team]) for s in Scheme]
-    choices += [(CallPressure(p), str(p), p is state.calls.pressure(user_team)) for p in Pressure]
+def _marked(keymap: dict[str, Action], choices: list[tuple[Action, str, bool]],
+            mark: str) -> list[Option]:
     options = []
     for action, label, current in choices:
         key = key_for(keymap, action)
         if key is not None:
-            options.append(Option(key, f"{label} (current)" if current else label))
+            options.append(Option(key, f"{label} ({mark})" if current else label))
     return options
+
+
+def play_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
+    """The plays bound to keys, while the user's team is on offense; the running play is
+    marked. Calling one never blocks passing, shooting or driving."""
+    if state.offense is not user_team:
+        return []
+    running = state.play.play.name if state.play is not None else None
+    plays = [a for a in keymap.values() if isinstance(a, RunPlay)]
+    return _marked(keymap, [(a, f"run {a.name}", a.name == running) for a in plays], "running")
+
+
+def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
+    """The defensive calls (scheme, pressure, screen coverage), while the user's team is on
+    defense; the current ones are marked."""
+    if state.offense is user_team:
+        return []
+    calls = state.calls
+    choices = [(CallDefense(s), str(s), s is calls[user_team]) for s in Scheme]
+    choices += [(CallPressure(p), str(p), p is calls.pressure(user_team)) for p in Pressure]
+    choices += [(CallCoverage(c), f"{c} screens", c is calls.coverage(user_team))
+                for c in Coverage]
+    return _marked(keymap, choices, "current")
 
 
 def hint_line(keymap: dict[str, Action]) -> str:
@@ -107,4 +137,8 @@ def command_label(cmd: Command) -> str:
             return f"defense: {cmd.scheme}"
         case SetPressure():
             return f"pressure: {cmd.pressure}"
+        case SetCoverage():
+            return f"coverage: {cmd.coverage}"
+        case CallPlay():
+            return f"play: {cmd.play.name}"
     return repr(cmd)

@@ -1,11 +1,26 @@
 import random
 from dataclasses import replace
 
-from rogue_ball.input import DEFAULT_KEYMAP, PassTo, TogglePause
-from rogue_ball.options import command_label, defense_options, hint_line, on_ball_options
-from rogue_ball.sim.commands import Cut, Drive, Pass, SetDefense, SetPressure, Shoot
+from rogue_ball.input import DEFAULT_KEYMAP, DEFAULT_PLAYBOOK, PassTo, TogglePause
+from rogue_ball.options import (
+    command_label,
+    defense_options,
+    hint_line,
+    on_ball_options,
+    play_options,
+)
+from rogue_ball.sim.commands import (
+    CallPlay,
+    Cut,
+    Drive,
+    Pass,
+    SetCoverage,
+    SetDefense,
+    SetPressure,
+    Shoot,
+)
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -55,11 +70,29 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
     state = five_out_vs_man(Team.AWAY)
     labels = [(o.key, o.label) for o in defense_options(state, DEFAULT_KEYMAP, Team.HOME)]
     assert labels == [("m", "man (current)"), ("z", "2-3 zone"), ("k", "pack the paint"),
-                      ("n", "normal pressure (current)"), ("p", "press shooters")]
-    calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS)]
+                      ("n", "normal pressure (current)"), ("p", "press shooters"),
+                      ("b", "drop screens (current)"), ("h", "hedge screens"),
+                      ("x", "switch screens")]
+    calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
+             SetCoverage(Team.HOME, Coverage.SWITCH)]
     zoned = step(state, calls, random.Random(0)).state
     labels = [o.label for o in defense_options(zoned, DEFAULT_KEYMAP, Team.HOME)]
     assert labels == ["man", "2-3 zone (current)", "pack the paint", "normal pressure",
-                      "press shooters (current)"]
+                      "press shooters (current)", "drop screens", "hedge screens",
+                      "switch screens (current)"]
     assert command_label(SetPressure(Team.HOME, Pressure.PACK)) == "pressure: pack the paint"
     assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"
+
+
+def test_play_panel_on_offense_marks_the_running_play():
+    state = five_out_vs_man(Team.HOME)
+    labels = [(o.key, o.label) for o in play_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    assert labels == [("f1", "run high pick and roll"), ("f2", "run spain pick and roll")]
+    assert play_options(five_out_vs_man(Team.AWAY), DEFAULT_KEYMAP, Team.HOME) == []
+    running = step(state, [CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"])],
+                   random.Random(0)).state
+    labels = [o.label for o in play_options(running, DEFAULT_KEYMAP, Team.HOME)]
+    assert labels == ["run high pick and roll", "run spain pick and roll (running)"]
+    assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["high pick and roll"])) \
+        == "play: high pick and roll"
+    assert command_label(SetCoverage(Team.HOME, Coverage.HEDGE)) == "coverage: hedge"
