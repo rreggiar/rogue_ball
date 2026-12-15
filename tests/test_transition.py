@@ -11,7 +11,7 @@ from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, DefenseCalls, Scheme, Team
 from rogue_ball.sim.step import step
-from rogue_ball.sim.transition import get_back, protect_spot
+from rogue_ball.sim.transition import PICKUP_DEPTH, get_back, protect_spot
 
 RIM = court.RIGHT_RIM  # away attacks it after the change; home defends it
 BALL = Point(30.0, 25.0)
@@ -57,6 +57,17 @@ def test_transition_ends_once_the_offense_settles_with_everyone_back():
     assert behind.transition and get_back(behind).transition
     back = {f"home-{i}": Point(86.0, 13.0 + 4 * i) for i in range(1, 6)}
     assert not get_back(turned_over({"away-1": Point(70.0, 25.0), **back})).transition
+
+
+def test_after_a_make_the_defense_waits_for_its_men_instead_of_running_out_to_them():
+    back = {f"home-{i}": Point(50.0, 10.0 + 7 * i) for i in range(1, 6)}
+    state = turned_over(back)  # the ball and every away player are deep at the other end
+    state = get_back(state)
+    for i in range(1, 6):
+        d = state.player(f"home-{i}")
+        assert d.assignment is not None
+        if d.assignment != "away-1":
+            assert d.target.distance_to(RIM) <= PICKUP_DEPTH + 1e-9
 
 
 def test_when_the_offense_settles_a_defender_without_a_man_picks_up_the_open_one():

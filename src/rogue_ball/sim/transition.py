@@ -6,7 +6,9 @@ defense plays it by the old rule of transition: protect the rim, stop the ball, 
 A defender is back once he is as close to his rim as the ball is. A defender who is not
 back sprints to the rim. Of those who are back, the first back (nearest the rim) stays home
 at the rim while anyone is still running; the rest take the ball first, then the
-unguarded men nearest the rim, each going to the nearest free defender. That is where
+unguarded men nearest the rim, each going to the nearest free defender. A matched
+defender does not run out to meet his man: he waits for him at most PICKUP_DEPTH from the
+rim (the ball's defender at BALL_PICKUP_DEPTH, about half court). That is where
 cross-matches come from: a guard can end up on a big. Once all five are back nobody
 stays home and everyone has a man. When the offense settles, anyone still without a man
 takes an unguarded one, and the matchups made in transition are kept into the half
@@ -32,12 +34,22 @@ from rogue_ball.sim.state import (
 
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
 STICKY = 4.0  # feet: a defender keeps his man unless a free defender is this much closer
+PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
+BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
 
 
 def protect_spot(rim: Point, ball: Point) -> Point:
     """PROTECT_DEPTH in front of the rim on the line to the ball."""
     a = rim.angle_to(ball)
     return Point(rim.x + PROTECT_DEPTH * math.cos(a), rim.y + PROTECT_DEPTH * math.sin(a))
+
+
+def no_deeper(target: Point, rim: Point, depth: float) -> Point:
+    """`target`, pulled in along its line to the rim to at most `depth` feet out."""
+    out = target.distance_to(rim)
+    if out <= depth:
+        return target
+    return Point(rim.x + (target.x - rim.x) * depth / out, rim.y + (target.y - rim.y) * depth / out)
 
 
 def is_back(defender: Player, ball: Point, rim: Point) -> bool:
@@ -101,7 +113,10 @@ def get_back(state: GameState) -> GameState:
     assignments.update(match_up(state, free))
     state = _retarget(state, {}, assignments)
     matched = tuple(state.player(d.id) for d in free if assignments.get(d.id))
-    targets.update(man_targets(state, matched))
+    first = ball_man(state)
+    for d_id, spot in man_targets(state, matched).items():
+        depth = BALL_PICKUP_DEPTH if assignments[d_id] == first else PICKUP_DEPTH
+        targets[d_id] = no_deeper(spot, rim, depth)
     return _retarget(state, targets, {})
 
 
