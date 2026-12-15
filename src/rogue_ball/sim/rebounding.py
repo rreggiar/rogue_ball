@@ -14,6 +14,9 @@ crasher win a third of all misses. A contender's weight is also scaled by his bo
 against an average body (boxing out), and by his rebounding and motor ratings
 (sim/profile.py); all three are 1.0 for an average player.
 
+The shooting team's safeties do not crash, however near the ball: the glass call
+(sim/glass.py) has sent them back.
+
 An offensive rebound keeps the possession and the rest of the offense spreads out again;
 a defensive rebound changes possession where the rebounder stands.
 """
@@ -25,6 +28,7 @@ from dataclasses import replace
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.events import Event, PossessionStarted, Rebound
+from rogue_ball.sim.glass import glass_roles
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, Body, GameState, Player
@@ -56,7 +60,7 @@ def carom(state: GameState, shot: BallShot, rng: random.Random, tick_hz: int) ->
     end = Point(min(max(rim.x + length * math.cos(angle), EDGE), court.LENGTH - EDGE),
                 min(max(rim.y + length * math.sin(angle), EDGE), court.WIDTH - EDGE))
     hang = CAROM_HANG + rim.distance_to(end) / CAROM_SPEED
-    return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)))
+    return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)), shot.shooter)
 
 
 def grab_distance(p: Player, spot: Point) -> float:
@@ -65,10 +69,15 @@ def grab_distance(p: Player, spot: Point) -> float:
 
 
 def crashers(state: GameState, spot: Point) -> set[str]:
-    """Who goes for the ball: everyone near it, and each team's nearest player."""
-    near = {p.id for p in state.players if p.position.distance_to(spot) <= CRASH_RANGE}
+    """Who goes for the ball: everyone near it, and each team's nearest player; never the
+    shooting team's safeties, who are getting back (sim/glass.py)."""
+    back = set() if not isinstance(state.ball, BallLoose) else \
+        {p.id for p in glass_roles(state, state.ball.shooter)[1]}
+    free = [p for p in state.players if p.id not in back]
+    near = {p.id for p in free if p.position.distance_to(spot) <= CRASH_RANGE}
     for team in (state.offense, state.offense.opponent):
-        near.add(min(state.team(team), key=lambda p: p.position.distance_to(spot)).id)
+        near.add(min((p for p in free if p.team is team),
+                     key=lambda p: p.position.distance_to(spot)).id)
     return near
 
 

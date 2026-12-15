@@ -118,6 +118,7 @@ class BallLoose:
     end: Point  # where it comes down
     launch_tick: int
     arrival_tick: int
+    shooter: str | None = None  # whose miss it is: the glass call places him
 
 
 @dataclass(frozen=True)

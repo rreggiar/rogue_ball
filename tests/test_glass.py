@@ -11,7 +11,7 @@ from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
 from rogue_ball.sim.glass import CRASH_DEPTH, back_spot, send_to_glass
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallShot, Glass, GlassCalls, Team
+from rogue_ball.sim.state import BallLoose, BallShot, Glass, GlassCalls, Team
 from rogue_ball.sim.step import step
 
 RIM = court.LEFT_RIM  # home attacks it
@@ -38,12 +38,40 @@ def test_the_glass_call_is_a_team_call_that_lasts():
 
 
 def test_crashers_head_in_and_safeties_get_back_on_the_release():
-    state = shot_up(Glass.CRASH)
-    ranked = by_distance(state)
+    state = shot_up(Glass.CRASH)  # the shooter, home-1, is the deepest man
+    others = [p for p in by_distance(state) if p.id != "home-1"]
     sent = send_to_glass(state)
-    for p in ranked[:4]:  # the four nearest crash to CRASH_DEPTH from the rim
+    for p in [state.player("home-1"), *others[:3]]:  # the shooter and the 3 nearest crash
         assert abs(sent.player(p.id).target.distance_to(RIM) - CRASH_DEPTH) < 1e-9
-    assert sent.player(ranked[4].id).target == back_spot(Team.HOME, 0)
+    assert sent.player(others[3].id).target == back_spot(Team.HOME, 0)
+
+
+def _shooter_inside(glass: Glass):
+    """shot_up, but home-1 has driven: he shoots from 6 ft, nearest the rim."""
+    state = shot_up(glass)
+    at = court.Point(RIM.x + 6.0, RIM.y + 1.0)
+    players = tuple(replace(p, position=at, target=at) if p.id == "home-1" else p
+                    for p in state.players)
+    return replace(state, players=players, ball=replace(state.ball, start=at))
+
+
+def test_get_back_sends_the_shooter_back_even_from_under_the_rim():
+    sent = send_to_glass(_shooter_inside(Glass.BACK))
+    assert sent.player("home-1").target in {back_spot(Team.HOME, n) for n in range(4)}
+
+
+def test_balance_leaves_a_shooter_under_the_rim_to_follow_his_shot():
+    state = _shooter_inside(Glass.BALANCE)
+    assert send_to_glass(state).player("home-1").target.distance_to(RIM) <= CRASH_DEPTH
+
+
+@pytest.mark.parametrize("glass, chases", [(Glass.BACK, False), (Glass.CRASH, True)])
+def test_the_shooter_chases_the_carom_only_if_the_call_says_so(glass, chases):
+    state = _shooter_inside(glass)
+    landing = court.Point(RIM.x + 8.0, RIM.y + 3.0)  # right by him
+    state = replace(state, ball=BallLoose(RIM, landing, state.tick, state.tick + 10, "home-1"))
+    after = step(state, [], random.Random(0)).state
+    assert (after.player("home-1").target == landing) is chases
 
 
 def test_get_back_sends_four_to_their_own_end_and_nobody_in():

@@ -5,6 +5,10 @@ get back on defense (`GLASS_SENDS`). On the release, the players nearest the rim
 they head in to CRASH_DEPTH feet of the rim on their own side, to be first to the carom.
 The players farthest from it get back to safety spots at their own end. The rest hold.
 
+The shooter goes with the call whatever his distance: crashing, he follows his shot;
+getting back, he is one of the safeties, taking the spot nearest the rim he shot at. Balancing,
+he is ranked like anyone else.
+
 The trade is risk / reward / miss, as with pressure. Crashing wins more offensive
 rebounds (reward). Each crasher is a man not back when the other team gets the ball
 (risk). Getting back gives up the offensive glass even when the carom comes long (miss).
@@ -19,7 +23,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
 from rogue_ball.sim.setup import BASKETS, spot_from_rim
-from rogue_ball.sim.state import GLASS_SENDS, BallLoose, BallShot, GameState, Team
+from rogue_ball.sim.state import GLASS_SENDS, BallLoose, BallShot, GameState, Glass, Player, Team
 
 CRASH_DEPTH = 6.0  # feet from the rim a crasher heads to while the shot is up
 # Safety spots (feet from his own rim, degrees off the line to centre court), in order.
@@ -45,17 +49,31 @@ def crash_spot(position: Point, rim: Point) -> Point:
     return Point(rim.x + (position.x - rim.x) * f, rim.y + (position.y - rim.y) * f)
 
 
+def glass_roles(state: GameState, shooter: str | None) -> tuple[list[Player], list[Player]]:
+    """The shooting team's (crashers, safeties) under its glass call (module docstring);
+    safeties nearest the rim first."""
+    glass = state.glass[state.offense]
+    crash, back = GLASS_SENDS[glass]
+    ranked = sorted(state.team(state.offense), key=lambda p: p.position.distance_to(state.basket))
+    if shooter is None or glass is Glass.BALANCE:
+        return ranked[:crash], ranked[len(ranked) - back:] if back else []
+    him = [p for p in ranked if p.id == shooter]
+    others = [p for p in ranked if p.id != shooter]
+    if glass is Glass.CRASH:
+        return him + others[:crash - 1], others[len(others) - back:] if back else []
+    # getting back: he takes the nearest safety spot, the farthest teammates the rest
+    return others[:crash], him + (others[len(others) - back + 1:] if back > 1 else [])
+
+
 def send_to_glass(state: GameState) -> GameState:
     """Point the shooting team's crashers at the rim and its safeties back."""
     ball = state.ball
     if not isinstance(ball, BallShot | BallLoose):
         return state
-    crash, back = GLASS_SENDS[state.glass[state.offense]]
-    ranked = sorted(state.team(state.offense), key=lambda p: p.position.distance_to(state.basket))
+    crashing, safeties = glass_roles(state, ball.shooter)
     targets: dict[str, Point] = {}
     if isinstance(ball, BallShot):
-        targets |= {p.id: crash_spot(p.position, state.basket) for p in ranked[:crash]}
-    safeties = ranked[len(ranked) - back:] if back else []
+        targets |= {p.id: crash_spot(p.position, state.basket) for p in crashing}
     # deepest safety to the man already farthest back
     for n, p in enumerate(reversed(safeties)):
         targets[p.id] = back_spot(state.offense, n)
