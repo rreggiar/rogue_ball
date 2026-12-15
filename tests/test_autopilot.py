@@ -266,3 +266,84 @@ def test_the_press_reads_who_picks_up_the_ball_and_who_handles_it():
     with_2 = replace(elsewhere, ball=BallHeld("home-2"))  # now the 2 handles it
     assert press_matchup(with_2, Team.AWAY)[1].id == "home-2"
     assert press_favour(with_2, Team.AWAY) < 0.5
+
+
+def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
+    from rogue_ball.sim.autopilot import Tally
+
+    prior = {"a": 1.0, "b": 2.0, "c": 1.0}
+    tally = Tally()
+    assert tally.lean(prior) == prior
+    for _ in range(20):
+        tally.add("a", 1.5)
+        tally.add("b", 0.5)
+    leaned = tally.lean(prior)
+    assert leaned["a"] > 5 * prior["a"] and leaned["b"] < prior["b"] / 5
+    assert 0.5 < leaned["c"] < 2.0  # untried: near its prior, explored still
+    defended = tally.lean(prior, sign=-1.0)  # on defense, fewer points is better
+    assert defended["b"] > prior["b"] and defended["a"] < prior["a"]
+    one = Tally()
+    one.add("a", 1.5)
+    assert prior["a"] < one.lean(prior)["a"] < leaned["a"] / 5  # one possession leans less
+
+
+def test_the_scout_records_each_possession_by_the_calls_in_force():
+    """Four minutes of a real game: the scout's records add up to the shots' expected
+    points (from the event log) and to the finished possessions, per side of the ball."""
+    from rogue_ball.sim.autopilot import ALIGNMENT, PLAY, SCHEME, Computer
+    from rogue_ball.sim.events import ShotTaken
+    from rogue_ball.sim.state import BallShot
+    from rogue_ball.sim.step import step
+
+    rng, state = random.Random(3), five_out_vs_man()
+    computers = [Computer(t) for t in Team]
+    expected, finished = Counter(), Counter()
+    for _ in range(4 * 60 * 20):
+        commands = [c for computer in computers for c in computer.commands(state, rng)]
+        result = step(state, commands, rng)
+        for e in result.events:
+            if isinstance(e, ShotTaken):
+                assert isinstance(result.state.ball, BallShot)
+                expected[state.offense] += e.probability * result.state.ball.points
+        if result.state.possession != state.possession:
+            finished[state.offense] += 1
+        state = result.state
+    computers[0].scout.watch(state)
+    scout = computers[0].scout  # home
+    for family, side in ((ALIGNMENT, Team.HOME), (SCHEME, Team.AWAY)):
+        tally = scout.tallies[family]
+        assert sum(tally.possessions.values()) == finished[side] > 10
+        open_possession = scout.expected if state.offense is side else 0.0
+        assert abs(sum(tally.points.values()) + open_possession - expected[side]) < 1e-3  # events round the odds
+    assert sum(scout.tallies[PLAY].possessions.values()) <= finished[Team.HOME]
+
+
+def test_the_style_coach_keeps_to_the_alignment_that_has_yielded():
+    from rogue_ball.sim.autopilot import ALIGNMENT, Scout, StyleCoach
+
+    scout = Scout(Team.HOME)
+    for _ in range(30):
+        scout.tallies[ALIGNMENT].add("box", 1.6)
+        scout.tallies[ALIGNMENT].add("five out", 0.6)
+    picks = Counter()
+    for seed in range(200):
+        calls = StyleCoach(Team.HOME, scout=scout).call(five_out_vs_man(), random.Random(seed))
+        picks.update(c.name for c in calls if isinstance(c, SetAlignment))
+        picks["five out"] += not any(isinstance(c, SetAlignment) for c in calls)
+    assert picks["box"] > 100
+    assert picks["five out"] < 5
+
+
+def test_the_defensive_coach_leans_away_from_the_call_that_gives_up_points():
+    from rogue_ball.sim.autopilot import COVERAGE, Scout
+
+    scout = Scout(Team.AWAY)
+    for _ in range(30):
+        scout.tallies[COVERAGE].add(Coverage.DROP, 1.5)
+        scout.tallies[COVERAGE].add(Coverage.HEDGE, 0.7)
+    state = five_out_vs_man(Team.HOME)
+    called = Counter()
+    for seed in range(200):
+        calls = DefensiveCoach(Team.AWAY, scout=scout).call(state, random.Random(seed))
+        called.update(c.coverage for c in calls if isinstance(c, SetCoverage))
+    assert called[Coverage.HEDGE] > 150  # drop is the starting call: kept means no command

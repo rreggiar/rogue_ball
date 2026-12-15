@@ -25,8 +25,10 @@ beyond the arc, finishers and rebounders inside), the push by the team's motor a
 runner gives one to each team; the app gives one to the user's opponent only.
 """
 
+import logging
 import math
 import random
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 
 from rogue_ball import court
@@ -58,6 +60,7 @@ from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
+    BallShot,
     BreakDefense,
     Coverage,
     GameState,
@@ -70,6 +73,8 @@ from rogue_ball.sim.state import (
 )
 from rogue_ball.sim.step import TICK_HZ
 from rogue_ball.sim.transition import ball_man
+
+log = logging.getLogger(__name__)
 
 DECISION_EVERY = 30  # ticks
 SHOOT_CHANCE = 0.3
@@ -153,20 +158,132 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
     return Pass(holder, one.id)
 
 
+# The coaches' families of calls, as the scout records them.
+ALIGNMENT, PACE, PLAY = "alignment", "pace", "play"  # on offense
+SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
+NO_PLAY = "no play"  # the play family's option of calling none
+LEAGUE_PPP = 1.0  # expected points per possession before any record (the sim's mean, measured)
+PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.49 / spread of true option values 0.08)**2
+LEARN_K = 40.0  # weight multiplier e**(k x edge in expected points per possession)
+
+
+@dataclass
+class Tally:
+    """One family's record in this game: for each option, the possessions played with it
+    in force and the expected points they yielded."""
+
+    possessions: Counter = field(default_factory=Counter)
+    points: Counter = field(default_factory=Counter)
+
+    def add(self, option, points: float) -> None:
+        self.possessions[option] += 1
+        self.points[option] += points
+
+    def lean(self, weights: dict, sign: float = 1.0, key=lambda option: option) -> dict:
+        """`weights` (the prior: roster fit, coach tendency) times
+        e**(sign x LEARN_K x (the option's mean - the team's mean)). The team's mean is
+        shrunk toward LEAGUE_PPP and each option's toward the team's, both by
+        PRIOR_POSSESSIONS, so a short record leans little and an untried option not at all.
+        `sign` -1 favours fewer points (defense); `key` maps an option to its record."""
+        total = sum(self.possessions.values())
+        team = (PRIOR_POSSESSIONS * LEAGUE_PPP + sum(self.points.values())) \
+            / (PRIOR_POSSESSIONS + total)
+        leaned = {}
+        for option, weight in weights.items():
+            k = key(option)
+            mean = (PRIOR_POSSESSIONS * team + self.points[k]) \
+                / (PRIOR_POSSESSIONS + self.possessions[k])
+            leaned[option] = weight * math.exp(sign * LEARN_K * (mean - team))
+        return leaned
+
+
+OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY)
+
+
+@dataclass
+class Scout:
+    """Watches the game for `team` and keeps a `Tally` per family of calls: what each
+    alignment, pace and play yielded on its possessions, and what each scheme, pressure,
+    coverage and break defense allowed on the other team's.
+
+    A possession's yield is its expected points: for every shot taken in it, the make odds
+    at release (`shot_odds`) times its value. A turnover yields 0. Its mean is the points
+    scored, without the luck of the make or miss, which a game is too short to average out
+    (measured: sd 0.49 per possession against 1.25 for points). The calls in force are read
+    from the state when the possession ends; the play is the one run in it, or NO_PLAY if
+    the ball was brought up without one.
+    """
+
+    team: Team
+    tallies: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))
+    last: GameState | None = None
+    expected: float = 0.0  # expected points so far in the current possession
+    play: str | None = None  # the play run in the current possession, if any
+
+    def watch(self, state: GameState) -> None:
+        """See one more tick; call with every state, in order."""
+        before, self.last = self.last, state
+        if before is None or state.tick == before.tick:
+            return
+        ball = state.ball
+        if isinstance(ball, BallShot) and ball.launch_tick == state.tick:
+            self.expected += shot_odds(before, ball.shooter).probability * ball.points
+        if state.possession != before.possession:
+            self._close(before)
+        if state.offense is self.team:
+            if state.play is not None:
+                self.play = state.play.play.name
+            elif self.play is None and settled(state):
+                self.play = NO_PLAY
+
+    def _close(self, state: GameState) -> None:
+        """Record the possession that `state` (its last tick) ends."""
+        if state.offense is self.team:
+            options = {ALIGNMENT: alignment_set(state.alignment[self.team]),
+                       PACE: state.pace[self.team], PLAY: self.play}
+        else:
+            calls = state.calls
+            options = {SCHEME: calls[self.team], PRESSURE: calls.pressure(self.team),
+                       COVERAGE: calls.coverage(self.team), BREAK: calls.break_defense(self.team)}
+        for family, option in options.items():
+            if option is not None:
+                self.tallies[family].add(option, self.expected)
+        log.debug("%s scout: possession %d (%s) yielded %.2f with %s", self.team,
+                  state.possession, state.offense, self.expected, options)
+        self.expected, self.play = 0.0, None
+
+    def lean(self, family: str, weights: dict, key=lambda option: option) -> dict:
+        """`weights` leaned by the family's record (`Tally.lean`): toward more points on
+        offense, fewer on defense."""
+        sign = 1.0 if family in OFFENSE_FAMILIES else -1.0
+        return self.tallies[family].lean(weights, sign, key)
+
+
+def _lean(scout: Scout | None, family: str, weights: dict, key=lambda option: option) -> dict:
+    return weights if scout is None else scout.lean(family, weights, key)
+
+
+def alignment_set(name: str) -> str:
+    """The set an alignment belongs to: a left twin and its right set are one set."""
+    return name.removesuffix(" left")
+
+
 PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
 GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # placeholder
 
 
 @dataclass
 class OffensiveCoach:
-    """Calls a random half-court play (not a transition one) from `playbook` on a
-    `play_rate` share of `team`'s possessions, deciding once per possession, when the ball
-    has been brought up."""
+    """Calls a half-court play (not a transition one) from `playbook`, or none, once per
+    `team` possession, when the ball has been brought up. The tendency is a `play_rate`
+    share of possessions with a play, spread evenly over the plays; with a `scout` it is
+    leaned by what each choice has yielded in this game (`Scout.lean`)."""
 
     team: Team
     play_rate: float = PLAY_RATE
     playbook: dict[str, Play] = field(default_factory=load_playbook)
     glass_weights: dict[Glass, float] = field(default_factory=lambda: dict(GLASS_WEIGHTS))
+    scout: "Scout | None" = None
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
@@ -179,9 +296,15 @@ class OffensiveCoach:
         glass = _pick(glass_lean(self.glass_weights, state.team(self.team)), rng)
         if glass is not state.glass[self.team]:
             calls.append(SetGlass(self.team, glass))
-        half_court = [p for p in self.playbook.values() if not p.transition]
-        if half_court and rng.random() < self.play_rate:
-            calls.append(CallPlay(self.team, rng.choice(half_court)))
+        half_court = {p.name: p for p in self.playbook.values() if not p.transition}
+        if not half_court:
+            return calls
+        weights = {NO_PLAY: 1.0 - self.play_rate,
+                   **{name: self.play_rate / len(half_court) for name in half_court}}
+        weights = _lean(self.scout, PLAY, weights)
+        plays = {name: w for name, w in weights.items() if name != NO_PLAY}
+        if rng.random() < sum(plays.values()) / sum(weights.values()):
+            calls.append(CallPlay(self.team, half_court[_pick(plays, rng)]))
         return calls
 
 
@@ -242,8 +365,10 @@ class DefensiveCoach:
     """Calls a scheme, a pressure, a screen coverage and a break defense for `team` once per
     defensive possession.
 
-    `pressure_weights`, `coverage_weights` and `break_weights` are the coach's tendencies
-    (placeholders for the coach model); the break call is leaned by `break_lean`.
+    `zone_rate`, `pressure_weights`, `coverage_weights` and `break_weights` are the coach's
+    tendencies (placeholders for the coach model); the break call is leaned by
+    `break_lean`. With a `scout`, each is leaned by the points it has allowed in this game
+    (`Scout.lean`).
     """
 
     team: Team
@@ -251,16 +376,21 @@ class DefensiveCoach:
     pressure_weights: dict[Pressure, float] = field(default_factory=lambda: dict(PRESSURE_WEIGHTS))
     coverage_weights: dict[Coverage, float] = field(default_factory=lambda: dict(COVERAGE_WEIGHTS))
     break_weights: dict[BreakDefense, float] = field(default_factory=lambda: dict(BREAK_WEIGHTS))
+    scout: "Scout | None" = None
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is self.team or state.possession == self.last_possession:
             return []
         self.last_possession = state.possession
-        scheme = Scheme.ZONE_2_3 if rng.random() < self.zone_rate else Scheme.MAN
-        pressure = _pick(self.pressure_weights, rng)
-        coverage = _pick(self.coverage_weights, rng)
-        break_call = _pick(break_lean(self.break_weights, state, self.team), rng)
+        schemes = _lean(self.scout, SCHEME, {Scheme.ZONE_2_3: self.zone_rate,
+                                             Scheme.MAN: 1.0 - self.zone_rate})
+        zone = schemes[Scheme.ZONE_2_3] / sum(schemes.values())
+        scheme = Scheme.ZONE_2_3 if rng.random() < zone else Scheme.MAN
+        pressure = _pick(_lean(self.scout, PRESSURE, self.pressure_weights), rng)
+        coverage = _pick(_lean(self.scout, COVERAGE, self.coverage_weights), rng)
+        break_call = _pick(_lean(self.scout, BREAK,
+                                 break_lean(self.break_weights, state, self.team)), rng)
         calls: list[Command] = []
         if scheme is not state.calls[self.team]:
             calls.append(SetDefense(self.team, scheme))
@@ -321,10 +451,13 @@ def _slot_order(state: GameState, team: Team) -> list[Player]:
 @dataclass
 class StyleCoach:
     """Picks `team`'s alignment and pace at the start of every `stretch`-th own possession,
-    weighted by the roster (`alignment_weights`, `pace_weights`)."""
+    weighted by the roster (`alignment_weights`, `pace_weights`) and, with a `scout`, by
+    what each has yielded in this game (`Scout.lean`; a set and its left twin share one
+    record)."""
 
     team: Team
     stretch: int = STRETCH
+    scout: "Scout | None" = None
     own_possessions: int = 0
     last_possession: int = 0
 
@@ -336,8 +469,9 @@ class StyleCoach:
         if (self.own_possessions - 1) % self.stretch:
             return []
         players = _slot_order(state, self.team)
-        alignment = _pick(alignment_weights(players), rng)
-        pace = _pick(pace_weights(players), rng)
+        alignment = _pick(_lean(self.scout, ALIGNMENT, alignment_weights(players),
+                                key=alignment_set), rng)
+        pace = _pick(_lean(self.scout, PACE, pace_weights(players)), rng)
         calls: list[Command] = []
         if alignment != state.alignment[self.team]:
             calls.append(SetAlignment(self.team, alignment))
@@ -349,18 +483,22 @@ class StyleCoach:
 @dataclass
 class Computer:
     """Every decision for `team`, as commands: its defensive coach, its style coach, its
-    offensive coach and the on-ball play, in that order."""
+    offensive coach and the on-ball play, in that order. One `scout` watches the game for
+    all three coaches, so each call leans to what has worked in this game."""
 
     team: Team
     defense: DefensiveCoach | None = None
     style: StyleCoach | None = None
     offense: OffensiveCoach | None = None
+    scout: Scout | None = None
 
     def __post_init__(self) -> None:
-        self.defense = self.defense or DefensiveCoach(self.team)
-        self.style = self.style or StyleCoach(self.team)
-        self.offense = self.offense or OffensiveCoach(self.team)
+        self.scout = self.scout or Scout(self.team)
+        self.defense = self.defense or DefensiveCoach(self.team, scout=self.scout)
+        self.style = self.style or StyleCoach(self.team, scout=self.scout)
+        self.offense = self.offense or OffensiveCoach(self.team, scout=self.scout)
 
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
+        self.scout.watch(state)
         return (self.defense.call(state, rng) + self.style.call(state, rng)
                 + self.offense.call(state, rng) + run_offense(state, rng, self.team))
