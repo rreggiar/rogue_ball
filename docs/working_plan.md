@@ -240,14 +240,19 @@ Then, not yet ordered:
 - coaches (item 8);
 - the roguelite loop (item 9).
 
-#### CP6 in detail (`feature/breaks`, proposed; to review before code)
+#### CP6 in detail (`feature/breaks`)
+
+User's decisions (2026-12-15):
+- **Push or pull is a toggle:** one key flips the team's standing pace call. Later it will cost stamina and meet defensive counters (get back, press).
+- **The outlet goes to the 1.** It will be assignable later, by player aptitude.
+- **The user merges the branch chain before CP6 starts.**
 
 A break stays decisions-only. The outlet and the throw-ahead are passes. Push or pull is a standing offensive call (like glass). The numbers read is information in the panel, not an automatic action.
 
 | # | step | test / verification |
 |---|---|---|
-| B1 | Outlet. After a defensive rebound, the point guard (or the 2, if the 1 rebounded) releases to an outlet spot on the rebound side: free-throw line extended, near the sideline. The panel lists "outlet to N". The autopilot outlets when the lane is clear. | tests: after a defensive rebound the 1 heads for the outlet spot; the 2 goes if the 1 rebounded; the autopilot outlet reaches the 1 |
-| B2 | Push or pull: `SetPace(team, push or pull)`, a standing call. Push: the wings sprint wide lanes to the corners, the 4 or 5 runs to the rim, the trailer follows, and the handler is free to go. Pull (today's behaviour): everyone walks into the alignment. Keys, panel line, event, play-by-play. | tests: push brings the ball and the runners into the frontcourt sooner than pull; pull is unchanged from today |
+| B1 | Outlet. After a defensive rebound, the 1 releases (if the 1 rebounded, he brings it himself; an assignable outlet comes later) to an outlet spot on the rebound side: free-throw line extended, near the sideline. The panel lists "outlet to N". The autopilot outlets when the lane is clear. | tests: after a defensive rebound the 1 heads for the outlet spot; no outlet run if the 1 rebounded; the autopilot outlet reaches the 1 |
+| B2 | Push or pull: `SetPace(team, push or pull)`, a standing call flipped by one toggle key (default pull). Push: the wings sprint wide lanes to the corners, the 4 or 5 runs to the rim, the trailer follows, and the handler is free to go. Pull (today's behaviour): everyone walks into the alignment. Keys, panel line, event, play-by-play. | tests: push brings the ball and the runners into the frontcourt sooner than pull; pull is unchanged from today |
 | B3 | Numbers read. Count attackers and defenders ahead of the ball: neither behind the ball, both within reach of the rim end. Show "3 on 2" in the panel while in transition. Drive, pass and shoot stay the user's call. | tests: scripted 2-on-1 and 3-on-2 read correctly; no read in the half court |
 | B4 | Drag screen. A TOML play callable in transition: the trailer screens the ball handler above the arc. When it ends, players flow into the alignment. A play ending in transition sends its free players to their alignment spots. | tests: the drag runs from the backcourt; afterwards players reach their alignment spots |
 | B5 | Measure (folds in CP7). Over many seeds, compare PPP in transition vs the half court and pushed vs pulled. Also: pace (possessions per 10 min), offensive rebound %, and the corner-three lead from the CP5 follow-up. Retune only where a band breaks. | CLI evidence in the log |
