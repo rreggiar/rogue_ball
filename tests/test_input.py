@@ -7,15 +7,16 @@ from rogue_ball.input import (
     DEFAULT_KEYMAP,
     AttackRim,
     CallDefense,
+    CallPressure,
     PassTo,
     Quit,
     TakeShot,
     TogglePause,
     action_to_command,
 )
-from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
+from rogue_ball.sim.commands import Drive, Pass, SetDefense, SetPressure, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -72,3 +73,10 @@ def test_defense_keys_call_for_the_user_team(key, scheme):
     assert DEFAULT_KEYMAP[key] == CallDefense(scheme)
     state = five_out_vs_man()  # user's team on offense: the call is a preset
     assert action_to_command(state, DEFAULT_KEYMAP[key], Team.HOME) == SetDefense(Team.HOME, scheme)
+
+
+def test_pressure_keys_call_the_users_pressure_on_either_end():
+    assert DEFAULT_KEYMAP["p"] == CallPressure(Pressure.PRESS)
+    for offense in Team:
+        cmd = action_to_command(five_out_vs_man(offense), DEFAULT_KEYMAP["k"], Team.HOME)
+        assert cmd == SetPressure(Team.HOME, Pressure.PACK)

@@ -14,6 +14,7 @@ from rogue_ball.sim.events import (
     PassStarted,
     PassStolen,
     PossessionStarted,
+    PressureSet,
     Rebound,
     ShotMade,
     ShotMissed,
@@ -61,6 +62,8 @@ def describe(event: Event) -> str | None:
             text = f"{event.offense} ball"
         case DefenseSet():
             text = f"{event.team} defense: {event.scheme}"
+        case PressureSet():
+            text = f"{event.team} defense: {event.pressure}"
         case CommandRejected():
             text = f"rejected: {event.reason}"
         case _:

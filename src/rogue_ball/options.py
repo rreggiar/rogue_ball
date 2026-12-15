@@ -11,16 +11,17 @@ from rogue_ball.input import (
     Action,
     AttackRim,
     CallDefense,
+    CallPressure,
     PassTo,
     Quit,
     SendCut,
     TakeShot,
     TogglePause,
 )
-from rogue_ball.sim.commands import Command, Cut, Drive, Pass, SetDefense, Shoot
+from rogue_ball.sim.commands import Command, Cut, Drive, Pass, SetDefense, SetPressure, Shoot
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import BallHeld, GameState, Scheme, Team
+from rogue_ball.sim.state import BallHeld, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -71,15 +72,17 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
 
 
 def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The defensive calls, while the user's team is on defense; the current one is marked."""
+    """The defensive calls (scheme, then pressure), while the user's team is on defense;
+    the current scheme and pressure are marked."""
     if state.offense is user_team:
         return []
-    current = state.calls[user_team]
+    choices = [(CallDefense(s), str(s), s is state.calls[user_team]) for s in Scheme]
+    choices += [(CallPressure(p), str(p), p is state.calls.pressure(user_team)) for p in Pressure]
     options = []
-    for scheme in Scheme:
-        key = key_for(keymap, CallDefense(scheme))
+    for action, label, current in choices:
+        key = key_for(keymap, action)
         if key is not None:
-            options.append(Option(key, f"{scheme} (current)" if scheme is current else str(scheme)))
+            options.append(Option(key, f"{label} (current)" if current else label))
     return options
 
 
@@ -102,4 +105,6 @@ def command_label(cmd: Command) -> str:
             return f"cut {cmd.player.split('-')[1]}"
         case SetDefense():
             return f"defense: {cmd.scheme}"
+        case SetPressure():
+            return f"pressure: {cmd.pressure}"
     return repr(cmd)

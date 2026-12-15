@@ -3,15 +3,16 @@
 Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`)
 or passes to a random teammate, preferring one whose lane no defender would read (the
 same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
-Defense: `DefensiveCoach` picks a scheme once at the start of each defensive possession.
+Defense: `DefensiveCoach` picks a scheme and a pressure once at the start of each defensive
+possession.
 """
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from rogue_ball.sim.commands import Command, Pass, SetDefense, Shoot
+from rogue_ball.sim.commands import Command, Pass, SetDefense, SetPressure, Shoot
 from rogue_ball.sim.lanes import lane_risk
-from rogue_ball.sim.state import BallHeld, GameState, Scheme, Team
+from rogue_ball.sim.state import BallHeld, GameState, Pressure, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ
 
 DECISION_EVERY = 30  # ticks
@@ -36,14 +37,19 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
 
 
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
+PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
 
 
 @dataclass
 class DefensiveCoach:
-    """Calls a scheme for `team` once per defensive possession. Remembers the last one called."""
+    """Calls a scheme and a pressure for `team` once per defensive possession.
+
+    `pressure_weights` is the coach's tendency (a placeholder for the coach model).
+    """
 
     team: Team
     zone_rate: float = ZONE_RATE
+    pressure_weights: dict[Pressure, float] = field(default_factory=lambda: dict(PRESSURE_WEIGHTS))
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
@@ -51,4 +57,11 @@ class DefensiveCoach:
             return []
         self.last_possession = state.possession
         scheme = Scheme.ZONE_2_3 if rng.random() < self.zone_rate else Scheme.MAN
-        return [] if scheme is state.calls[self.team] else [SetDefense(self.team, scheme)]
+        levels = list(self.pressure_weights)
+        pressure = rng.choices(levels, weights=[self.pressure_weights[p] for p in levels])[0]
+        calls: list[Command] = []
+        if scheme is not state.calls[self.team]:
+            calls.append(SetDefense(self.team, scheme))
+        if pressure is not state.calls.pressure(self.team):
+            calls.append(SetPressure(self.team, pressure))
+        return calls

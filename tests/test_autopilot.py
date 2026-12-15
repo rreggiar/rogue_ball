@@ -2,9 +2,9 @@ import random
 from collections import Counter
 
 from rogue_ball.sim.autopilot import MISREAD_CHANCE, DefensiveCoach, run_offense
-from rogue_ball.sim.commands import SetDefense
+from rogue_ball.sim.commands import SetDefense, SetPressure
 from rogue_ball.sim.setup import five_out_vs_man, new_possession
-from rogue_ball.sim.state import Team
+from rogue_ball.sim.state import Pressure, Team
 
 
 def test_coach_calls_once_per_own_defensive_possession():
@@ -33,3 +33,9 @@ def test_autopilot_mostly_avoids_read_lanes():
         picks[cmd.receiver] += 1
     skips = picks["home-4"] + picks["home-5"]  # read by the sagging wings from the top
     assert 0 < skips / 400 <= MISREAD_CHANCE
+
+
+def test_coach_calls_pressure_by_its_tendency():
+    coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, pressure_weights={Pressure.PRESS: 1.0})
+    state = five_out_vs_man(Team.HOME)
+    assert coach.call(state, random.Random(0)) == [SetPressure(Team.AWAY, Pressure.PRESS)]
