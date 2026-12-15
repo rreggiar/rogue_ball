@@ -23,6 +23,11 @@ class Player:
     heading: float
     target_heading: float
     turn_rate: float  # radians per second
+    target: Point  # where the player is trying to go
+    velocity: Point  # feet per second, as an (x, y) vector
+    max_speed: float  # feet per second
+    acceleration: float  # feet per second squared
+    assignment: str | None = None  # defenders: the offensive player they guard
 
 
 @dataclass(frozen=True)

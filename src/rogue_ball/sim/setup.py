@@ -6,7 +6,11 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team
 
-DEFAULT_TURN_RATE = math.radians(270)  # placeholder until player ratings exist
+# Placeholders until player ratings exist.
+DEFAULT_TURN_RATE = math.radians(270)
+DEFAULT_MAX_SPEED = 16.0  # ft/s
+DEFAULT_ACCELERATION = 24.0  # ft/s^2
+STILL = Point(0.0, 0.0)
 GUARD_DISTANCE = 3.0  # feet a man defender sits goal-side of their assignment
 
 # Five-out spots as (distance from rim in feet, angle in degrees; 0 = toward half court).
@@ -24,6 +28,14 @@ def goal_side(man: Point, rim: Point, distance: float) -> Point:
     return Point(man.x + distance * math.cos(a), man.y + distance * math.sin(a))
 
 
+def _player(pid: str, team: Team, pos: Point, facing: float,
+            assignment: str | None = None) -> Player:
+    return Player(id=pid, team=team, position=pos, heading=facing, target_heading=facing,
+                  turn_rate=DEFAULT_TURN_RATE, target=pos, velocity=STILL,
+                  max_speed=DEFAULT_MAX_SPEED, acceleration=DEFAULT_ACCELERATION,
+                  assignment=assignment)
+
+
 def five_out_vs_man(offense: Team = Team.HOME, basket: Point = court.LEFT_RIM) -> GameState:
     """Five-out offense, each defender goal-side of their assignment; ball with the top player."""
     defense = offense.opponent
@@ -32,10 +44,10 @@ def five_out_vs_man(offense: Team = Team.HOME, basket: Point = court.LEFT_RIM) -
     players = []
     for i, spot in enumerate(spots, start=1):
         facing = spot.angle_to(basket) if i == 1 else spot.angle_to(ball_spot)
-        players.append(Player(f"{offense}-{i}", offense, spot, facing, facing, DEFAULT_TURN_RATE))
+        players.append(_player(f"{offense}-{i}", offense, spot, facing))
     for i, spot in enumerate(spots, start=1):
         pos = goal_side(spot, basket, GUARD_DISTANCE)
         facing = pos.angle_to(ball_spot) if i != 1 else pos.angle_to(spot)
-        players.append(Player(f"{defense}-{i}", defense, pos, facing, facing, DEFAULT_TURN_RATE))
+        players.append(_player(f"{defense}-{i}", defense, pos, facing, assignment=f"{offense}-{i}"))
     return GameState(tick=0, players=tuple(players), ball=BallHeld(f"{offense}-1"),
                      offense=offense, basket=basket)

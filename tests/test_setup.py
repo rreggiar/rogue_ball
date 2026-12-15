@@ -15,6 +15,8 @@ def test_five_out_vs_man(basket):
         assert d.position.distance_to(basket) < o.position.distance_to(basket)
         assert o.position.distance_to(d.position) == pytest.approx(3.0)
         assert court.is_three_point(o.position, basket)
+        assert d.assignment == o.id and o.assignment is None
+        assert o.target == o.position and d.target == d.position
         assert 0 <= o.position.x <= court.LENGTH and 0 <= o.position.y <= court.WIDTH
 
 
