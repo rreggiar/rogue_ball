@@ -1,0 +1,72 @@
+import random
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import CallPlay, Drive
+from rogue_ball.sim.contact import separate
+from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
+from rogue_ball.sim.state import Team
+from rogue_ball.sim.step import step
+
+
+def _place(state, **where):
+    """Put players (by id with - as _) at points, standing still."""
+    moved = {pid.replace("_", "-"): pos for pid, pos in where.items()}
+    return replace(state, players=tuple(
+        replace(p, position=moved[p.id], target=moved[p.id], velocity=Point(0.0, 0.0))
+        if p.id in moved else p for p in state.players))
+
+
+def test_overlapping_opponents_are_pushed_apart_the_lighter_more():
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_5=Point(41.0, 25.0))
+    light, heavy = state.player("home-1"), state.player("away-5")
+    after = separate(state)
+    a, b = after.player("home-1").position, after.player("away-5").position
+    assert a.distance_to(b) == pytest.approx(light.body.radius + heavy.body.radius)
+    light_moved = a.distance_to(light.position)
+    heavy_moved = b.distance_to(heavy.position)
+    assert light_moved / heavy_moved == pytest.approx(heavy.body.weight_lb / light.body.weight_lb)
+
+
+def test_contact_removes_velocity_into_the_opponent_only():
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.5, 25.0))
+    state = replace(state, players=tuple(
+        replace(p, velocity=Point(10.0, 4.0)) if p.id == "home-1" else p for p in state.players))
+    v = separate(state).player("home-1").velocity
+    assert v.x == pytest.approx(0.0) and v.y == pytest.approx(4.0)
+
+
+def test_teammates_do_not_collide():
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), home_5=Point(40.5, 25.0))
+    after = separate(state)
+    assert after.player("home-1").position == Point(40.0, 25.0)
+
+
+def test_no_opponents_overlap_through_a_play():
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [CallPlay(Team.HOME, load_playbook()["spain pick and roll"])]
+    for _ in range(140):
+        state, commands = step(state, commands, rng).state, []
+        for o in state.team(Team.HOME):
+            for d in state.team(Team.AWAY):
+                assert o.position.distance_to(d.position) >= \
+                    o.body.radius + d.body.radius - 1e-6, (state.tick, o.id, d.id)
+
+
+def test_driver_goes_around_a_planted_defender_not_through_him():
+    rim = five_out_vs_man().basket
+    state = _place(five_out_vs_man(), home_1=Point(rim.x + 20, rim.y),
+                   away_1=Point(rim.x + 15, rim.y))
+    state = replace(state, players=tuple(replace(p, held_until=10_000) if p.id == "away-1" else p
+                                         for p in state.players))
+    rng, commands, closest = random.Random(0), [Drive("home-1")], []
+    for _ in range(60):
+        state, commands = step(state, commands, rng).state, []
+        driver, wall = state.player("home-1"), state.player("away-1")
+        closest.append(driver.position.distance_to(wall.position))
+    assert driver.position.distance_to(rim) < wall.position.distance_to(rim)  # got by him
+    assert min(closest) >= driver.body.radius + wall.body.radius - 1e-6  # never through him
+    assert ARCHETYPES[1].body.weight_lb == wall.body.weight_lb  # an even matchup

@@ -1,4 +1,10 @@
-"""Player locomotion: "arrive" steering under speed and acceleration limits."""
+"""Player locomotion: "arrive" steering under speed and acceleration limits.
+
+A player whose straight path to his target runs into an opponent's body steers for that
+opponent's shoulder instead (the side he is already on), keeping his speed for the real
+target. Whether he gets by is then a race: the opponent's own steering may cut him off,
+and body contact (contact.py) stops him running through.
+"""
 
 import math
 from dataclasses import replace
@@ -8,14 +14,39 @@ from rogue_ball.court import Point
 from rogue_ball.sim.state import GameState, Player
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
+LOOKAHEAD = 8.0  # feet: opponents farther along the path than this are not avoided yet
+AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 
 
 def _length(v: Point) -> float:
     return math.hypot(v.x, v.y)
 
 
-def steer(p: Player, dt: float) -> tuple[Point, Point]:
-    """Next (position, velocity): head for the target, slowing so as to stop on it."""
+def detour(p: Player, opponents: tuple[Player, ...]) -> Point | None:
+    """The shoulder of the nearest opponent blocking p's straight path, or None if clear."""
+    dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
+    length = math.hypot(dx, dy)
+    if length < ARRIVE_EPS:
+        return None
+    ux, uy = dx / length, dy / length
+    blocker, blocker_along, blocker_side = None, math.inf, 0.0
+    for o in opponents:
+        rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
+        along = rx * ux + ry * uy
+        side = ux * ry - uy * rx  # > 0: the opponent is left of the path
+        clear = p.body.radius + o.body.radius + AVOID_MARGIN
+        if 0.0 < along <= min(length, LOOKAHEAD) and abs(side) < clear and along < blocker_along:
+            blocker, blocker_along, blocker_side = o, along, side
+    if blocker is None:
+        return None
+    clear = p.body.radius + blocker.body.radius + AVOID_MARGIN
+    away = -1.0 if blocker_side > 0 else 1.0  # pass on the side p is already on
+    return Point(blocker.position.x - uy * clear * away, blocker.position.y + ux * clear * away)
+
+
+def steer(p: Player, dt: float, aim: Point | None = None) -> tuple[Point, Point]:
+    """Next (position, velocity): head for the target (via `aim`, if going around someone),
+    slowing so as to stop on the target."""
     dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
     dist = math.hypot(dx, dy)
     max_dv = p.acceleration * dt
@@ -23,6 +54,9 @@ def steer(p: Player, dt: float) -> tuple[Point, Point]:
         return p.target, Point(0.0, 0.0)
     # fastest speed from which the player can still brake to a stop within `dist`
     speed = min(p.max_speed, math.sqrt(2 * p.acceleration * dist))
+    if aim is not None:
+        dx, dy = aim.x - p.position.x, aim.y - p.position.y
+        dist = math.hypot(dx, dy)
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
     dvx, dvy = desired.x - p.velocity.x, desired.y - p.velocity.y
     dv = math.hypot(dvx, dvy)
@@ -34,6 +68,13 @@ def steer(p: Player, dt: float) -> tuple[Point, Point]:
     return pos, vel
 
 
+def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
+    """Opponents p steers around: all of them, except that a screener on his way to set a
+    screen heads straight at the defender he means to hit."""
+    return tuple(o for o in state.team(p.team.opponent)
+                 if p.screen_for is None or o.assignment != p.screen_for)
+
+
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen does not move."""
@@ -42,7 +83,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
         if p.held_until > state.tick:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
-        pos, vel = steer(p, dt)
+        pos, vel = steer(p, dt, detour(p, in_the_way(state, p)))
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos == p.target:
             p = replace(p, target=p.route[0], route=p.route[1:])

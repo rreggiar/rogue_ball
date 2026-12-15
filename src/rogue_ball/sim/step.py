@@ -16,6 +16,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.contact import separate
 from rogue_ball.sim.defense import (
     apply_coverage_call,
     apply_defense_call,
@@ -30,7 +31,7 @@ from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
-from rogue_ball.sim.screens import update_screens
+from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
 from rogue_ball.sim.state import GameState
 from rogue_ball.sim.vision import update_memory
@@ -52,9 +53,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
     defender), steals, passes and shots resolve, the called play takes its next step,
-    defenders refresh what they see, screens set and catch defenders (or
-    defenders switch them), defenders pick
-    targets (a lane jumper chases), players move, players turn.
+    defenders refresh what they see, screens set, defenders switch them (if that is
+    the call), screens catch the rest, defenders pick
+    targets (a lane jumper chases), players move, opponents in contact are pushed apart,
+    players turn.
     """
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
@@ -90,13 +92,13 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, play_events = advance_play(state, TICK_HZ)
     events.extend(play_events)
     state = update_memory(state)
-    state, screen_events = update_screens(state)
-    events.extend(screen_events)
-    state, switch_events = switch_on_screens(state)
-    events.extend(switch_events)
+    for phase in (set_screens, switch_on_screens, catch_on_screens):
+        state, phase_events = phase(state)
+        events.extend(phase_events)
     state = update_defense_targets(state)
     state = chase_lane(state)
     state = update_movement(state, DT)
+    state = separate(state)
     state = update_facing(state, DT)
     for e in events:
         log.debug("%s", e)

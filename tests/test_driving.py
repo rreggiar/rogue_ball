@@ -1,8 +1,9 @@
 import random
+from dataclasses import replace
 
 from rogue_ball.sim.commands import Drive
 from rogue_ball.sim.driving import DRIVE_STOP
-from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import OPEN_AT, shot_odds
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -30,6 +31,20 @@ def test_on_ball_defender_follows_the_drive():
     state, _ = drive()
     odds = shot_odds(state, "home-1")
     assert odds.contest < OPEN_AT
+
+
+def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
+    """Same drive as above, but the on-ball defender is a slot-5 big: the guard gets by."""
+    big = ARCHETYPES[5]
+    state = five_out_vs_man()
+    state = replace(state, players=tuple(
+        replace(p, body=big.body, max_speed=big.max_speed, acceleration=big.acceleration,
+                turn_rate=big.turn_rate) if p.id == "away-1" else p for p in state.players))
+    rng = random.Random(0)
+    state = step(state, [Drive("home-1")], rng).state
+    for _ in range(int(3.0 * TICK_HZ)):
+        state = step(state, [], rng).state
+    assert shot_odds(state, "home-1").contest >= OPEN_AT
 
 
 def test_only_the_ball_handler_can_drive():

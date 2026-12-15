@@ -3,7 +3,7 @@
 A screener with `screen_for` heads for the spot SCREEN_OFFSET feet beside the defender of
 the teammate he screens for, on `screen_side` (left / right of that teammate as he faces
 the rim, or behind: the rim side of the defender). On arrival the screen is set and the screener stands still. An opponent
-who moves into a set screener (within CONTACT, moving toward him) is held: he cannot move for SCREEN_HOLD
+who moves into a set screener (within CONTACT, his target beyond him) is held: he cannot move for SCREEN_HOLD
 ticks if he saw the screener, BLINDSIDE_HOLD if he did not. Then he is past it: a screener
 catches each defender once per screen. The screener's own defender is never held.
 """
@@ -51,27 +51,35 @@ def hold_ticks(defender: Player, screener_at: Point) -> int:
 
 
 def _moving_into(d: Player, at: Point) -> bool:
-    """Within CONTACT of `at` and moving toward it."""
+    """Within CONTACT of `at` and trying to go through it: his target lies beyond it.
+    (Intent, not velocity: body contact has already stopped him running into it.)"""
     dx, dy = at.x - d.position.x, at.y - d.position.y
-    return (d.position.distance_to(at) <= CONTACT
-            and dx * d.velocity.x + dy * d.velocity.y > 0.0)
+    tx, ty = d.target.x - d.position.x, d.target.y - d.position.y
+    return d.position.distance_to(at) <= CONTACT and dx * tx + dy * ty > 0.0
 
 
-def update_screens(state: GameState) -> tuple[GameState, list[Event]]:
-    """Screeners head for their spot and set; defenders in contact with a set screen are held."""
+def set_screens(state: GameState) -> tuple[GameState, list[Event]]:
+    """Screeners head for their spot; one who reaches it sets the screen and stands still."""
+    events: list[Event] = []
+    players = []
+    for s in state.players:
+        if s.screen_for is not None and not s.screen_set:
+            spot = screen_spot(state, s)
+            if s.position.distance_to(spot) <= SET_WITHIN:
+                s = replace(s, screen_set=True, target=s.position, velocity=Point(0.0, 0.0))
+                events.append(ScreenSet(state.tick, s.id, s.screen_for))
+            else:
+                s = replace(s, target=spot)
+        players.append(s)
+    return replace(state, players=tuple(players)), events
+
+
+def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
+    """Defenders running into a set screen are held (once per screen each).
+    Runs after switches, so a defender who switched it is never caught by it."""
     events: list[Event] = []
     players = {p.id: p for p in state.players}
     for s in state.players:
-        if s.screen_for is None or s.screen_set:
-            continue
-        spot = screen_spot(state, s)
-        if s.position.distance_to(spot) <= SET_WITHIN:
-            players[s.id] = replace(s, screen_set=True, target=s.position,
-                                     velocity=Point(0.0, 0.0))
-            events.append(ScreenSet(state.tick, s.id, s.screen_for))
-        else:
-            players[s.id] = replace(s, target=spot)
-    for s in list(players.values()):
         if not s.screen_set:
             continue
         for d in state.team(s.team.opponent):

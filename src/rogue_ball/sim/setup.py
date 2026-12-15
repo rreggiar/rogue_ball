@@ -24,11 +24,11 @@ class Archetype:
 
 # Slot 1 small and quick ... slot 5 tall, heavy and slow. Mean speed stays at the old 16 ft/s.
 ARCHETYPES = {
-    1: Archetype(Body(74.0, 192.0, 79.0), 17.0, 26.0, math.radians(300)),
-    2: Archetype(Body(77.0, 205.0, 81.0), 16.5, 25.0, math.radians(285)),
-    3: Archetype(Body(79.0, 220.0, 83.0), 16.0, 24.0, math.radians(270)),
-    4: Archetype(Body(81.0, 235.0, 85.0), 15.5, 23.0, math.radians(255)),
-    5: Archetype(Body(83.5, 252.0, 88.0), 15.0, 22.0, math.radians(240)),
+    1: Archetype(Body(74.0, 192.0, 79.0), 17.5, 28.0, math.radians(300)),
+    2: Archetype(Body(77.0, 205.0, 81.0), 16.75, 25.5, math.radians(285)),
+    3: Archetype(Body(79.0, 220.0, 83.0), 16.0, 23.0, math.radians(270)),
+    4: Archetype(Body(81.0, 235.0, 85.0), 15.25, 20.5, math.radians(255)),
+    5: Archetype(Body(83.5, 252.0, 88.0), 14.5, 18.0, math.radians(240)),
 }
 
 # Each team always attacks the same rim (no halves/quarters yet).

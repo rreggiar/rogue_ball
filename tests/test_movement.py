@@ -6,7 +6,7 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.movement import steer
+from rogue_ball.sim.movement import detour, in_the_way, steer
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.step import DT
 
@@ -64,3 +64,33 @@ def test_stays_in_bounds(player):
     for t in walk(p, 200):
         assert 0.0 <= t.position.x <= court.LENGTH
         assert 0.0 <= t.position.y <= court.WIDTH
+
+
+def _at(p, pos, target=None):
+    return replace(p, position=pos, target=target or pos, velocity=Point(0.0, 0.0))
+
+
+def test_detour_aims_for_the_shoulder_on_the_side_he_is_already_on():
+    state = five_out_vs_man()
+    runner = _at(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
+    wall = _at(state.player("away-1"), Point(35.0, 25.5))  # just right-of-path (larger y)
+    aim = detour(runner, (wall,))
+    assert aim is not None and aim.y < wall.position.y  # goes by on the low-y side
+    clear = runner.body.radius + wall.body.radius
+    assert aim.distance_to(wall.position) > clear
+
+
+def test_no_detour_when_the_path_is_clear_or_the_blocker_is_past_the_target():
+    state = five_out_vs_man()
+    runner = _at(state.player("home-1"), Point(40.0, 25.0), Point(30.0, 25.0))
+    aside = _at(state.player("away-1"), Point(35.0, 30.0))
+    beyond = _at(state.player("away-2"), Point(28.0, 25.0))
+    assert detour(runner, (aside, beyond)) is None
+
+
+def test_a_screener_heads_straight_at_the_defender_he_means_to_hit():
+    state = five_out_vs_man()
+    screener = replace(state.player("home-5"), screen_for="home-1")
+    avoided = {o.id for o in in_the_way(state, screener)}
+    assert "away-1" not in avoided and len(avoided) == 4
+    assert len(in_the_way(state, state.player("home-2"))) == 5

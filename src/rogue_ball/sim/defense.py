@@ -13,6 +13,7 @@ from rogue_ball.sim.commands import SetCoverage, SetDefense, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, Event, PressureSet, Switched
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
+    BallHeld,
     Coverage,
     GameState,
     Player,
@@ -21,6 +22,7 @@ from rogue_ball.sim.state import (
 )
 
 GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
+READ_AHEAD = 0.25  # seconds: the on-ball defender guards where the ball handler is going
 # Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
 # line, reaching MAX_SAG (fraction of the way) at SAG_START + SAG_SPAN feet. Placeholder.
 SAG_START = 12.0
@@ -37,6 +39,8 @@ COVERAGE_FROM = 8.0  # feet: the coverage starts once the screener is this close
 
 
 def goal_side(man: Point, rim: Point, distance: float) -> Point:
+    """`distance` feet from `man` toward the rim, but never past the rim."""
+    distance = min(distance, man.distance_to(rim))
     a = man.angle_to(rim)
     return Point(man.x + distance * math.cos(a), man.y + distance * math.sin(a))
 
@@ -117,8 +121,19 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
             continue
         targets[d.id] = screen_coverage_target(state, man) or man_target(
-            d.man_seen or man.position, ball, state.basket, defender_pressure(state, d))
+            read_man(state, d, man), ball, state.basket, defender_pressure(state, d))
     return targets
+
+
+def read_man(state: GameState, defender: Player, man: Player) -> Point:
+    """Where the defender guards his man from. On the ball, READ_AHEAD seconds along the
+    handler's run while he sees him: he reads the hips and keeps pace instead of chasing.
+    Off the ball, where he last saw him: ball-watching is what lets a back-cut beat him."""
+    on_ball = isinstance(state.ball, BallHeld) and state.ball.holder == man.id
+    if not on_ball or defender.man_seen is None or defender.unseen_ticks > 0:
+        return defender.man_seen or man.position
+    return Point(man.position.x + man.velocity.x * READ_AHEAD,
+                 man.position.y + man.velocity.y * READ_AHEAD)
 
 
 def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:

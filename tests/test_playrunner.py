@@ -131,10 +131,11 @@ def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage):
 
 def test_a_switching_defense_switches_the_back_screen_too():
     """Switch-everything takes most of Spain's edge: the back-screen is switched as well."""
-    plain, _ = _roller_lead(HIGH, Coverage.SWITCH)
     spain, events = _roller_lead(SPAIN, Coverage.SWITCH)
     assert any(e.kind == "Switched" and "away-2" in (e.defender, e.other) for e in events)
-    assert spain >= plain
+    edge_vs_switch = spain - _roller_lead(HIGH, Coverage.SWITCH)[0]
+    edge_vs_drop = _roller_lead(SPAIN, Coverage.DROP)[0] - _roller_lead(HIGH, Coverage.DROP)[0]
+    assert edge_vs_switch < edge_vs_drop - 3.0
 
 
 def test_drop_big_meets_the_roll_instead_of_stepping_up_to_it():
