@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from rogue_ball.sim.state import Scheme, Team
+
 
 @dataclass(frozen=True)
 class Command:
@@ -24,3 +26,11 @@ class Drive(Command):
     """The ball-handler attacks the rim."""
 
     player: str
+
+
+@dataclass(frozen=True)
+class SetDefense(Command):
+    """A team's defensive call; takes effect immediately and lasts until changed."""
+
+    team: Team
+    scheme: Scheme

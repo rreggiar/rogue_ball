@@ -54,6 +54,7 @@ def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
 
 
 def new_possession(state: GameState, offense: Team) -> GameState:
-    """Reset to the half-court formation for `offense`, keeping clock, score and count."""
+    """Reset to the half-court formation for `offense`, keeping clock, score, count and calls."""
     fresh = five_out_vs_man(offense)
-    return replace(fresh, tick=state.tick, score=state.score, possession=state.possession + 1)
+    return replace(fresh, tick=state.tick, score=state.score, possession=state.possession + 1,
+                   calls=state.calls)

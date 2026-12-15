@@ -75,6 +75,29 @@ class Score:
         return Score(self.home, self.away + points)
 
 
+class Scheme(StrEnum):
+    """Defensive scheme a team can call."""
+
+    MAN = "man"
+    ZONE_2_3 = "2-3 zone"
+
+
+@dataclass(frozen=True)
+class DefenseCalls:
+    """The scheme each team plays when it is on defense."""
+
+    home: Scheme = Scheme.MAN
+    away: Scheme = Scheme.MAN
+
+    def __getitem__(self, team: Team) -> Scheme:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, scheme: Scheme) -> "DefenseCalls":
+        if team is Team.HOME:
+            return DefenseCalls(scheme, self.away)
+        return DefenseCalls(self.home, scheme)
+
+
 @dataclass(frozen=True)
 class GameState:
     tick: int
@@ -84,6 +107,7 @@ class GameState:
     basket: Point  # the rim the offense attacks
     score: Score = Score()
     possession: int = 1  # count of possessions so far, starting at 1
+    calls: DefenseCalls = DefenseCalls()
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

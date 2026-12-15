@@ -74,6 +74,12 @@ class PossessionStarted(Event):
 
 
 @dataclass(frozen=True)
+class DefenseSet(Event):
+    team: str
+    scheme: str
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str

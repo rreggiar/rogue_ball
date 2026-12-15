@@ -2,10 +2,10 @@ import random
 
 import pytest
 
-from rogue_ball.sim.commands import Pass
+from rogue_ball.sim.commands import Pass, SetDefense
 from rogue_ball.sim.defense import GUARD_DISTANCE, goal_side, man_target
-from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld
+from rogue_ball.sim.setup import five_out_vs_man, new_possession
+from rogue_ball.sim.state import BallHeld, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -49,3 +49,49 @@ def test_sag_is_capped():
     base = goal_side(s.player("home-5").position, s.basket, GUARD_DISTANCE)
     ball = s.player("home-4").position
     assert far.distance_to(base) <= 0.4 * base.distance_to(ball) + 1e-9
+
+
+def test_both_teams_start_in_man():
+    state = five_out_vs_man()
+    assert state.calls[Team.HOME] is Scheme.MAN
+    assert state.calls[Team.AWAY] is Scheme.MAN
+
+
+def test_defense_call_switches_and_survives_new_possession():
+    state = five_out_vs_man()
+    result = step(state, [SetDefense(Team.AWAY, Scheme.ZONE_2_3)], random.Random(0))
+    (event,) = result.events
+    assert (event.kind, event.team, event.scheme) == ("DefenseSet", "away", "2-3 zone")
+    assert result.state.calls[Team.AWAY] is Scheme.ZONE_2_3
+    assert result.state.calls[Team.HOME] is Scheme.MAN
+    later = new_possession(result.state, Team.AWAY)
+    assert later.calls[Team.AWAY] is Scheme.ZONE_2_3
+
+
+def zone_settled(commands=(), ticks=120):
+    state = settle(five_out_vs_man(), [SetDefense(Team.AWAY, Scheme.ZONE_2_3)], ticks)
+    return settle(state, list(commands), ticks) if commands else state
+
+
+def test_zone_steps_one_defender_out_and_packs_the_rest():
+    state = zone_settled()
+    handler = state.player("home-1").position
+    gaps = sorted(d.position.distance_to(handler) for d in state.team(Team.AWAY))
+    assert gaps[0] <= 4.0
+    on_ball = min(state.team(Team.AWAY), key=lambda d: d.position.distance_to(handler))
+    others = [d for d in state.team(Team.AWAY) if d.id != on_ball.id]
+    assert all(d.position.distance_to(state.basket) < 18.0 for d in others)
+
+
+def test_zone_closes_out_to_the_corner():
+    state = zone_settled([Pass("home-1", "home-2")])
+    state = settle(state, [Pass("home-2", "home-4")])
+    corner = state.player("home-4").position
+    assert min(d.position.distance_to(corner) for d in state.team(Team.AWAY)) <= 4.0
+
+
+def test_switching_back_to_man_rematches():
+    state = settle(zone_settled(), [SetDefense(Team.AWAY, Scheme.MAN)])
+    for d in state.team(Team.AWAY):
+        man = state.player(d.assignment).position
+        assert d.position.distance_to(man) < 16.0
