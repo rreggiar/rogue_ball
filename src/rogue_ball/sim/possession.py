@@ -9,6 +9,7 @@ through its normal scheme targets.
 from dataclasses import replace
 
 from rogue_ball import court
+from rogue_ball.court import Point
 from rogue_ball.sim.setup import BASKETS, FIVE_OUT, spot_from_rim
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team
 
@@ -26,15 +27,20 @@ def _fresh(p: Player) -> Player:
                    assignment=None)
 
 
+def spot_for(p: Player) -> Point:
+    """The five-out spot a player of the offense spreads to (slot i -> spot i)."""
+    distance, angle = FIVE_OUT[_slot(p) - 1]
+    return spot_from_rim(BASKETS[p.team], distance, angle)
+
+
 def change_possession(state: GameState, offense: Team, holder: str) -> GameState:
     """`offense` now has the ball, held by `holder` where he stands."""
     basket = BASKETS[offense]
-    spots = [spot_from_rim(basket, d, a) for d, a in FIVE_OUT]
     players = []
     for p in state.players:
         p = _fresh(p)
         if p.team is offense:
-            p = replace(p, target=spots[_slot(p) - 1])
+            p = replace(p, target=spot_for(p))
         else:
             p = replace(p, assignment=f"{offense}-{_slot(p)}")
         players.append(p)

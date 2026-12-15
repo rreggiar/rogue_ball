@@ -1,0 +1,106 @@
+import random
+from dataclasses import replace
+from statistics import mean
+
+from rogue_ball import court
+from rogue_ball.court import Point
+from rogue_ball.sim.events import PossessionStarted, Rebound
+from rogue_ball.sim.possession import spot_for
+from rogue_ball.sim.rebounding import (
+    EDGE,
+    GRAB_RANGE,
+    carom,
+    crash_boards,
+    crashers,
+    resolve_rebound,
+)
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, Team
+
+RIM = court.LEFT_RIM  # home attacks it
+FAR = Point(80.0, 25.0)  # out of everyone's way
+
+
+def place(state, **where):
+    """Put players (home_1=Point(...)) where given and everyone else far away."""
+    spots = {k.replace("_", "-"): v for k, v in where.items()}
+    players = tuple(replace(p, position=spots.get(p.id, FAR), target=spots.get(p.id, FAR))
+                    for p in state.players)
+    return replace(state, players=players)
+
+
+def miss_from(spot, tick=0):
+    return BallShot("home-1", spot, RIM, tick, tick + 20, made=False, points=2)
+
+
+def loose_at(state, spot, down_at=0):
+    return replace(state, ball=BallLoose(RIM, spot, down_at - 10, down_at))
+
+
+def test_caroms_go_long_and_longer_from_further_out():
+    state, rng = five_out_vs_man(), random.Random(0)
+    wing = Point(15.0, 45.0)  # above the rim: the long side is below it
+    long = [carom(state, miss_from(wing), rng, 20).end for _ in range(500)]
+    assert sum(p.y < RIM.y for p in long) / len(long) > 0.65
+    near = Point(RIM.x + 3.0, RIM.y)
+    short = [carom(state, miss_from(near), rng, 20).end for _ in range(500)]
+    assert (mean(p.distance_to(RIM) for p in long)
+            > mean(p.distance_to(RIM) for p in short) + 3.0)
+
+
+def test_caroms_stay_on_the_floor():
+    state, rng = five_out_vs_man(), random.Random(1)
+    corner = Point(RIM.x, 3.0)
+    for _ in range(500):
+        end = carom(state, miss_from(corner), rng, 20).end
+        assert EDGE <= end.x <= court.LENGTH - EDGE and EDGE <= end.y <= court.WIDTH - EDGE
+
+
+def test_a_ball_nobody_reaches_stays_loose():
+    spot = Point(12.0, 25.0)
+    state = loose_at(place(five_out_vs_man(), home_2=Point(spot.x + GRAB_RANGE + 2, 25.0)), spot)
+    after, events = resolve_rebound(state)
+    assert events == [] and after.ball == state.ball
+
+
+def test_the_ball_is_not_taken_before_it_comes_down():
+    spot = Point(12.0, 25.0)
+    state = loose_at(place(five_out_vs_man(), away_2=spot), spot, down_at=5)
+    assert resolve_rebound(state) == (state, [])
+
+
+def test_reach_wins_a_tie():
+    spot = Point(12.0, 25.0)
+    state = place(five_out_vs_man(), home_1=Point(spot.x + 1.5, 25.0),
+                  away_5=Point(spot.x - 1.5, 25.0))  # same distance; the big reaches further
+    _, events = resolve_rebound(loose_at(state, spot))
+    assert events[0] == Rebound(0, "away-5", False)
+
+
+def test_everyone_near_crashes_and_each_team_sends_its_nearest():
+    spot = Point(12.0, 25.0)
+    state = place(five_out_vs_man(), home_4=Point(14.0, 30.0), away_4=Point(13.0, 29.0),
+                  home_2=Point(40.0, 25.0), away_2=Point(45.0, 25.0))
+    assert crashers(state, spot) == {"home-4", "away-4"}
+    lone = place(five_out_vs_man(), home_2=Point(40.0, 25.0), away_2=Point(45.0, 25.0))
+    assert {"home-2", "away-2"} <= crashers(lone, spot)
+    sent = crash_boards(loose_at(state, spot, down_at=5))
+    assert sent.player("home-4").target == spot and sent.player("home-2").target != spot
+
+
+def test_an_offensive_rebound_keeps_the_ball_and_the_rest_spread_out():
+    spot = Point(12.0, 25.0)
+    state = loose_at(place(five_out_vs_man(), home_5=spot), spot)
+    after, events = resolve_rebound(state)
+    assert events == [Rebound(0, "home-5", True)]
+    assert after.ball == BallHeld("home-5") and after.possession == state.possession
+    assert after.player("home-2").target == spot_for(after.player("home-2"))
+
+
+def test_a_defensive_rebound_changes_possession_where_he_stands():
+    spot = Point(12.0, 25.0)
+    state = loose_at(place(five_out_vs_man(), away_5=spot), spot)
+    after, events = resolve_rebound(state)
+    assert [type(e) for e in events] == [Rebound, PossessionStarted]
+    assert after.offense is Team.AWAY and after.ball == BallHeld("away-5")
+    assert after.player("away-5").position == spot

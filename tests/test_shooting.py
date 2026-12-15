@@ -17,7 +17,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import contest_distance, shot_odds, zone_of
-from rogue_ball.sim.state import BallHeld, BallShot, Team
+from rogue_ball.sim.state import BallHeld, Team
 from rogue_ball.sim.step import step
 
 
@@ -62,13 +62,13 @@ def test_facing_away_lowers_odds():
     assert shot_odds(turned, "home-1").probability < shot_odds(square, "home-1").probability
 
 
-def run_shot(seed, shooter="home-1"):
-    state, rng = five_out_vs_man(), random.Random(seed)
+def run_shot(seed, shooter="home-1", state=None):
+    state, rng = state or five_out_vs_man(), random.Random(seed)
     events = []
     result = step(state, [Shoot(shooter)], rng)
     events.extend(result.events)
     state = result.state
-    while isinstance(state.ball, BallShot):
+    while not isinstance(state.ball, BallHeld):  # the shot, then any loose ball
         result = step(state, [], rng)
         events.extend(result.events)
         state = result.state
@@ -100,9 +100,11 @@ def test_shot_without_ball_rejected():
 
 
 def test_misses_go_to_both_kinds_of_rebound():
+    # a big near the rim gives the offense a chance at the board (from five-out it has none)
+    inside = move(five_out_vs_man(), "home-5", Point(court.LEFT_RIM.x + 5.0, 21.0))
     seen = set()
     for seed in range(200):
-        state, events = run_shot(seed)
+        state, events = run_shot(seed, state=inside)
         if events[0].made:
             continue
         kinds = [type(e) for e in events[1:]]

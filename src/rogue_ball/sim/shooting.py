@@ -17,13 +17,13 @@ from rogue_ball.sim.events import (
     CommandRejected,
     Event,
     PossessionStarted,
-    Rebound,
     ShotMade,
     ShotMissed,
     ShotTaken,
 )
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.possession import change_possession
+from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
 # Make rate for an uncontested, squared-up shot, by zone.
@@ -39,7 +39,6 @@ SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
 SHOT_SPEED = 40.0  # feet per second
-OFFENSIVE_REBOUND_RATE = 0.25  # placeholder; spatial rebounding comes later
 
 
 @dataclass(frozen=True)
@@ -112,8 +111,9 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     return replace(state, ball=ball), event
 
 
-def resolve_shot(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """On arrival: a make scores and hands the ball over in place; a miss goes to a rebound."""
+def resolve_shot(state: GameState, rng: random.Random,
+                 tick_hz: int) -> tuple[GameState, list[Event]]:
+    """On arrival: a make scores and hands the ball over in place; a miss comes off the rim."""
     ball = state.ball
     if not (isinstance(ball, BallShot) and state.tick >= ball.arrival_tick):
         return state, []
@@ -125,22 +125,4 @@ def resolve_shot(state: GameState, rng: random.Random) -> tuple[GameState, list[
                     key=lambda p: p.position.distance_to(state.basket))
         state = change_possession(replace(state, score=score), state.offense.opponent, taker.id)
         return state, [made, PossessionStarted(state.tick, str(state.offense), state.possession)]
-    return rebound(state, ball.shooter, rng)
-
-
-def rebound(state: GameState, shooter: str, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """Placeholder: team chosen by a fixed rate; that team's player nearest the rim gets it.
-
-    An offensive rebound keeps the possession alive; a defensive rebound changes it. Either
-    way the rebounder holds the ball where he stands.
-    """
-    offensive = rng.random() < OFFENSIVE_REBOUND_RATE
-    team = state.offense if offensive else state.offense.opponent
-    rebounder = min(state.team(team), key=lambda p: p.position.distance_to(state.basket))
-    events: list[Event] = [ShotMissed(state.tick, shooter),
-                           Rebound(state.tick, rebounder.id, offensive)]
-    if offensive:
-        return replace(state, ball=BallHeld(rebounder.id)), events
-    state = change_possession(state, state.offense.opponent, rebounder.id)
-    events.append(PossessionStarted(state.tick, str(state.offense), state.possession))
-    return state, events
+    return replace(state, ball=carom(state, ball, rng, tick_hz)), [ShotMissed(state.tick, ball.shooter)]

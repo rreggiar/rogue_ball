@@ -105,7 +105,18 @@ class BallShot:
     points: int
 
 
-Ball = BallHeld | BallInFlight | BallShot
+@dataclass(frozen=True)
+class BallLoose:
+    """A missed shot coming off the rim: it falls at `end` on `arrival_tick` and lies
+    there until someone gets to it."""
+
+    start: Point  # the rim
+    end: Point  # where it comes down
+    launch_tick: int
+    arrival_tick: int
+
+
+Ball = BallHeld | BallInFlight | BallShot | BallLoose
 
 
 @dataclass(frozen=True)
