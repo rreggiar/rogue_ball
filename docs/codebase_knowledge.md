@@ -25,7 +25,7 @@ Last updated: 2026-12-14.
 | facing direction matters | each player has a heading + vision cone with a turn rate; back-cuts, help rotations, closeouts depend on it. |
 | "technical UI first" | the first tracer bullet is render + input + tick loop on a court, before rules depth. |
 
-Undecided in the overview: directional control vs. pure decision control (§6, Q3), and the roguelite meta-loop (runs, progression, failure) is not described at all.
+Undecided in the overview: directional control vs. pure decision control (resolved §6: decisions only), and the roguelite meta-loop (runs, progression, failure) is not described at all.
 
 ## 3. domain knowledge: basketball statistical modelling
 
@@ -78,14 +78,17 @@ Raw stats are *outcomes* of skill × role × team context. The sim needs *skill*
 
 My lean: **Python everywhere for now** — data pipeline + sim core + `pygame-ce` renderer — because the hard, novel part is the statistical model, and your tooling/test conventions are Python. Keep the sim/render boundary clean so the frontend is replaceable later.
 
-## 6. open questions (asked in chat; answers to be recorded here)
+## 6. decisions (2026-12-14)
 
-1. Stack / language (§5).
-2. Tracer-bullet scope: render a court + 10 dots + tick/pause only, or one fully simulated possession end-to-end (headless) first?
-3. Control model: pure decision control (call play, pick pass/shot) vs. directional movement of the ball-handler.
-4. Roguelite meta-loop: what is a "run" (a season? a tournament bracket? single-elimination ladder?), what persists between runs, what is the fail state?
-5. Data: which seasons/eras to sample from; is NBA-only fine; OK with a one-time cached pull from BBRef?
-6. Do you control both ends (offense *and* defense calls) for your team, and does the opponent AI use the same systems?
-7. Fidelity of rules: shot clock, fouls/FTs, substitutions, fatigue — which are in v1?
-8. Repo layout given `rer_init` is missing: standard `uv init --package` src-layout OK?
-9. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, the bootstrap skill says `codebase-knowledge.md`. Used underscore; confirm.
+- **Stack:** Python everywhere — uv, pytest, headless sim core, `pygame-ce` renderer.
+- **First tracer bullet:** isometric court + 10 sprites with facing, fixed-tick loop with pause/resume, one command (pass) flowing UI → sim → render.
+- **Control model:** decisions only (call play; choose pass / shot / attack). Movement is AI/play-driven.
+- **Meta-loop:** deferred until the core sim works.
+
+## 7. open questions
+
+1. Data: which seasons/eras to sample from; is NBA-only fine; OK with a one-time cached pull from BBRef?
+2. Do you control both ends (offense *and* defense calls) for your team, and does the opponent AI use the same systems?
+3. Fidelity of rules: shot clock, fouls/FTs, substitutions, fatigue — which are in v1?
+4. Repo layout given `rer_init` is missing: standard `uv init --package` src-layout OK?
+5. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, the bootstrap skill says `codebase-knowledge.md`. Used underscore; confirm.
