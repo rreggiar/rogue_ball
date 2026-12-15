@@ -1,6 +1,9 @@
 import random
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
+
+import pytest
 
 from rogue_ball import court
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
@@ -57,31 +60,43 @@ def test_the_glass_waits_for_a_shot():
     assert send_to_glass(state) == state
 
 
+def _boards_and_men_back(job: tuple[Glass, int]) -> tuple[Counter, list[int]]:
+    """One 4-minute autopilot game with every team on `glass`: rebounds by offensive or
+    not, and on each defensive board the shooting team's men behind the ball."""
+    glass, seed = job
+    boards, men_back = Counter(), []
+    rng, state = random.Random(seed), five_out_vs_man()
+    coaches = [*(DefensiveCoach(t) for t in Team),
+               *(OffensiveCoach(t, glass_weights={glass: 1.0}) for t in Team)]
+    for _ in range(4 * 60 * 20):
+        cmds = [c for coach in coaches for c in coach.call(state, rng)]
+        cmds += run_offense(state, rng, Team.HOME) + run_offense(state, rng, Team.AWAY)
+        prev, result = state, step(state, cmds, rng)
+        state = result.state
+        for e in result.events:
+            if e.kind != "Rebound":
+                continue
+            boards[e.offensive] += 1
+            if not e.offensive:
+                own = court.LEFT_RIM if prev.offense is Team.AWAY else court.RIGHT_RIM
+                ball = state.player(e.player).position.distance_to(own)
+                men_back.append(sum(p.position.distance_to(own) < ball
+                                    for p in state.team(prev.offense)))
+    return boards, men_back
+
+
+@pytest.mark.slow
 def test_crashing_wins_more_boards_and_leaves_fewer_back():
     """The trade, over autopilot games: offensive rebound share, and how many of the
     shooting team are behind the ball when the other team gets the board."""
     seen = {}
-    for glass in (Glass.CRASH, Glass.BACK):
-        boards, men_back = Counter(), []
-        for seed in range(6):  # 3 seeds swung the gap by ±0.05
-            rng, state = random.Random(seed), five_out_vs_man()
-            coaches = [*(DefensiveCoach(t) for t in Team),
-                       *(OffensiveCoach(t, glass_weights={glass: 1.0}) for t in Team)]
-            for _ in range(4 * 60 * 20):
-                cmds = [c for coach in coaches for c in coach.call(state, rng)]
-                cmds += run_offense(state, rng, Team.HOME) + run_offense(state, rng, Team.AWAY)
-                prev, result = state, step(state, cmds, rng)
-                state = result.state
-                for e in result.events:
-                    if e.kind != "Rebound":
-                        continue
-                    boards[e.offensive] += 1
-                    if not e.offensive:
-                        own = court.LEFT_RIM if prev.offense is Team.AWAY else court.RIGHT_RIM
-                        ball = state.player(e.player).position.distance_to(own)
-                        men_back.append(sum(p.position.distance_to(own) < ball
-                                            for p in state.team(prev.offense)))
-        seen[glass] = (boards[True] / (boards[True] + boards[False]),
-                       sum(men_back) / len(men_back))
+    with ProcessPoolExecutor() as pool:
+        for glass in (Glass.CRASH, Glass.BACK):
+            games = list(pool.map(_boards_and_men_back,
+                                  [(glass, seed) for seed in range(6)]))  # 3 seeds swung the gap by ±0.05
+            boards = sum((b for b, _ in games), Counter())
+            men_back = [m for _, back in games for m in back]
+            seen[glass] = (boards[True] / (boards[True] + boards[False]),
+                           sum(men_back) / len(men_back))
     assert seen[Glass.CRASH][0] > seen[Glass.BACK][0] + 0.15
     assert seen[Glass.CRASH][1] < seen[Glass.BACK][1] - 0.75

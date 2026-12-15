@@ -1,8 +1,10 @@
 import json
 import statistics
 
+import pytest
+
 from rogue_ball.cli import run as run_cli
-from rogue_ball.cli import simulate
+from rogue_ball.cli import simulate, simulate_many
 from rogue_ball.sim.state import Scheme, Team
 
 TEN_MINUTES = "12000"
@@ -14,6 +16,15 @@ def run(tmp_path, seed, name, ticks=TEN_MINUTES):
     return out.read_bytes(), summary
 
 
+def test_parallel_games_match_serial_ones(tmp_path):
+    (parallel,) = simulate_many([3], 600, tmp_path / "many")
+    serial = simulate(3, 600, tmp_path / "one.jsonl")
+    assert parallel.state == serial.state and parallel.events == serial.events
+    assert (tmp_path / "many" / "seed-3.jsonl").read_bytes() == \
+        (tmp_path / "one.jsonl").read_bytes()
+
+
+@pytest.mark.slow
 def test_same_seed_is_byte_identical(tmp_path):
     assert run(tmp_path, 1, "a.jsonl")[0] == run(tmp_path, 1, "b.jsonl")[0]
 
@@ -22,6 +33,7 @@ def test_different_seed_differs(tmp_path):
     assert run(tmp_path, 1, "a.jsonl", "600")[0] != run(tmp_path, 2, "b.jsonl", "600")[0]
 
 
+@pytest.mark.slow
 def test_log_is_ordered_json_lines(tmp_path):
     records = [json.loads(line) for line in run(tmp_path, 1, "a.jsonl")[0].decode().splitlines()]
     kinds = {r["kind"] for r in records}
@@ -31,6 +43,7 @@ def test_log_is_ordered_json_lines(tmp_path):
     assert ticks == sorted(ticks)
 
 
+@pytest.mark.slow
 def test_ten_minute_games_are_sane_on_average(tmp_path):
     """Sanity band on the mean over seeds, not one game.
 
@@ -39,8 +52,7 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
     Real calibration comes with the player model.
     """
     ppp, turnover_rates = [], []
-    for seed in range(10):
-        summary = simulate(seed, int(TEN_MINUTES), tmp_path / "a.jsonl")
+    for summary in simulate_many(list(range(10)), int(TEN_MINUTES), tmp_path):
         for team in Team:
             assert summary.possessions[team] >= 20
             ppp.append(summary.points_per_possession(team))
@@ -49,12 +61,14 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
     assert 0.0 < statistics.mean(turnover_rates) <= 0.3
 
 
+@pytest.mark.slow
 def test_game_mixes_defensive_schemes(tmp_path):
     _, summary = run(tmp_path, 1, "a.jsonl")
     assert set(summary.shots_vs) == {Scheme.MAN, Scheme.ZONE_2_3}
     assert summary.events["DefenseSet"] > 0
 
 
+@pytest.mark.slow
 def test_game_runs_plays_and_mixes_coverages(tmp_path):
     _, summary = run(tmp_path, 1, "a.jsonl")
     assert set(summary.plays) == {"high pick and roll", "spain pick and roll"}

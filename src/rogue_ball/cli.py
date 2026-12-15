@@ -4,6 +4,7 @@ import argparse
 import logging
 import random
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -108,6 +109,21 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
     return Summary(state, events, possessions, shots_vs, points_vs, turnovers,
                    shots_by_pressure, points_by_pressure, shots_by_coverage,
                    points_by_coverage, plays)
+
+
+def _simulate_job(job: tuple[int, int, Path, int | None]) -> Summary:
+    return simulate(*job)
+
+
+def simulate_many(seeds: list[int], ticks: int, out_dir: Path,
+                  roster_seeds: list[int] | None = None) -> list[Summary]:
+    """`simulate` each seed in its own process (one core each); logs go to
+    out_dir/seed-N.jsonl. Results come back in seed order."""
+    rosters = roster_seeds if roster_seeds is not None else [None] * len(seeds)
+    jobs = [(seed, ticks, out_dir / f"seed-{seed}.jsonl", roster)
+            for seed, roster in zip(seeds, rosters, strict=True)]
+    with ProcessPoolExecutor() as pool:
+        return list(pool.map(_simulate_job, jobs))
 
 
 def run(argv: list[str] | None = None) -> Summary:

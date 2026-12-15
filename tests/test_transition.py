@@ -2,6 +2,8 @@ import random
 import statistics
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
@@ -92,6 +94,7 @@ def test_a_zone_sprints_back_and_keeps_its_spots():
     assert state.player("home-1").target == protect_spot(RIM, BALL)
 
 
+@pytest.mark.slow
 def test_a_rush_after_a_change_of_possession_meets_a_contest():
     """Home's holder drives the length of the floor on every possession (the exploit)."""
     contests = []

@@ -553,3 +553,9 @@ containment effect was a flat rule. The user's rules:
     - The press guards the inbounder only by position (his lane reads). There is no reach or deflection at the passer, and no lob over the top.
     - The coaches never call the press; the computer's play (order item 4) should.
   - 368 tests pass, ruff clean.
+- 2026-12-15 — Faster tests (`chore/fast-tests`; user request).
+  - pytest-xdist, with `-n auto` as the default.
+  - A `slow` mark on the six game-level tests; the inner loop runs `-m "not slow"`.
+  - `cli.simulate_many` runs seeds in parallel; a new test checks it is byte-identical to `simulate`.
+  - The 10-minute-games and glass tests run their seeds in a process pool. Their assertions are unchanged.
+  - Wall time: full suite 87 s → 27 s; inner loop 2 s.
