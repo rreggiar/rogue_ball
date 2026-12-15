@@ -826,3 +826,12 @@ containment effect was a flat rule. The user's rules:
   - **App path:** `w` twice, one frame apart. Events: cut at tick 24, cut through at tick 25. End state: 2 in the left corner, 5 on the left wing, 3 on the right wing; 1 and 4 held. The feed shows both "cuts backdoor" and "cuts through".
   - **Not yet:** the computer never cuts through; inside players do not shift.
   - 454 tests pass, ruff clean.
+- 2026-12-15 — Continuous cuts (`feature/continuous-cuts`; user: "the pause between cut and cut-thru is a little too slow ... should be a continuous motion").
+  - **Cause:** arrive steering braked every player to a stop at each route waypoint. A cut-through stopped dead 4 ft from the rim (0.0 ft/s at 2.1 s), then accelerated out.
+  - **Fix** (sim/movement.py): waypoints are run through. A player slows into a waypoint only to `corner_speed`: top speed × the cosine of the turn there, 0 past a right angle. He takes the next waypoint within `PASS_THROUGH` = 1 ft. An about-face (a plain cut back out) still stops; a cut through the lane carries speed. This applies to all routes, plays included.
+  - **Measured** (home-2 from the right wing, five out):
+    - cut through: 4.65 → 3.70 s to the corner; 16.3–16.8 ft/s within 10 ft of the rim;
+    - plain cut: 4.30 → 4.05 s;
+    - PPP (40 seeds, own rosters): main 1.040 → branch 1.056.
+  - New test: a cut through stays above 6 ft/s near the rim. 455 tests pass, ruff clean.
+  - **App path:** double tap `w`; frames show 2 running through the lane in one motion.
