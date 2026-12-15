@@ -94,6 +94,19 @@ Each step is small, has a test that runs, and ends with a commit.
 
    Not in this item: turnovers (come with item 5, passing lanes), transition (a possession change teleports to the new formation), shot clock, fouls.
 3. **Decision UI:** on-ball options when paused (pass targets, shoot, attack the rim) bound to keys via the keymap, and a play-by-play panel fed by the event log. Pause/quit keys move into the keymap too.
+
+   Detailed steps (`feature/decision-ui`):
+
+   | # | step | test / verification |
+   |---|---|---|
+   | D1 | Every key goes through the keymap: `TogglePause` (`space`) and `Quit` (`escape`) become actions next to `PassTo` and `TakeShot`. The app handles them as app actions; sim actions go through `action_to_command`. | tests: default keymap binds all actions; rebinding pause works; app still quits on `escape` (headless run) |
+   | D2 | `Drive(player)` command: the holder's target becomes a spot `DRIVE_STOP` (3 ft) from the rim on the line from the holder to the rim; `DriveStarted` event. Rejected unless the player holds the ball. `d` binds `AttackRim`. The defender follows through the existing man-to-man targets. | tests: driver ends near the rim; shot odds there are in the rim zone; on-ball defender stays within contest range; rejection |
+   | D3 | `options.py` (pure): `on_ball_options(state, keymap, user_team)` → the keys and labels for the user's current choices: shoot (zone + make %), drive, pass to each teammate (distance to the nearest defender). Labels read the key from the keymap, so rebinding updates the panel. Empty when the user doesn't hold the ball. | tests: five-out start lists shoot + drive + 4 passes with the bound keys; rebinding changes the label; empty on defense / ball in flight |
+   | D4 | `playbyplay.py` (pure): `describe(event)` → one line with a game clock (`mm:ss` from tick) for passes, drives, shots (with %), makes (with score), misses, rebounds, possession changes, rejections; `None` for noise (catches). | tests: each kind formats; catches are skipped |
+   | D5 | Render: options panel (left), play-by-play feed of the last N lines (top right), queued commands shown while paused, hint line built from the keymap. | `test_draw` still passes; screenshot |
+   | D6 | Visual check: pause, queue a drive, resume, shoot at the rim; screenshot + log | screenshot + event log |
+
+   Commands queued while paused apply on the first tick after resume: this is how a paused decision becomes an action. The options panel shows all the time (not only while paused) because it is information, not a modal menu. The autopilot does not drive yet; adding drives would change the PPP band and belongs with plays (item 6).
 4. **Defensive calls:** `SetDefense` command (man, zone, PnR coverage: hedge, drop, switch). The opponent AI issues the same commands.
 5. **Turnovers and vision:** passing-lane steals and deflections, where a defender's vision cone and turn rate decide whether they react. Back-cuts follow from this.
 6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR.
