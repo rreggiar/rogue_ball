@@ -814,3 +814,7 @@ containment effect was a flat rule. The user's rules:
   - **App path:** `d` then `j` in the real app: drive at tick 25, pull back at 61 to (20.9, 26.5); panel and feed show it.
   - **Not yet:** the computer never pulls back.
   - 449 tests pass, ruff clean.
+- 2026-12-15 — Drive on `k` (`feature/drive-on-k`; user: "make drive `k`").
+  - Drive is now `k` and pull back stays on `j`. Pack the paint moves from `k` to `l`, which only the alignment menu used, and an open menu takes keys first. `d` is now unbound.
+  - **Spec change:** `test_input` and `test_options` key expectations updated.
+  - 449 tests pass, ruff clean.
