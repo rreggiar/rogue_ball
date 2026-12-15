@@ -244,8 +244,8 @@ Then, not yet ordered:
 
 User's decisions (2026-12-15):
 - **Push or pull is a toggle:** one key flips the team's standing pace call. Later it will cost stamina and meet defensive counters (get back, press).
-- **The outlet goes to the 1.** It will be assignable later, by player aptitude.
-- **The user merges the branch chain before CP6 starts.**
+- **The outlet goes to the 1.** If the 1 rebounds, he brings it up himself. It will be tunable and assignable later, by player aptitude.
+- **Merges:** Claude handles them from now on. The whole chain, up to `feature/alignments`, was fast-forwarded into a new `main` (2026-12-15). `feature/breaks` starts from `main`, and each finished branch merges back into it.
 
 A break stays decisions-only. The outlet and the throw-ahead are passes. Push or pull is a standing offensive call (like glass). The numbers read is information in the panel, not an automatic action.
 
