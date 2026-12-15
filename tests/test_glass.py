@@ -93,10 +93,12 @@ def test_crashing_wins_more_boards_and_leaves_fewer_back():
     with ProcessPoolExecutor() as pool:
         for glass in (Glass.CRASH, Glass.BACK):
             games = list(pool.map(_boards_and_men_back,
-                                  [(glass, seed) for seed in range(6)]))  # 3 seeds swung the gap by ±0.05
+                                  [(glass, seed) for seed in range(12)]))  # 6 seeds swung men back by ±0.3
             boards = sum((b for b, _ in games), Counter())
             men_back = [m for _, back in games for m in back]
             seen[glass] = (boards[True] / (boards[True] + boards[False]),
                            sum(men_back) / len(men_back))
-    assert seen[Glass.CRASH][0] > seen[Glass.BACK][0] + 0.15
-    assert seen[Glass.CRASH][1] < seen[Glass.BACK][1] - 0.75
+    # 36 seeds: +0.15 boards, -0.95 men back; the trade is smaller than in the half court
+    # alone because break shots (autopilot attacks with numbers) leave the trailers back
+    assert seen[Glass.CRASH][0] > seen[Glass.BACK][0] + 0.10
+    assert seen[Glass.CRASH][1] < seen[Glass.BACK][1] - 0.5
