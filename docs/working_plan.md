@@ -1,0 +1,85 @@
+# working plan
+
+North star: [overview.md](overview.md). Context and decisions: [codebase_knowledge.md](codebase_knowledge.md).
+Status: **draft, awaiting review** (2026-12-14). No code written.
+
+## 0. goal of the tracer bullet
+
+A window shows an isometric full court with 10 player sprites, each showing which way it faces. A fixed-tick simulation runs underneath. **Space** pauses and resumes. **Clicking a teammate** while the ball-handler has the ball queues a `Pass` command. The ball travels, the receiver catches it, defenders turn toward the ball, and every step is written to a JSONL event log.
+
+The same simulation runs headless from the CLI with a seed and gives byte-identical event logs on repeat runs.
+
+What this proves: the whole path from input → command → sim step → event → render works, determinism holds, and pause works. Everything after this adds rules or content on top of the same path.
+
+## 1. conventions
+
+- Python 3.13 (pinned), uv, pytest, ruff. Single dependency for the tracer: `pygame-ce`.
+- `uv init --package` src layout: `src/rogue_ball/`, `tests/`.
+- **Units:** feet, seconds, radians. Court origin is the bottom-left baseline corner; x runs 0–94 along the length, y runs 0–50 across. Heading 0 = +x, counter-clockwise.
+- **Sim/render boundary:** `rogue_ball.sim` never imports `pygame`. A test enforces this.
+- **Determinism:** all randomness goes through one `random.Random(seed)` held by the game, never module-level `random`.
+- **State:** `@dataclass` throughout. `step()` returns a new state (frozen/immutable dataclasses), which keeps it simple to test and replay.
+- **Logging:** `logging` for diagnostics (stderr). Game events go to a structured JSONL event log under `runs/` (git-ignored).
+- **Git:** one branch per step group (`feature/scaffold`, `feature/sim-core`, …), a commit per step, and I don't merge.
+
+## 2. module map (tracer bullet only)
+
+```
+src/rogue_ball/
+  court.py        constants (dims, rim, arc) + Point; pure
+  sim/
+    state.py      Player, Ball, GameState dataclasses
+    commands.py   Command types (Pass)
+    events.py     Event types + JSONL writer
+    step.py       step(state, commands, rng) -> (state, events)
+    setup.py      initial formation (5-out vs man)
+  clock.py        fixed-timestep accumulator, pause, speed
+  render/
+    iso.py        court_to_screen / screen_to_court (pure math, no pygame)
+    draw.py       pygame drawing: court, sprites, facing wedge, ball
+  app.py          pygame window, input → commands, main loop
+  cli.py          headless runner: --seed --ticks --out
+tests/
+```
+
+## 3. tracer-bullet steps
+
+Each step is small, has a test that runs, and ends with a commit.
+
+| # | step | test / verification |
+|---|---|---|
+| T0 | `uv init --package`, pin 3.13, add `pygame-ce`, dev deps `pytest`, `ruff`; `.gitignore` (`runs/`, `data/raw/`, `.venv`) | `uv run pytest` passes a smoke test (`import rogue_ball`) |
+| T1 | `court.py`: dimensions, rim centres, 3-pt arc/corner, lane | tests: rim positions, arc distance = 23.75 ft, corner 3 = 22 ft |
+| T2 | `render/iso.py`: 2:1 dimetric projection + inverse | tests: round-trip `screen_to_court(court_to_screen(p)) ≈ p`; court corners map to expected screen bbox |
+| T3 | `sim/state.py` + `setup.py`: 10 players (5-out offense, man-to-man defenders 3 ft goal-side), ball held by PG | tests: 5 per team, defenders between man and rim, ball holder on offense |
+| T4 | `sim/step.py` with no commands: tick advances, nothing else changes | tests: tick count; same seed → equal states; sim package does not import pygame |
+| T5 | heading + turn rate: each player has a `target_heading`; heading moves toward it, capped at `turn_rate·dt`. Defenders target the ball. | tests: turn never exceeds the cap; heading converges; wrap-around at ±π |
+| T6 | `Pass` command: ball becomes in flight with travel time = distance / pass speed; on arrival the receiver holds it and turns toward the passer. Events `PassStarted`, `PassCaught`. Invalid passes (to self, opponent, ball not held) are rejected with an event. | tests: arrival tick matches distance; holder changes; invalid commands rejected; events emitted in order |
+| T7 | `events.py` JSONL writer + `cli.py` (`uv run rogue-ball-sim --seed 1 --ticks 200 --out runs/x.jsonl`) with a scripted pass sequence | tests: two runs with the same seed give byte-identical logs; log parses as JSON per line |
+| T8 | `clock.py`: fixed-timestep accumulator (20 Hz sim), pause/resume, max-steps-per-frame guard, interpolation alpha | tests with an injected fake time source: N seconds → 20·N steps; paused → 0 steps; alpha ∈ [0,1) |
+| T9 | `render/draw.py` + `app.py`: window, court lines, sprites (team colour circle + facing wedge), ball, positions interpolated between ticks; Space = pause with a "PAUSED" overlay | test: render one frame to an off-screen `Surface` with `SDL_VIDEODRIVER=dummy` and check the pixel at a projected player position is that team's colour. Manual: launch with `uv run rogue-ball`, see the court |
+| T10 | input: click → `screen_to_court` → nearest offensive player within a radius → `Pass` command queued for the next tick | test: pure function `pick_player(court_pt, state)`. Manual: click a teammate, watch the ball travel, check the event log |
+
+**Tracer bullet done when:** T0–T10 tests pass, a manual run shows pause and click-to-pass working, and a headless seeded run writes a deterministic log. Then I stop for your review.
+
+## 4. after the tracer bullet (ordered, each its own branch; detailed when we get there)
+
+1. **Movement:** players move to target spots with max speed/acceleration; defenders track their man; offense holds spacing.
+2. **Possession loop (minimal rules):** `Shoot` command → make/miss from a placeholder shot model (zone, contest distance, shooter facing) → rebound → possession change → score. The game can now be played.
+3. **Decision UI:** on-ball menu when paused (pass targets, shoot, attack the rim) and a play-by-play panel fed by the event log.
+4. **Defensive calls:** `SetDefense` command (man, zone, PnR coverage: hedge, drop, switch). The opponent AI issues the same commands.
+5. **Turnovers and vision:** passing-lane steals and deflections, where a defender's vision cone and turn rate decide whether they react. Back-cuts follow from this.
+6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR.
+7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
+8. **Coach, playbook modifiers, team priorities.**
+9. **Roguelite meta-loop:** design deferred.
+
+## 5. risks / watch items
+
+- **Facing in isometric view:** a wedge on a circle may read poorly at small sizes. Cheap to tune in T9; flag if it doesn't read.
+- **Immutable state cost:** copying 10 players at 20 Hz is trivial. Revisit only if bulk calibration (item 7) is slow.
+- **Testing pygame in CI-like runs:** relies on the SDL dummy video driver. If that fails on macOS, report it rather than skip the test.
+
+## 6. progress log
+
+- 2026-12-14 — plan drafted; awaiting review.
