@@ -406,7 +406,7 @@ GLASS_WEIGHTS_EVEN = {Glass.CRASH: 1.0, Glass.BALANCE: 1.0, Glass.BACK: 1.0}
 
 
 def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
-    """Four minutes of a real game: every own possession with a missed shot is filed under
+    """Eight minutes of a real game: every own possession with a missed shot is filed under
     the glass call in force at the miss, valued at its expected points minus those of the
     other team's next possession."""
     from rogue_ball.sim.autopilot import GLASS, Computer
@@ -418,7 +418,7 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     computers = [Computer(t) for t in Team]
     rows = []  # (offense, glass at its first miss or None, expected points), per possession
     glass, expected = None, 0.0
-    for _ in range(4 * 60 * 20):
+    for _ in range(8 * 60 * 20):
         commands = [c for computer in computers for c in computer.commands(state, rng)]
         new = step(state, commands, rng).state
         if isinstance(new.ball, BallShot) and not isinstance(state.ball, BallShot):
