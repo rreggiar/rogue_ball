@@ -114,8 +114,20 @@ Each step is small, has a test that runs, and ends with a commit.
 
    Commands queued while paused apply on the first tick after resume: this is how a paused decision becomes an action. The options panel shows all the time (not only while paused) because it is information, not a modal menu. The autopilot does not drive yet; adding drives would change the PPP band and belongs with plays (item 6).
 4. **Defensive calls:** `SetDefense` command (man, zone, PnR coverage: hedge, drop, switch). The opponent AI issues the same commands.
+
+   Detailed steps (`feature/defense-calls`):
+
+   | # | step | test / verification |
+   |---|---|---|
+   | C1 | `Scheme` enum and per-team `DefenseCalls` in `GameState` (both default to man), kept across possessions. `SetDefense(team, scheme)` command → `DefenseSet` event. Defensive targets come from a registry `scheme → target function`, so a new scheme is a new function, not an edit. Man is the only entry so far. | tests: the default is man; the call switches and survives `new_possession`; man targets unchanged (existing defense tests pass) |
+   | C2 | 2-3 zone. Home spots measured from the rim (two guards at the elbows, two forwards at the short corners, centre in front of the rim) shift toward the ball by `ZONE_SHIFT`. The defender whose shifted spot is nearest the ball steps out goal-side of it. | tests: against five-out, the on-ball defender is within 4 ft of the handler and the other four stay inside 16 ft of the rim; after a pass to the corner the nearest zone defender closes out; man ↔ zone switch moves players |
+   | C3 | Input: `CallDefense(scheme)` bound to `m` (man) and `z` (zone) for the user's team. When the user is on defense, the panel lists the calls and marks the current one. Play-by-play line for `DefenseSet`. | tests: keys produce `SetDefense(user team, scheme)`; defense panel shown only on defense, marks the current call; feed line |
+   | C4 | Opponent AI: `DefensiveCoach` picks a scheme at the start of each of its defensive possessions (placeholder: zone 30%) and issues `SetDefense` like the user. The CLI tallies shots and points per shot by the scheme the offense faced. | tests: the coach calls only on its own defensive possessions and only once each; a 10-minute game includes both schemes and stays deterministic and in the PPP band |
+   | C5 | Visual check: user on defense calls zone; screenshot shows the 2-3 shape | screenshot + event log |
+
+   Moved to item 6: PnR coverages (hedge, drop, switch, ice) only mean something once screens exist, so they arrive with screens as more `SetDefense` options. Other zones (3-2, 1-3-1, box-and-one) are later entries in the scheme registry.
 5. **Turnovers and vision:** passing-lane steals and deflections, where a defender's vision cone and turn rate decide whether they react. Back-cuts follow from this.
-6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR.
+6. **Plays as data:** TOML play format (roles, spots, ordered actions + triggers, screens). First high PnR, then Spain PnR. PnR coverages (hedge, drop, switch, ice) arrive here as defensive calls, moved from item 4.
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
 8. **Coach, playbook modifiers, team priorities.**
 9. **Roguelite meta-loop:** design deferred.
