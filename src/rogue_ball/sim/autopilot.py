@@ -196,7 +196,6 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 ALIGNMENT, PACE, PLAY = "alignment", "pace", "play"  # on offense
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
 NO_PLAY = "no play"  # the play family's option of calling none
-LEAGUE_PPP = 1.0  # expected points per possession before any record (the sim's mean, measured)
 PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.49 / spread of true option values 0.08)**2
 LEARN_K = 40.0  # weight multiplier e**(k x edge in expected points per possession)
 
@@ -215,13 +214,17 @@ class Tally:
 
     def lean(self, weights: dict, sign: float = 1.0, key=lambda option: option) -> dict:
         """`weights` (the prior: roster fit, coach tendency) times
-        e**(sign x LEARN_K x (the option's mean - the team's mean)). The team's mean is
-        shrunk toward LEAGUE_PPP and each option's toward the team's, both by
-        PRIOR_POSSESSIONS, so a short record leans little and an untried option not at all.
+        e**(sign x LEARN_K x (the option's mean - the team's mean)). Each option's mean is
+        shrunk toward the team's by PRIOR_POSSESSIONS, so a short record leans little and
+        an untried option not at all. The team's mean is the plain mean of the record: only
+        differences between options lean, never the team's level (shrinking the team's mean
+        toward a league mean would make every option's edge grow with its use, and so lean
+        against the most-used option whenever the team sits above the league).
         `sign` -1 favours fewer points (defense); `key` maps an option to its record."""
         total = sum(self.possessions.values())
-        team = (PRIOR_POSSESSIONS * LEAGUE_PPP + sum(self.points.values())) \
-            / (PRIOR_POSSESSIONS + total)
+        if total == 0:
+            return dict(weights)
+        team = sum(self.points.values()) / total
         leaned = {}
         for option, weight in weights.items():
             k = key(option)

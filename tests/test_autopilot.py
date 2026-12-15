@@ -284,7 +284,26 @@ def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
     assert defended["b"] > prior["b"] and defended["a"] < prior["a"]
     one = Tally()
     one.add("a", 1.5)
-    assert prior["a"] < one.lean(prior)["a"] < leaned["a"] / 5  # one possession leans less
+    assert one.lean(prior) == prior  # one option tried: no difference to lean on
+    one.add("b", 0.5)
+    assert prior["a"] < one.lean(prior)["a"] < leaned["a"] / 5  # one possession each leans less
+
+
+def test_options_with_the_same_record_lean_alike_whatever_the_team_level():
+    """Only differences between options lean, not the team's level: a defense that allows
+    1.2 with both calls keeps its tendency however often it played each (before, the team's
+    mean was shrunk toward the league's 1.0, so the more-played call looked worse)."""
+    from rogue_ball.sim.autopilot import Tally
+
+    prior = {"man": 0.7, "zone": 0.3}
+    for level in (0.0, 1.2):
+        tally = Tally()
+        for _ in range(40):
+            tally.add("man", level)
+        for _ in range(10):
+            tally.add("zone", level)
+        leaned = tally.lean(prior, sign=-1.0)
+        assert abs(leaned["zone"] / leaned["man"] / (0.3 / 0.7) - 1.0) < 1e-9
 
 
 def test_the_scout_records_each_possession_by_the_calls_in_force():
