@@ -858,3 +858,12 @@ containment effect was a flat rule. The user's rules:
     ORB% is unchanged except get back after a drive: 13% → 0%, the shooter's own put-backs given up.
   - **App path:** `g`, `k`, `s` (seed 0, a missed 17-footer); the 1 runs out past the arc while the ball is on the rim.
   - 459 tests pass (slow included), ruff clean.
+- 2026-12-15 — Balance sends deep shooters back (`feature/balance-sends-shooters-back`; user: "without crashing set, the corner three/midrange shooters should still run back").
+  - Under balance the shooter now gets back too, unless he shot from inside `FOLLOW_WITHIN` = 14 ft (`shooting.SHORT_WITHIN`, the rim and short zones). From there he is ranked like anyone else and so follows a shot at the rim.
+  - `BallLoose.shot_distance` carries the shot's length past the miss.
+  - The constant is a literal in glass.py, because importing shooting would close a cycle (shooting → … → rebounding → glass); a test keeps the two equal.
+  - **Measured** (300 shots per call), balance:
+    - perimeter shooter back 43% → 100%; ORB 34% → 33%;
+    - from 6 ft he still follows 100%; ORB 15%.
+  - Crash and get back unchanged.
+  - 462 tests pass, ruff clean.
