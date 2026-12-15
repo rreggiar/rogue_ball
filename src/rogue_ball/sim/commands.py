@@ -17,3 +17,10 @@ class Pass(Command):
 @dataclass(frozen=True)
 class Shoot(Command):
     shooter: str
+
+
+@dataclass(frozen=True)
+class Drive(Command):
+    """The ball-handler attacks the rim."""
+
+    player: str

@@ -5,8 +5,9 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from rogue_ball.sim.commands import Command, Pass, Shoot
+from rogue_ball.sim.commands import Command, Drive, Pass, Shoot
 from rogue_ball.sim.defense import update_defense_targets
+from rogue_ball.sim.driving import launch_drive
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.movement import update_movement
@@ -39,6 +40,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = launch_pass(state, cmd, TICK_HZ)
         elif isinstance(cmd, Shoot):
             state, event = launch_shot(state, cmd, rng, TICK_HZ)
+        elif isinstance(cmd, Drive):
+            state, event = launch_drive(state, cmd)
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
         events.append(event)
