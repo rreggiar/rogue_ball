@@ -223,7 +223,7 @@ Each step is small, has a test that runs, and ends with a commit.
 
 Gameplay mechanics and fundamentals need a lot of fine-tuning before the gameplay loop. After that, the computer's play (AI) will probably take the most time. Coaches are a layer on top of the mechanics. The roguelite steers those mechanics toward a specific gameplay loop. For now the order is:
 
-1. **CP6: breaks and early offense** (detailed below). CP7's measurements become its closing check.
+1. **CP6: breaks and early offense** (detailed below). CP7's measurements become its closing check. **Done 2026-12-15** (merged to main; see the log).
 2. **Inbounds:**
    - a key for the inbounder;
    - defenses can press the throw-in;
