@@ -14,6 +14,7 @@ from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
 from rogue_ball.sim.state import GameState
+from rogue_ball.sim.vision import update_memory
 
 TICK_HZ = 20
 DT = 1.0 / TICK_HZ
@@ -31,7 +32,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick, passes and shots resolve,
-    defenders pick targets, players move, players turn.
+    defenders refresh what they see, defenders pick targets, players move, players turn.
     """
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
@@ -51,6 +52,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng)
     events.extend(shot_events)
+    state = update_memory(state)
     state = update_defense_targets(state)
     state = update_movement(state, DT)
     state = update_facing(state, DT)

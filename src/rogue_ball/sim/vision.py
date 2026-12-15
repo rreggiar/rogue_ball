@@ -1,11 +1,13 @@
 """What a player can see: a cone around the heading. Placeholder width until ratings exist."""
 
 import math
+from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.sim.state import Player
+from rogue_ball.sim.state import GameState, Player, Scheme
 
 VISION_HALF_ANGLE = math.radians(75)  # 150 deg of useful view
+GLANCE_AFTER_TICKS = 15  # 0.75 s at 20 Hz: a defender who lost his man turns to find him
 
 
 def bearing_off(player: Player, point: Point) -> float:
@@ -27,3 +29,24 @@ def pistols_heading(position: Point, ball: Point, man: Point) -> float | None:
     if abs(spread) > 2 * VISION_HALF_ANGLE:
         return None
     return a_ball + spread / 2
+
+
+def plays_man(state: GameState, player: Player) -> bool:
+    return (player.assignment is not None and player.team is not state.offense
+            and state.calls[player.team] is Scheme.MAN)
+
+
+def update_memory(state: GameState) -> GameState:
+    """Man defenders refresh `man_seen` only while their man is in view."""
+    players = []
+    for p in state.players:
+        if plays_man(state, p):
+            man = state.player(p.assignment).position
+            if p.man_seen is None or sees(p, man):
+                p = replace(p, man_seen=man, unseen_ticks=0)
+            else:
+                p = replace(p, unseen_ticks=p.unseen_ticks + 1)
+        elif p.man_seen is not None:
+            p = replace(p, man_seen=None, unseen_ticks=0)
+        players.append(p)
+    return replace(state, players=tuple(players))

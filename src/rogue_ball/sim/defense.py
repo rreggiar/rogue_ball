@@ -40,7 +40,7 @@ def man_target(man: Point, ball: Point, rim: Point) -> Point:
 
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
     ball = ball_position(state)
-    return {d.id: man_target(state.player(d.assignment).position, ball, state.basket)
+    return {d.id: man_target(d.man_seen or state.player(d.assignment).position, ball, state.basket)
             for d in defenders if d.assignment is not None}
 
 

@@ -28,6 +28,8 @@ class Player:
     max_speed: float  # feet per second
     acceleration: float  # feet per second squared
     assignment: str | None = None  # defenders: the offensive player they guard
+    man_seen: Point | None = None  # man defenders: where they last saw their man
+    unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
 
 
 @dataclass(frozen=True)

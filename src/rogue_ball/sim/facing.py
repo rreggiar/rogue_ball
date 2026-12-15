@@ -3,8 +3,8 @@
 import math
 from dataclasses import replace
 
-from rogue_ball.sim.state import BallHeld, GameState, Player, Scheme, ball_position
-from rogue_ball.sim.vision import pistols_heading
+from rogue_ball.sim.state import BallHeld, GameState, Player, ball_position
+from rogue_ball.sim.vision import GLANCE_AFTER_TICKS, pistols_heading, plays_man
 
 
 def wrap_angle(a: float) -> float:
@@ -20,14 +20,10 @@ def turn_toward(heading: float, target: float, max_delta: float) -> float:
     return wrap_angle(heading + math.copysign(max_delta, diff))
 
 
-def plays_man(state: GameState, player: Player) -> bool:
-    return (player.assignment is not None and player.team is not state.offense
-            and state.calls[player.team] is Scheme.MAN)
-
-
 def target_heading(state: GameState, player: Player) -> float:
     """Ball-handler looks at the basket. A man defender on the ball faces his man; off the
-    ball he keeps ball and man both in view ("pistols") if he can, else watches the ball.
+    ball he keeps ball and remembered man both in view ("pistols") if he can, else watches
+    the ball. A defender who has lost his man for GLANCE_AFTER_TICKS turns to find him.
     Everyone else watches the ball."""
     ball = ball_position(state)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
@@ -37,7 +33,9 @@ def target_heading(state: GameState, player: Player) -> float:
         man = state.player(player.assignment).position
         if holder == player.assignment:
             return player.position.angle_to(man)
-        pistols = pistols_heading(player.position, ball, man)
+        if player.unseen_ticks >= GLANCE_AFTER_TICKS:
+            return player.position.angle_to(man)  # the glance finds him where he is now
+        pistols = pistols_heading(player.position, ball, player.man_seen or man)
         if pistols is not None:
             return pistols
     return player.position.angle_to(ball)

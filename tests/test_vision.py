@@ -49,3 +49,27 @@ def test_defender_facing_policy():
     assert target_heading(behind, behind.player("away-4")) == pytest.approx(
         helper.position.angle_to(ball))
     assert state.calls[Team.AWAY].value == "man"
+
+
+def test_back_cut_loses_the_ball_watcher_until_he_glances():
+    import random
+
+    from rogue_ball.sim.step import step
+    from rogue_ball.sim.vision import GLANCE_AFTER_TICKS
+
+    state, rng = five_out_vs_man(), random.Random(0)
+    for _ in range(40):
+        state = step(state, [], rng).state
+    cut = Point(8.25, 28)
+    state = replace(state, players=tuple(replace(p, target=cut) if p.id == "home-2" else p
+                                         for p in state.players))
+    gaps, unseen = [], []
+    for _ in range(60):
+        state = step(state, [], rng).state
+        d, m = state.player("away-2"), state.player("home-2")
+        gaps.append(d.position.distance_to(m.position))
+        unseen.append(d.unseen_ticks)
+    lost = next(i for i, u in enumerate(unseen) if u >= GLANCE_AFTER_TICKS)
+    assert max(gaps[:lost + 10]) > 6.0  # the cutter came open while he was lost
+    found = next(i for i in range(lost, len(unseen)) if unseen[i] == 0)  # the glance finds him
+    assert min(gaps[found:]) < gaps[found]  # and he recovers toward his man
