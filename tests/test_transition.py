@@ -52,10 +52,24 @@ def test_once_all_five_are_back_everyone_has_a_man_and_they_can_cross_match():
     assert state.player("home-5").assignment == "away-1"
 
 
-def test_transition_ends_when_the_offense_settles():
-    state = turned_over({"away-1": Point(70.0, 25.0)})
-    assert state.transition
-    assert not get_back(state).transition
+def test_transition_ends_once_the_offense_settles_with_everyone_back():
+    behind = turned_over({"away-1": Point(70.0, 25.0)})  # the defense is all behind the ball
+    assert behind.transition and get_back(behind).transition
+    back = {f"home-{i}": Point(86.0, 13.0 + 4 * i) for i in range(1, 6)}
+    assert not get_back(turned_over({"away-1": Point(70.0, 25.0), **back})).transition
+
+
+def test_when_the_offense_settles_a_defender_without_a_man_picks_up_the_open_one():
+    state = get_back(turned_over({"home-3": Point(80.0, 25.0), "home-4": Point(40.0, 25.0)}))
+    assert state.player("home-3").assignment is None
+    caught_up = {"away-1": Point(70.0, 25.0), "home-1": Point(85.0, 15.0),
+                 "home-2": Point(85.0, 35.0), "home-4": Point(75.0, 25.0),
+                 "home-5": Point(88.0, 25.0)}
+    settled_state = replace(state, players=tuple(
+        replace(p, position=caught_up.get(p.id, p.position)) for p in state.players))
+    done = get_back(settled_state)
+    men = [done.player(f"home-{i}").assignment for i in range(1, 6)]
+    assert not done.transition and None not in men and len(set(men)) == 5
 
 
 def test_a_zone_sprints_back_and_keeps_its_spots():
