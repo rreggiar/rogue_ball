@@ -703,3 +703,12 @@ containment effect was a flat rule. The user's rules:
     - Post-ups in double stack 12 → 15 per 100.
     - So the gap between sets is structural (shot mix, turnovers in packed sets), not a roster artefact.
   - 415 tests pass, ruff clean.
+- 2026-12-15 — Plays run on the ball's side (`bug/screen-side-follows-ball`; user's next item 3).
+  - **Change.** `playrunner.play_hand` sets the hand when the play is called:
+    - more than 5 ft (`CENTER_BAND`) to either side of the middle: the side the ball is on;
+    - in the middle: the set's hand, as before.
+    - Mirroring (screen sides, `to` angles) is unchanged; `to = {slot}` spots are already on the set's hand.
+  - **Why.** Before, a right-leaning set ran every play as written, so from the left wing a "right" screen sent the handler middle while from the right wing it sent him baseline. Now a play means the same thing on either wing.
+  - **Note.** On a wing, the plays as written (`side = "right"`) send the handler toward the baseline. Whether a wing ball screen should send him middle instead is a play-authoring choice for later.
+  - **Checked in the real app** (`side/drive_side.py`). Pass to the 3 on the left wing, then `/ 1 5`: the high pick and roll was called with hand −1 and the 5 set the screen beside the 3.
+  - **Tests.** A new parametrized test: top → the set's hand, right wing +1, left wing −1. The existing set-hand test still passes (its handler is at the top). 418 tests pass, ruff clean.
