@@ -13,6 +13,7 @@ from rogue_ball.sim.commands import (
     Drive,
     Pass,
     SetAlignment,
+    SetBreakDefense,
     SetCoverage,
     SetDefense,
     SetGlass,
@@ -43,7 +44,7 @@ from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
 from rogue_ball.sim.state import BallOut, GameState
-from rogue_ball.sim.transition import get_back
+from rogue_ball.sim.transition import apply_break_call, get_back, press_break
 from rogue_ball.sim.vision import update_memory
 
 TICK_HZ = 20
@@ -65,7 +66,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defender), steals, passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (in transition they get back first; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
+    targets (in transition they get back first, or press the break; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
     players turn.
     """
@@ -95,6 +96,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_coverage_call(state, cmd)
         elif isinstance(cmd, SetGlass):
             state, event = apply_glass_call(state, cmd)
+        elif isinstance(cmd, SetBreakDefense):
+            state, event = apply_break_call(state, cmd)
         elif isinstance(cmd, SetPace):
             state, event = apply_pace_call(state, cmd)
         elif isinstance(cmd, SetAlignment):
@@ -124,6 +127,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         events.extend(phase_events)
     state = update_defense_targets(state)
     state = get_back(state)
+    state = press_break(state)
     state = inbound_targets(state)
     state = outlet_targets(state)
     state = fill_lanes(state)

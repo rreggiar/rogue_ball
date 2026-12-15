@@ -6,8 +6,9 @@ from rogue_ball.sim.breaks import numbers, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.possession import change_possession, in_frontcourt, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Pace, Team
+from rogue_ball.sim.state import BallHeld, BreakDefense, Pace, Team, ball_position
 from rogue_ball.sim.step import step
+from rogue_ball.sim.transition import DENY_GAP, PRESS_GAP, is_back
 
 
 def run(state, ticks, commands=()):
@@ -248,3 +249,68 @@ def test_a_runner_who_catches_a_throw_ahead_leaves_his_lane_for_his_spot():
     state = run(state, 1)
     two = state.player("away-2")
     assert two.route == () and two.target == spot_for(state, two)
+
+
+def breaking(call: BreakDefense, rebounder: str = "away-5", pace: Pace = Pace.PUSH):
+    """Away pushes off a defensive board; home defends the break with `call`."""
+    state = five_out_vs_man(Team.HOME)
+    state = replace(state, pace=state.pace.set(Team.AWAY, pace),
+                    calls=state.calls.set_break_defense(Team.HOME, call))
+    return change_possession(state, Team.AWAY, rebounder)
+
+
+def test_break_defense_starts_normal_and_is_set_by_command():
+    from rogue_ball.sim.commands import SetBreakDefense
+    from rogue_ball.sim.events import BreakDefenseSet
+
+    state = five_out_vs_man(Team.HOME)
+    assert state.calls.break_defense(Team.HOME) is BreakDefense.NORMAL
+    result = step(state, [SetBreakDefense(Team.HOME, BreakDefense.GET_BACK)], random.Random(0))
+    assert result.state.calls.break_defense(Team.HOME) is BreakDefense.GET_BACK
+    assert any(isinstance(e, BreakDefenseSet) and e.call == "get back" for e in result.events)
+
+
+def _ticks_until_all_back(state, limit=400):
+    rng = random.Random(0)
+    for tick in range(limit):
+        ball = ball_position(state)
+        if all(is_back(d, ball, state.basket) for d in state.team(Team.HOME)):
+            return tick
+        state = step(state, [], rng).state
+    return limit
+
+
+def test_getting_back_gets_the_defense_back_sooner_against_a_push():
+    normal = _ticks_until_all_back(breaking(BreakDefense.NORMAL))
+    get_back = _ticks_until_all_back(breaking(BreakDefense.GET_BACK))
+    assert get_back < normal
+
+
+def test_the_press_picks_up_the_ball_in_the_backcourt_goal_side():
+    state = run(breaking(BreakDefense.PRESS), 1)
+    holder = state.player("away-5")
+    nearest = min(state.team(Team.HOME), key=lambda d: d.position.distance_to(holder.position))
+    assert nearest.target.distance_to(holder.position) < PRESS_GAP + 0.5
+    assert nearest.target.distance_to(state.basket) < holder.position.distance_to(state.basket)
+
+
+def test_the_press_fronts_the_outlet_man():
+    state = run(breaking(BreakDefense.PRESS), 1)
+    one, holder = state.player("away-1"), state.player("away-5")
+    deniers = [d for d in state.team(Team.HOME)
+               if d.target.distance_to(one.position) < DENY_GAP + 0.5]
+    assert deniers
+    (denier,) = deniers
+    assert denier.target.distance_to(holder.position) < one.position.distance_to(holder.position)
+
+
+def test_the_press_lets_go_once_the_ball_crosses_half_court():
+    state = breaking(BreakDefense.PRESS, rebounder="away-1")
+    over = 10.0 if state.basket.x > court.HALF_LENGTH else -10.0
+    state = placed(state, {"away-1": (court.HALF_LENGTH + over, 25.0)})
+    assert in_frontcourt(state, state.player("away-1"))
+    pressed = run(state, 1)
+    normal = run(replace(state, calls=state.calls.set_break_defense(Team.HOME,
+                                                                    BreakDefense.NORMAL)), 1)
+    assert [d.target for d in pressed.team(Team.HOME)] == \
+        [d.target for d in normal.team(Team.HOME)]

@@ -161,6 +161,12 @@ class GlassSet(Event):
 
 
 @dataclass(frozen=True)
+class BreakDefenseSet(Event):
+    team: str
+    call: str
+
+
+@dataclass(frozen=True)
 class PaceSet(Event):
     team: str
     pace: str

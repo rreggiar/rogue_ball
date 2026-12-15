@@ -173,6 +173,14 @@ class Pressure(StrEnum):
     PRESS = "press shooters"
 
 
+class BreakDefense(StrEnum):
+    """How a team defends the other team's break (transition), against push or pull."""
+
+    NORMAL = "normal transition"
+    GET_BACK = "get back"  # sprint back
+    PRESS = "full-court press"  # pick up the ball in the backcourt, deny the outlet
+
+
 class Coverage(StrEnum):
     """How man defenders play a screen (pick and roll coverage)."""
 
@@ -263,7 +271,8 @@ PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85
 
 @dataclass(frozen=True)
 class DefenseCalls:
-    """The scheme, pressure and screen coverage each team plays when it is on defense."""
+    """The scheme, pressure, screen coverage and break defense each team plays when it is
+    on defense."""
 
     home: Scheme = Scheme.MAN
     away: Scheme = Scheme.MAN
@@ -271,6 +280,8 @@ class DefenseCalls:
     away_pressure: Pressure = Pressure.NORMAL
     home_coverage: Coverage = Coverage.DROP
     away_coverage: Coverage = Coverage.DROP
+    home_break: BreakDefense = BreakDefense.NORMAL
+    away_break: BreakDefense = BreakDefense.NORMAL
 
     def __getitem__(self, team: Team) -> Scheme:
         return self.home if team is Team.HOME else self.away
@@ -289,6 +300,12 @@ class DefenseCalls:
 
     def set_coverage(self, team: Team, coverage: Coverage) -> "DefenseCalls":
         return replace(self, **{f"{team}_coverage": coverage})
+
+    def break_defense(self, team: Team) -> BreakDefense:
+        return self.home_break if team is Team.HOME else self.away_break
+
+    def set_break_defense(self, team: Team, call: BreakDefense) -> "DefenseCalls":
+        return replace(self, **{f"{team}_break": call})
 
 
 @dataclass(frozen=True)

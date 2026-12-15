@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from rogue_ball.sim.plays import Play
-from rogue_ball.sim.state import Coverage, Glass, Pace, Pressure, Scheme, Team
+from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Pace, Pressure, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -66,6 +66,14 @@ class SetGlass(Command):
 
     team: Team
     glass: Glass
+
+
+@dataclass(frozen=True)
+class SetBreakDefense(Command):
+    """How a team defends the other team's break; lasts until changed."""
+
+    team: Team
+    call: BreakDefense
 
 
 @dataclass(frozen=True)

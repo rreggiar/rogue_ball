@@ -13,19 +13,30 @@ cross-matches come from: a guard can end up on a big. Once all five are back nob
 stays home and everyone has a man. When the offense settles, anyone still without a man
 takes an unguarded one, and the matchups made in transition are kept into the half
 court; a zone keeps its spots and only uses the sprint back.
+
+The break defense call (`SetBreakDefense`) changes that. Normal is the above. Get back:
+the defense sprints (`PUSH_SPRINT`, as a pushing offense does) while in transition. Full-court
+press: while the ball is held in the offense's backcourt, the defender nearest it picks it
+up there, goal side, instead of waiting at half court; and while the outlet is on, the
+defender nearest the outlet man fronts him on the ball side. The rest get back as normal,
+so a beaten press leaves fewer men back. Matchups are not changed: only where they stand.
 """
 
 import math
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.breaks import outlet_man, wants_outlet
+from rogue_ball.sim.commands import SetBreakDefense
 from rogue_ball.sim.defense import man_targets
-from rogue_ball.sim.possession import settled
+from rogue_ball.sim.events import BreakDefenseSet
+from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.state import (
     BallDead,
     BallHeld,
     BallInFlight,
     BallOut,
+    BreakDefense,
     GameState,
     Player,
     Scheme,
@@ -36,6 +47,8 @@ PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
 STICKY = 4.0  # feet: a defender keeps his man unless a free defender is this much closer
 PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
 BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
+PRESS_GAP = 3.0  # feet: a pressing defender picks up the ball this far in front of it
+DENY_GAP = 3.0  # feet: the outlet man's denier stands this far off him, toward the ball
 
 
 def protect_spot(rim: Point, ball: Point) -> Point:
@@ -140,3 +153,42 @@ def _retarget(state: GameState, targets: dict[str, Point],
             p = replace(p, target=targets[p.id])
         players.append(p)
     return replace(state, players=tuple(players))
+
+
+def apply_break_call(state: GameState, cmd: SetBreakDefense) -> tuple[GameState, BreakDefenseSet]:
+    state = replace(state, calls=state.calls.set_break_defense(cmd.team, cmd.call))
+    return state, BreakDefenseSet(state.tick, str(cmd.team), str(cmd.call))
+
+
+def getting_back(state: GameState) -> bool:
+    """The defense is sprinting back: in transition with a get-back call."""
+    return state.transition \
+        and state.calls.break_defense(state.offense.opponent) is BreakDefense.GET_BACK
+
+
+def _toward(start: Point, end: Point, gap: float) -> Point:
+    d = start.distance_to(end) or 1.0
+    return Point(start.x + (end.x - start.x) / d * gap, start.y + (end.y - start.y) / d * gap)
+
+
+def press_break(state: GameState) -> GameState:
+    """A full-court press, while the ball is held in the offense's backcourt in transition:
+    the nearest defender picks up the ball goal side; the nearest other defender fronts
+    the outlet man while the outlet is on. Runs after `get_back` and overrides it."""
+    defense = state.offense.opponent
+    ball = state.ball
+    if not (state.transition and isinstance(ball, BallHeld)
+            and state.calls.break_defense(defense) is BreakDefense.PRESS):
+        return state
+    holder = state.player(ball.holder)
+    if in_frontcourt(state, holder):
+        return state
+    defenders = list(state.team(defense))
+    on_ball = min(defenders, key=lambda d: d.position.distance_to(holder.position))
+    targets = {on_ball.id: _toward(holder.position, state.basket, PRESS_GAP)}
+    if wants_outlet(state):
+        man = state.player(outlet_man(state.offense))
+        rest = [d for d in defenders if d.id != on_ball.id]
+        denier = min(rest, key=lambda d: d.position.distance_to(man.position))
+        targets[denier.id] = _toward(man.position, holder.position, DENY_GAP)
+    return _retarget(state, targets, {})
