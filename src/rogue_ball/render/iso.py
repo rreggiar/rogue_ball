@@ -1,13 +1,16 @@
 """Isometric (2:1 dimetric) projection between court feet and screen pixels.
 
 Pure math, no pygame. Court +x runs to screen lower-right, court +y to screen upper-right,
-so the near sideline (y = 0) sits at the bottom of the diamond.
+so the near sideline (y = 0) sits at the bottom of the diamond. Height goes straight up
+the screen.
 """
 
 from dataclasses import dataclass
 
 from rogue_ball import court
 from rogue_ball.court import Point
+
+VERTICAL = 1.0  # screen pixels per foot of height, per pixel per foot along the floor
 
 
 @dataclass(frozen=True)
@@ -16,9 +19,10 @@ class IsoProjection:
     origin_x: float  # screen position of court point (0, 0)
     origin_y: float
 
-    def to_screen(self, p: Point) -> tuple[float, float]:
+    def to_screen(self, p: Point, z: float = 0.0) -> tuple[float, float]:
+        """Screen point of court point `p` at height `z` feet (straight up the screen)."""
         sx = self.origin_x + (p.x + p.y) * self.scale
-        sy = self.origin_y + (p.x - p.y) * self.scale / 2
+        sy = self.origin_y + (p.x - p.y) * self.scale / 2 - z * self.scale * VERTICAL
         return sx, sy
 
     def to_court(self, sx: float, sy: float) -> Point:

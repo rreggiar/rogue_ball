@@ -3,12 +3,14 @@
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import partial
 
 import pygame
 
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.options import Option
+from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team, ball_position
@@ -28,6 +30,18 @@ SPRITE_SCALE = 1.3  # sprite radius / body radius: an average body draws 1.3 ft 
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
+SHADOW = (150, 118, 82)
+STANCHION = (70, 72, 80)
+BOARD_GLASS = (235, 240, 245, 90)  # translucent: you can see play behind it
+
+# hoop geometry, feet (heights from the floor)
+RIM_RADIUS = 0.75
+BOARD_BEHIND_RIM = 1.25  # backboard plane behind the rim centre
+BOARD_HALF_WIDTH = 3.0
+BOARD_BOTTOM, BOARD_TOP = 9.5, 13.0
+STANCHION_BEHIND = 3.0  # stanchion base behind the baseline
+ARM_HEIGHT = 12.5
+NET_DROP = 1.5
 
 LINE_HEIGHT = 20
 OPTIONS_TOP_LEFT = (12, 470)  # below the court's left edge
@@ -75,10 +89,57 @@ def _court_end(surface, proj: IsoProjection, rim: Point) -> None:
               + [Point(corner_x, hi), Point(baseline, hi)])
     _polyline(surface, proj, _arc(rim, court.RESTRICTED_AREA_RADIUS, facing_center - math.pi / 2,
                                   facing_center + math.pi / 2))
-    board_x = rim.x - 1.25 * toward
-    _polyline(surface, proj, [Point(board_x, rim.y - 3), Point(board_x, rim.y + 3)], width=3)
-    pygame.draw.lines(surface, RIM, True,
-                      [proj.to_screen(p) for p in _arc(rim, 0.75, 0, 2 * math.pi, 16)], 2)
+    # the rim's shadow on the floor, straight below the raised hoop
+    pygame.draw.polygon(surface, SHADOW, [proj.to_screen(p) for p in _arc(rim, RIM_RADIUS, 0, 2 * math.pi, 16)])
+
+
+def _toward(rim: Point) -> float:
+    """+1 if this rim's court runs toward +x (the left rim), else -1."""
+    return 1.0 if rim.x < court.HALF_LENGTH else -1.0
+
+
+def _hoop_base(rim: Point) -> Point:
+    """Floor point of the stanchion behind the baseline."""
+    return Point(rim.x - (court.RIM_FROM_BASELINE + STANCHION_BEHIND) * _toward(rim), rim.y)
+
+
+def _draw_hoop(surface, proj: IsoProjection, rim: Point) -> None:
+    """Stanchion, backboard, rim and net, raised to their real heights."""
+    toward = _toward(rim)
+    board_x = rim.x - BOARD_BEHIND_RIM * toward
+    base = _hoop_base(rim)
+    width = max(2, round(0.4 * proj.scale))
+    pygame.draw.line(surface, STANCHION, proj.to_screen(base), proj.to_screen(base, ARM_HEIGHT), width)
+    pygame.draw.line(surface, STANCHION, proj.to_screen(base, ARM_HEIGHT),
+                     proj.to_screen(Point(board_x, rim.y), BOARD_BOTTOM + 1.0), width)
+
+    def board_quad(half: float, bottom: float, top: float) -> list[tuple[float, float]]:
+        lo, hi = Point(board_x, rim.y - half), Point(board_x, rim.y + half)
+        return [proj.to_screen(lo, bottom), proj.to_screen(hi, bottom),
+                proj.to_screen(hi, top), proj.to_screen(lo, top)]
+
+    outline = board_quad(BOARD_HALF_WIDTH, BOARD_BOTTOM, BOARD_TOP)
+    xs, ys = [x for x, _ in outline], [y for _, y in outline]
+    glass = pygame.Surface((max(xs) - min(xs) + 1, max(ys) - min(ys) + 1), pygame.SRCALPHA)
+    pygame.draw.polygon(glass, BOARD_GLASS, [(x - min(xs), y - min(ys)) for x, y in outline])
+    surface.blit(glass, (min(xs), min(ys)))
+    pygame.draw.polygon(surface, LINE, outline, 2)
+    pygame.draw.polygon(surface, LINE, board_quad(1.0, RIM_HEIGHT, RIM_HEIGHT + 1.5), 2)
+    pygame.draw.line(surface, RIM, proj.to_screen(Point(board_x, rim.y), RIM_HEIGHT),
+                     proj.to_screen(Point(rim.x - RIM_RADIUS * toward, rim.y), RIM_HEIGHT), 2)
+    ring = _arc(rim, RIM_RADIUS, 0, 2 * math.pi, 16)
+    bottom = _arc(rim, RIM_RADIUS * 0.6, 0, 2 * math.pi, 16)
+    for top_p, low_p in zip(ring[::2], bottom[::2], strict=True):
+        pygame.draw.line(surface, LINE, proj.to_screen(top_p, RIM_HEIGHT),
+                         proj.to_screen(low_p, RIM_HEIGHT - NET_DROP), 1)
+    pygame.draw.lines(surface, RIM, True, [proj.to_screen(p, RIM_HEIGHT) for p in ring], 3)
+
+
+def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float) -> None:
+    r = BALL_RADIUS_FT * proj.scale
+    bx, by = proj.to_screen(floor, height)
+    pygame.draw.circle(surface, BALL, (bx, by), r)
+    pygame.draw.circle(surface, BALL_OUTLINE, (bx, by), r, 1)
 
 
 def draw_court(surface: pygame.Surface, proj: IsoProjection) -> None:
@@ -155,17 +216,23 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     surface.fill(BACKGROUND)
     draw_court(surface, proj)
     holder = cur.ball.holder if isinstance(cur.ball, BallHeld) else None
-    # draw far players first so nearer ones overlap them
-    pairs = sorted(zip(prev.players, cur.players), key=lambda pc: proj.to_screen(pc[1].position)[1])
-    for p, c in pairs:
-        _draw_player(surface, proj, p, c, alpha, c.id == holder)
+    pairs = list(zip(prev.players, cur.players, strict=True))
+    # (depth, draw): farther things (smaller screen y of their floor point) first
+    items = [(proj.to_screen(_player_pos(p, c, alpha))[1],
+              partial(_draw_player, surface, proj, p, c, alpha, c.id == holder)) for p, c in pairs]
+    items += [(proj.to_screen(_hoop_base(rim))[1], partial(_draw_hoop, surface, proj, rim))
+              for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
+    if holder is None:
+        floor = _lerp(ball_position(prev), ball_position(cur), alpha)
+        height = ball_height(prev) + (ball_height(cur) - ball_height(prev)) * alpha
+        bx, by = proj.to_screen(floor)
+        r = BALL_RADIUS_FT * proj.scale
+        pygame.draw.ellipse(surface, SHADOW, (bx - r, by - r / 2, 2 * r, r))
+        items.append((by, partial(_draw_ball, surface, proj, floor, height)))
+    for _, draw in sorted(items, key=lambda item: item[0]):
+        draw()
     for p, c in pairs:  # labels last so no sprite covers them
         _draw_label(surface, proj, font, p, c, alpha)
-    ball = _lerp(ball_position(prev), ball_position(cur), alpha)
-    if holder is None:
-        bx, by = proj.to_screen(ball)
-        pygame.draw.circle(surface, BALL, (bx, by), BALL_RADIUS_FT * proj.scale)
-        pygame.draw.circle(surface, BALL_OUTLINE, (bx, by), BALL_RADIUS_FT * proj.scale, 1)
     hint = font.render(hud.hint, True, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
     _draw_options(surface, font, hud)

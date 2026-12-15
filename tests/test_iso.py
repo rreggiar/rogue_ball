@@ -36,3 +36,10 @@ def test_near_sideline_is_below_far_sideline():
     _, near = proj.to_screen(Point(47, 0))
     _, far = proj.to_screen(Point(47, 50))
     assert near > far
+
+
+def test_height_goes_straight_up_the_screen():
+    proj = IsoProjection(scale=10.0, origin_x=0.0, origin_y=500.0)
+    floor, raised = proj.to_screen(court.LEFT_RIM), proj.to_screen(court.LEFT_RIM, 10.0)
+    assert raised[0] == pytest.approx(floor[0])
+    assert raised[1] == pytest.approx(floor[1] - 100.0)
