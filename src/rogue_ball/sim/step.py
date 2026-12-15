@@ -11,13 +11,16 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    SetCoverage,
     SetDefense,
     SetPressure,
     Shoot,
 )
 from rogue_ball.sim.defense import (
+    apply_coverage_call,
     apply_defense_call,
     apply_pressure_call,
+    switch_on_screens,
     update_defense_targets,
 )
 from rogue_ball.sim.driving import launch_cut, launch_drive
@@ -49,7 +52,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
     defender), steals, passes and shots resolve, the called play takes its next step,
-    defenders refresh what they see, screens set and catch defenders, defenders pick
+    defenders refresh what they see, screens set and catch defenders (or
+    defenders switch them), defenders pick
     targets (a lane jumper chases), players move, players turn.
     """
     state = replace(state, tick=state.tick + 1)
@@ -70,6 +74,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_defense_call(state, cmd)
         elif isinstance(cmd, SetPressure):
             state, event = apply_pressure_call(state, cmd)
+        elif isinstance(cmd, SetCoverage):
+            state, event = apply_coverage_call(state, cmd)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
         else:
@@ -86,6 +92,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = update_memory(state)
     state, screen_events = update_screens(state)
     events.extend(screen_events)
+    state, switch_events = switch_on_screens(state)
+    events.extend(switch_events)
     state = update_defense_targets(state)
     state = chase_lane(state)
     state = update_movement(state, DT)

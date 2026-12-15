@@ -9,9 +9,16 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import SetDefense, SetPressure
-from rogue_ball.sim.events import DefenseSet, Event, PressureSet
-from rogue_ball.sim.state import PRESSURE_LEVEL, GameState, Player, Scheme, ball_position
+from rogue_ball.sim.commands import SetCoverage, SetDefense, SetPressure
+from rogue_ball.sim.events import CoverageSet, DefenseSet, Event, PressureSet, Switched
+from rogue_ball.sim.state import (
+    PRESSURE_LEVEL,
+    Coverage,
+    GameState,
+    Player,
+    Scheme,
+    ball_position,
+)
 
 GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
 # Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
@@ -24,6 +31,8 @@ NORMAL_PRESSURE = 0.5
 TIGHTEST, LOOSEST = 1.5, 4.5  # guard distance at pressure 1 and 0
 DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
 DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
+# Screen coverage, for the defender of a screener whose screen is set. Placeholders.
+DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened for
 
 
 def goal_side(man: Point, rim: Point, distance: float) -> Point:
@@ -70,11 +79,54 @@ def defender_pressure(state: GameState, defender: Player) -> float:
     return min(max(level, 0.0), 1.0)
 
 
+def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
+    """Where the screener's defender stands while the screen is set (None: guard him)."""
+    if not screener.screen_set:
+        return None
+    screened = state.player(screener.screen_for).position
+    coverage = state.calls.coverage(screener.team.opponent)
+    if coverage is Coverage.DROP:
+        from_rim = state.basket.distance_to(screened)
+        return _toward(state.basket, screened, DROP_DEPTH / from_rim) if from_rim > DROP_DEPTH \
+            else None
+    if coverage is Coverage.HEDGE:
+        return goal_side(screened, state.basket, GUARD_DISTANCE)
+    return None  # switch: handled by switch_on_screens
+
+
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
     ball = ball_position(state)
-    return {d.id: man_target(d.man_seen or state.player(d.assignment).position, ball,
-                             state.basket, defender_pressure(state, d))
-            for d in defenders if d.assignment is not None}
+    targets = {}
+    for d in defenders:
+        if d.assignment is None:
+            continue
+        man = state.player(d.assignment)
+        targets[d.id] = screen_coverage_target(state, man) or man_target(
+            d.man_seen or man.position, ball, state.basket, defender_pressure(state, d))
+    return targets
+
+
+def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
+    """Under a switch call, once a screen is set the screener's defender and the screened
+    player's defender swap men. Neither can be caught by that screen."""
+    events: list[Event] = []
+    defending = state.offense.opponent
+    if state.calls[defending] is not Scheme.MAN or \
+            state.calls.coverage(defending) is not Coverage.SWITCH:
+        return state, events
+    for s in state.team(state.offense):
+        if not s.screen_set:
+            continue
+        on_screener = [d for d in state.team(defending) if d.assignment == s.id]
+        on_screened = [d for d in state.team(defending) if d.assignment == s.screen_for]
+        if not on_screener or not on_screened or on_screener[0].screened_by == s.id:
+            continue
+        a, b = on_screener[0], on_screened[0]
+        swapped = {a.id: replace(a, assignment=b.assignment, man_seen=None, screened_by=s.id),
+                   b.id: replace(b, assignment=a.assignment, man_seen=None, screened_by=s.id)}
+        state = replace(state, players=tuple(swapped.get(p.id, p) for p in state.players))
+        events.append(Switched(state.tick, b.id, a.id))
+    return state, events
 
 
 # 2-3 zone home spots by defender number: (feet out from the rim toward half court, feet across).
@@ -113,6 +165,11 @@ def apply_defense_call(state: GameState, cmd: SetDefense) -> tuple[GameState, Ev
 def apply_pressure_call(state: GameState, cmd: SetPressure) -> tuple[GameState, Event]:
     state = replace(state, calls=state.calls.set_pressure(cmd.team, cmd.pressure))
     return state, PressureSet(state.tick, str(cmd.team), str(cmd.pressure))
+
+
+def apply_coverage_call(state: GameState, cmd: SetCoverage) -> tuple[GameState, Event]:
+    state = replace(state, calls=state.calls.set_coverage(cmd.team, cmd.coverage))
+    return state, CoverageSet(state.tick, str(cmd.team), str(cmd.coverage))
 
 
 def update_defense_targets(state: GameState) -> GameState:

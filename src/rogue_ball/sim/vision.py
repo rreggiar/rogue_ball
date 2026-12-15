@@ -37,13 +37,14 @@ def plays_man(state: GameState, player: Player) -> bool:
 
 
 def update_memory(state: GameState) -> GameState:
-    """Man defenders refresh `man_seen` only while their man is in view."""
+    """Man defenders refresh `man_seen` only while their man is in view, or rolling to
+    the rim (the roll is what a screener's defender watches)."""
     players = []
     for p in state.players:
         if plays_man(state, p):
-            man = state.player(p.assignment).position
-            if p.man_seen is None or sees(p, man):
-                p = replace(p, man_seen=man, unseen_ticks=0)
+            man = state.player(p.assignment)
+            if p.man_seen is None or man.rolling or sees(p, man.position):
+                p = replace(p, man_seen=man.position, unseen_ticks=0)
             else:
                 p = replace(p, unseen_ticks=p.unseen_ticks + 1)
         elif p.man_seen is not None:

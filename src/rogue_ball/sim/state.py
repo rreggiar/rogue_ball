@@ -37,6 +37,7 @@ class Player:
     screen_side: str = "right"  # left / right of the screened player as he faces the rim,
     # or behind: the rim side of the screened player's defender
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
+    rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: str | None = None  # defense: the screener who already caught him this screen
 
@@ -111,17 +112,27 @@ class Pressure(StrEnum):
     PRESS = "press shooters"
 
 
+class Coverage(StrEnum):
+    """How man defenders play a screen (pick and roll coverage)."""
+
+    DROP = "drop"  # the screener's defender sinks toward the rim: contain the roll
+    HEDGE = "hedge"  # he steps out in front of the handler until the screener leaves
+    SWITCH = "switch"  # the two defenders swap men: no gap, but maybe a mismatch
+
+
 PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85}
 
 
 @dataclass(frozen=True)
 class DefenseCalls:
-    """The scheme and pressure each team plays when it is on defense."""
+    """The scheme, pressure and screen coverage each team plays when it is on defense."""
 
     home: Scheme = Scheme.MAN
     away: Scheme = Scheme.MAN
     home_pressure: Pressure = Pressure.NORMAL
     away_pressure: Pressure = Pressure.NORMAL
+    home_coverage: Coverage = Coverage.DROP
+    away_coverage: Coverage = Coverage.DROP
 
     def __getitem__(self, team: Team) -> Scheme:
         return self.home if team is Team.HOME else self.away
@@ -134,6 +145,12 @@ class DefenseCalls:
 
     def set_pressure(self, team: Team, pressure: Pressure) -> "DefenseCalls":
         return replace(self, **{f"{team}_pressure": pressure})
+
+    def coverage(self, team: Team) -> Coverage:
+        return self.home_coverage if team is Team.HOME else self.away_coverage
+
+    def set_coverage(self, team: Team, coverage: Coverage) -> "DefenseCalls":
+        return replace(self, **{f"{team}_coverage": coverage})
 
 
 @dataclass(frozen=True)

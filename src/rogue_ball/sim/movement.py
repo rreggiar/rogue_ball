@@ -46,5 +46,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos == p.target:
             p = replace(p, target=p.route[0], route=p.route[1:])
+        elif p.rolling and pos == p.target:
+            p = replace(p, rolling=False)
         players.append(p)
     return replace(state, players=tuple(players))

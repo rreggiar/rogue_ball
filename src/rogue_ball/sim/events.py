@@ -52,6 +52,18 @@ class StealMissed(Event):
 
 
 @dataclass(frozen=True)
+class CoverageSet(Event):
+    team: str
+    coverage: str
+
+
+@dataclass(frozen=True)
+class Switched(Event):
+    defender: str  # now guards the screener
+    other: str  # now guards the player screened for
+
+
+@dataclass(frozen=True)
 class PlayCalled(Event):
     team: str
     play: str

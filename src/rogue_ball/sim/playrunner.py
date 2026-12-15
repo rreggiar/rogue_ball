@@ -70,7 +70,7 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
         state = end_screen(state, pid)
     if action.do == "roll":
         return _set(state, pid, target=drive_target(me.position, state.basket, CUT_STOP),
-                    route=())
+                    route=(), rolling=True)
     return _set(state, pid, target=spot_from_rim(state.basket, *action.to), route=())
 
 

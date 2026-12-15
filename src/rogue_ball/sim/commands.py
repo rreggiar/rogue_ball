@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from rogue_ball.sim.plays import Play
-from rogue_ball.sim.state import Pressure, Scheme, Team
+from rogue_ball.sim.state import Coverage, Pressure, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -50,6 +50,14 @@ class SetPressure(Command):
 
     team: Team
     pressure: Pressure
+
+
+@dataclass(frozen=True)
+class SetCoverage(Command):
+    """A team's screen coverage; takes effect immediately and lasts until changed."""
+
+    team: Team
+    coverage: Coverage
 
 
 @dataclass(frozen=True)
