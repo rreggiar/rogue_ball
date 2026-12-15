@@ -688,3 +688,18 @@ containment effect was a flat rule. The user's rules:
     - How much congestion should cost in turnovers is a tuning call for the user.
     - Correlated ratings (next) decide whether the block player is a big finisher.
   - 409 tests pass, ruff clean.
+- 2026-12-15 — Correlated ratings (`feature/correlated-ratings`; user's next item 2, a placeholder for item 7's real data).
+  - **Model.** `sample_profile(rng, slot)`: rating = 0.5 + RATING_SD × (loadings · factors + own noise). The noise is scaled so that every rating keeps its 0.15 spread.
+  - **Factors.** Every factor is unit normal.
+    - **Talent** (0.35 on every rating).
+    - **Shooting touch** (0.6 on three and mid).
+    - **Position.** 0.8 × the slot's place from guard to big, plus 0.6 × the player's own lean. Its loadings:
+      - bigs higher: rebounding +0.7, screening +0.6, finishing +0.4;
+      - guards higher: handle −0.6, three −0.45, passing −0.3, on-ball D −0.3.
+  - `with_sampled_profiles` leans each player to his slot. `sample_profile(rng)` with no slot is any player in the league. Bodies are still per slot.
+  - **Tests.** three–mid correlation > 0.3. A player's mean rating spreads more than 1.4× what independent ratings give. Slot 5 beats slot 1 by > 0.08 in rebounding, screening and finishing; slot 1 beats slot 5 in handle and three.
+  - **Re-measured with sets held fixed** (`post/fixed_alignment.py`, 20 seeds). Same order:
+    - five out 1.095, horns 1.076 … two-three high 0.907, double stack 0.888, box 0.886.
+    - Post-ups in double stack 12 → 15 per 100.
+    - So the gap between sets is structural (shot mix, turnovers in packed sets), not a roster artefact.
+  - 415 tests pass, ruff clean.
