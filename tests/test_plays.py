@@ -1,0 +1,35 @@
+import pytest
+
+from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
+
+
+def test_shipped_plays_load():
+    book = load_playbook()
+    assert list(book) == ["high pick and roll", "spain pick and roll"]
+    high = book["high pick and roll"]
+    assert [s.trigger.kind for s in high.steps] == ["start", "screen_set", "after"]
+    (screen,) = high.steps[0].actions
+    assert (screen.do, screen.role, screen.screen_for, screen.side) == ("screen", 5, 1, "right")
+    spain = book["spain pick and roll"]
+    assert spain.steps[2].actions[1].side == "behind"
+    assert spain.steps[3].actions[0].to == (24.0, 0.0)
+
+
+def _one(action=None, trigger="start"):
+    return {"name": "t", "steps": [{"trigger": trigger,
+                                    "actions": [action or {"do": "roll", "role": 5}]}]}
+
+
+@pytest.mark.parametrize("data, message", [
+    (_one({"do": "flop", "role": 1}), "steps[0].actions[0]: unknown action 'flop'"),
+    (_one({"do": "roll", "role": 6}), "role must be 1-5"),
+    (_one({"do": "screen", "role": 5, "for": 5}), "cannot screen for himself"),
+    (_one({"do": "screen", "role": 5, "for": 1, "side": "up"}), "unknown side 'up'"),
+    (_one({"do": "move", "role": 2}), "`to` must be"),
+    (_one(trigger={"on_catch": 2}), "unknown trigger"),
+    ({"steps": []}, "missing `name`"),
+])
+def test_bad_plays_fail_loudly(data, message):
+    with pytest.raises(PlayError, match="file.toml") as err:
+        parse_play(data, "file.toml")
+    assert message in str(err.value)

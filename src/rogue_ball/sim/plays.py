@@ -1,0 +1,138 @@
+"""Plays as data: TOML files in rogue_ball/plays, loaded into frozen dataclasses.
+
+A play only moves players. Passing, shooting and driving stay the caller's decisions.
+
+    name = "high pick and roll"
+
+    [[steps]]
+    trigger = "start"                       # or { screen_set = 5 } or { after = 0.4 }
+    actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
+
+Roles are slots 1-5. Spots are [feet from the rim, degrees] (0 = toward half court,
++90 = one sideline), the same polar spots the formations use, so a play runs at either end.
+
+Actions:
+    move        role runs to `to`
+    screen      role screens for `for`, on `side` (left / right as `for` faces the rim,
+                or behind: the rim side of `for`'s defender)
+    use_screen  role runs off his screener's hip toward the rim
+    roll        role leaves his screen and rolls to the rim
+    pop         role leaves his screen and pops to `to`
+"""
+
+import tomllib
+from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
+
+ACTIONS = ("move", "screen", "use_screen", "roll", "pop")
+SIDES = ("left", "right", "behind")
+ROLES = range(1, 6)
+
+
+class PlayError(ValueError):
+    """A play file that does not follow the format."""
+
+
+@dataclass(frozen=True)
+class Trigger:
+    kind: str  # start | screen_set | after
+    by: int | None = None  # screen_set: the screener's role
+    seconds: float = 0.0  # after: seconds since the step before began
+
+
+@dataclass(frozen=True)
+class PlayAction:
+    do: str
+    role: int
+    screen_for: int | None = None
+    side: str = "right"
+    to: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
+class Step:
+    trigger: Trigger
+    actions: tuple[PlayAction, ...]
+
+
+@dataclass(frozen=True)
+class Play:
+    name: str
+    steps: tuple[Step, ...]
+
+
+def _role(value, where: str) -> int:
+    if not isinstance(value, int) or value not in ROLES:
+        raise PlayError(f"{where}: role must be 1-5, got {value!r}")
+    return value
+
+
+def _trigger(raw, where: str) -> Trigger:
+    if raw == "start":
+        return Trigger("start")
+    if isinstance(raw, dict) and len(raw) == 1:
+        ((kind, value),) = raw.items()
+        if kind == "screen_set":
+            return Trigger("screen_set", by=_role(value, where))
+        if kind == "after" and isinstance(value, int | float) and value >= 0:
+            return Trigger("after", seconds=float(value))
+    raise PlayError(f"{where}: unknown trigger {raw!r} "
+                    "(use \"start\", {{ screen_set = <role> }} or {{ after = <seconds> }})")
+
+
+def _spot(raw, where: str) -> tuple[float, float]:
+    if (isinstance(raw, list) and len(raw) == 2
+            and all(isinstance(v, int | float) for v in raw)):
+        return float(raw[0]), float(raw[1])
+    raise PlayError(f"{where}: `to` must be [feet from rim, degrees], got {raw!r}")
+
+
+def _action(raw: dict, where: str) -> PlayAction:
+    do = raw.get("do")
+    if do not in ACTIONS:
+        raise PlayError(f"{where}: unknown action {do!r} (one of {', '.join(ACTIONS)})")
+    role = _role(raw.get("role"), where)
+    if do == "screen":
+        screen_for = _role(raw.get("for"), where)
+        if screen_for == role:
+            raise PlayError(f"{where}: role {role} cannot screen for himself")
+        side = raw.get("side", "right")
+        if side not in SIDES:
+            raise PlayError(f"{where}: unknown side {side!r} (one of {', '.join(SIDES)})")
+        return PlayAction(do, role, screen_for=screen_for, side=side)
+    if do in ("move", "pop"):
+        return PlayAction(do, role, to=_spot(raw.get("to"), where))
+    return PlayAction(do, role)
+
+
+def parse_play(data: dict, source: str) -> Play:
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise PlayError(f"{source}: missing `name`")
+    raw_steps = data.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise PlayError(f"{source}: needs at least one [[steps]]")
+    steps = []
+    for i, raw in enumerate(raw_steps):
+        where = f"{source}: steps[{i}]"
+        actions = raw.get("actions")
+        if not isinstance(actions, list) or not actions:
+            raise PlayError(f"{where}: needs at least one action")
+        steps.append(Step(_trigger(raw.get("trigger"), where),
+                          tuple(_action(a, f"{where}.actions[{j}]")
+                                for j, a in enumerate(actions))))
+    return Play(name, tuple(steps))
+
+
+def load_play(path: Path) -> Play:
+    with open(path, "rb") as f:
+        return parse_play(tomllib.load(f), str(path))
+
+
+def load_playbook() -> dict[str, Play]:
+    """Every play shipped in rogue_ball/plays, by name, in file-name order."""
+    folder = resources.files("rogue_ball") / "plays"
+    plays = [load_play(Path(str(f))) for f in sorted(folder.iterdir(), key=lambda f: f.name)
+             if f.name.endswith(".toml")]
+    return {p.name: p for p in plays}

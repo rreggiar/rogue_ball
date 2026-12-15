@@ -1,0 +1,25 @@
+# Spain pick and roll: a high pick and roll, plus the 2 sneaking behind the action to
+# back-screen the roller's defender, then popping to the top for a three.
+name = "spain pick and roll"
+
+[[steps]]
+trigger = "start"
+actions = [
+    { do = "screen", role = 5, for = 1, side = "right" },
+    { do = "move", role = 2, to = [17.0, 10.0] },
+]
+
+[[steps]]
+trigger = { screen_set = 5 }
+actions = [{ do = "use_screen", role = 1 }]
+
+[[steps]]
+trigger = { after = 0.4 }
+actions = [
+    { do = "roll", role = 5 },
+    { do = "screen", role = 2, for = 5, side = "behind" },
+]
+
+[[steps]]
+trigger = { screen_set = 2 }
+actions = [{ do = "pop", role = 2, to = [24.0, 0.0] }]
