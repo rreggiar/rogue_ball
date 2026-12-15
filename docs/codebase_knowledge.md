@@ -1,0 +1,91 @@
+# codebase knowledge
+
+Companion to [overview.md](overview.md) (the north star) and `working_plan.md` (not yet written).
+Last updated: 2026-12-14.
+
+## 1. current state
+
+- **Greenfield.** The only artifact is [overview.md](overview.md). No code, no dependencies, no data.
+- Repo initialised 2026-12-14 on branch `docs/bootstrap-context`; `overview.md` moved from root to `docs/`.
+- `~/dev/tools/rer_init/` (repo-structure template referenced in global CLAUDE.md) **does not exist** on this machine. Repo layout is therefore undecided — see §7.
+- Tooling present: `uv 0.5.9`, `git 2.41.0`.
+- Naming: directory is `rouge_ball`, overview says "rougelite". Genre is *roguelite* ("rouge" = red). Harmless pun or typo — decide before it leaks into package names.
+
+## 2. what the overview commits us to
+
+| pillar | implication for code |
+|---|---|
+| strategy + statistical sim over physics | outcomes resolved by probability models, not ball physics. Positions/movement exist for *readability and spacing*, and feed probabilities (distance, contest, facing). |
+| roster sampled from Basketball Reference | a data-ingest pipeline + a *generative* player model (synthetic players drawn from real distributions), not a database of real players. |
+| coach + playbook | two modifier layers (stat bonuses) plus a library of *scripted plays* (Spain PnR, stagger, …) the sim can execute. |
+| defense always has full menu | defensive scheme is a parameter (man/zone/box-and-1/double/hedge/drop/…); effectiveness modulated by coach + player profiles, not unlocked. |
+| priorities | team-level sliders/toggles (crash O-boards vs. get back, etc.) feeding per-player decision weights. |
+| real-time with pause | fixed-tick simulation; pause = stop ticking; player commands queued and applied at tick boundaries. |
+| passing/play-calling > dribbling | player input is decision-level (call play, choose pass/shot/attack), not motor-level. |
+| facing direction matters | each player has a heading + vision cone with a turn rate; back-cuts, help rotations, closeouts depend on it. |
+| "technical UI first" | the first tracer bullet is render + input + tick loop on a court, before rules depth. |
+
+Undecided in the overview: directional control vs. pure decision control (§6, Q3), and the roguelite meta-loop (runs, progression, failure) is not described at all.
+
+## 3. domain knowledge: basketball statistical modelling
+
+### 3.1 possession as the unit
+- Games are ~95–105 possessions per team. A possession ends in: made FG, missed FG + defensive rebound, turnover, or free throws. Offensive rebounds extend it.
+- Dean Oliver's **Four Factors** (eFG%, TOV%, ORB%, FT rate) explain most of team efficiency; they are a sensible validation target — a simulated season should reproduce realistic league distributions of all four.
+- Points per possession (ORtg/100) is the headline calibration metric (~1.10–1.18 in the modern NBA).
+
+### 3.2 shot quality is spatial
+Expected value of a shot ≈ f(zone, shooter skill in that zone, contest distance, shot type: catch-and-shoot vs. off-dribble, shot clock). Standard zones: rim (0–3 ft), short (3–10), mid (10–16), long mid (16–3P), corner 3, above-break 3.
+Court constants (NBA, feet): 94 × 50 full; 3P arc 23.75, corner 22; lane 16 wide; rim 4 ft in from baseline (centre 5.25 ft).
+
+### 3.3 what Basketball Reference does and does not give us
+Available per player-season (basic, per-100, advanced, shooting, play-by-play tables):
+- volume/efficiency: FGA, 3PA, FTA, TS%, eFG%, USG%
+- shot profile: %FGA and FG% by distance band, % assisted by zone, corner-3 share, dunks
+- playmaking/defense: AST%, TOV%, STL%, BLK%, ORB%/DRB%, PF, fouls drawn
+- physical: height, weight, position, age
+
+**Not** on BBRef (lives in NBA.com tracking / Synergy): play-type frequencies and efficiency (PnR ball-handler/roll-man, spot-up, cut, iso), contest data, catch-and-shoot vs. pull-up splits, drives, defensive matchup data, speed/distance. Our sim needs some of these (PnR, cuts, closeouts) → they must be **derived or invented** from BBRef proxies (e.g. % assisted at rim → cutter/roller tendency; AST% + USG% → ball-handler). Flag as a modelling decision, not a data fact.
+
+Access: Sports Reference rate-limits automated requests (historically ~20 req/min, violations → temporary ban) and its terms restrict scraping/redistribution. **Pull once, cache raw HTML/CSV locally, never ship the raw data.** Check current terms before building the scraper. Existing Python client: `basketball_reference_web_scraper` (verify maintenance status before adopting).
+
+### 3.4 synthetic players ("sampling")
+- Attributes are strongly correlated (height ↔ rim%, BLK%, 3PA rate; AST% ↔ USG%). Independent per-stat sampling produces nonsense players.
+- Reasonable approaches, simplest first: (a) resample real player-seasons then jitter; (b) per-archetype multivariate normal on transformed stats; (c) Gaussian copula over empirical marginals. (b)/(c) give novel-but-plausible players and keep us clear of real names/likenesses.
+- Small-sample stats (e.g. 3P% on 40 attempts) need shrinkage toward position/league priors before they are treated as skill.
+
+### 3.5 rating layer
+Raw stats are *outcomes* of skill × role × team context. The sim needs *skill* ratings (shooting by zone, finishing, passing vision, handle, on-ball D, help D, rebounding, speed, IQ/awareness → turn rate & read speed). We need an explicit, documented mapping stats → ratings, and the sim's output stats should round-trip back to roughly the input stats (core calibration test).
+
+## 4. architecture patterns relevant here
+
+- **Sim core / presentation split.** Pure, headless, deterministic simulation (seeded RNG, no rendering imports) consumed by a thin renderer. This is what makes the sim testable with pytest and lets us run thousands of games for calibration. Non-negotiable regardless of stack.
+- **Fixed timestep.** Sim ticks at a fixed rate (e.g. 10 Hz); renderer interpolates at display rate. Pause, slow-mo, fast-forward fall out for free.
+- **Command queue.** UI produces commands (`CallPlay`, `Pass(to)`, `SetScheme`, …); sim consumes them at tick boundaries. Same path for AI and human → replayable.
+- **Event log.** Every resolved decision (pass attempted, shot taken w/ probability + roll, turnover cause) emitted as a structured event. Serves debugging (per global "robust logging" rule), the play-by-play UI, box score, and calibration.
+- **Agent decisions.** Per-player utility scoring over a small action set each tick (or each decision window), weighted by ratings, play role, coach, and team priorities. Plays = role assignments + target spots + triggers (state machine), not hand-animated sequences.
+- **Perception.** Facing + vision cone + reaction delay determine what a defender "knows"; back-cut success is literally "cutter left the cone and defender's turn rate couldn't catch up".
+- **Data model.** `@dataclass` for ratings, players, play definitions, game state (per python.md). Play/coach/scheme definitions as data files (TOML/YAML) → open/closed for new content.
+- **Isometric rendering.** Sim in court coordinates (feet); single projection function to screen. Never store screen coords in sim state.
+
+## 5. stack options (decision needed)
+
+| option | pros | cons |
+|---|---|---|
+| Python sim + `pygame-ce` or `arcade` renderer | one language; uv/pytest per your conventions; numpy/pandas/scipy for the stat model | weaker distribution story, fewer UI widgets (menus, panels need building), perf ceiling irrelevant at 10 sprites |
+| Python sim + web (TS, PixiJS/Phaser) frontend | best UI tooling, shareable in a browser | two languages, a serialization boundary from day one |
+| Godot (GDScript/C#) | best 2D/iso tooling, UI nodes, export | stats pipeline would still be Python; sim tests outside pytest; diverges from your tool rules |
+
+My lean: **Python everywhere for now** — data pipeline + sim core + `pygame-ce` renderer — because the hard, novel part is the statistical model, and your tooling/test conventions are Python. Keep the sim/render boundary clean so the frontend is replaceable later.
+
+## 6. open questions (asked in chat; answers to be recorded here)
+
+1. Stack / language (§5).
+2. Tracer-bullet scope: render a court + 10 dots + tick/pause only, or one fully simulated possession end-to-end (headless) first?
+3. Control model: pure decision control (call play, pick pass/shot) vs. directional movement of the ball-handler.
+4. Roguelite meta-loop: what is a "run" (a season? a tournament bracket? single-elimination ladder?), what persists between runs, what is the fail state?
+5. Data: which seasons/eras to sample from; is NBA-only fine; OK with a one-time cached pull from BBRef?
+6. Do you control both ends (offense *and* defense calls) for your team, and does the opponent AI use the same systems?
+7. Fidelity of rules: shot clock, fouls/FTs, substitutions, fatigue — which are in v1?
+8. Repo layout given `rer_init` is missing: standard `uv init --package` src-layout OK?
+9. Doc filename: global CLAUDE.md says `codebase_knowledge.md`, the bootstrap skill says `codebase-knowledge.md`. Used underscore; confirm.
