@@ -798,3 +798,19 @@ containment effect was a flat rule. The user's rules:
     - 40 seeds: dunks 9.4% of shots at p 0.69; by slot 1: 66, 2: 72, 3: 39, 4: 86, 5: 60. PPP 1.067. That run also includes the computer-learning merge, so it is not a clean comparison.
   - **Watch.** Bodies and ratings are independent; a big body doesn't imply better rebounding beyond the slot lean.
   - 441 tests pass, ruff clean.
+- 2026-12-15 — Pull back (`feature/pull-back`; user: "add a pull back equivalent to drive").
+  - **`PullBack(player)`** (sim/driving.py): the handler's target is `PULL_BACK` = 8 ft straight away from the rim along his line to it, kept 1 ft inside the sidelines, baseline and half court. Emits `PullBackStarted`; the play-by-play reads "pulls back". Only the ball-handler can pull back.
+  - **On-ball duel** (sim/onball.py): a retreating handler (velocity away from the rim) can still be stripped, but is neither contained nor beats his man; he is giving the ground himself.
+  - **Keys:** `j` (`PullOut` input action, rebindable). The on-ball panel lists "pull back" after drive. **Spec change:** `test_options` panel keys are now s, d, j, 2–5, cuts.
+  - **Tests:**
+    - straight away from the rim;
+    - a gap opens while the defender reacts;
+    - a stalled driver gets back out of the rim zone;
+    - in bounds and in the frontcourt;
+    - holder only;
+    - strip-only duel;
+    - key, label, play-by-play.
+  - **Measured.** Against a slot-1 defender at normal pressure, the gap goes 3.0 → 3.9 ft on the way out, then closes to about 2 ft once the handler stops. The defender gives space only while he reacts.
+  - **App path:** `d` then `j` in the real app: drive at tick 25, pull back at 61 to (20.9, 26.5); panel and feed show it.
+  - **Not yet:** the computer never pulls back.
+  - 449 tests pass, ruff clean.
