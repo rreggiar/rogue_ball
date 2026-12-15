@@ -25,7 +25,7 @@ def goal_side(man: Point, rim: Point, distance: float) -> Point:
 
 
 def five_out_vs_man(offense: Team = Team.HOME, basket: Point = court.LEFT_RIM) -> GameState:
-    """Five-out offense, each defender goal-side of his man; ball with the top player."""
+    """Five-out offense, each defender goal-side of their assignment; ball with the top player."""
     defense = offense.opponent
     spots = [spot_from_rim(basket, d, a) for d, a in FIVE_OUT]
     ball_spot = spots[0]
