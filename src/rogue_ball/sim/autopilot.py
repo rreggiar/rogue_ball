@@ -1,8 +1,13 @@
 """Placeholder AI: issues the same commands a human does.
 
-Offense: on a fixed cadence the ball-handler either shoots (with probability `shoot_chance`,
-and only from the frontcourt) or passes to a random teammate, preferring one whose lane no defender would read (the
-same check the options panel shows) except on the `MISREAD_CHANCE` share of passes. Shot selection ignores the odds for now.
+Offense: on a fixed cadence the ball-handler, in the frontcourt, shoots with probability
+`shoot_chance` x (shot value / SHOT_PAR)**SHOT_K, where shot value is his expected points
+from `shot_odds` (zone, his rating for it, contest, facing): good shooters with good looks
+shoot, poor ones pass up the same look. Otherwise he drives when his duel odds against the
+nearest defender (`onball.duel_odds`) beat an average matchup, more often the better they
+are. Otherwise he passes: on the `MISREAD_CHANCE` share to any teammate, else to one whose
+lane no defender would read (the options panel's check), weighted by the receiver's shot
+value squared up from where he stands.
 Off the cadence, a backcourt holder in transition throws the outlet as soon as the 1 is
 within `OUTLET_READY` of the outlet spot and nobody would read the pass.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
@@ -20,7 +25,7 @@ runner gives one to each team; the app gives one to the user's opponent only.
 
 import math
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from rogue_ball import court
 from rogue_ball.sim.alignments import ALIGNMENTS
@@ -28,6 +33,7 @@ from rogue_ball.sim.breaks import outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
+    Drive,
     Pass,
     SetAlignment,
     SetCoverage,
@@ -37,12 +43,15 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
+from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
@@ -61,6 +70,11 @@ DECISION_EVERY = 30  # ticks
 SHOOT_CHANCE = 0.3
 MISREAD_CHANCE = 0.15  # share of passes thrown without checking the lane
 OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
+SHOT_PAR = 0.9  # expected points: a shot worth this is taken at `shoot_chance`
+SHOT_K = 2.0  # how sharply shot value moves the shoot chance
+PASS_K = 2.0  # how sharply a receiver's shot value draws the pass
+DRIVE_CHANCE = 0.25  # drive chance per unit of duel favour over an average matchup
+DRIVE_FROM = 10.0  # feet from the rim: nearer than this there is no drive left
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
@@ -78,13 +92,47 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [outlet]
     if state.tick % every != 0:
         return []
-    if rng.random() < shoot_chance and in_frontcourt(state, holder):
-        return [Shoot(holder.id)]
+    if in_frontcourt(state, holder):
+        chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
+        if rng.random() < chance:
+            return [Shoot(holder.id)]
+        if _can_drive(state, holder) and rng.random() < drive_chance(state, holder):
+            return [Drive(holder.id)]
     teammates = [p.id for p in state.team(team) if p.id != holder.id]
     if rng.random() < MISREAD_CHANCE:
         return [Pass(holder.id, rng.choice(teammates))]
-    safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None]
-    return [Pass(holder.id, rng.choice(safe or teammates))]
+    safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
+    weights = [shot_value(state, t, squared=True) ** PASS_K for t in safe]
+    return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
+
+
+def shot_value(state: GameState, player_id: str, squared: bool = False) -> float:
+    """Expected points if the player shot now (`shot_odds` x 2 or 3); `squared` as if he
+    faced the rim (a receiver squares up on the catch)."""
+    if squared:
+        p = state.player(player_id)
+        turned = replace(p, heading=p.position.angle_to(state.basket))
+        state = replace(state, players=tuple(turned if q.id == player_id else q
+                                             for q in state.players))
+    odds = shot_odds(state, player_id)
+    return odds.probability * (3 if odds.three else 2)
+
+
+def _can_drive(state: GameState, holder: Player) -> bool:
+    """Far enough out to attack, and not already driving."""
+    rim = state.basket
+    return (holder.position.distance_to(rim) > DRIVE_FROM
+            and holder.target.distance_to(rim) > DRIVE_STOP + 0.5)
+
+
+def drive_chance(state: GameState, holder: Player) -> float:
+    """DRIVE_CHANCE per unit the duel against the nearest defender beats an average one:
+    favour = (beaten odds / average) / (strip odds / average); 0 at or below 1."""
+    defender = min(state.team(holder.team.opponent),
+                   key=lambda d: d.position.distance_to(holder.position))
+    odds = duel_odds(defender, holder)
+    favour = (odds.beaten / BASE_BEATEN) / (odds.strip / BASE_STRIP)
+    return min(1.0, DRIVE_CHANCE * max(0.0, favour - 1.0))
 
 
 def _outlet(state: GameState, holder: str) -> Pass | None:

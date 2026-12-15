@@ -170,3 +170,37 @@ def test_motor_leans_the_pace_to_push():
     assert [w[Pace.PUSH] / w[Pace.PULL] for w in motors] == sorted(
         w[Pace.PUSH] / w[Pace.PULL] for w in motors)
     assert motors[1][Pace.PUSH] == motors[1][Pace.PULL]
+
+
+def _player_profile(state, pid, **ratings):
+    from dataclasses import replace
+
+    from rogue_ball.sim.profile import Profile
+
+    return replace(state, players=tuple(
+        replace(p, profile=Profile(**ratings)) if p.id == pid else p for p in state.players))
+
+
+def _decisions(state, seeds=range(400)):
+    return Counter((type(c).__name__, getattr(c, "receiver", None))
+                   for seed in seeds for c in run_offense(state, random.Random(seed), Team.HOME))
+
+
+def test_a_good_shooter_takes_the_look_a_poor_one_passes_up():
+    shots = {three: _decisions(_player_profile(five_out_vs_man(), "home-1", three=three))[
+        ("Shoot", None)] for three in (0.2, 0.5, 0.8)}
+    assert shots[0.2] < shots[0.5] < shots[0.8]
+
+
+def test_the_pass_goes_to_the_better_shooter():
+    """Wings 2 and 3 are mirror images from the top; the better shooter gets more passes."""
+    state = _player_profile(five_out_vs_man(), "home-2", three=0.9)
+    picks = _decisions(state)
+    assert picks[("Pass", "home-2")] > 1.5 * picks[("Pass", "home-3")]
+
+
+def test_the_handler_drives_only_a_favourable_matchup():
+    even = _decisions(five_out_vs_man())
+    assert even[("Drive", None)] == 0
+    beats_his_man = _decisions(_player_profile(five_out_vs_man(), "home-1", handle=0.8))
+    assert beats_his_man[("Drive", None)] > 40
