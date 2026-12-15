@@ -867,3 +867,22 @@ containment effect was a flat rule. The user's rules:
     - from 6 ft he still follows 100%; ORB 15%.
   - Crash and get back unchanged.
   - 462 tests pass, ruff clean.
+- 2026-12-15 — Why zone use rose, and the glass learned (`bug/defense-learning`, built by a subagent in its own worktree; rebased onto main after the shooter glass roles and merged).
+  - **Diagnosis** (160 games × 40 min, sampled rosters; a trace of every defensive possession).
+    - The credit is right. The scheme at a possession's first and last tick never differed (0 of 52,519). Within each game zone allowed +0.050 (se 0.008) more than man, the same sign as pooled. The coach's zone share fell from the first half to the second, −0.038 (0.010).
+    - The "rise" is a hump. Zone share by possession number: 0.33 (1–10) → 0.35 (21–70) → 0.30 (131+). Most of it is noise: zone is the 30% call, and leaning e^(40·edge) on a noisy early record lifts its average share. Each game's edge estimate has sd about 0.04 xPPP against a true gap of about 0.03. A toy using `Tally.lean` reproduces the curve and still saves +0.006 xPPP against a fixed 0.3, because zone's edge varies between games (sd about 0.06). Not changed.
+  - **Fix.** `Tally.lean` shrank the team's mean toward `LEAGUE_PPP` = 1.0 (now removed), so a call's edge grew with its use whenever the team sat off 1.0. That leaned against man, the most-used call, for defenses allowing about 1.05. The team's mean is now the plain mean of the record. Effect on zone: about −0.017 share at possessions 41–70.
+  - **Glass is learned.** An own possession with a miss is filed under the glass call at its first miss, valued at its xP minus the other team's next possession's. That tally shrinks by 72 possessions, twice the variance of one. `GLASS` joins `OFFENSE_FAMILIES`.
+  - **Zone share by quarter**, main → this branch: 0.356 / 0.321 / 0.313 / 0.306 → 0.341 / 0.301 / 0.281 / 0.272.
+  - **Spec change.** One possession of a single option no longer leans the tally; the one-possession check now compares two options. The glass credit test watches 8 minutes.
+  - **Re-measured after the shooter glass roles** (80 games × 20 min, net per missed-shot possession):
+
+    | Call | Own xP | Opponent's next | Net |
+    |---|---|---|---|
+    | crash | 1.194 | 1.018 | +0.176 (0.017) |
+    | balance | 1.147 | 1.021 | +0.126 (0.012) |
+    | get back | 1.002 | 1.047 | −0.045 (0.016) |
+
+    Within game, crash − get back = +0.191 (0.030).
+  - **Open (mechanics).** Get back gives up the boards and still does not cut the other team's next possession. Safeties back do not yet slow the break.
+  - 465 tests pass, ruff clean.
