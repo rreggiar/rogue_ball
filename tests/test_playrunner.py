@@ -7,7 +7,7 @@ from rogue_ball.sim.commands import CallPlay, Pass, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.screens import BLINDSIDE_HOLD
-from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
 
@@ -134,7 +134,9 @@ def _roller_lead(play, coverage):
 def test_spain_back_screen_catches_the_rollers_defender_from_behind():
     _, events = _roller_lead(SPAIN, Coverage.DROP)
     (back,) = [e for e in events if e.kind == "Screened" and e.screener == "home-2"]
-    assert back.defender == "away-5" and back.hold_ticks == BLINDSIDE_HOLD
+    # blindside, scaled by the 2's weight against the 5's
+    weight = ARCHETYPES[2].body.weight_lb / ARCHETYPES[5].body.weight_lb
+    assert back.defender == "away-5" and back.hold_ticks == round(BLINDSIDE_HOLD * weight)
 
 
 @pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE])

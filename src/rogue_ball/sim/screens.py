@@ -4,8 +4,11 @@ A screener with `screen_for` heads for the spot SCREEN_OFFSET feet beside the de
 the teammate he screens for, on `screen_side` (left / right of that teammate as he faces
 the rim, or behind: the rim side of the defender). On arrival the screen is set and the screener stands still. An opponent
 who moves into a set screener (within CONTACT, his target beyond him) is held: he cannot move for SCREEN_HOLD
-ticks if he saw the screener, BLINDSIDE_HOLD if he did not. Then he is past it: a screener
-catches each defender once per screen. The screener's own defender is never held.
+ticks if he saw the screener, BLINDSIDE_HOLD if he did not, for an average screener on a
+defender his own weight. A heavier screener holds longer (weight ratio), and the screener's
+screening against the defender's awareness (sim/profile.py) moves it either way. Then he
+is past it: a screener catches each defender once per screen. The screener's own defender
+is never held.
 """
 
 import math
@@ -13,6 +16,7 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.events import Event, Screened, ScreenSet
+from rogue_ball.sim.profile import edge
 from rogue_ball.sim.state import GameState, Player
 from rogue_ball.sim.vision import sees
 
@@ -21,6 +25,7 @@ CONTACT = 2.5  # feet: body contact with a set screener
 SET_WITHIN = 0.75  # feet from the spot counts as arrived
 SCREEN_HOLD = 8  # 0.4 s at 20 Hz: he saw it coming and fights through
 BLINDSIDE_HOLD = 16  # 0.8 s: he never saw it
+SCREEN_K = 1.0  # screening vs awareness
 
 
 def guarding(state: GameState, player: Player) -> Player | None:
@@ -45,9 +50,13 @@ def screen_spot(state: GameState, screener: Player) -> Point:
     return Point(at.x + SCREEN_OFFSET * math.cos(side), at.y + SCREEN_OFFSET * math.sin(side))
 
 
-def hold_ticks(defender: Player, screener_at: Point) -> int:
-    """How long a screen holds `defender`: longer when he does not see the screener."""
-    return SCREEN_HOLD if sees(defender, screener_at) else BLINDSIDE_HOLD
+def hold_ticks(defender: Player, screener: Player) -> int:
+    """How long a screen holds `defender`: longer when he does not see the screener, when
+    the screener outweighs him, and when the screener's craft beats his awareness."""
+    base = SCREEN_HOLD if sees(defender, screener.position) else BLINDSIDE_HOLD
+    weight = screener.body.weight_lb / defender.body.weight_lb
+    craft = edge(screener.profile.screening, defender.profile.awareness, SCREEN_K)
+    return max(1, round(base * weight * craft))
 
 
 def _moving_into(d: Player, at: Point) -> bool:
@@ -87,7 +96,7 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
             if d.assignment == s.id or d.screened_by == s.id:
                 continue
             if _moving_into(d, s.position):
-                hold = hold_ticks(d, s.position)
+                hold = hold_ticks(d, s)
                 players[d.id] = replace(d, held_until=state.tick + hold, screened_by=s.id,
                                         velocity=Point(0.0, 0.0))
                 events.append(Screened(state.tick, d.id, s.id, hold))

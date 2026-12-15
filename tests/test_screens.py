@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.screens import BLINDSIDE_HOLD, SCREEN_HOLD, end_screen, hold_ticks
-from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.step import step
 
 
@@ -50,7 +50,8 @@ def test_screen_catches_the_handlers_defender_not_the_screeners():
     state = _use_screen(state)
     state, (event,) = _run_until(state, rng, "Screened", ticks=60)
     assert event.defender == "away-1" and event.screener == "home-5"
-    assert event.hold_ticks in (SCREEN_HOLD, BLINDSIDE_HOLD)
+    weight = ARCHETYPES[5].body.weight_lb / ARCHETYPES[1].body.weight_lb  # the 5 on the 1
+    assert event.hold_ticks in (round(SCREEN_HOLD * weight), round(BLINDSIDE_HOLD * weight))
     held_at = state.player("away-1").position
     for _ in range(event.hold_ticks - 1):
         state = step(state, [], rng).state
@@ -62,13 +63,31 @@ def test_screen_catches_the_handlers_defender_not_the_screeners():
         assert not any(e.kind == "Screened" and e.defender == "away-5" for e in result.events)
 
 
+def _screener_at(state, at, slot=1, **ratings):
+    """home-`slot` standing at `at`, with these ratings."""
+    s = state.player(f"home-{slot}")
+    return replace(s, position=at, profile=replace(s.profile, **ratings))
+
+
 def test_blindside_screen_holds_longer():
-    defender = five_out_vs_man().player("away-1")
+    state = five_out_vs_man()
+    defender = state.player("away-1")
     ahead = Point(defender.position.x + 2 * math.cos(defender.heading),
                   defender.position.y + 2 * math.sin(defender.heading))
     behind = Point(2 * defender.position.x - ahead.x, 2 * defender.position.y - ahead.y)
-    assert hold_ticks(defender, ahead) == SCREEN_HOLD
-    assert hold_ticks(defender, behind) == BLINDSIDE_HOLD > SCREEN_HOLD
+    assert hold_ticks(defender, _screener_at(state, ahead)) == SCREEN_HOLD
+    assert hold_ticks(defender, _screener_at(state, behind)) == BLINDSIDE_HOLD > SCREEN_HOLD
+
+
+def test_a_heavy_skilled_screener_holds_longer_and_an_aware_defender_slips_it():
+    state = five_out_vs_man()
+    defender = state.player("away-1")
+    ahead = Point(defender.position.x + 2 * math.cos(defender.heading),
+                  defender.position.y + 2 * math.sin(defender.heading))
+    assert hold_ticks(defender, _screener_at(state, ahead, slot=5)) > SCREEN_HOLD
+    assert hold_ticks(defender, _screener_at(state, ahead, screening=1.0)) > SCREEN_HOLD
+    aware = replace(defender, profile=replace(defender.profile, awareness=1.0))
+    assert hold_ticks(aware, _screener_at(state, ahead)) < SCREEN_HOLD
 
 
 def test_end_screen_frees_the_screener():
