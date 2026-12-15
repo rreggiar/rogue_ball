@@ -44,7 +44,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         events.append(event)
     state, flight_events = resolve_flight(state)
     events.extend(flight_events)
-    state, shot_events = resolve_shot(state)
+    state, shot_events = resolve_shot(state, rng)
     events.extend(shot_events)
     state = update_defense_targets(state)
     state = update_movement(state, DT)

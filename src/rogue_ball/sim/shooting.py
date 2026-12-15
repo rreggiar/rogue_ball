@@ -14,6 +14,7 @@ from rogue_ball.sim.events import (
     CommandRejected,
     Event,
     PossessionStarted,
+    Rebound,
     ShotMade,
     ShotMissed,
     ShotTaken,
@@ -33,6 +34,7 @@ SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
 SHOT_SPEED = 40.0  # feet per second
+OFFENSIVE_REBOUND_RATE = 0.25  # placeholder; spatial rebounding comes later
 
 
 @dataclass(frozen=True)
@@ -93,16 +95,32 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     return replace(state, ball=ball), event
 
 
-def resolve_shot(state: GameState) -> tuple[GameState, list[Event]]:
-    """On arrival: a make scores and hands the ball over; a miss also hands it over (for now)."""
+def resolve_shot(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """On arrival: a make scores and hands the ball over; a miss goes to a rebound."""
     ball = state.ball
     if not (isinstance(ball, BallShot) and state.tick >= ball.arrival_tick):
         return state, []
     if ball.made:
         score = state.score.add(state.offense, ball.points)
-        result: Event = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)
-        state = replace(state, score=score)
-    else:
-        result = ShotMissed(state.tick, ball.shooter)
+        made = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)
+        state = new_possession(replace(state, score=score), state.offense.opponent)
+        return state, [made, PossessionStarted(state.tick, str(state.offense), state.possession)]
+    return rebound(state, ball.shooter, rng)
+
+
+def rebound(state: GameState, shooter: str, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """Placeholder: team chosen by a fixed rate; that team's player nearest the rim gets it.
+
+    An offensive rebound keeps the possession alive in place. A defensive rebound resets to
+    the other team's half-court formation (the outlet goes to their point guard).
+    """
+    offensive = rng.random() < OFFENSIVE_REBOUND_RATE
+    team = state.offense if offensive else state.offense.opponent
+    rebounder = min(state.team(team), key=lambda p: p.position.distance_to(state.basket))
+    events: list[Event] = [ShotMissed(state.tick, shooter),
+                           Rebound(state.tick, rebounder.id, offensive)]
+    if offensive:
+        return replace(state, ball=BallHeld(rebounder.id)), events
     state = new_possession(state, state.offense.opponent)
-    return state, [result, PossessionStarted(state.tick, str(state.offense), state.possession)]
+    events.append(PossessionStarted(state.tick, str(state.offense), state.possession))
+    return state, events

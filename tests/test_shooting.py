@@ -6,7 +6,14 @@ import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
-from rogue_ball.sim.events import CommandRejected, PossessionStarted, ShotMade, ShotTaken
+from rogue_ball.sim.events import (
+    CommandRejected,
+    PossessionStarted,
+    Rebound,
+    ShotMade,
+    ShotMissed,
+    ShotTaken,
+)
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import shot_odds, zone_of
 from rogue_ball.sim.state import BallHeld, BallShot, Team
@@ -88,3 +95,26 @@ def test_same_seed_same_outcome():
 def test_shot_without_ball_rejected():
     (event,) = step(five_out_vs_man(), [Shoot("home-2")], random.Random(0)).events
     assert isinstance(event, CommandRejected)
+
+
+def test_misses_go_to_both_kinds_of_rebound():
+    seen = set()
+    for seed in range(200):
+        state, events = run_shot(seed)
+        if events[0].made:
+            continue
+        kinds = [type(e) for e in events[1:]]
+        board = next(e for e in events if isinstance(e, Rebound))
+        assert kinds[:2] == [ShotMissed, Rebound]
+        if board.offensive:
+            assert state.offense is Team.HOME and state.possession == 1
+            assert state.ball == BallHeld(board.player)
+            assert board.player.startswith("home-")
+        else:
+            assert board.player.startswith("away-")
+            assert state.offense is Team.AWAY and state.possession == 2
+            assert kinds[-1] is PossessionStarted
+        seen.add(board.offensive)
+        if seen == {True, False}:
+            return
+    pytest.fail(f"only saw offensive={seen}")

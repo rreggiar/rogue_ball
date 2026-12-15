@@ -55,6 +55,12 @@ class ShotMissed(Event):
 
 
 @dataclass(frozen=True)
+class Rebound(Event):
+    player: str
+    offensive: bool
+
+
+@dataclass(frozen=True)
 class PossessionStarted(Event):
     offense: str
     possession: int
