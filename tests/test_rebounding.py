@@ -10,6 +10,7 @@ from rogue_ball.sim.rebounding import (
     CONTEST_RANGE,
     EDGE,
     GRAB_RANGE,
+    board_weight,
     carom,
     crash_boards,
     crashers,
@@ -128,3 +129,22 @@ def test_a_defensive_rebound_changes_possession_where_he_stands():
     assert [type(e) for e in events] == [Rebound, PossessionStarted]
     assert after.offense is Team.AWAY and after.ball == BallHeld("away-5")
     assert after.player("away-5").position == spot
+
+
+def test_rebounding_motor_and_size_raise_a_contenders_weight():
+    state = five_out_vs_man()
+    spot = Point(RIM.x + 5.0, RIM.y)
+    wing = replace(state.player("home-2"), position=Point(spot.x + 2.0, spot.y))
+
+    def w(p):
+        return board_weight(state, p, spot)
+
+    def rated(**r):
+        return replace(wing, profile=replace(wing.profile, **r))
+
+    assert w(rated(rebounding=0.9)) > w(wing) > w(rated(rebounding=0.1))
+    assert w(rated(motor=0.9)) > w(wing) > w(rated(motor=0.1))
+    big = replace(state.player("home-5"), position=wing.position, body=replace(
+        state.player("home-5").body, wingspan_in=wing.body.wingspan_in,
+        height_in=wing.body.height_in))  # heavier only: same reach
+    assert w(big) > w(wing)

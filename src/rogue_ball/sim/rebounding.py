@@ -10,7 +10,9 @@ distance (a long reach counts as being closer). A defender's weight is multiplie
 DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot. That
 edge is calibrated so a balanced glass call gives about a quarter of misses back to the
 offense, as in the NBA. Statistics rather than a footrace: a pure race made one early
-crasher win a third of all misses.
+crasher win a third of all misses. A contender's weight is also scaled by his body weight
+against an average body (boxing out), and by his rebounding and motor ratings
+(sim/profile.py); all three are 1.0 for an average player.
 
 An offensive rebound keeps the possession and the rest of the offense spreads out again;
 a defensive rebound changes possession where the rebounder stands.
@@ -24,6 +26,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.events import Event, PossessionStarted, Rebound
 from rogue_ball.sim.possession import change_possession, spot_for
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, Body, GameState, Player
 
 CAROM_BASE = (3.0, 7.0)  # feet from the rim, before shot length adds to it
@@ -38,6 +41,9 @@ DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight
 DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> ~25% ORB
 REACH_GAIN = 1.0  # feet of grab distance per foot of reach over average
 AVERAGE_REACH = Body().reach
+AVERAGE_WEIGHT = Body().weight_lb
+REBOUNDING_K = 1.0
+MOTOR_K = 0.5
 EDGE = 1.0  # feet: a carom stays this far inside the lines
 
 
@@ -80,6 +86,8 @@ def crash_boards(state: GameState) -> GameState:
 def board_weight(state: GameState, p: Player, spot: Point) -> float:
     """How strongly `p` contends for a ball at `spot` (relative; see the module notes)."""
     weight = 0.5 ** (grab_distance(p, spot) / DIST_HALF)
+    weight *= (p.body.weight_lb / AVERAGE_WEIGHT) * tilt(p.profile.rebounding, REBOUNDING_K) \
+        * tilt(p.profile.motor, MOTOR_K)
     return weight if p.team is state.offense else weight * DEFENSIVE_EDGE
 
 
