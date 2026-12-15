@@ -1,6 +1,6 @@
 """Immutable game state. Positions in court feet, headings in radians (see court.py)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from rogue_ball.court import Point
@@ -31,6 +31,7 @@ class Player:
     man_seen: Point | None = None  # man defenders: where they last saw their man
     unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
+    pressure_bias: float = 0.0  # defenders: own tendency to press (+) or help (-); profile placeholder
 
 
 @dataclass(frozen=True)
@@ -95,20 +96,37 @@ class Scheme(StrEnum):
     ZONE_2_3 = "2-3 zone"
 
 
+class Pressure(StrEnum):
+    """How hard a team's defenders guard their man: help (pack) vs denial (press)."""
+
+    PACK = "pack the paint"
+    NORMAL = "normal pressure"
+    PRESS = "press shooters"
+
+
+PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85}
+
+
 @dataclass(frozen=True)
 class DefenseCalls:
-    """The scheme each team plays when it is on defense."""
+    """The scheme and pressure each team plays when it is on defense."""
 
     home: Scheme = Scheme.MAN
     away: Scheme = Scheme.MAN
+    home_pressure: Pressure = Pressure.NORMAL
+    away_pressure: Pressure = Pressure.NORMAL
 
     def __getitem__(self, team: Team) -> Scheme:
         return self.home if team is Team.HOME else self.away
 
     def set(self, team: Team, scheme: Scheme) -> "DefenseCalls":
-        if team is Team.HOME:
-            return DefenseCalls(scheme, self.away)
-        return DefenseCalls(self.home, scheme)
+        return replace(self, **{str(team): scheme})
+
+    def pressure(self, team: Team) -> Pressure:
+        return self.home_pressure if team is Team.HOME else self.away_pressure
+
+    def set_pressure(self, team: Team, pressure: Pressure) -> "DefenseCalls":
+        return replace(self, **{f"{team}_pressure": pressure})
 
 
 @dataclass(frozen=True)

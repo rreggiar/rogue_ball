@@ -1,12 +1,19 @@
 import random
+from dataclasses import replace
 
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import Pass, SetDefense
-from rogue_ball.sim.defense import GUARD_DISTANCE, NORMAL_PRESSURE, goal_side, man_target
+from rogue_ball.sim.commands import Pass, SetDefense, SetPressure
+from rogue_ball.sim.defense import (
+    GUARD_DISTANCE,
+    NORMAL_PRESSURE,
+    defender_pressure,
+    goal_side,
+    man_target,
+)
 from rogue_ball.sim.setup import five_out_vs_man, new_possession
-from rogue_ball.sim.state import BallHeld, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -107,3 +114,20 @@ def test_pressure_shapes_the_man_target():
     assert press.distance_to(rim) > normal.distance_to(rim) > pack.distance_to(rim)
     # denying: on the ball side of his man
     assert press.distance_to(ball) < man.distance_to(ball)
+
+
+def test_pressure_call_is_kept_across_possessions_and_moves_defenders():
+    state, rng = five_out_vs_man(), random.Random(0)
+    result = step(state, [SetPressure(Team.AWAY, Pressure.PRESS)], rng)
+    assert [e.kind for e in result.events] == ["PressureSet"]
+    pressed = result.state
+    assert pressed.calls.pressure(Team.AWAY) is Pressure.PRESS
+    assert pressed.calls.pressure(Team.HOME) is Pressure.NORMAL
+    assert new_possession(pressed, Team.HOME).calls.pressure(Team.AWAY) is Pressure.PRESS
+    wing = pressed.player("away-2")
+    assert defender_pressure(pressed, wing) == 0.85
+    gambler = replace(wing, pressure_bias=0.3)
+    assert defender_pressure(pressed, gambler) == 1.0  # clamped
+    normal = step(state, [], random.Random(0)).state
+    assert pressed.player("away-2").target.distance_to(pressed.player("home-2").position) < \
+        normal.player("away-2").target.distance_to(normal.player("home-2").position)

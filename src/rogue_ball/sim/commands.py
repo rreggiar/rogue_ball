@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from rogue_ball.sim.state import Scheme, Team
+from rogue_ball.sim.state import Pressure, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -41,3 +41,11 @@ class SetDefense(Command):
 
     team: Team
     scheme: Scheme
+
+
+@dataclass(frozen=True)
+class SetPressure(Command):
+    """A team's defensive pressure; takes effect immediately and lasts until changed."""
+
+    team: Team
+    pressure: Pressure

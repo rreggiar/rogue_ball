@@ -9,9 +9,9 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import SetDefense
-from rogue_ball.sim.events import DefenseSet, Event
-from rogue_ball.sim.state import GameState, Player, Scheme, ball_position
+from rogue_ball.sim.commands import SetDefense, SetPressure
+from rogue_ball.sim.events import DefenseSet, Event, PressureSet
+from rogue_ball.sim.state import PRESSURE_LEVEL, GameState, Player, Scheme, ball_position
 
 GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
 # Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
@@ -56,9 +56,24 @@ def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRE
     return spot
 
 
+def threat(state: GameState, man: Player) -> float:
+    """How much the man's shooting draws pressure. Placeholder 0 until shooter ratings."""
+    return 0.0
+
+
+def defender_pressure(state: GameState, defender: Player) -> float:
+    """Team call + the defender's own tendency + the threat of his man, clamped to 0..1."""
+    level = PRESSURE_LEVEL[state.calls.pressure(defender.team)]
+    level += defender.pressure_bias
+    if defender.assignment is not None:
+        level += threat(state, state.player(defender.assignment))
+    return min(max(level, 0.0), 1.0)
+
+
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
     ball = ball_position(state)
-    return {d.id: man_target(d.man_seen or state.player(d.assignment).position, ball, state.basket)
+    return {d.id: man_target(d.man_seen or state.player(d.assignment).position, ball,
+                             state.basket, defender_pressure(state, d))
             for d in defenders if d.assignment is not None}
 
 
@@ -93,6 +108,11 @@ SCHEMES: dict[Scheme, SchemeTargets] = {Scheme.MAN: man_targets, Scheme.ZONE_2_3
 def apply_defense_call(state: GameState, cmd: SetDefense) -> tuple[GameState, Event]:
     state = replace(state, calls=state.calls.set(cmd.team, cmd.scheme))
     return state, DefenseSet(state.tick, str(cmd.team), str(cmd.scheme))
+
+
+def apply_pressure_call(state: GameState, cmd: SetPressure) -> tuple[GameState, Event]:
+    state = replace(state, calls=state.calls.set_pressure(cmd.team, cmd.pressure))
+    return state, PressureSet(state.tick, str(cmd.team), str(cmd.pressure))
 
 
 def update_defense_targets(state: GameState) -> GameState:

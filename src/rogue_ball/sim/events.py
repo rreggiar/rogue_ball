@@ -101,6 +101,12 @@ class DefenseSet(Event):
 
 
 @dataclass(frozen=True)
+class PressureSet(Event):
+    team: str
+    pressure: str
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str
