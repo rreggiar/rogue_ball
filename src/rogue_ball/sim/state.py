@@ -119,6 +119,7 @@ class BallLoose:
     launch_tick: int
     arrival_tick: int
     shooter: str | None = None  # whose miss it is: the glass call places him
+    shot_distance: float = 0.0  # feet he shot it from
 
 
 @dataclass(frozen=True)

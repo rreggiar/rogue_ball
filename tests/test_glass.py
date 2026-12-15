@@ -9,8 +9,9 @@ from rogue_ball import court
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
-from rogue_ball.sim.glass import CRASH_DEPTH, back_spot, send_to_glass
+from rogue_ball.sim.glass import CRASH_DEPTH, FOLLOW_WITHIN, back_spot, send_to_glass
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.state import BallLoose, BallShot, Glass, GlassCalls, Team
 from rogue_ball.sim.step import step
 
@@ -46,10 +47,10 @@ def test_crashers_head_in_and_safeties_get_back_on_the_release():
     assert sent.player(others[3].id).target == back_spot(Team.HOME, 0)
 
 
-def _shooter_inside(glass: Glass):
-    """shot_up, but home-1 has driven: he shoots from 6 ft, nearest the rim."""
+def _shooter_inside(glass: Glass, feet: float = 6.0):
+    """shot_up, but home-1 has driven: he shoots from `feet`, nearest the rim."""
     state = shot_up(glass)
-    at = court.Point(RIM.x + 6.0, RIM.y + 1.0)
+    at = court.Point(RIM.x + feet, RIM.y + 1.0)
     players = tuple(replace(p, position=at, target=at) if p.id == "home-1" else p
                     for p in state.players)
     return replace(state, players=players, ball=replace(state.ball, start=at))
@@ -130,3 +131,20 @@ def test_crashing_wins_more_boards_and_leaves_fewer_back():
     # alone because break shots (autopilot attacks with numbers) leave the trailers back
     assert seen[Glass.CRASH][0] > seen[Glass.BACK][0] + 0.10
     assert seen[Glass.CRASH][1] < seen[Glass.BACK][1] - 0.5
+
+
+def test_balance_sends_a_mid_range_shooter_back_even_from_nearest_the_rim():
+    state = _shooter_inside(Glass.BALANCE, feet=16.0)  # still nearer than any teammate
+    assert by_distance(state)[0].id == "home-1"
+    assert send_to_glass(state).player("home-1").target in {back_spot(Team.HOME, n) for n in range(4)}
+
+
+def test_a_mid_range_shooter_on_balance_leaves_the_carom_to_others():
+    state = _shooter_inside(Glass.BALANCE, feet=16.0)
+    landing = court.Point(RIM.x + 14.0, RIM.y + 3.0)  # right by him
+    state = replace(state, ball=BallLoose(RIM, landing, state.tick, state.tick + 10, "home-1", 16.0))
+    assert step(state, [], random.Random(0)).state.player("home-1").target != landing
+
+
+def test_a_shooter_may_follow_only_a_short_shot_or_closer():
+    assert FOLLOW_WITHIN == SHORT_WITHIN

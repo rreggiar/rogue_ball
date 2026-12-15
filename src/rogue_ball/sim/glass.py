@@ -6,8 +6,9 @@ they head in to CRASH_DEPTH feet of the rim on their own side, to be first to th
 The players farthest from it get back to safety spots at their own end. The rest hold.
 
 The shooter goes with the call whatever his distance: crashing, he follows his shot;
-getting back, he is one of the safeties, taking the spot nearest the rim he shot at. Balancing,
-he is ranked like anyone else.
+getting back, he is one of the safeties, taking the spot nearest the rim he shot at.
+Balancing, a shooter from mid-range or deeper (FOLLOW_WITHIN feet and out) gets back too;
+one who shot from closer is ranked like anyone else, so he follows a shot at the rim.
 
 The trade is risk / reward / miss, as with pressure. Crashing wins more offensive
 rebounds (reward). Each crasher is a man not back when the other team gets the ball
@@ -26,6 +27,7 @@ from rogue_ball.sim.setup import BASKETS, spot_from_rim
 from rogue_ball.sim.state import GLASS_SENDS, BallLoose, BallShot, GameState, Glass, Player, Team
 
 CRASH_DEPTH = 6.0  # feet from the rim a crasher heads to while the shot is up
+FOLLOW_WITHIN = 14.0  # feet: balancing, a shooter from closer may follow (shooting.SHORT_WITHIN)
 # Safety spots (feet from his own rim, degrees off the line to centre court), in order.
 BACK_SPOTS = ((14.0, 0.0), (24.0, 35.0), (24.0, -35.0), (34.0, 0.0))
 
@@ -49,13 +51,15 @@ def crash_spot(position: Point, rim: Point) -> Point:
     return Point(rim.x + (position.x - rim.x) * f, rim.y + (position.y - rim.y) * f)
 
 
-def glass_roles(state: GameState, shooter: str | None) -> tuple[list[Player], list[Player]]:
+def glass_roles(state: GameState, shooter: str | None,
+                shot_distance: float) -> tuple[list[Player], list[Player]]:
     """The shooting team's (crashers, safeties) under its glass call (module docstring);
     safeties nearest the rim first."""
     glass = state.glass[state.offense]
     crash, back = GLASS_SENDS[glass]
     ranked = sorted(state.team(state.offense), key=lambda p: p.position.distance_to(state.basket))
-    if shooter is None or glass is Glass.BALANCE:
+    follows = glass is Glass.BALANCE and shot_distance < FOLLOW_WITHIN
+    if shooter is None or follows:
         return ranked[:crash], ranked[len(ranked) - back:] if back else []
     him = [p for p in ranked if p.id == shooter]
     others = [p for p in ranked if p.id != shooter]
@@ -70,7 +74,9 @@ def send_to_glass(state: GameState) -> GameState:
     ball = state.ball
     if not isinstance(ball, BallShot | BallLoose):
         return state
-    crashing, safeties = glass_roles(state, ball.shooter)
+    shot_distance = (ball.start.distance_to(ball.end) if isinstance(ball, BallShot)
+                     else ball.shot_distance)
+    crashing, safeties = glass_roles(state, ball.shooter, shot_distance)
     targets: dict[str, Point] = {}
     if isinstance(ball, BallShot):
         targets |= {p.id: crash_spot(p.position, state.basket) for p in crashing}

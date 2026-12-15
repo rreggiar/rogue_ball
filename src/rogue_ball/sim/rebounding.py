@@ -60,7 +60,8 @@ def carom(state: GameState, shot: BallShot, rng: random.Random, tick_hz: int) ->
     end = Point(min(max(rim.x + length * math.cos(angle), EDGE), court.LENGTH - EDGE),
                 min(max(rim.y + length * math.sin(angle), EDGE), court.WIDTH - EDGE))
     hang = CAROM_HANG + rim.distance_to(end) / CAROM_SPEED
-    return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)), shot.shooter)
+    return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)), shot.shooter,
+                     shot.start.distance_to(rim))
 
 
 def grab_distance(p: Player, spot: Point) -> float:
@@ -72,7 +73,7 @@ def crashers(state: GameState, spot: Point) -> set[str]:
     """Who goes for the ball: everyone near it, and each team's nearest player; never the
     shooting team's safeties, who are getting back (sim/glass.py)."""
     back = set() if not isinstance(state.ball, BallLoose) else \
-        {p.id for p in glass_roles(state, state.ball.shooter)[1]}
+        {p.id for p in glass_roles(state, state.ball.shooter, state.ball.shot_distance)[1]}
     free = [p for p in state.players if p.id not in back]
     near = {p.id for p in free if p.position.distance_to(spot) <= CRASH_RANGE}
     for team in (state.offense, state.offense.opponent):
