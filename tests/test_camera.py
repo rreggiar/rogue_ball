@@ -4,6 +4,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.iso import IsoProjection
+from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Team, ball_position
@@ -42,3 +43,8 @@ def test_the_ball_is_on_screen_after_a_change_of_possession():
     proj = Camera(look_at(state)).projection(*WINDOW)
     sx, sy = proj.to_screen(ball_position(state))
     assert 0 <= sx <= WINDOW[0] and 0 <= sy <= WINDOW[1]
+
+
+def test_camera_stays_on_a_dead_ball_until_it_is_thrown_in():
+    state = dead_ball(five_out_vs_man(), 20)
+    assert look_at(state) == ball_position(state) == court.LEFT_RIM
