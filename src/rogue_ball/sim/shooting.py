@@ -2,6 +2,9 @@
 
 Placeholder model until player ratings exist:
     p(make) = open-shot rate for the zone x contest factor x facing factor
+
+Contest is the nearest defender's effective distance: real distance, less his reach over
+the shooter's, stretched when he is behind the shooter (a trailing hand bothers less).
 """
 
 import math
@@ -21,7 +24,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.setup import new_possession
-from rogue_ball.sim.state import BallHeld, BallShot, GameState
+from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
 # Make rate for an uncontested, squared-up shot, by zone.
 OPEN_RATE = {"rim": 0.70, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 0.40}
@@ -30,6 +33,8 @@ DEEP_PENALTY = 0.015
 MIN_RATE = 0.02
 CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
 OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
+REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
+TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
@@ -61,13 +66,25 @@ def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
     return "mid", distance, False
 
 
+def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> float:
+    """How far off the shot the defender effectively is, in feet (see module docstring)."""
+    gap = defender.position.distance_to(shooter.position)
+    reach = max(0.0, gap - REACH_GAIN * (defender.body.reach - shooter.body.reach))
+    if gap == 0.0:
+        return reach
+    to_rim = shooter.position.angle_to(rim)
+    to_defender = shooter.position.angle_to(defender.position)
+    behind = (1.0 - math.cos(to_defender - to_rim)) / 2.0  # 0 in front ... 1 directly behind
+    return reach * (1.0 + TRAILING_STRETCH * behind)
+
+
 def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     shooter = state.player(shooter_id)
     zone, distance, three = zone_of(state, shooter_id)
     rate = OPEN_RATE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
 
     defenders = state.team(shooter.team.opponent)
-    contest = min(d.position.distance_to(shooter.position) for d in defenders)
+    contest = min(contest_distance(shooter, d, state.basket) for d in defenders)
     contest_factor = CONTESTED_FACTOR + (1 - CONTESTED_FACTOR) * min(contest / OPEN_AT, 1.0)
 
     off = abs(wrap_angle(shooter.heading - shooter.position.angle_to(state.basket)))

@@ -33,18 +33,23 @@ def test_on_ball_defender_follows_the_drive():
     assert odds.contest < OPEN_AT
 
 
-def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
-    """Same drive as above, but the on-ball defender is a slot-5 big: the guard gets by."""
-    big = ARCHETYPES[5]
+def _drive_at(slot: int) -> float:
+    """Contest on home-1's drive when his on-ball defender is built like slot `slot`."""
+    kind = ARCHETYPES[slot]
     state = five_out_vs_man()
     state = replace(state, players=tuple(
-        replace(p, body=big.body, max_speed=big.max_speed, acceleration=big.acceleration,
-                turn_rate=big.turn_rate) if p.id == "away-1" else p for p in state.players))
+        replace(p, body=kind.body, max_speed=kind.max_speed, acceleration=kind.acceleration,
+                turn_rate=kind.turn_rate) if p.id == "away-1" else p for p in state.players))
     rng = random.Random(0)
     state = step(state, [Drive("home-1")], rng).state
     for _ in range(int(3.0 * TICK_HZ)):
         state = step(state, [], rng).state
-    assert shot_odds(state, "home-1").contest >= OPEN_AT
+    return shot_odds(state, "home-1").contest
+
+
+def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
+    """The big's length wins some of it back, but the shot is far less contested."""
+    assert _drive_at(5) > _drive_at(1) + 2.0
 
 
 def test_only_the_ball_handler_can_drive():

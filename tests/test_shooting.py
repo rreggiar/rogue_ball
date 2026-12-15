@@ -14,8 +14,8 @@ from rogue_ball.sim.events import (
     ShotMissed,
     ShotTaken,
 )
-from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.shooting import shot_odds, zone_of
+from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
+from rogue_ball.sim.shooting import contest_distance, shot_odds, zone_of
 from rogue_ball.sim.state import BallHeld, BallShot, Team
 from rogue_ball.sim.step import step
 
@@ -118,3 +118,27 @@ def test_misses_go_to_both_kinds_of_rebound():
         if seen == {True, False}:
             return
     pytest.fail(f"only saw offensive={seen}")
+
+
+def _pair(defender_at: Point, slot: int = 1):
+    state = five_out_vs_man()
+    shooter = replace(state.player("home-1"), position=Point(25.0, 25.0))
+    defender = replace(state.player("away-1"), position=defender_at,
+                       body=ARCHETYPES[slot].body)
+    return shooter, defender, state.basket
+
+
+def test_a_longer_defender_contests_from_farther_away():
+    in_front = Point(21.0, 25.0)  # 4 ft, between shooter and rim
+    short = contest_distance(*_pair(in_front, slot=1))
+    long = contest_distance(*_pair(in_front, slot=5))
+    assert short == pytest.approx(4.0)  # even reach: real distance
+    assert long == pytest.approx(4.0 - (ARCHETYPES[5].body.reach - ARCHETYPES[1].body.reach))
+
+
+def test_a_trailing_defender_contests_less_than_one_in_front():
+    front = contest_distance(*_pair(Point(21.0, 25.0)))
+    side = contest_distance(*_pair(Point(25.0, 29.0)))
+    behind = contest_distance(*_pair(Point(29.0, 25.0)))
+    assert front < side < behind
+    assert behind == pytest.approx(2 * front)
