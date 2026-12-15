@@ -14,11 +14,16 @@ command stays available while it runs. It ends after its last step,
 when another play is called, or with the possession (a new possession starts with none).
 A play that ends in transition (a drag screen, say) sends its free players on to their
 alignment spots.
+
+A play is written for the right side of the floor and runs mirrored (screen sides and
+spots) on the left: the side the ball is on when it is called, or, with the ball in the
+middle (within CENTER_BAND of the rim-to-half-court line), the side the set leans to.
 """
 
 import logging
 from dataclasses import replace
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import hand
 from rogue_ball.sim.commands import CallPlay
@@ -33,6 +38,7 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Runn
 log = logging.getLogger(__name__)
 
 PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
+CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 
 
 def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
@@ -51,9 +57,21 @@ def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
             state = end_screen(state, p.id)
     chosen = dict(zip(roles, cmd.screeners, strict=False))
     running = RunningPlay(cmd.play, index=0, step_tick=state.tick,
-                          cast=cast(state, chosen), hand=hand(state.alignment[cmd.team]))
+                          cast=cast(state, chosen), hand=play_hand(state, handler))
     log.debug("%s cast %s", cmd.play.name, running.cast)
     return replace(state, play=running), PlayCalled(state.tick, str(cmd.team), cmd.play.name)
+
+
+def play_hand(state: GameState, handler: str | None) -> int:
+    """+1 to run the play as written (right side), -1 mirrored: the ball's side of the
+    floor, or the set's hand with the ball in the middle."""
+    if handler is not None:
+        rim, at = state.basket, state.player(handler).position
+        toward_center = 1.0 if rim.x < court.HALF_LENGTH else -1.0
+        right = (at.y - rim.y) * toward_center  # feet to the attacker's right (setup.spot_from_rim)
+        if abs(right) > CENTER_BAND:
+            return 1 if right > 0 else -1
+    return hand(state.alignment[state.offense])
 
 
 def _handler(state: GameState) -> str | None:

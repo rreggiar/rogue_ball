@@ -9,8 +9,9 @@ Spots are (feet from the rim, degrees; 0 = toward half court, +90 = the attacker
 as he faces the rim), as `setup.spot_from_rim` reads them. Slot 1 is the point guard,
 slot 5 the center.
 
-A strong-side set leans right; its mirror, "<name> left", leans left. A play run out of a
-left set runs mirrored too (`hand`), so its spots and screens stay on the set's side.
+A strong-side set leans right; its mirror, "<name> left", leans left. A play runs on the
+ball's side of the floor; with the ball in the middle it runs on the set's side (`hand`;
+see sim/playrunner.py).
 """
 
 # Court locations. "R" is the attacker's right (+90), "L" his left (-90).
