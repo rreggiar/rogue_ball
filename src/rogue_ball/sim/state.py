@@ -45,7 +45,20 @@ class BallInFlight:
     arrival_tick: int
 
 
-Ball = BallHeld | BallInFlight
+@dataclass(frozen=True)
+class BallShot:
+    """A shot in the air. The outcome is rolled at release and revealed on arrival."""
+
+    shooter: str
+    start: Point
+    end: Point  # the rim
+    launch_tick: int
+    arrival_tick: int
+    made: bool
+    points: int
+
+
+Ball = BallHeld | BallInFlight | BallShot
 
 
 @dataclass(frozen=True)

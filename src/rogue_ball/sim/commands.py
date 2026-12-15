@@ -12,3 +12,8 @@ class Command:
 class Pass(Command):
     passer: str
     receiver: str
+
+
+@dataclass(frozen=True)
+class Shoot(Command):
+    shooter: str

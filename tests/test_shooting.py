@@ -1,0 +1,90 @@
+import math
+import random
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.events import CommandRejected, PossessionStarted, ShotMade, ShotTaken
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.shooting import shot_odds, zone_of
+from rogue_ball.sim.state import BallHeld, BallShot, Team
+from rogue_ball.sim.step import step
+
+
+def move(state, pid, pos=None, heading=None):
+    players = tuple(
+        replace(p, position=pos or p.position, target=pos or p.target,
+                heading=p.heading if heading is None else heading)
+        if p.id == pid else p for p in state.players)
+    return replace(state, players=players)
+
+
+def test_zones():
+    s = five_out_vs_man()
+    assert zone_of(s, "home-1")[0] == "three"
+    assert zone_of(s, "home-4")[0] == "corner3"
+    rim = s.basket
+    assert zone_of(move(s, "home-1", Point(rim.x + 2, rim.y)), "home-1")[0] == "rim"
+    assert zone_of(move(s, "home-1", Point(rim.x + 10, rim.y)), "home-1")[0] == "short"
+    assert zone_of(move(s, "home-1", Point(rim.x + 18, rim.y)), "home-1")[0] == "mid"
+
+
+def test_probability_in_unit_interval():
+    s = five_out_vs_man()
+    for p in s.team(Team.HOME):
+        assert 0 < shot_odds(s, p.id).probability < 1
+
+
+def test_tighter_contest_lowers_odds():
+    s = five_out_vs_man()
+    holder = s.player("home-1").position
+    tight = move(s, "away-1", Point(holder.x - 1.0, holder.y))
+    wide = move(s, "away-1", Point(holder.x - 8.0, holder.y))
+    assert shot_odds(tight, "home-1").probability < shot_odds(s, "home-1").probability
+    assert shot_odds(s, "home-1").probability < shot_odds(wide, "home-1").probability
+
+
+def test_facing_away_lowers_odds():
+    s = five_out_vs_man()
+    to_rim = s.player("home-1").position.angle_to(s.basket)
+    square = move(s, "home-1", heading=to_rim)
+    turned = move(s, "home-1", heading=to_rim + math.pi)
+    assert shot_odds(turned, "home-1").probability < shot_odds(square, "home-1").probability
+
+
+def run_shot(seed, shooter="home-1"):
+    state, rng = five_out_vs_man(), random.Random(seed)
+    events = []
+    result = step(state, [Shoot(shooter)], rng)
+    events.extend(result.events)
+    state = result.state
+    while isinstance(state.ball, BallShot):
+        result = step(state, [], rng)
+        events.extend(result.events)
+        state = result.state
+    return state, events
+
+
+def test_made_three_scores_three_and_hands_over():
+    for seed in range(50):
+        state, events = run_shot(seed)
+        taken = events[0]
+        assert isinstance(taken, ShotTaken)
+        if taken.made:
+            made = next(e for e in events if isinstance(e, ShotMade))
+            assert made.points == 3 and state.score.home == 3
+            assert any(isinstance(e, PossessionStarted) for e in events)
+            assert state.offense is Team.AWAY and state.ball == BallHeld("away-1")
+            return
+    pytest.fail("no make in 50 seeds")
+
+
+def test_same_seed_same_outcome():
+    assert run_shot(7)[1] == run_shot(7)[1]
+
+
+def test_shot_without_ball_rejected():
+    (event,) = step(five_out_vs_man(), [Shoot("home-2")], random.Random(0)).events
+    assert isinstance(event, CommandRejected)

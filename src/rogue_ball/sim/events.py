@@ -30,6 +30,37 @@ class PassCaught(Event):
 
 
 @dataclass(frozen=True)
+class ShotTaken(Event):
+    shooter: str
+    zone: str
+    distance: float
+    contest: float  # feet to the nearest defender
+    facing_off: float  # degrees between shooter heading and the rim
+    probability: float
+    made: bool  # rolled at release; revealed by ShotMade / ShotMissed on arrival
+    arrival_tick: int
+
+
+@dataclass(frozen=True)
+class ShotMade(Event):
+    shooter: str
+    points: int
+    home: int  # score after the basket
+    away: int
+
+
+@dataclass(frozen=True)
+class ShotMissed(Event):
+    shooter: str
+
+
+@dataclass(frozen=True)
+class PossessionStarted(Event):
+    offense: str
+    possession: int
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str

@@ -1,0 +1,108 @@
+"""Shot odds, release and result.
+
+Placeholder model until player ratings exist:
+    p(make) = open-shot rate for the zone x contest factor x facing factor
+"""
+
+import math
+import random
+from dataclasses import dataclass, replace
+
+from rogue_ball import court
+from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.events import (
+    CommandRejected,
+    Event,
+    PossessionStarted,
+    ShotMade,
+    ShotMissed,
+    ShotTaken,
+)
+from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.setup import new_possession
+from rogue_ball.sim.state import BallHeld, BallShot, GameState
+
+# Make rate for an uncontested, squared-up shot, by zone.
+OPEN_RATE = {"rim": 0.70, "short": 0.48, "mid": 0.46, "corner3": 0.43, "three": 0.40}
+DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
+DEEP_PENALTY = 0.015
+MIN_RATE = 0.02
+CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
+OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
+SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
+BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
+SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
+SHOT_SPEED = 40.0  # feet per second
+
+
+@dataclass(frozen=True)
+class ShotOdds:
+    zone: str
+    distance: float
+    three: bool
+    contest: float
+    facing_off: float  # radians
+    probability: float
+
+
+def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
+    spot = state.player(shooter_id).position
+    distance = spot.distance_to(state.basket)
+    three = court.is_three_point(spot, state.basket)
+    if three:
+        along = abs(spot.x - state.basket.x)
+        return ("corner3" if along <= court.CORNER_THREE_ALONG else "three"), distance, True
+    if distance < 4.0:
+        return "rim", distance, False
+    if distance < 14.0:
+        return "short", distance, False
+    return "mid", distance, False
+
+
+def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
+    shooter = state.player(shooter_id)
+    zone, distance, three = zone_of(state, shooter_id)
+    rate = OPEN_RATE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
+
+    defenders = state.team(shooter.team.opponent)
+    contest = min(d.position.distance_to(shooter.position) for d in defenders)
+    contest_factor = CONTESTED_FACTOR + (1 - CONTESTED_FACTOR) * min(contest / OPEN_AT, 1.0)
+
+    off = abs(wrap_angle(shooter.heading - shooter.position.angle_to(state.basket)))
+    over = max(0.0, off - SQUARE_WITHIN) / (math.pi - SQUARE_WITHIN)
+    facing_factor = 1.0 - (1.0 - BACKWARDS_FACTOR) * over
+
+    p = max(MIN_RATE, rate * contest_factor * facing_factor)
+    return ShotOdds(zone, distance, three, contest, off, p)
+
+
+def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
+                tick_hz: int) -> tuple[GameState, Event]:
+    if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.shooter):
+        return state, CommandRejected(state.tick, repr(cmd), "shooter does not hold the ball")
+    odds = shot_odds(state, cmd.shooter)
+    made = rng.random() < odds.probability
+    hang = SHOT_HANG + odds.distance / SHOT_SPEED
+    arrival = state.tick + max(1, math.ceil(hang * tick_hz))
+    start = state.player(cmd.shooter).position
+    ball = BallShot(cmd.shooter, start, state.basket, state.tick, arrival, made,
+                    3 if odds.three else 2)
+    event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
+                      round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
+                      round(odds.probability, 4), made, arrival)
+    return replace(state, ball=ball), event
+
+
+def resolve_shot(state: GameState) -> tuple[GameState, list[Event]]:
+    """On arrival: a make scores and hands the ball over; a miss also hands it over (for now)."""
+    ball = state.ball
+    if not (isinstance(ball, BallShot) and state.tick >= ball.arrival_tick):
+        return state, []
+    if ball.made:
+        score = state.score.add(state.offense, ball.points)
+        result: Event = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)
+        state = replace(state, score=score)
+    else:
+        result = ShotMissed(state.tick, ball.shooter)
+    state = new_possession(state, state.offense.opponent)
+    return state, [result, PossessionStarted(state.tick, str(state.offense), state.possession)]
