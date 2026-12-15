@@ -5,7 +5,16 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from rogue_ball.sim.commands import Command, Cut, Drive, Pass, SetDefense, SetPressure, Shoot
+from rogue_ball.sim.commands import (
+    CallPlay,
+    Command,
+    Cut,
+    Drive,
+    Pass,
+    SetDefense,
+    SetPressure,
+    Shoot,
+)
 from rogue_ball.sim.defense import (
     apply_defense_call,
     apply_pressure_call,
@@ -17,6 +26,7 @@ from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.passing import launch_pass, resolve_flight
+from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.screens import update_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
 from rogue_ball.sim.state import GameState
@@ -38,7 +48,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), steals, passes and shots resolve,
+    defender), steals, passes and shots resolve, the called play takes its next step,
     defenders refresh what they see, screens set and catch defenders, defenders pick
     targets (a lane jumper chases), players move, players turn.
     """
@@ -60,6 +70,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_defense_call(state, cmd)
         elif isinstance(cmd, SetPressure):
             state, event = apply_pressure_call(state, cmd)
+        elif isinstance(cmd, CallPlay):
+            state, event = apply_play_call(state, cmd)
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
         events.append(event)
@@ -69,6 +81,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng)
     events.extend(shot_events)
+    state, play_events = advance_play(state, TICK_HZ)
+    events.extend(play_events)
     state = update_memory(state)
     state, screen_events = update_screens(state)
     events.extend(screen_events)

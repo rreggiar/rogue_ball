@@ -14,7 +14,7 @@ trigger = { screen_set = 5 }
 actions = [{ do = "use_screen", role = 1 }]
 
 [[steps]]
-trigger = { after = 0.4 }
+trigger = { after = 0.9 }
 actions = [
     { do = "roll", role = 5 },
     { do = "screen", role = 2, for = 5, side = "behind" },

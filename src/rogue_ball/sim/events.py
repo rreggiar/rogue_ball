@@ -52,6 +52,23 @@ class StealMissed(Event):
 
 
 @dataclass(frozen=True)
+class PlayCalled(Event):
+    team: str
+    play: str
+
+
+@dataclass(frozen=True)
+class PlayStepped(Event):
+    play: str
+    step: int  # 1-based
+
+
+@dataclass(frozen=True)
+class PlayEnded(Event):
+    play: str
+
+
+@dataclass(frozen=True)
 class ScreenSet(Event):
     screener: str
     screened_for: str

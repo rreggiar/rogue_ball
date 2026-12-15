@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from rogue_ball.sim.plays import Play
 from rogue_ball.sim.state import Pressure, Scheme, Team
 
 
@@ -49,3 +50,12 @@ class SetPressure(Command):
 
     team: Team
     pressure: Pressure
+
+
+@dataclass(frozen=True)
+class CallPlay(Command):
+    """The offense starts a play; it replaces any play in progress. Passing, shooting
+    and driving stay available throughout."""
+
+    team: Team
+    play: Play

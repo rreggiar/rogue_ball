@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from rogue_ball.court import Point
+from rogue_ball.sim.plays import Play
 
 
 class Team(StrEnum):
@@ -33,7 +34,8 @@ class Player:
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
     pressure_bias: float = 0.0  # defenders: own tendency to press (+) or help (-); profile placeholder
     screen_for: str | None = None  # offense: the teammate he is screening for
-    screen_side: int = 1  # +1 right / -1 left of the screened player, as he faces the rim
+    screen_side: str = "right"  # left / right of the screened player as he faces the rim,
+    # or behind: the rim side of the screened player's defender
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: str | None = None  # defense: the screener who already caught him this screen
@@ -135,6 +137,16 @@ class DefenseCalls:
 
 
 @dataclass(frozen=True)
+class RunningPlay:
+    """The offense's play in progress: `index` is the next step, `step_tick` when the
+    previous step fired (or the call)."""
+
+    play: Play
+    index: int
+    step_tick: int
+
+
+@dataclass(frozen=True)
 class GameState:
     tick: int
     players: tuple[Player, ...]
@@ -144,6 +156,7 @@ class GameState:
     score: Score = Score()
     possession: int = 1  # count of possessions so far, starting at 1
     calls: DefenseCalls = DefenseCalls()
+    play: RunningPlay | None = None
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

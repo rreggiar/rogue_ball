@@ -1,8 +1,8 @@
 """Screens: the first contact in the sim.
 
 A screener with `screen_for` heads for the spot SCREEN_OFFSET feet beside the defender of
-the teammate he screens for, on `screen_side` (+1 right / -1 left of that teammate as he
-faces the rim). On arrival the screen is set and the screener stands still. An opponent
+the teammate he screens for, on `screen_side` (left / right of that teammate as he faces
+the rim, or behind: the rim side of the defender). On arrival the screen is set and the screener stands still. An opponent
 who moves into a set screener (within CONTACT, moving toward him) is held: he cannot move for SCREEN_HOLD
 ticks if he saw the screener, BLINDSIDE_HOLD if he did not. Then he is past it: a screener
 catches each defender once per screen. The screener's own defender is never held.
@@ -37,8 +37,11 @@ def screen_spot(state: GameState, screener: Player) -> Point:
     screened = state.player(screener.screen_for)
     defender = guarding(state, screened)
     at = defender.position if defender is not None else screened.position
-    facing = screened.position.angle_to(state.basket)
-    side = facing - screener.screen_side * math.pi / 2  # right of his facing for side +1
+    if screener.screen_side == "behind":
+        side = at.angle_to(state.basket)
+    else:
+        sign = 1 if screener.screen_side == "right" else -1
+        side = screened.position.angle_to(state.basket) - sign * math.pi / 2
     return Point(at.x + SCREEN_OFFSET * math.cos(side), at.y + SCREEN_OFFSET * math.sin(side))
 
 
@@ -63,7 +66,8 @@ def update_screens(state: GameState) -> tuple[GameState, list[Event]]:
             continue
         spot = screen_spot(state, s)
         if s.position.distance_to(spot) <= SET_WITHIN:
-            players[s.id] = replace(s, screen_set=True, target=s.position)
+            players[s.id] = replace(s, screen_set=True, target=s.position,
+                                     velocity=Point(0.0, 0.0))
             events.append(ScreenSet(state.tick, s.id, s.screen_for))
         else:
             players[s.id] = replace(s, target=spot)

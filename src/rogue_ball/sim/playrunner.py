@@ -1,0 +1,92 @@
+"""Runs the offense's called play, one step at a time, by moving players.
+
+A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
+is set, `after` once enough seconds have passed since the step before. The play only moves
+players; every other command stays available while it runs. It ends after its last step,
+when another play is called, or with the possession (a new possession starts with none).
+"""
+
+import logging
+from dataclasses import replace
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import CallPlay
+from rogue_ball.sim.driving import CUT_STOP, drive_target
+from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded, PlayStepped
+from rogue_ball.sim.plays import PlayAction, Trigger
+from rogue_ball.sim.screens import end_screen
+from rogue_ball.sim.setup import spot_from_rim
+from rogue_ball.sim.state import GameState, RunningPlay
+
+log = logging.getLogger(__name__)
+
+PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
+
+
+def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
+    if cmd.team is not state.offense:
+        return state, CommandRejected(state.tick, repr(cmd), "only the offense calls plays")
+    for p in state.team(state.offense):
+        if p.screen_for is not None:
+            state = end_screen(state, p.id)
+    state = replace(state, play=RunningPlay(cmd.play, index=0, step_tick=state.tick))
+    return state, PlayCalled(state.tick, str(cmd.team), cmd.play.name)
+
+
+def _role_id(state: GameState, role: int) -> str:
+    return f"{state.offense}-{role}"
+
+
+def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz: int) -> bool:
+    if trigger.kind == "start":
+        return True
+    if trigger.kind == "screen_set":
+        return state.player(_role_id(state, trigger.by)).screen_set
+    return state.tick - running.step_tick >= round(trigger.seconds * tick_hz)
+
+
+def _set(state: GameState, pid: str, **changes) -> GameState:
+    return replace(state, players=tuple(replace(p, **changes) if p.id == pid else p
+                                        for p in state.players))
+
+
+def _apply(state: GameState, action: PlayAction) -> GameState:
+    pid = _role_id(state, action.role)
+    me = state.player(pid)
+    if action.do == "screen":
+        return _set(state, pid, screen_for=_role_id(state, action.screen_for),
+                    screen_side=action.side, screen_set=False, route=())
+    if action.do == "use_screen":
+        screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set]
+        if not screeners:
+            log.debug("%s has no set screen to use", pid)
+            return state
+        at = screeners[0].position
+        d = me.position.distance_to(at) or 1.0
+        past = Point(at.x + (at.x - me.position.x) / d * PAST_SCREEN,
+                     at.y + (at.y - me.position.y) / d * PAST_SCREEN)
+        return _set(state, pid, target=past, route=())
+    if me.screen_for is not None:
+        state = end_screen(state, pid)
+    if action.do == "roll":
+        return _set(state, pid, target=drive_target(me.position, state.basket, CUT_STOP),
+                    route=())
+    return _set(state, pid, target=spot_from_rim(state.basket, *action.to), route=())
+
+
+def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
+    """Fire the play's next step if its trigger holds (at most one step per tick)."""
+    running = state.play
+    if running is None:
+        return state, []
+    step = running.play.steps[running.index]
+    if not _triggered(state, running, step.trigger, tick_hz):
+        return state, []
+    for action in step.actions:
+        state = _apply(state, action)
+    events: list[Event] = [PlayStepped(state.tick, running.play.name, running.index + 1)]
+    if running.index + 1 == len(running.play.steps):
+        events.append(PlayEnded(state.tick, running.play.name))
+        return replace(state, play=None), events
+    return replace(state, play=replace(running, index=running.index + 1,
+                                       step_tick=state.tick)), events

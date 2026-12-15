@@ -25,7 +25,7 @@ def _run_until(state, rng, kind, ticks=200):
 
 def _ball_screen(state):
     """home-5 screens for the handler home-1, on his right."""
-    return _with(state, "home-5", screen_for="home-1", screen_side=1)
+    return _with(state, "home-5", screen_for="home-1", screen_side="right")
 
 
 def _use_screen(state):
