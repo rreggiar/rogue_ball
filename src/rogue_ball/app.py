@@ -8,7 +8,7 @@ from pathlib import Path
 import pygame
 
 from rogue_ball.clock import FixedStepClock
-from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
+from rogue_ball.input import DEFAULT_KEYMAP, Quit, TogglePause, action_to_command
 from rogue_ball.render.draw import draw_frame
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.autopilot import run_offense
@@ -55,13 +55,17 @@ def main(argv: list[str] | None = None) -> None:
         while running:
             elapsed = frame_clock.tick(FPS) / 1000.0
             for ev in pygame.event.get():
-                if ev.type == pygame.QUIT or (ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE):
+                if ev.type == pygame.QUIT:
                     running = False
-                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE:
+                if ev.type != pygame.KEYDOWN or pygame.key.name(ev.key) not in keymap:
+                    continue
+                action = keymap[pygame.key.name(ev.key)]
+                if isinstance(action, Quit):
+                    running = False
+                elif isinstance(action, TogglePause):
                     sim_clock.toggle_pause()
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
-                elif ev.type == pygame.KEYDOWN and pygame.key.name(ev.key) in keymap:
-                    action = keymap[pygame.key.name(ev.key)]
+                else:
                     cmd = action_to_command(state, action, USER_TEAM)
                     if cmd is None:
                         log.info("ignored %s at tick %d", action, state.tick)

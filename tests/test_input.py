@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from rogue_ball.input import DEFAULT_KEYMAP, PassTo, TakeShot, action_to_command
+from rogue_ball.input import DEFAULT_KEYMAP, PassTo, Quit, TakeShot, TogglePause, action_to_command
 from rogue_ball.sim.commands import Pass, Shoot
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Team
@@ -42,3 +42,10 @@ def test_s_shoots_only_with_our_ball():
     assert action_to_command(state, DEFAULT_KEYMAP["s"], Team.HOME) == Shoot("home-1")
     away_ball = replace(state, ball=BallHeld("away-1"))
     assert action_to_command(away_ball, TakeShot(), Team.HOME) is None
+
+
+def test_default_keymap_binds_every_action():
+    actions = set(DEFAULT_KEYMAP.values())
+    assert {PassTo(n) for n in range(1, 6)} | {TakeShot(), TogglePause(), Quit()} <= actions
+    assert DEFAULT_KEYMAP["space"] == TogglePause()
+    assert DEFAULT_KEYMAP["escape"] == Quit()

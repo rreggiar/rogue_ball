@@ -1,4 +1,7 @@
-"""Map key presses to sim commands through a rebindable keymap. Pure; no pygame.
+"""Map key presses to actions through a rebindable keymap. Pure; no pygame.
+
+Sim actions (`PassTo`, `TakeShot`) become sim commands via `action_to_command`;
+app actions (`TogglePause`, `Quit`) are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
 can later be loaded from a settings file without touching this module.
@@ -22,15 +25,29 @@ class TakeShot:
     """Input action: the ball-handler shoots."""
 
 
-Action = PassTo | TakeShot
+@dataclass(frozen=True)
+class TogglePause:
+    """App action: pause or resume the sim clock."""
+
+
+@dataclass(frozen=True)
+class Quit:
+    """App action: close the game."""
+
+
+SimAction = PassTo | TakeShot
+AppAction = TogglePause | Quit
+Action = SimAction | AppAction
 
 DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},
     "s": TakeShot(),
+    "space": TogglePause(),
+    "escape": Quit(),
 }
 
 
-def action_to_command(state: GameState, action: Action, user_team: Team) -> Command | None:
+def action_to_command(state: GameState, action: SimAction, user_team: Team) -> Command | None:
     """Turn an input action into a sim command, or None if it makes no sense right now."""
     if not isinstance(state.ball, BallHeld):
         return None
