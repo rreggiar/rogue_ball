@@ -332,3 +332,15 @@ def test_the_break_keys_set_the_call_and_the_panel_and_play_by_play_show_it():
     assert "break: full-court press" in labels
     (event,) = [e for e in result.events if e.kind == "BreakDefenseSet"]
     assert describe(event).endswith("home defense: get back")
+
+
+def test_motor_decides_how_hard_a_team_sprints_back():
+    def with_motor(state, motor):
+        return replace(state, players=tuple(
+            replace(p, profile=replace(p.profile, motor=motor)) if p.team is Team.HOME else p
+            for p in state.players))
+
+    lazy = _ticks_until_all_back(with_motor(breaking(BreakDefense.GET_BACK), 0.0))
+    average = _ticks_until_all_back(breaking(BreakDefense.GET_BACK))
+    hustle = _ticks_until_all_back(with_motor(breaking(BreakDefense.GET_BACK), 1.0))
+    assert hustle < average < lazy

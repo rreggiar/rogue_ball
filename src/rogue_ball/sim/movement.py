@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.breaks import PUSH_SPRINT, pushing
+from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.state import GameState, Player
 from rogue_ball.sim.transition import getting_back
 
@@ -81,7 +81,7 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen (or beaten on the ball) does not move; a pushing offense and
-    a defense getting back sprint; a contained handler slows (`onball`)."""
+    a defense getting back sprint (harder with more motor); a contained handler slows (`onball`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
     players = []
@@ -89,7 +89,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
         if p.held_until > state.tick:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
-        top = p.max_speed * (PUSH_SPRINT if p.team in sprint else 1.0)
+        top = p.max_speed * (sprint_multiple(p) if p.team in sprint else 1.0)
         if p.contained_until > state.tick:
             top = min(top, p.contain_pace)
         mover = replace(p, max_speed=top)

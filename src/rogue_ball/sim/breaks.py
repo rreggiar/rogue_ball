@@ -28,14 +28,21 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetPace
 from rogue_ball.sim.events import PaceSet
 from rogue_ball.sim.possession import in_frontcourt, spot_for
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.setup import BASKETS, spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Pace, Player, Team
 
 OUTLET_FROM_SIDELINE = 4.0  # feet in from the sideline
-PUSH_SPRINT = 1.25  # speed multiple of a pushing offense
+PUSH_SPRINT = 1.25  # speed multiple of an average player in a sprint (push, get back)
+SPRINT_MOTOR_K = 1.0  # the extra over a jog: 0.15 for no motor, 0.41 for the most
 CORNER_LANE = (22.0, 90.0)  # (feet from the rim, degrees), mirrored to the runner's side
 RIM_LANE = (4.0, 0.0)  # in front of the rim
 LEVEL_WITH_BALL = 3.0  # feet behind the ball an attacker still counts as in the break
+
+
+def sprint_multiple(player: Player) -> float:
+    """How much faster than his own pace a player runs in a sprint: effort, so motor."""
+    return 1.0 + (PUSH_SPRINT - 1.0) * tilt(player.profile.motor, SPRINT_MOTOR_K)
 
 
 def outlet_man(team: Team) -> str:

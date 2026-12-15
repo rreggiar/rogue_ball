@@ -15,7 +15,7 @@ takes an unguarded one, and the matchups made in transition are kept into the ha
 court; a zone keeps its spots and only uses the sprint back.
 
 The break defense call (`SetBreakDefense`) changes that. Normal is the above. Get back:
-the defense sprints (`PUSH_SPRINT`, as a pushing offense does) while in transition. Full-court
+the defense sprints (`sprint_multiple`, as a pushing offense does) while in transition. Full-court
 press: while the ball is held in the offense's backcourt, the defender nearest it picks it
 up there, goal side, instead of waiting at half court; and while the outlet is on, the
 defender nearest the outlet man fronts him on the ball side. The rest get back as normal,
