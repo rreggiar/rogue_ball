@@ -177,6 +177,20 @@ Each step is small, has a test that runs, and ends with a commit.
    | PL7 | AI: autopilot calls a random play on half its possessions; the coach calls a coverage. CLI reports pts/shot by coverage faced. | tests: seed-averaged PPP band and turnover bound still hold; plays appear in game logs |
    | PL8 | Visual check: high PnR vs drop and vs switch; Spain PnR. | screenshots + event log |
 6b. **Tuning pass (user's call, 2026-12-14):** after item 6, tune movement, behaviour and the options panel against play in the app before the player model.
+
+   User's direction (2026-12-14, after item 6): work on timing and player presence on the court; players differ in speed, height, weight, etc.
+
+   Detailed steps (`feature/tuning`). Body numbers are position placeholders; item 7 replaces them with sampled players.
+
+   | # | step | test / verification |
+   |---|---|---|
+   | TU1 | Bodies. `Body(height_in, weight_lb, wingspan_in)` on every `Player`; `max_speed`, `acceleration` and `turn_rate` come from a per-slot archetype (1 = small and quick ... 5 = tall, heavy, slow); defender *i* gets slot *i*'s body. Derived: `radius` (feet of court a body takes, grows with weight) and `reach` (standing reach from height and wingspan). Sprites drawn at their radius. | tests: slot 1 is the quickest and lightest, slot 5 the tallest, heaviest and slowest; radius and reach grow with weight and size |
+   | TU2 | Contact. After movement, any two players closer than the sum of their radii are pushed apart along the line between them, the lighter one moving more; the part of each one's velocity driving into the other is removed. | tests: no two players overlap after a step; the heavier player gives less ground; a driver straight into his set defender stalls instead of passing through |
+   | TU3 | Drives go around. A drive heads first for the defender's rim-side shoulder (the side he is less on), then the rim. Getting by is a race between the driver's speed and the defender's. | tests: a quick guard driving on a slow big reaches the rim; on an equal defender he is cut off (measured arrival distance) |
+   | TU4 | Contest by body. Contest distance is shortened by the defender's reach advantage over the shooter and lengthened for a defender trailing (behind the shooter, away from the rim). | tests: at the same distance a longer defender lowers the odds more; a trailing defender lowers them less than one in front |
+   | TU5 | Timing. New trigger `{screen_used = role}`: that role's set screen has been used once the screened player is no farther from the rim than the screener. The roll and Spain's pop use it in place of `after`. A catch ends a cutter's route (he stops where he caught it). | tests: the roll fires as the handler comes off, not on a clock; Spain still beats the plain PnR; a cutter who catches stays put |
+   | TU6 | Re-measure: coverage table (does hedge now trade handler room for roller room?), seed-averaged PPP and steals, pts/shot by coverage. Retune constants only where a band breaks. | CLI evidence in the log |
+   | TU7 | Visual check: guard vs big on a drive; high PnR vs hedge with bodies. | screenshots + event log |
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
 8. **Coach, playbook modifiers, team priorities.**
 9. **Roguelite meta-loop:** design deferred.
