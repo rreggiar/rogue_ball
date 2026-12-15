@@ -600,3 +600,17 @@ containment effect was a flat rule. The user's rules:
     | horns | 236 | 1.017 |
 
   - 389 tests pass, ruff clean.
+- 2026-12-15 — Call menus (`feature/call-menus`; user request).
+  - **Pause.** `/` and `a` pause the game while open. `clock.MenuPause` holds the clock; on close it restores the earlier state, so a game paused before the menu stays paused.
+  - **Nested alignment menu.** The first level lists the 13 sets without their left twins. A set that has a twin asks next "which side?": 1 / r / enter for right, 2 / l for left; backspace goes back.
+  - **Numbers.**
+    - Both menus number their rows 1-9 (`SHOWN` 5 → 9).
+    - Alignment: a digit always takes that row.
+    - Plays: a digit takes a row only before any letter. After letters it keeps its meaning, "top match, this slot screens", so `/ spa 5 2` still works.
+  - **Spec change.** The alignment-search tests expected names to include left twins and numbers to do nothing; both changed by design.
+  - **Checked in the real app** (`app.main` headless with scripted key events, `menus/drive_app.py`).
+    - `a 9 2` set "mid screen left"; `/ 1 5` called the high pick and roll with the 5.
+    - The tick stood still while each menu was open (tick 22 → 23 over 2 s open).
+    - The panels render numbered and marked PAUSED.
+  - **Gap.** Only the first 9 sets are numbered: one three one, overload, horns and box need a letter first.
+  - 395 tests pass, ruff clean.
