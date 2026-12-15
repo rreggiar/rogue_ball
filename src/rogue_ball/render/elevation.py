@@ -2,10 +2,14 @@
 
 The sim moves the ball along the floor; the renderer lifts it: a shot arcs from the
 release up over the rim and drops into it, a miss falls off the rim to where it lands,
-and a pass travels at chest height.
+a pass travels at chest height. A make drops through the net, stretching it, and bounces
+under the rim until the inbounder picks it up and carries it at chest height.
 """
 
-from rogue_ball.sim.state import BallInFlight, BallLoose, BallShot, GameState
+import math
+
+from rogue_ball.court import Point
+from rogue_ball.sim.state import BallDead, BallInFlight, BallLoose, BallOut, BallShot, GameState
 
 RIM_HEIGHT = 10.0  # feet
 RELEASE_HEIGHT = 8.0  # feet: where a jump shot leaves the hand
@@ -13,6 +17,9 @@ ARC_PER_FOOT = 0.3  # feet of arc above the straight line, per foot of shot dist
 MIN_ARC = 3.0  # feet: even a lay-up goes up and in
 PASS_HEIGHT = 4.0  # feet
 CAROM_BOUNCE = 2.0  # feet of extra rise as a miss comes off the rim
+BOUNCE_KEEP = 0.55  # share of its speed a dropped ball keeps on each bounce
+BOUNCES = 3  # then it lies still
+SWISH_SPAN = 0.8  # the net stretches and springs back over this share of the drop
 
 
 def _progress(state: GameState) -> float:
@@ -31,6 +38,39 @@ def ball_height(state: GameState) -> float:
     if isinstance(ball, BallLoose):
         f = _progress(state)
         return RIM_HEIGHT * (1 - f) + 4 * CAROM_BOUNCE * f * (1 - f)
-    if isinstance(ball, BallInFlight):
+    if isinstance(ball, BallInFlight | BallOut):
         return PASS_HEIGHT
+    if isinstance(ball, BallDead):
+        return _dropped_height(state, ball)
     return 0.0
+
+
+def _falls(state: GameState, ball: BallDead) -> float:
+    """Time since the make, in units of the drop from the rim to the floor."""
+    return (state.tick - ball.launch_tick) / max(1, ball.arrival_tick - ball.launch_tick)
+
+
+def _dropped_height(state: GameState, ball: BallDead) -> float:
+    """Falling from rest at the rim, then bounces that keep BOUNCE_KEEP of the speed: a
+    bounce at e times the landing speed rises e^2 of the drop and lasts 2e drops."""
+    u = _falls(state, ball)
+    if u <= 1.0:
+        return RIM_HEIGHT * (1.0 - u * u)
+    u -= 1.0
+    keep = 1.0
+    for _ in range(BOUNCES):
+        keep *= BOUNCE_KEEP
+        if u < 2 * keep:
+            s = u / (2 * keep)
+            return RIM_HEIGHT * keep * keep * 4 * s * (1 - s)
+        u -= 2 * keep
+    return 0.0
+
+
+def net_stretch(state: GameState, rim: Point) -> float:
+    """0..1: how far the net at `rim` is pulled down by a make dropping through it."""
+    ball = state.ball
+    if not (isinstance(ball, BallDead) and ball.start == rim):
+        return 0.0
+    u = _falls(state, ball)
+    return math.sin(math.pi * u / SWISH_SPAN) if 0.0 < u < SWISH_SPAN else 0.0

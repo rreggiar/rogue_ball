@@ -10,7 +10,7 @@ import pygame
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.options import Option
-from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
+from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team, ball_position
@@ -42,6 +42,8 @@ BOARD_BOTTOM, BOARD_TOP = 9.5, 13.0
 STANCHION_BEHIND = 3.0  # stanchion base behind the baseline
 ARM_HEIGHT = 12.5
 NET_DROP = 1.5
+NET_PULL = 0.6  # extra drop of the net, as a share of NET_DROP, at full stretch
+NET_SQUEEZE = 0.25  # the net's bottom narrows by this share of the rim radius
 
 LINE_HEIGHT = 20
 OPTIONS_TOP_LEFT = (12, 470)  # below the court's left edge
@@ -103,8 +105,9 @@ def _hoop_base(rim: Point) -> Point:
     return Point(rim.x - (court.RIM_FROM_BASELINE + STANCHION_BEHIND) * _toward(rim), rim.y)
 
 
-def _draw_hoop(surface, proj: IsoProjection, rim: Point) -> None:
-    """Stanchion, backboard, rim and net, raised to their real heights."""
+def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0) -> None:
+    """Stanchion, backboard, rim and net, raised to their real heights. `stretch` (0..1)
+    pulls the net down and in as a make drops through it."""
     toward = _toward(rim)
     board_x = rim.x - BOARD_BEHIND_RIM * toward
     base = _hoop_base(rim)
@@ -128,10 +131,11 @@ def _draw_hoop(surface, proj: IsoProjection, rim: Point) -> None:
     pygame.draw.line(surface, RIM, proj.to_screen(Point(board_x, rim.y), RIM_HEIGHT),
                      proj.to_screen(Point(rim.x - RIM_RADIUS * toward, rim.y), RIM_HEIGHT), 2)
     ring = _arc(rim, RIM_RADIUS, 0, 2 * math.pi, 16)
-    bottom = _arc(rim, RIM_RADIUS * 0.6, 0, 2 * math.pi, 16)
+    bottom = _arc(rim, RIM_RADIUS * (0.6 - NET_SQUEEZE * stretch), 0, 2 * math.pi, 16)
+    drop = NET_DROP * (1.0 + NET_PULL * stretch)
     for top_p, low_p in zip(ring[::2], bottom[::2], strict=True):
         pygame.draw.line(surface, LINE, proj.to_screen(top_p, RIM_HEIGHT),
-                         proj.to_screen(low_p, RIM_HEIGHT - NET_DROP), 1)
+                         proj.to_screen(low_p, RIM_HEIGHT - drop), 1)
     pygame.draw.lines(surface, RIM, True, [proj.to_screen(p, RIM_HEIGHT) for p in ring], 3)
 
 
@@ -220,7 +224,8 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     # (depth, draw): farther things (smaller screen y of their floor point) first
     items = [(proj.to_screen(_player_pos(p, c, alpha))[1],
               partial(_draw_player, surface, proj, p, c, alpha, c.id == holder)) for p, c in pairs]
-    items += [(proj.to_screen(_hoop_base(rim))[1], partial(_draw_hoop, surface, proj, rim))
+    items += [(proj.to_screen(_hoop_base(rim))[1],
+               partial(_draw_hoop, surface, proj, rim, net_stretch(cur, rim)))
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
     if holder is None:
         floor = _lerp(ball_position(prev), ball_position(cur), alpha)
