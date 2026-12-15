@@ -87,6 +87,20 @@ def test_pass_mid_play_is_accepted_and_the_play_goes_on():
     assert "PlayEnded" in [e.kind for e in events]
 
 
+@pytest.mark.parametrize("to", ["home-2", "home-5"])
+def test_after_passing_out_the_original_handler_still_uses_the_screen(to):
+    """The cast holds: the pass does not recast role 1, so the screen is set for the
+    passer, he comes off it without the ball, and the play runs to its end."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 5, [CallPlay(Team.HOME, HIGH)])
+    state, events = _run(state, rng, 100, [Pass("home-1", to)])
+    (screen,) = [e for e in events if e.kind == "ScreenSet"]
+    assert screen.screened_for == "home-1"
+    assert [e.step for e in events if e.kind == "PlayStepped"] == [2, 3]
+    assert "PlayEnded" in [e.kind for e in events]
+    assert not isinstance(state.ball, BallHeld) or state.ball.holder != "home-1"
+
+
 def test_defense_cannot_call_a_play():
     (event,) = step(five_out_vs_man(), [CallPlay(Team.AWAY, HIGH)], random.Random(0)).events
     assert event.kind == "CommandRejected" and "only the offense" in event.reason
