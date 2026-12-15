@@ -261,7 +261,7 @@ A break stays decisions-only. The outlet and the throw-ahead are passes. Push or
 | B5 | Measure (folds in CP7). Over many seeds, compare PPP in transition vs the half court and pushed vs pulled. Also: pace (possessions per 10 min), offensive rebound %, and the corner-three lead from the CP5 follow-up. Retune only where a band breaks. | CLI evidence in the log |
 | B6 | Visual check: an outlet and a push into a 3-on-2, and a drag screen. | screenshots + event log |
 
-#### Player profiles, pulled forward from item 7 (user's direction, 2026-12-15) — approved, P1–P4 done (`feature/player-profiles`)
+#### Player profiles, pulled forward from item 7 (user's direction, 2026-12-15) — approved, P1–P5 done (`feature/player-profiles`, `feature/sampled-ratings`, `feature/profile-mechanics`)
 
 Why now: the on-ball duel (press counter) showed a mismatch disappearing because the
 containment effect was a flat rule. The user's rules:
@@ -505,3 +505,27 @@ containment effect was a flat rule. The user's rules:
     - app, seed 3: the panel shows "drive at 1: beat 6%, strip 1%";
     - CLI, seed 3 / roster 3: 54 possessions, 10 beaten on ball.
   - 352 tests pass.
+- 2026-12-15 — P5: the mechanic map wired to profiles (`feature/profile-mechanics`), one commit per mechanic. Each has a unit test that moves the odds the expected way.
+  - **Lanes:** awareness sets reaction time (6 ticks at average, about 4–10 across the range); steal = 0.3 × edge(hands, passing) × wingspan ratio².
+  - **Screens:** hold = seen or blindside base × screener weight / defender weight × edge(screening, awareness).
+    - **Spec change:** two tests asserted the bare base hold. A 5 screening a 1, and a 2 back-screening a 5, now hold for the base × the weight ratio. The tests assert that exactly.
+  - **Vision:** glance after 15 ticks at average, scaled by awareness. Back-cut gap: awareness 0 → 9.41 ft, 0.5 → 9.34 ft, 1 → 8.64 ft. Most of the gap opens before any glance.
+  - **Shots:** open rate × tilt(zone skill: k 0.6 for jumpers, 0.4 at the rim); the contest cost is scaled by composure; capped at 0.95.
+  - **Rebounds:** weight × body weight / average × tilt(rebounding) × tilt(motor, 0.5).
+  - **Sprint (push, get back):** the extra over a jog, 0.25 at average, is scaled by motor.
+  - **Pass speed:** 35 ft/s × tilt(passing, 0.3).
+  - No seeded test shifted apart from the two screen holds.
+  - **Evidence:** 10-minute autopilot games, seeds 0–99 (`profiles/rated_games.py`, `profiles/shots_by_skill.py`).
+    - Average rosters: PPP 0.970 (sd 0.249), TOV/poss 0.089. Sampled rosters: PPP 0.991 (sd 0.254), TOV/poss 0.096.
+    - Team rating gap vs PPP: r = 0.05 (n = 200 team-games). With independent draws, a team's mean rating varies by about 0.04, worth about 0.02 PPP against 0.25 of game noise.
+    - At the shot level the mechanics carry through:
+
+      | shooter's three rating (tercile mean) | 0.35 | 0.51 | 0.66 |
+      |---|---|---|---|
+      | three-point make rate | 30.4% | 32.5% | 38.0% |
+
+      Inside shots: 39.4%, 41.4%, 41.4% (about 400 shots per tercile).
+  - **Watch:**
+    - Team identity needs correlated ratings (item 7), not independent draws.
+    - The autopilot ignores ratings when choosing who shoots; the AI step should use them.
+    - Discipline does not yet drive lane jumps.

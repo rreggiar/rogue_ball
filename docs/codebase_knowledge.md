@@ -68,10 +68,22 @@ Raw stats are *outcomes* of skill × role × team context. The sim needs *skill*
 - Physical traits stay on `Player` in real units: body, `max_speed`, `acceleration`, `turn_rate`.
 - `edge(a, b, k) = exp(k·(a−b))` gives the multiplier for one player against another; `tilt(r, k)` gives it against the league. At even ratings each mechanic returns exactly its base constant.
 - **Rule (user):** calls set how often a contest happens (incidence); profiles set who wins it (odds); mismatches show up through odds, never through special-case rules.
-- In use so far:
-  - `discipline` sets defender pressure (it replaced `pressure_bias`);
-  - the on-ball duel (`sim/onball.py`) uses handle, on_ball_d, hands, composure, discipline, motor, awareness, wingspan and burst.
-- The other mechanics (lanes, screens, vision, shots, rebounds, get back) are still on constants. Working plan P5+ wires them one at a time.
+- Where each rating is used (k is the multiplier's exponent; the exact use is in each module's docstring):
+
+  | mechanic | module | inputs |
+  |---|---|---|
+  | pressure | defense | discipline |
+  | on-ball duel | onball | handle, on_ball_d, hands, composure, discipline, motor, awareness, wingspan, burst |
+  | lane read / steal | lanes | awareness (reaction); hands vs passing, wingspan |
+  | pass speed | passing | passing |
+  | screen hold | screens | weight ratio, screening vs awareness |
+  | glance for his man | vision | awareness |
+  | shot make | shooting | three / mid / finishing by zone; composure on contested shots |
+  | rebound | rebounding | body weight, rebounding, motor |
+  | sprint (push, get back) | breaks | motor |
+
+- Rosters: `setup.with_sampled_profiles(state, rng)` draws every rating independently from N(0.5, 0.15). The app does this by default; the CLI only with `--roster-seed`.
+- Not yet used: discipline in lane jumps.
 
 ### 3.6 plays (X's and O's)
 No open, machine-readable playbook dataset exists (searched 2026-12-14). Plays are coaching knowledge published as diagrams. Plan: **author our own play definitions as data** — roles (1–5), starting spots in court feet, ordered actions (screen, cut, pass, handoff, roll/pop) with triggers — using public diagrams as *reference only* (don't copy diagram art). Starter list: high PnR, Spain PnR, horns (+ horns stagger/flare), stagger/floppy, Chicago (pin-down → DHO), elevator, box/BLOB later.
