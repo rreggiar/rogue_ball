@@ -8,7 +8,8 @@ A play only moves players. Passing, shooting and driving stay the caller's decis
     trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 } or { after = 0.4 }
     actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
 
-Roles are slots 1-5. Spots are [feet from the rim, degrees] (0 = toward half court,
+Roles are 1-5: role 1 is whoever has the ball when the play is called, the rest are slots
+(the runner swaps the handler's slot with role 1; see `playrunner.cast`). Spots are [feet from the rim, degrees] (0 = toward half court,
 +90 = one sideline), the same polar spots the formations use, so a play runs at either end.
 
 Actions:

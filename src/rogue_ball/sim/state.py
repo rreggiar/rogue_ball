@@ -192,11 +192,12 @@ class DefenseCalls:
 @dataclass(frozen=True)
 class RunningPlay:
     """The offense's play in progress: `index` is the next step, `step_tick` when the
-    previous step fired (or the call)."""
+    previous step fired (or the call). `cast[r - 1]` is the player in play role r."""
 
     play: Play
     index: int
     step_tick: int
+    cast: tuple[str, ...]
 
 
 @dataclass(frozen=True)

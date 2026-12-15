@@ -1,5 +1,10 @@
 """Runs the offense's called play, one step at a time, by moving players.
 
+Roles are cast when the play is called: role 1 is the ball handler (the receiver if a
+pass is in the air), and whoever's slot he leaves takes his role; everyone else plays his
+own slot. So a pick and roll always screens for the man with the ball. The cast holds
+until the play ends.
+
 A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
 is set, `screen_used` once the player he screens for has come level with him (no farther
 from the rim), `after` once enough seconds have passed since the step before. A step whose
@@ -18,7 +23,7 @@ from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded,
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.screens import end_screen
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.state import GameState, Player, RunningPlay
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, RunningPlay
 
 log = logging.getLogger(__name__)
 
@@ -31,12 +36,25 @@ def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
     for p in state.team(state.offense):
         if p.screen_for is not None:
             state = end_screen(state, p.id)
-    state = replace(state, play=RunningPlay(cmd.play, index=0, step_tick=state.tick))
-    return state, PlayCalled(state.tick, str(cmd.team), cmd.play.name)
+    running = RunningPlay(cmd.play, index=0, step_tick=state.tick, cast=cast(state))
+    log.debug("%s cast %s", cmd.play.name, running.cast)
+    return replace(state, play=running), PlayCalled(state.tick, str(cmd.team), cmd.play.name)
+
+
+def cast(state: GameState) -> tuple[str, ...]:
+    """Player ids for roles 1-5: the handler is role 1 and swaps roles with slot 1."""
+    ids = [f"{state.offense}-{slot}" for slot in range(1, 6)]
+    ball = state.ball
+    handler = (ball.holder if isinstance(ball, BallHeld)
+               else ball.receiver if isinstance(ball, BallInFlight) else None)
+    if handler in ids:
+        i = ids.index(handler)
+        ids[0], ids[i] = ids[i], ids[0]
+    return tuple(ids)
 
 
 def _role_id(state: GameState, role: int) -> str:
-    return f"{state.offense}-{role}"
+    return state.play.cast[role - 1]
 
 
 def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz: int) -> bool:

@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -7,7 +8,7 @@ from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.screens import BLINDSIDE_HOLD
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Coverage, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
 
 BOOK = load_playbook()
@@ -141,3 +142,31 @@ def test_a_switching_defense_switches_the_back_screen_too():
 def test_drop_big_meets_the_roll_instead_of_stepping_up_to_it():
     lead, _ = _roller_lead(HIGH, Coverage.DROP)
     assert lead < 3.0
+
+
+def _holding(state, pid):
+    return replace(state, ball=BallHeld(pid))
+
+
+def test_the_pick_is_set_for_whoever_has_the_ball():
+    state, rng = _holding(five_out_vs_man(), "home-3"), random.Random(0)
+    state, _ = _run(state, rng, 1, [CallPlay(Team.HOME, HIGH)])
+    assert state.player("home-5").screen_for == "home-3"
+    _, events = _run(state, rng, 80)
+    caught = [(e.defender, e.screener) for e in events if e.kind == "Screened"]
+    assert caught[:1] == [("away-3", "home-5")]
+
+
+def test_when_the_big_has_the_ball_the_one_screens_for_him():
+    state = _holding(five_out_vs_man(), "home-5")
+    state, _ = _run(state, random.Random(0), 1, [CallPlay(Team.HOME, HIGH)])
+    assert state.play.cast == ("home-5", "home-2", "home-3", "home-4", "home-1")
+    assert state.player("home-1").screen_for == "home-5"
+
+
+def test_a_pass_in_the_air_casts_its_receiver_as_the_handler():
+    state = five_out_vs_man()
+    state, _ = _run(state, random.Random(0), 1,
+                    [Pass("home-1", "home-2"), CallPlay(Team.HOME, HIGH)])
+    assert state.play.cast[0] == "home-2"
+    assert state.player("home-5").screen_for == "home-2"
