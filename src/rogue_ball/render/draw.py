@@ -123,6 +123,8 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         bx, by = proj.to_screen(ball)
         pygame.draw.circle(surface, BALL, (bx, by), BALL_RADIUS_FT * proj.scale)
         pygame.draw.circle(surface, BALL_OUTLINE, (bx, by), BALL_RADIUS_FT * proj.scale, 1)
+    hint = font.render("SPACE pause   1-5 pass to teammate   ESC quit", True, TEXT)
+    surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
     if paused:
         text = font.render("PAUSED", True, TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))

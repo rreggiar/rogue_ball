@@ -1,0 +1,37 @@
+import random
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.input import DEFAULT_KEYMAP, PassTo, action_to_command
+from rogue_ball.sim.commands import Pass
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.step import step
+
+
+@pytest.mark.parametrize("key, receiver", [("2", "home-2"), ("3", "home-3"), ("5", "home-5")])
+def test_number_key_passes_to_that_teammate(key, receiver):
+    state = five_out_vs_man()
+    assert action_to_command(state, DEFAULT_KEYMAP[key], Team.HOME) == Pass("home-1", receiver)
+
+
+def test_keymap_is_rebindable():
+    keymap = {**DEFAULT_KEYMAP, "q": PassTo(4)}
+    assert action_to_command(five_out_vs_man(), keymap["q"], Team.HOME) == Pass("home-1", "home-4")
+
+
+def test_pass_ignored_to_self_or_when_not_our_ball():
+    state = five_out_vs_man()
+    assert action_to_command(state, PassTo(1), Team.HOME) is None
+    away_ball = replace(state, ball=BallHeld("away-1"))
+    assert action_to_command(away_ball, PassTo(2), Team.HOME) is None
+    in_flight = step(state, [Pass("home-1", "home-2")], random.Random(0)).state
+    assert action_to_command(in_flight, PassTo(3), Team.HOME) is None
+
+
+def test_produced_pass_is_accepted_by_sim():
+    state = five_out_vs_man()
+    cmd = action_to_command(state, DEFAULT_KEYMAP["4"], Team.HOME)
+    (event,) = step(state, [cmd], random.Random(0)).events
+    assert event.kind == "PassStarted"

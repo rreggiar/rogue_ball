@@ -8,15 +8,18 @@ from pathlib import Path
 import pygame
 
 from rogue_ball.clock import FixedStepClock
+from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
 from rogue_ball.render.draw import draw_frame
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import Team
 from rogue_ball.sim.step import DT, step
 
 WINDOW = (1280, 720)
 FPS = 60
+USER_TEAM = Team.HOME
 
 log = logging.getLogger("rogue_ball.app")
 
@@ -40,6 +43,7 @@ def main(argv: list[str] | None = None) -> None:
     rng = random.Random(args.seed)
     state = prev = five_out_vs_man()
     pending: list[Command] = []
+    keymap = DEFAULT_KEYMAP
     args.log.parent.mkdir(parents=True, exist_ok=True)
     log.info("seed=%d event log -> %s", args.seed, args.log)
 
@@ -55,6 +59,14 @@ def main(argv: list[str] | None = None) -> None:
                 elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_SPACE:
                     sim_clock.toggle_pause()
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
+                elif ev.type == pygame.KEYDOWN and pygame.key.name(ev.key) in keymap:
+                    action = keymap[pygame.key.name(ev.key)]
+                    cmd = action_to_command(state, action, USER_TEAM)
+                    if cmd is None:
+                        log.info("ignored %s at tick %d", action, state.tick)
+                    else:
+                        pending.append(cmd)
+                        log.info("queued %s for tick %d", cmd, state.tick + 1)
 
             for _ in range(sim_clock.advance(elapsed)):
                 prev = state
