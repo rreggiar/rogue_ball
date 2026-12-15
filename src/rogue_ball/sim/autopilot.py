@@ -27,10 +27,20 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
-from rogue_ball.sim.state import BallHeld, Coverage, GameState, Glass, Pressure, Scheme, Team
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallOut,
+    Coverage,
+    GameState,
+    Glass,
+    Pressure,
+    Scheme,
+    Team,
+)
 from rogue_ball.sim.step import TICK_HZ
 
 DECISION_EVERY = 30  # ticks
@@ -41,7 +51,12 @@ OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
                 every: int = DECISION_EVERY, shoot_chance: float = SHOOT_CHANCE) -> list[Command]:
-    if state.offense is not team or not isinstance(state.ball, BallHeld):
+    if state.offense is not team:
+        return []
+    if isinstance(state.ball, BallOut):
+        throw = autopilot_throw(state, TICK_HZ)
+        return [] if throw is None else [throw]
+    if not isinstance(state.ball, BallHeld):
         return []
     holder = state.player(state.ball.holder)
     outlet = _outlet(state, holder.id)

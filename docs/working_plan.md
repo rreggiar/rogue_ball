@@ -43,7 +43,7 @@ src/rogue_ball/
     glass.py      crash or get back: crashers in, safeties back on the release
     transition.py transition defense: sprint back, protect the rim, stop the ball, match up (cross-matches); break call (`SetBreakDefense`): get back sprints, press picks up the ball goal side and fronts the outlet
     onball.py     on-ball duel: contain / strip / beaten; calls set incidence, profiles set odds and the contain pace
-    inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`, key i) steps out; the throw-in is a pass (number keys, or the default to the open receiver); five-second count (`FiveSeconds`)
+    inbound.py    after a make: dead ball through the net, chosen inbounder (`SetInbounder`, key i) steps out; the throw-in is a pass (number keys, or the autopilot's `autopilot_throw` via `run_offense`; the sim never throws on its own); five-second count (`FiveSeconds`)
     alignments.py offensive alignments: 12 basic sets (hooptactics) as polar spots per slot; five out is the default
     breaks.py     getting the ball up after a change of hands: the 1's outlet run (`outlet_targets`), pace call (`SetPace` push/pull; push sprints and fills lanes, `fill_lanes`), numbers read (`numbers`)
     possession.py change possession in place (no teleport), alignment spot per slot (`spot_for`), `SetAlignment`, frontcourt / settled; starts transition
@@ -559,3 +559,9 @@ containment effect was a flat rule. The user's rules:
   - `cli.simulate_many` runs seeds in parallel; a new test checks it is byte-identical to `simulate`.
   - The 10-minute-games and glass tests run their seeds in a process pool. Their assertions are unchanged.
   - Wall time: full suite 87 s → 27 s; inner loop 2 s.
+- 2026-12-15 — Bug: the user could not throw it in (`bug/user-throw-in`; user report).
+  - **Cause.** The throw-in decision ran inside `step()` (`resolve_inbound`), so it threw for the user's team too. I had not checked the user's path.
+  - **Fix.** The decision moved to the autopilot: `inbound.autopilot_throw`, called from `run_offense` for its team. `resolve_inbound` only picks up the ball and calls five seconds.
+  - **Spec change.** Four inbound tests asserted that the sim throws by itself. They now assert the autopilot's choice, and a new test asserts the sim alone never throws (it reaches five seconds). Two game-loop tests now supply the throw: the shooting test's `run_shot` (it hung without one) and the transition rush test's scripted user.
+  - **Checked on the app path** (`inbounds/user_path.py`): opponent on autopilot, home commands only from `action_to_command`. Home's inbounder held the ball 2.05 s until key 1 threw it to the 1. `rogue-ball` starts and runs.
+  - 370 tests pass.

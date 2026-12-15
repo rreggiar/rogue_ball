@@ -6,12 +6,14 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Drive, Pass, SetInbounder, Shoot
 from rogue_ball.sim.events import CommandRejected, FiveSeconds, Inbounded, PassCaught
 from rogue_ball.sim.inbound import (
     COUNT_SECONDS,
     FORCE_SECONDS,
     REACH_SECONDS,
+    autopilot_throw,
     dead_ball,
     inbound_targets,
     meet_spot,
@@ -69,11 +71,24 @@ def test_the_point_guard_comes_back_to_meet_the_ball():
     assert state.player("away-4").target == state.ball.end
 
 
-def test_the_inbounder_steps_out_and_throws_it_in_to_the_point_guard():
+def test_the_sim_never_throws_it_in_for_him():
+    """Nobody decides for the inbounder (the user's case): he goes out, holds it, and the
+    count runs out."""
+    state, rng, events = made_basket(), random.Random(0), []
+    for _ in range(8 * TICK_HZ):
+        result = step(state, [], rng)
+        state, events = result.state, [*events, *result.events]
+        if any(isinstance(e, FiveSeconds) for e in result.events):
+            break
+    assert not any(isinstance(e, Inbounded) for e in events)
+    assert any(isinstance(e, FiveSeconds) and e.inbounder == "away-4" for e in events)
+
+
+def test_the_autopilot_inbounder_steps_out_and_throws_it_in_to_the_point_guard():
     state, rng, thrown_from = made_basket(), random.Random(0), None
     for _ in range(8 * TICK_HZ):
         prev = state
-        result = step(state, [], rng)
+        result = step(state, run_offense(state, rng, Team.AWAY), rng)
         state = result.state
         if any(isinstance(e, Inbounded) for e in result.events):
             thrown_from = prev.player("away-4").position
@@ -136,24 +151,21 @@ def test_once_out_the_inbounder_can_throw_it_to_anyone():
     assert isinstance(result.state.ball, BallInFlight) and result.state.ball.receiver == "away-3"
 
 
-def test_left_alone_he_waits_for_the_receiver_to_reach_his_spot():
-    waiting, _ = resolve_inbound(out_of_bounds(), TICK_HZ)
+def test_the_autopilot_waits_for_the_receiver_to_reach_his_spot():
+    assert autopilot_throw(out_of_bounds(), TICK_HZ) is None
     state = out_of_bounds(receiver_at=meet_spot(made_basket().ball.spot))
-    thrown, events = resolve_inbound(state, TICK_HZ)
-    assert isinstance(waiting.ball, BallOut)
-    assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver == "away-1"
-    assert any(isinstance(e, Inbounded) for e in events)
+    assert autopilot_throw(state, TICK_HZ) == Pass("away-4", "away-1")
 
 
-def test_left_alone_he_throws_away_from_a_defender_in_the_receivers_lane():
+def test_the_autopilot_throws_away_from_a_defender_in_the_receivers_lane():
     meet = meet_spot(made_basket().ball.spot)
     spot = made_basket().ball.spot
     in_lane = Point((spot.x + meet.x) / 2, (spot.y + meet.y) / 2)
     state = out_of_bounds(receiver_at=meet, extra={"home-1": in_lane})
     assert lane_risk(state, "away-4", "away-1", TICK_HZ) is not None
-    thrown, _ = resolve_inbound(state, TICK_HZ)
-    assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver != "away-1"
-    assert lane_risk(state, "away-4", thrown.ball.receiver, TICK_HZ) is None
+    throw = autopilot_throw(state, TICK_HZ)
+    assert throw is not None and throw.receiver != "away-1"
+    assert lane_risk(state, "away-4", throw.receiver, TICK_HZ) is None
 
 
 def covered(after_seconds):
@@ -172,18 +184,16 @@ def covered(after_seconds):
     return replace(state, players=players, ball=replace(state.ball, since=since))
 
 
-def test_with_everyone_covered_he_holds_the_ball():
+def test_with_everyone_covered_the_autopilot_holds_the_ball():
     state = covered(after_seconds=1.0)
     assert all(lane_risk(state, "away-4", m.id, TICK_HZ) is not None
                for m in state.team(Team.AWAY) if m.id != "away-4")
-    held, events = resolve_inbound(state, TICK_HZ)
-    assert isinstance(held.ball, BallOut) and events == []
+    assert autopilot_throw(state, TICK_HZ) is None
 
 
-def test_at_the_force_count_he_throws_to_the_receiver_anyway():
-    thrown, events = resolve_inbound(covered(after_seconds=FORCE_SECONDS), TICK_HZ)
-    assert isinstance(thrown.ball, BallInFlight) and thrown.ball.receiver == "away-1"
-    assert any(isinstance(e, Inbounded) for e in events)
+def test_at_the_force_count_the_autopilot_throws_to_the_receiver_anyway():
+    throw = autopilot_throw(covered(after_seconds=FORCE_SECONDS), TICK_HZ)
+    assert throw == Pass("away-4", "away-1")
 
 
 def test_five_seconds_turns_it_over_at_the_same_spot():

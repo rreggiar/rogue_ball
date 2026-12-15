@@ -16,10 +16,11 @@ from rogue_ball.sim.events import (
     ShotMissed,
     ShotTaken,
 )
+from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import contest_distance, shot_odds, zone_of
-from rogue_ball.sim.state import BallHeld, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.state import BallHeld, BallOut, Team
+from rogue_ball.sim.step import TICK_HZ, step
 
 
 def move(state, pid, pos=None, heading=None):
@@ -69,8 +70,11 @@ def run_shot(seed, shooter="home-1", state=None):
     result = step(state, [Shoot(shooter)], rng)
     events.extend(result.events)
     state = result.state
-    while not isinstance(state.ball, BallHeld):  # the shot, then a loose or dead ball
-        result = step(state, [], rng)
+    for _ in range(20 * TICK_HZ):  # the shot, then a loose or dead ball and the throw-in
+        if isinstance(state.ball, BallHeld):
+            break
+        throw = autopilot_throw(state, TICK_HZ) if isinstance(state.ball, BallOut) else None
+        result = step(state, [throw] if throw else [], rng)
         events.extend(result.events)
         state = result.state
     return state, events

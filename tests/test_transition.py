@@ -9,10 +9,11 @@ from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.commands import Drive, Shoot
 from rogue_ball.sim.defense import update_defense_targets, zone_2_3_targets
+from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, DefenseCalls, Scheme, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.state import BallHeld, BallOut, DefenseCalls, Scheme, Team
+from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.transition import PICKUP_DEPTH, get_back, protect_spot
 
 RIM = court.RIGHT_RIM  # away attacks it after the change; home defends it
@@ -105,6 +106,9 @@ def test_a_rush_after_a_change_of_possession_meets_a_contest():
         for _ in range(5 * 60 * 20):
             cmds = [c for co in coaches for c in co.call(state, rng)]
             cmds += run_offense(state, rng, Team.AWAY)
+            if state.offense is Team.HOME and isinstance(state.ball, BallOut):
+                throw = autopilot_throw(state, TICK_HZ)  # the scripted user throws it in
+                cmds += [throw] if throw else []
             if state.offense is Team.HOME and isinstance(state.ball, BallHeld):
                 holder = state.player(state.ball.holder)
                 if holder.position.distance_to(state.basket) < 5:

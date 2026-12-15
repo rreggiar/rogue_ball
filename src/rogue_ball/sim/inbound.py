@@ -6,11 +6,12 @@ nearest the rim other than the point guard, and the point guard receives (the 2 
 inbounds). The inbounder takes the ball as soon as it is in reach, out of the net if he is
 under it (BallOut), and steps out behind the baseline beside the lane while the receiver
 comes back toward the ball to meet it. Once he is out he can throw it in to any teammate (a
-`Pass`: the throw-in is a pass, and a defender may read it). Left alone he throws it to
-the receiver once the receiver is at his spot, or to the first teammate no defender would
-read if the receiver's lane is covered. If nobody is open he waits, and at FORCE_SECONDS
-throws to the first open man, else to the receiver anyway. Nobody can shoot or drive a dead
-ball; the defense uses the time to get back (sim/transition.py).
+`Pass`: the throw-in is a pass, and a defender may read it). The sim never throws it for
+him: the user's number keys do, or the autopilot's choice (`autopilot_throw`): the
+receiver once the receiver is at his spot, or the first teammate no defender would read if
+the receiver's lane is covered. If nobody is open it waits, and at FORCE_SECONDS throws to
+the first open man, else to the receiver anyway. Nobody can shoot or drive a dead ball; the
+defense uses the time to get back (sim/transition.py).
 
 The five-second count runs from the moment he has the ball (BallOut). At COUNT_SECONDS
 without a throw it is a turnover (FiveSeconds): the other team takes it out at the same
@@ -108,7 +109,7 @@ def dead_ball(state: GameState, tick_hz: int) -> GameState:
 
 def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
     """Take the dead ball once it is in reach (out of the net, or off the floor if the
-    inbounder is late); throw it in once out at the spot."""
+    inbounder is late); call five seconds if he has held it that long."""
     ball = state.ball
     if isinstance(ball, BallDead) \
             and state.tick >= ball.launch_tick + math.ceil(REACH_SECONDS * tick_hz) \
@@ -119,16 +120,22 @@ def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Eve
         return state, []
     if count(state, tick_hz) >= COUNT_SECONDS:
         return five_seconds(state)
+    return state, []
+
+
+def autopilot_throw(state: GameState, tick_hz: int) -> Pass | None:
+    """The autopilot inbounder's throw, once he is out at his spot: to the first open man
+    once the receiver is at his spot; with nobody open, wait until FORCE_SECONDS, then the
+    first open man or else the receiver anyway. None: hold it."""
+    ball = state.ball
     if not is_set(state):
-        return state, []
+        return None
     ready = state.player(ball.receiver).position.distance_to(meet_spot(ball.spot)) <= MEET_READY
     forced = count(state, tick_hz) >= FORCE_SECONDS
     target = _open_man(state, ball, tick_hz) if ready or forced else None
     if target is None and forced:
         target = ball.receiver
-    if target is None:
-        return state, []
-    return throw_in(state, Pass(ball.inbounder, target), tick_hz)
+    return None if target is None else Pass(ball.inbounder, target)
 
 
 def count(state: GameState, tick_hz: int) -> float:
