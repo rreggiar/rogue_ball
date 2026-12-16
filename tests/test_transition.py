@@ -118,11 +118,12 @@ def test_a_zone_sprints_back_and_keeps_its_spots():
 def _rush_contests(seed: int) -> list[float]:
     """Home's holder drives the length of the floor on every possession (the exploit),
     pulling up if he is made to pick up his dribble: the contest on each of home's shots
-    over five minutes."""
+    over five minutes, on possessions home got off a make or a defensive rebound (the
+    get-back the transition defense is for; a live-ball turnover is a run-out)."""
     contests = []
     rng, state = random.Random(seed), five_out_vs_man()
     coaches = [DefensiveCoach(Team.AWAY), OffensiveCoach(Team.AWAY), DefensiveCoach(Team.HOME)]
-    driving = None
+    driving, got_back = None, False
     for _ in range(5 * 60 * 20):
         cmds = [c for co in coaches for c in co.call(state, rng)]
         cmds += run_offense(state, rng, Team.AWAY)
@@ -139,9 +140,11 @@ def _rush_contests(seed: int) -> list[float]:
         result = step(state, cmds, rng)
         state = result.state
         for e in result.events:
+            if e.kind in ("ShotMade", "Rebound", "BallStripped", "PassStolen"):
+                got_back = e.kind == "ShotMade" or (e.kind == "Rebound" and not e.offensive)
             if e.kind == "PossessionStarted":
                 driving = None
-            if e.kind == "ShotTaken" and state.player(e.shooter).team is Team.HOME:
+            if e.kind == "ShotTaken" and state.player(e.shooter).team is Team.HOME and got_back:
                 contests.append(e.contest)
     return contests
 

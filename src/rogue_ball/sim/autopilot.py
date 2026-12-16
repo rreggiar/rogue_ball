@@ -1,15 +1,18 @@
 """Placeholder AI: issues the same commands a human does.
 
-Offense: on a fixed cadence the ball-handler, in the frontcourt, shoots with probability
-`shoot_chance` x (shot value / SHOT_PAR)**SHOT_K, where shot value is his expected points
-from `shot_odds` (zone, his rating for it, contest, facing): good shooters with good looks
-shoot, poor ones pass up the same look. Otherwise he drives when his duel odds against the
-nearest defender (`onball.duel_odds`) beat an average matchup, more often the better they
-are. Otherwise he passes: on the `MISREAD_CHANCE` share to any teammate, else to one whose
-lane no defender would read (the options panel's check), weighted by the receiver's shot
-value squared up from where he stands.
-Off the cadence, a backcourt holder in transition throws the outlet as soon as the 1 is
-within `OUTLET_READY` of the outlet spot and nobody would read the pass. With numbers in
+Offense is layered: the coach's calls (handlers, play, alignment) bound what the holder
+may do, and within them he picks by value (`holder_options`, `choose`). On a fixed cadence
+each thing he could do is priced in expected points: his shot (`shot_value`: zone, his
+rating for it, contest, facing), his drive (`drive_value`: the duels against the nearest
+defender, `onball.duel_odds`), a pass (the receiver's look squared up, or the possession
+going on), or holding (`rest_value`, falling as the shot clock runs). A handler may hold
+and drive; anyone else plays off the catch: he shoots, drives only a closeout, or moves it
+on, back to a handler at no cost. He picks by softmax, sharper the more aware he is, and
+leaves out any lane a defender would read unless he misreads (`MISREAD_CHANCE`). Picked up
+or trapped, he decides fast: shoot a look at least as good as the best safe pass, else pass.
+Off the cadence, a backcourt holder in transition throws the outlet as soon as the
+primary handler is within `OUTLET_READY` of the outlet spot and nobody would read the
+pass; until then he holds for it, and throws ahead only for a look. With numbers in
 the break (more attackers than defenders ahead of the ball, `breaks.numbers`) he decides
 every NUMBERS_EVERY ticks instead and attacks (`attack`): he shoots only a look worth
 more than keeping going (his drive, or the ball ahead to a runner), as his awareness
@@ -60,6 +63,7 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.driving import DRIVE_STOP, drive_target
+from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
@@ -68,7 +72,7 @@ from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.shot_clock import remaining
+from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
@@ -91,13 +95,17 @@ from rogue_ball.sim.transition import ball_man
 log = logging.getLogger(__name__)
 
 DECISION_EVERY = 30  # ticks
-SHOOT_CHANCE = 0.3
-MISREAD_CHANCE = 0.15  # share of passes thrown without checking the lane
+MISREAD_CHANCE = 0.15  # an average reader's chance, per decision, to see every lane as open
 OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
-SHOT_PAR = 0.9  # expected points: a shot worth this is taken at `shoot_chance`
-SHOT_K = 2.0  # how sharply shot value moves the shoot chance
-PASS_K = 2.0  # how sharply a receiver's shot value draws the pass
-DRIVE_CHANCE = 0.25  # drive chance per unit of duel favour over an average matchup
+SHOT_PAR = 0.9  # expected points: a look worth this is a good one on the break
+PASS_K = 2.0  # pressed or on the break: how sharply a receiver's shot value draws the pass
+REST_PAR = 1.0  # placeholder: expected points of a live possession with the full clock left
+CLOCK_PAR = 0.75  # placeholder: ... with the clock out (what a forced shot is worth)
+RESET_COST = 0.1  # placeholder: a catch with no look has to go back to a handler
+DRIVE_DUELS = 3.0  # placeholder: on-ball duels in one drive, for its odds
+CLOSEOUT_GAP = 6.0  # feet: a non-handler drives only past a defender this far off him
+READ_TEMP = 0.1  # placeholder: softmax temperature in expected points, an average reader
+READ_K = 1.0  # awareness sharpens the read: temperature / tilt(awareness, READ_K)
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
 NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
 HURRY_SECONDS = 3.0  # shot clock: with this little left the handler gets up what he has
@@ -105,7 +113,7 @@ PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
-                every: int = DECISION_EVERY, shoot_chance: float = SHOOT_CHANCE) -> list[Command]:
+                every: int = DECISION_EVERY) -> list[Command]:
     if state.offense is not team:
         return []
     if isinstance(state.ball, BallOut):
@@ -124,24 +132,105 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     pressed = state.ball.picked_up or trap_pair(state) is not None
     if state.tick % (NUMBERS_EVERY if pressed else every) != 0:
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
+    if not pressed:
+        choice = choose(holder_options(state, holder, rng), holder.profile.awareness, rng)
+        return [] if choice is None else [choice]
     teammates = [p.id for p in state.team(team) if p.id != holder.id]
     safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
     looks = [shot_value(state, t, squared=True) for t in safe]
     weights = [v ** PASS_K for v in looks]
-    if pressed:
-        # deciding this often, he shoots only if his look beats the best safe pass
-        if in_frontcourt(state, holder) and \
-                shot_value(state, holder.id) >= max(looks):
-            return [Shoot(holder.id)]
-    elif in_frontcourt(state, holder):
-        chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
-        if rng.random() < chance:
-            return [Shoot(holder.id)]
-        if _can_drive(state, holder) and rng.random() < drive_chance(state, holder):
-            return [Drive(holder.id)]
+    # deciding this often, he shoots only if his look beats the best safe pass
+    if in_frontcourt(state, holder) and shot_value(state, holder.id) >= max(looks):
+        return [Shoot(holder.id)]
     if rng.random() < MISREAD_CHANCE:
         return [Pass(holder.id, rng.choice(teammates))]
     return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
+
+
+def rest_value(state: GameState) -> float:
+    """Expected points of keeping the possession alive: REST_PAR with the full clock, down
+    in a straight line to CLOCK_PAR as it runs out."""
+    left = remaining(state, TICK_HZ)
+    if left is None:
+        return REST_PAR
+    return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / SHOT_CLOCK_SECONDS)
+
+
+def holder_options(state: GameState, holder: Player,
+                   rng: random.Random) -> dict[Command | None, float]:
+    """What each thing the holder could do is worth, in expected points, as the user's
+    commands (None: hold it, the play running on). Within the handlers call: a handler
+    creates, so he may hold and may always drive; anyone else plays off the catch: he
+    shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
+
+    - shoot (frontcourt): `shot_value`.
+    - hold (a handler): `rest_value`.
+    - pass: the receiver's squared-up look, or the possession going on: `rest_value` for a
+      handler, less RESET_COST for anyone else (he would have to give it back). A lane a
+      defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
+      for an average reader, less for a sharp one): then he sees every lane as open.
+      While the outlet is on, the rebounder holds for the outlet man and throws it to
+      anyone else only for a look.
+    - drive (frontcourt, dribble alive): `drive_value`."""
+    rest = rest_value(state)
+    handlers = (primary(state, holder.team), secondary(state, holder.team))
+    handling = holder.id in handlers
+    front = in_frontcourt(state, holder)
+    outlet = wants_outlet(state)
+    values: dict[Command | None, float] = {}
+    if handling or outlet:
+        values[None] = rest
+    if front:
+        values[Shoot(holder.id)] = shot_value(state, holder.id)
+        if _can_drive(state, holder) and (handling or _closing_out(state, holder)):
+            values[Drive(holder.id)] = drive_value(state, holder, rest)
+    misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
+    for mate in state.team(holder.team):
+        if mate.id == holder.id:
+            continue
+        going_on = rest if mate.id in handlers else rest - RESET_COST
+        if outlet and mate.id != handlers[0]:
+            going_on = 0.0  # the ball goes to the outlet man, or ahead only for a look
+        if not misread and lane_risk(state, holder.id, mate.id, TICK_HZ) is not None:
+            continue
+        values[Pass(holder.id, mate.id)] = max(shot_value(state, mate.id, squared=True), going_on)
+    return values
+
+
+def choose(values: dict[Command | None, float], awareness: float,
+           rng: random.Random) -> Command | None:
+    """One option by softmax on its value: temperature READ_TEMP for an average reader,
+    cooler (sharper) the more aware he is. Holding if there is nothing else."""
+    if not values:
+        return None
+    temp = READ_TEMP / tilt(awareness, READ_K)
+    top = max(values.values())
+    options = list(values)
+    weights = [math.exp((values[o] - top) / temp) for o in options]
+    return rng.choices(options, weights=weights)[0]
+
+
+def _closing_out(state: GameState, holder: Player) -> bool:
+    """No defender is set on him: the nearest is more than CLOSEOUT_GAP off."""
+    nearest = min(d.position.distance_to(holder.position)
+                  for d in state.team(holder.team.opponent))
+    return nearest > CLOSEOUT_GAP
+
+
+def drive_value(state: GameState, holder: Player, rest: float) -> float:
+    """A drive's worth: over DRIVE_DUELS duels against the nearest defender
+    (`duel_odds`), the share that beats him is worth the look at the drive's end
+    (`value_at`), the share stripped nothing, and the share contained the possession going
+    on (`rest`)."""
+    defender = min(state.team(holder.team.opponent),
+                   key=lambda d: d.position.distance_to(holder.position))
+    odds = duel_odds(defender, holder, in_post(state, holder))
+    decided = odds.beaten + odds.strip
+    ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
+    beat = ends * odds.beaten / decided
+    stripped = ends * odds.strip / decided
+    end = value_at(state, holder.id, drive_target(holder.position, state.basket))
+    return beat * end + (1.0 - beat - stripped) * rest
 
 
 def _hurried(state: GameState) -> bool:
@@ -208,16 +297,6 @@ def _can_drive(state: GameState, holder: Player) -> bool:
     rim = state.basket
     return (not state.ball.picked_up and holder.position.distance_to(rim) > DRIVE_FROM
             and holder.target.distance_to(rim) > DRIVE_STOP + 0.5)
-
-
-def drive_chance(state: GameState, holder: Player) -> float:
-    """DRIVE_CHANCE per unit the duel against the nearest defender beats an average one:
-    favour = (beaten odds / average) / (strip odds / average); 0 at or below 1."""
-    defender = min(state.team(holder.team.opponent),
-                   key=lambda d: d.position.distance_to(holder.position))
-    odds = duel_odds(defender, holder, in_post(state, holder))
-    favour = (odds.beaten / BASE_BEATEN) / (odds.strip / BASE_STRIP)
-    return min(1.0, DRIVE_CHANCE * max(0.0, favour - 1.0))
 
 
 def _outlet(state: GameState, holder: str) -> Pass | None:

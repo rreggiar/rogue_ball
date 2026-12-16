@@ -199,10 +199,8 @@ def test_no_double_in_transition():
     assert state.trapping is None
 
 
-def test_a_doubled_man_is_trapped_through_a_game():
-    """Away doubles home's 1 for six minutes: the doubles come, the duel and the tag run,
-    and the possessions keep ending."""
-    rng, state = random.Random(3), five_out_vs_man()
+def _doubled_game(seed: int) -> tuple[Counter, int]:
+    rng, state = random.Random(seed), five_out_vs_man()
     home, away = Computer(Team.HOME), Computer(Team.AWAY)
     away.defense.zone_rate = 0.0
     away.defense.patience = 10**6  # no reads: the double stays for the whole game
@@ -212,5 +210,12 @@ def test_a_doubled_man_is_trapped_through_a_game():
         result = step(state, home.commands(state, rng) + away.commands(state, rng), rng)
         seen.update(e.kind for e in result.events)
         state = result.state
-    assert seen["Trapped"] >= 5 and seen["DoubleSet"] == 0
-    assert state.possession > 20
+    return seen, state.possession
+
+
+def test_a_doubled_man_is_trapped_through_a_game():
+    """Away doubles home's 1 for six minutes, three games: the doubles come, the duel and
+    the tag run, and the possessions keep ending."""
+    games = [_doubled_game(seed) for seed in (3, 4, 5)]
+    assert sum(seen["Trapped"] for seen, _ in games) >= 15
+    assert all(seen["DoubleSet"] == 0 and possessions > 20 for seen, possessions in games)

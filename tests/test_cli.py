@@ -63,9 +63,10 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
 
 @pytest.mark.slow
 def test_game_mixes_defensive_schemes(tmp_path):
-    _, summary = run(tmp_path, 1, "a.jsonl")
-    assert set(summary.shots_vs) == {Scheme.MAN, Scheme.ZONE_2_3}
-    assert summary.events["DefenseSet"] > 0
+    """Over two games (a coach goes to the zone in most, not every, ten minutes)."""
+    summaries = [run(tmp_path, seed, f"{seed}.jsonl")[1] for seed in (1, 2)]
+    assert {s for summary in summaries for s in summary.shots_vs} == {Scheme.MAN, Scheme.ZONE_2_3}
+    assert sum(summary.events["DefenseSet"] for summary in summaries) > 0
 
 
 @pytest.mark.slow

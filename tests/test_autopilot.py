@@ -70,13 +70,21 @@ def test_coach_is_quiet_on_offense_and_skips_unchanged_calls():
     assert man_coach.last_possession == later.possession
 
 
-def test_autopilot_mostly_avoids_read_lanes():
-    state, picks = five_out_vs_man(), Counter()
+def _read_lane_share(awareness):
+    state, picks = _player_profile(five_out_vs_man(), "home-1", awareness=awareness), Counter()
     for seed in range(400):
-        (cmd,) = run_offense(state, random.Random(seed), Team.HOME, shoot_chance=0.0)
-        picks[cmd.receiver] += 1
+        picks.update(c.receiver for c in run_offense(state, random.Random(seed), Team.HOME)
+                     if isinstance(c, Pass))
     skips = picks["home-4"] + picks["home-5"]  # read by the sagging wings from the top
-    assert 0 < skips / 400 <= MISREAD_CHANCE
+    return skips / picks.total()
+
+
+def test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so():
+    """The corners are the best looks from the top, but their lanes are read: an average
+    reader throws there on a minority of his passes, a careless one more, a sharp one less."""
+    shares = {a: _read_lane_share(a) for a in (0.2, 0.5, 0.8)}
+    assert 0 < shares[0.8] < shares[0.5] < shares[0.2]
+    assert shares[0.5] < 2 * MISREAD_CHANCE
 
 
 def test_coach_calls_pressure_by_its_tendency():
@@ -326,11 +334,10 @@ def test_the_pass_goes_to_the_better_shooter():
     assert picks[("Pass", "home-2")] > 1.5 * picks[("Pass", "home-3")]
 
 
-def test_the_handler_drives_only_a_favourable_matchup():
-    even = _decisions(five_out_vs_man())
-    assert even[("Drive", None)] == 0
-    beats_his_man = _decisions(_player_profile(five_out_vs_man(), "home-1", handle=0.8))
-    assert beats_his_man[("Drive", None)] > 40
+def test_the_handler_drives_more_the_better_his_matchup():
+    drives = {handle: _decisions(_player_profile(five_out_vs_man(), "home-1", handle=handle))[
+        ("Drive", None)] for handle in (0.2, 0.5, 0.8)}
+    assert drives[0.2] < drives[0.5] < drives[0.8]
 
 
 
@@ -413,7 +420,7 @@ def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
 
 
 def test_the_scout_records_each_possession_by_the_calls_in_force():
-    """Four minutes of a real game: the scout's records add up to the shots' expected
+    """Five minutes of a real game: the scout's records add up to the shots' expected
     points (from the event log) and to the finished possessions, per side of the ball."""
     from rogue_ball.sim.autopilot import ALIGNMENT, PLAY, SCHEME, Computer
     from rogue_ball.sim.events import ShotTaken
@@ -423,7 +430,7 @@ def test_the_scout_records_each_possession_by_the_calls_in_force():
     rng, state = random.Random(3), five_out_vs_man()
     computers = [Computer(t) for t in Team]
     expected, finished = Counter(), Counter()
-    for _ in range(4 * 60 * 20):
+    for _ in range(5 * 60 * 20):
         commands = [c for computer in computers for c in computer.commands(state, rng)]
         result = step(state, commands, rng)
         for e in result.events:
@@ -1032,3 +1039,63 @@ def test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_
     assert failing(nets, glass_par(average), GLASS_SD)
     assert not failing(nets, glass_par(hot), GLASS_SD)
 
+
+
+def test_a_handsy_defender_cuts_the_handlers_drives():
+    drives = {hands: _decisions(_player_profile(five_out_vs_man(), "away-1", hands=hands))[
+        ("Drive", None)] for hands in (0.2, 0.5, 0.8)}
+    assert drives[0.2] > drives[0.5] > drives[0.8]
+
+
+def _with_ball(state, holder, gap):
+    """The holder has it with his nearest defender `gap` feet off, toward the rim."""
+    from rogue_ball.court import Point
+
+    me = state.player(holder)
+    nearest = min(state.team(me.team.opponent), key=lambda d: d.position.distance_to(me.position))
+    towards = (state.basket.x - me.position.x, state.basket.y - me.position.y)
+    scale = gap / (towards[0] ** 2 + towards[1] ** 2) ** 0.5
+    spot = Point(me.position.x + towards[0] * scale, me.position.y + towards[1] * scale)
+    return replace(state, ball=BallHeld(holder), players=tuple(
+        replace(p, position=spot) if p.id == nearest.id else p for p in state.players))
+
+
+def test_off_the_catch_a_non_handler_drives_only_a_closeout():
+    """The 4 is no handler: with his man set on him he shoots or moves it on; with his man
+    still closing out he may put it on the floor. The 1, a handler, may drive either way."""
+    from rogue_ball.sim.autopilot import holder_options
+
+    def can_drive(holder, gap):
+        state = _with_ball(five_out_vs_man(), holder, gap)
+        return Drive(holder) in holder_options(state, state.player(holder), random.Random(0))
+
+    assert not can_drive("home-4", 3.0) and can_drive("home-4", 10.0)
+    assert can_drive("home-1", 3.0)
+
+
+def test_a_reset_is_worth_more_to_a_handler():
+    """With no look anywhere, giving it back to a handler keeps the possession whole; to
+    anyone else it costs a reset."""
+    from rogue_ball.sim.autopilot import RESET_COST, holder_options, rest_value
+
+    state = _player_profile(_with_ball(five_out_vs_man(), "home-4", 3.0), "home-4")
+    values = holder_options(state, state.player("home-4"), random.Random(0))
+    rest = rest_value(state)
+    assert None not in values  # a non-handler does not sit on it
+    for mate, value in ((c.receiver, v) for c, v in values.items() if isinstance(c, Pass)):
+        assert value >= (rest if mate in ("home-1", "home-2") else rest - RESET_COST)
+    handler_pass = max(v for c, v in values.items() if isinstance(c, Pass)
+                       and c.receiver in ("home-1", "home-2"))
+    assert handler_pass >= rest
+
+
+def test_a_sharp_reader_takes_the_better_option_more_often():
+    """A wide-open look worth more than the possession going on: a sharp reader takes it
+    more often than an average one, a careless one less."""
+    from rogue_ball.sim.autopilot import choose
+    from rogue_ball.sim.commands import Shoot
+
+    values = {Shoot("home-1"): 1.2, None: 1.0}
+    share = {a: sum(choose(values, a, random.Random(s)) is not None for s in range(1000)) / 1000
+             for a in (0.2, 0.5, 0.8)}
+    assert 0.5 < share[0.2] < share[0.5] < share[0.8]
