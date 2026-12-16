@@ -1099,3 +1099,61 @@ def test_a_sharp_reader_takes_the_better_option_more_often():
     share = {a: sum(choose(values, a, random.Random(s)) is not None for s in range(1000)) / 1000
              for a in (0.2, 0.5, 0.8)}
     assert 0.5 < share[0.2] < share[0.5] < share[0.8]
+
+
+def test_the_reader_acts_on_the_catch_after_his_reaction_time():
+    """The catch is a moment, acted on once his reaction time has passed: sooner for an
+    aware holder."""
+    from rogue_ball.sim.autopilot import Reader
+
+    def fires_at(awareness):
+        state = _player_profile(five_out_vs_man(), "home-1", awareness=awareness)
+        reader = Reader()
+        for tick in range(40):
+            if reader.moment(replace(state, tick=tick)):
+                return tick
+        return None
+
+    sharp, careless = fires_at(0.9), fires_at(0.1)
+    assert sharp is not None and careless is not None and 0 < sharp < careless
+    reader = Reader()
+    fired = [reader.moment(replace(five_out_vs_man(), tick=t)) for t in range(40)]
+    assert fired.count(True) == 1  # nothing else changed: one moment
+
+
+def test_a_teammate_coming_open_is_a_moment():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import Reader
+
+    state, reader = five_out_vs_man(), Reader()
+    for tick in range(40):
+        reader.moment(replace(state, tick=tick))  # the catch, acted on
+    me = state.player("home-2")  # the wing is guarded (the corners start open)
+    nearest = min(state.team(Team.AWAY), key=lambda d: d.position.distance_to(me.position))
+    gone = Point(nearest.position.x, nearest.position.y + 12.0)  # help leaves the wing
+    opened = replace(state, players=tuple(
+        replace(p, position=gone) if p.id == nearest.id else p for p in state.players))
+    fired = [reader.moment(replace(opened, tick=t)) for t in range(40, 80)]
+    assert fired.count(True) == 1
+
+
+def test_on_a_moment_he_acts_only_on_an_advantage():
+    """Surveying on the catch: open, a good shooter lets it go; covered, a pass is worth
+    only the receiver's look (no reset on the spot), and keeping it is worth the rest."""
+    from rogue_ball.sim.autopilot import choose, holder_options, rest_value, shot_value
+
+    def picks(gap, three):
+        state = _player_profile(_with_ball(five_out_vs_man(), "home-4", gap), "home-4",
+                                three=three)
+        holder = state.player("home-4")
+        return Counter(type(choose(holder_options(state, holder, random.Random(s), surveying=True),
+                                   holder.profile.awareness, random.Random(s))).__name__
+                       for s in range(400))
+
+    assert picks(10.0, 0.9)["Shoot"] > 200
+    state = _with_ball(five_out_vs_man(), "home-4", 1.5)
+    values = holder_options(state, state.player("home-4"), random.Random(0), surveying=True)
+    assert values[None] == rest_value(state)
+    for command, value in values.items():
+        if isinstance(command, Pass):
+            assert value == shot_value(state, command.receiver, squared=True)
