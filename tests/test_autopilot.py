@@ -9,6 +9,7 @@ import pytest
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import (
     ALIGNMENT,
+    GOOD_LOOK,
     HURRY_SECONDS,
     MEMORY,
     MISREAD_CHANCE,
@@ -725,11 +726,13 @@ def _seen(trips, patience=READ_PATIENCE, coverage=Coverage.DROP):
     return state, lambda: DefensiveCoach(Team.AWAY, scout=scout, patience=patience,
                                          last_possession=state.possession)
 
+G = GOOD_LOOK  # a trip at G or more is a good look against the coverage
+
 
 def test_two_good_looks_in_three_trips_burn_a_coverage_for_the_play():
-    """Spain got 1.3 and 1.2 out of drop: the coach leaves drop the next time it is called,
+    """Spain got two good looks out of drop: the coach leaves drop the next time it is called,
     though one hold in a long record would not have moved him."""
-    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 0.0), (Coverage.DROP, 1.2)])
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, 0.0), (Coverage.DROP, G + 0.1)])
     for seed in range(100):
         calls = coach().call(state, random.Random(seed))
         assert [type(c) for c in calls] == [SetCoverage]
@@ -737,7 +740,7 @@ def test_two_good_looks_in_three_trips_burn_a_coverage_for_the_play():
 
 
 def test_a_patient_coach_stands_two_good_looks():
-    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 0.0), (Coverage.DROP, 1.2)],
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, 0.0), (Coverage.DROP, G + 0.1)],
                          patience=3)
     for seed in range(100):
         assert coach().call(state, random.Random(seed)) == []
@@ -745,15 +748,15 @@ def test_a_patient_coach_stands_two_good_looks():
 
 def test_only_the_last_trips_count():
     """Two good looks, then three holds: drop has stopped the play lately."""
-    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2)]
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, G + 0.1)]
                          + [(Coverage.DROP, 0.0)] * MEMORY)
     for seed in range(100):
         assert coach().call(state, random.Random(seed)) == []
 
 
 def test_a_play_that_burns_two_coverages_gets_loaded_help_and_the_third():
-    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2),
-                          (Coverage.HEDGE, 1.5), (Coverage.HEDGE, 1.4)])
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, G + 0.1),
+                          (Coverage.HEDGE, G + 0.4), (Coverage.HEDGE, G + 0.3)])
     for seed in range(100):
         calls = coach().call(state, random.Random(seed))
         assert calls == [SetCoverage(Team.AWAY, Coverage.SWITCH), SetHelp(Team.AWAY, Help.LOAD)]
@@ -762,7 +765,7 @@ def test_a_play_that_burns_two_coverages_gets_loaded_help_and_the_third():
 def test_a_coverage_outside_his_tendencies_is_read_like_the_rest():
     """A damage answer put him in blitz, which his tendencies never call: Spain burned it,
     so he leaves it like any other."""
-    state, coach = _seen([(Coverage.BLITZ, 1.3), (Coverage.BLITZ, 1.2)],
+    state, coach = _seen([(Coverage.BLITZ, G + 0.2), (Coverage.BLITZ, G + 0.1)],
                          coverage=Coverage.BLITZ)
     for seed in range(20):
         calls = coach().call(state, random.Random(seed))
@@ -771,9 +774,9 @@ def test_a_coverage_outside_his_tendencies_is_read_like_the_rest():
 
 
 def test_a_play_that_burns_every_coverage_gets_the_least_bad():
-    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2),
-                          (Coverage.HEDGE, 1.5), (Coverage.HEDGE, 1.4),
-                          (Coverage.SWITCH, 1.3), (Coverage.SWITCH, 1.4)])
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, G + 0.1),
+                          (Coverage.HEDGE, G + 0.4), (Coverage.HEDGE, G + 0.3),
+                          (Coverage.SWITCH, G + 0.2), (Coverage.SWITCH, G + 0.3)])
     calls = coach().call(state, random.Random(0))
     assert calls == [SetHelp(Team.AWAY, Help.LOAD)]  # drop allowed the least: kept
 
@@ -869,15 +872,16 @@ def _scouted_game(seed: int) -> Counter:
 
 
 def test_the_scout_files_every_defensive_trip_with_its_damage():
-    """Six minutes of high PnRs, four games: away's scout files one `Defended` per home
+    """Six minutes of high PnRs, sixteen games: away's scout files one `Defended` per home
     possession, its points the trip's expected points; good looks are named, the rest are
-    not. Downhill looks run about 4.5 a game (a game can have none)."""
+    not. At GOOD_LOOK 1.36 about one trip in eight is named: downhill about 1.2 a game,
+    the roller in about a third of games, a three hardly ever."""
     from concurrent.futures import ProcessPoolExecutor
 
     from rogue_ball.sim.autopilot import Damage
 
     with ProcessPoolExecutor() as pool:
-        named = sum(pool.map(_scouted_game, range(3, 7)), Counter())
+        named = sum(pool.map(_scouted_game, range(3, 19)), Counter())
     assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
 
 

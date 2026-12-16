@@ -439,7 +439,7 @@ NO_PLAY = "no play"  # the play family's option of calling none
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
 MEMORY = 3  # the last this many trips of a play against one coverage
 READ_PATIENCE = 2  # good looks among them that burn the coverage for that play
-GOOD_LOOK = 1.1  # expected points: a trip at or above this hurt (the league is ~0.98)
+GOOD_LOOK = 1.36  # expected points: a trip at or above this hurt (the league is ~1.22)
 LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on it
 
 
@@ -1015,8 +1015,10 @@ class DefensiveCoach:
             fresh = {c: w for c, w in weights.items() if c not in burned}
             coverage = _pick(fresh, rng) if fresh else max(record, key=record.get)
         else:
-            coverage = _pick({c: w for c, w in weights.items()
-                              if c is current or record[c] > record[current]}, rng)
+            coverage = _pick({c: w for c, w in weights.items()  # beats it: not a rounding tie
+                              if c is current or (record[c] > record[current]
+                                                  and not math.isclose(record[c], record[current]))},
+                             rng)
         calls: list[Command] = []
         if coverage is not current:
             log.debug("%s reads %s: %s screens (burned %s)", self.team, name, coverage,

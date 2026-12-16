@@ -1689,3 +1689,18 @@ User request: several defenders in the paint should cut FG% sharply and push kic
 Fix: `shooting.crowd` counts defenders within CROWD_AT = 8 ft of the shooter and not trailing him. A two inside SHORT_WITHIN is multiplied by TRAFFIC_FACTOR = 0.7 per body after the first. The autopilot prices shots via `shot_odds`, so the computer now avoids the crowd.
 Results, 128 games: pts/trip 1.275 → 1.215 (main 1.229). Rim attempts 23.6 → 20.0 a game, and crowded rim attempts (3+ in the paint) 1452 → 978. Crowded short FG .597 → .463, and rim .691 → .601 among the shots still taken. Trips/game 65 → 60 (the computer holds instead). TRAFFIC_FACTOR 0.8 gave the same points per trip; 0.7 was chosen for the "dramatic" ask.
 Spec change: `test_cli::test_game_mixes_defensive_schemes` seeds (0, 1) → (2, 3). The zone still shows up in 26 of 32 games, but seeds 0 and 1 now never go zone.
+
+#### Defensive coach re-trained: GOOD_LOOK 1.1 → 1.36 (feature/retrain-defense-coach)
+GOOD_LOOK = 1.1 dated from a league that scored ~0.98 per trip. At ~1.22 it labelled 75% of trips as damage, and the coach changed coverage every ~2.4 trips (PnR harness). GOOD_LOOK acts only on the defense (damage labels, `read_damage`, `burned`), so computer-vs-computer points per trip is a clean objective for it.
+Sweep: PnR harness, five out and four out one in, sampled and shooting-bigs rosters, 48 seeds each, the same seeds in every arm. Allowed xP/trip (pts):
+- 1.10: 1.261 (1.261); damage .75; 12.0 coverage changes per team-game
+- 1.25: 1.259 (1.276); .48; 10.0
+- 1.36: 1.253 (1.259); .28; 7.5
+- 1.50: 1.254 (1.287); .10; 4.5
+- never: 1.261 (1.293); 0; 3.2
+1.36 was best on both measures. Ordinary computer games, 128 seeds: 1.215 → 1.179 pts/trip. The whole range is small (0.008 xP), because the coverages barely differ (the harness has man coverages within 0.05 xP of each other). The coach's levers, not its trigger, now limit what it can do.
+Also fixed: `read_play` treated a floating-point rounding tie in the coverage records as one coverage beating another (an untried coverage leaned exactly 1.0 and the one in force 0.9999…). It now needs a real edge (`math.isclose`).
+Spec changes:
+- The burned-coverage tests state their good looks relative to GOOD_LOOK.
+- `test_the_scout_files_every_defensive_trip_with_its_damage`: 4 → 16 games. Damage is now named in about one trip in eight; the roller shows up in about a third of games, a three hardly ever.
+- `test_cli::test_game_mixes_defensive_schemes`: seeds (2, 3) → (6, 8). The zone now shows up in 17 of 32 ten-minute games (down from 26): most zone calls had been answers to "damage" that was an average trip.
