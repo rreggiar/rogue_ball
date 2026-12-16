@@ -10,6 +10,7 @@ import pygame
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.options import Option
+from rogue_ball.ratings import Table
 from rogue_ball.render.clock_hud import draw_shot_clock
 from rogue_ball.render.effects import (
     POP_RISE_FT,
@@ -33,6 +34,7 @@ from rogue_ball.render.figure import (
 )
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
+from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import (
@@ -114,6 +116,9 @@ class Hud:
     hint: str = ""
     callouts: Mapping[str, str] = field(default_factory=dict)  # player id -> what he's doing
     coach: Sequence[str] = ()  # the other coach's calls, under the score
+    pause_hint: str = ""  # after "PAUSED"
+    ratings: Table | None = None  # the ratings overview, drawn over the court (rogue_ball/ratings.py)
+    ratings_legend: str = ""  # its footer
 
 
 def _clock_left(state: GameState, now: float) -> float | None:
@@ -551,5 +556,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
     draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
     if paused:
-        text = font.render("PAUSED", True, TEXT)
+        text = font.render("   ".join(t for t in ("PAUSED", hud.pause_hint) if t), True, TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))
+    if hud.ratings is not None:
+        draw_ratings(surface, font, hud.ratings, hud.ratings_legend, LINE_HEIGHT)

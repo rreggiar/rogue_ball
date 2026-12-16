@@ -25,6 +25,7 @@ from rogue_ball.input import (
     SearchPlays,
     ToggleCallouts,
     TogglePause,
+    ToggleRatings,
     action_to_command,
 )
 from rogue_ball.intent import coach_lines, intent
@@ -36,12 +37,14 @@ from rogue_ball.options import (
     handler_options,
     hint_line,
     inbounder_options,
+    key_for,
     on_ball_options,
     pace_options,
     play_options,
 )
 from rogue_ball.play_search import PlaySearch, handler_slot, press, search_panel
 from rogue_ball.playbyplay import describe
+from rogue_ball.ratings import legend, ratings_table
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.effects import Effects
@@ -88,6 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     rng = random.Random(args.seed)
     computer = Computer(USER_TEAM.opponent)  # the user's team has no autopilot
     show_callouts = True  # debug: what each player is doing (toggle in the keymap)
+    show_ratings = True  # the ratings overview while paused (toggle in the keymap)
     roster_seed = args.seed if args.roster_seed is None else args.roster_seed
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
@@ -156,6 +160,9 @@ def main(argv: list[str] | None = None) -> None:
                     running = False
                 elif isinstance(action, ToggleCallouts):
                     show_callouts = not show_callouts
+                elif isinstance(action, ToggleRatings):
+                    show_ratings = not show_ratings
+                    log.info("ratings overview %s", "on" if show_ratings else "off")
                 elif isinstance(action, TogglePause):
                     sim_clock.toggle_pause()
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
@@ -205,13 +212,20 @@ def main(argv: list[str] | None = None) -> None:
             elif search is not None:
                 title, options = search_panel(search, DEFAULT_PLAYBOOK,
                                               handler_slot(state, USER_TEAM))
+            ratings_key = key_for(keymap, ToggleRatings())
+            overview = sim_clock.paused and search is None  # a menu keeps the screen
             hud = Hud(options=options,
                       title=title,
                       queued=[command_label(c) for c in pending],
                       feed=list(feed), hint=hint_line(keymap),
                       callouts=({p.id: intent(state, p) for p in state.players}
                                 if show_callouts else {}),
-                      coach=coach_lines(state, USER_TEAM.opponent))
+                      coach=coach_lines(state, USER_TEAM.opponent),
+                      pause_hint=(f"{ratings_key.upper()} ratings"
+                                  if overview and not show_ratings and ratings_key else ""),
+                      ratings=(ratings_table(state, USER_TEAM)
+                               if overview and show_ratings else None),
+                      ratings_legend=legend(ratings_key))
             camera = camera.follow(look_at(state), elapsed)
             effects.observe(prev, state, sim_clock.alpha)
             draw_frame(screen, camera.projection(*WINDOW), font, prev, state, sim_clock.alpha,
