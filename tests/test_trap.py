@@ -219,6 +219,7 @@ def _doubled_game(seed: int) -> tuple[Counter, int]:
     home, away = Computer(Team.HOME), Computer(Team.AWAY)
     away.defense.zone_rate = 0.0
     away.defense.patience = 10**6  # no reads: the double stays for the whole game
+    home.defense.patience = 10**6  # nor a double of home's own to count
     state = step(state, [SetDouble(Team.AWAY, 1)], rng).state
     seen = Counter()
     for _ in range(6 * 60 * HZ):

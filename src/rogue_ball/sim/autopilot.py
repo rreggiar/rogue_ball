@@ -105,8 +105,8 @@ MISREAD_CHANCE = 0.15  # an average reader's chance, per decision, to see every 
 OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
 SHOT_PAR = 0.9  # expected points: a look worth this is a good one on the break
 PASS_K = 2.0  # pressed or on the break: how sharply a receiver's shot value draws the pass
-REST_PAR = 1.12  # expected points of a live half-court possession with the clock not yet late (measured)
-LATE_CLOCK = 12.0  # shot-clock seconds: from here the possession's worth runs down (measured)
+REST_PAR = 1.22  # expected points of a live half-court possession with the clock not yet late (measured)
+LATE_CLOCK = 14.0  # shot-clock seconds: from here the possession's worth runs down (measured)
 CLOCK_PAR = 0.5  # ... to this with the clock out (measured: 0.53 holding inside 4 s)
 MISS_VALUE = 0.16  # expected points of a miss: the offensive rebound and what follows (measured)
 RESET_COST = 0.05  # a catch with no look has to go back to a handler (measured)
@@ -468,7 +468,7 @@ class Defended:
     points: float
     damage: Damage | None = None
     shooter: str | None = None
-PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.49 / spread of true option values 0.08)**2
+PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.48 / spread of true option values 0.08)**2
 LEARN_K = 40.0  # weight multiplier e**(k x edge in expected points per possession)
 
 
@@ -512,7 +512,7 @@ OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY, GLASS)
 
 def glass_tally() -> Tally:
     """The glass record: a net of two possessions, with about twice the variance of one
-    (measured sd 0.73 against 0.49), so twice the prior possessions."""
+    (measured sd 0.70 against 0.48), so twice the prior possessions."""
     return Tally(prior=2 * PRIOR_POSSESSIONS)
 
 
@@ -649,10 +649,10 @@ def alignment_set(name: str) -> str:
     return name.removesuffix(" left")
 
 
-OWN_PAR = 1.02  # expected points per own possession (computer vs computer, measured)
-GLASS_PAR = 0.18  # a glass net in the same games (measured)
-TRIP_SD = 0.49  # one possession's expected points (see `Scout`)
-GLASS_SD = 0.73  # one glass net (see `glass_tally`)
+OWN_PAR = 1.24  # expected points per own possession (computer vs computer, measured)
+GLASS_PAR = 0.08  # a glass net in the same games (measured)
+TRIP_SD = 0.48  # one possession's expected points (see `Scout`; measured)
+GLASS_SD = 0.70  # one glass net (see `glass_tally`; measured)
 FAILING_AFTER = 4  # trips a call is given before it can be judged
 FAILING_Z = 1.5  # placeholder: standard errors under par at which a call is failing
 

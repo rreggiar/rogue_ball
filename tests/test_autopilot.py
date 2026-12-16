@@ -188,11 +188,11 @@ def test_shooters_spread_the_floor_and_bigs_go_inside():
 def test_style_coach_decides_once_then_holds_while_nothing_fails():
     """It draws (decides) on its first own possession only, never on defense; with no
     scout, or a scout whose record is at par, it keeps the calls."""
-    from rogue_ball.sim.autopilot import Scout, StyleCoach
+    from rogue_ball.sim.autopilot import OWN_PAR, Scout, StyleCoach
 
     state = _with_profiles(five_out_vs_man(), Team.HOME, three=0.3, finishing=0.9,
                            rebounding=0.9)
-    for scout in (None, Scout(Team.HOME, own=[1.0] * 20)):
+    for scout in (None, Scout(Team.HOME, own=[OWN_PAR] * 20)):
         coach, rng = StyleCoach(Team.HOME, scout=scout), random.Random(0)
         decided = []
         for _ in range(5):
@@ -323,9 +323,11 @@ def _decisions(state, seeds=range(400)):
 
 
 def test_a_good_shooter_takes_the_look_a_poor_one_passes_up():
+    """A guarded three with the full clock: only a good shooter's is worth the possession
+    going on (REST_PAR)."""
     shots = {three: _decisions(_player_profile(five_out_vs_man(), "home-1", three=three))[
-        ("Shoot", None)] for three in (0.2, 0.5, 0.8)}
-    assert shots[0.2] < shots[0.5] < shots[0.8]
+        ("Shoot", None)] for three in (0.6, 0.8, 1.0)}
+    assert shots[0.6] < shots[0.8] < shots[1.0]
 
 
 def test_the_pass_goes_to_the_better_shooter():
@@ -1046,7 +1048,7 @@ def test_the_glass_par_is_the_league_s_moved_by_this_game_s_offenses():
 def test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_game():
     from rogue_ball.sim.autopilot import GLASS_SD, Defended, Scout, failing, glass_par
 
-    nets = [-0.4] * 4
+    nets = [-0.5] * 4
     average, hot = Scout(Team.HOME), Scout(Team.HOME, defended=[Defended(1.6)] * 20)
     assert failing(nets, glass_par(average), GLASS_SD)
     assert not failing(nets, glass_par(hot), GLASS_SD)
