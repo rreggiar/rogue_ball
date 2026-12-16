@@ -1157,3 +1157,24 @@ def test_on_a_moment_he_acts_only_on_an_advantage():
     for command, value in values.items():
         if isinstance(command, Pass):
             assert value == shot_value(state, command.receiver, squared=True)
+
+
+def _lost(state, cutter, ticks):
+    """`cutter`'s defender has not seen him for `ticks`."""
+    return replace(state, players=tuple(
+        replace(p, unseen_ticks=ticks) if p.assignment == cutter else p for p in state.players))
+
+
+def test_the_computer_back_cuts_a_defender_who_lost_him():
+    """The 2's man has lost sight of him: once the 2's reaction time has passed (and only
+    then, once), he cuts. A man still seen stays put."""
+    from rogue_ball.sim.autopilot import off_ball
+    from rogue_ball.sim.commands import Cut
+    from rogue_ball.sim.help import reaction_ticks
+
+    state = five_out_vs_man()
+    react = reaction_ticks(state.player("home-2"), 20)
+    assert Cut("home-2") in off_ball(_lost(state, "home-2", react), Team.HOME)
+    assert Cut("home-2") not in off_ball(_lost(state, "home-2", react + 1), Team.HOME)
+    assert off_ball(state, Team.HOME) == []
+    assert off_ball(_lost(state, "home-2", react), Team.AWAY) == []  # only on offense

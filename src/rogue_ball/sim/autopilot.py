@@ -30,6 +30,7 @@ against the man who would handle it, and to get back when the other team pushes.
 they fail: each alignment is weighted by how well the players fit its spots (shooters
 beyond the arc, finishers and rebounders inside), the push by the team's motor and speed.
 Every coach commits: a call changes only for a reason, never on a fresh draw.
+Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts.
 `Computer` is everything one team decides: both coaches and the on-ball play. The headless
 runner gives one to each team; the app gives one to the user's opponent only.
 """
@@ -48,6 +49,7 @@ from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
     Command,
+    Cut,
     Drive,
     Pass,
     SetAlignment,
@@ -62,7 +64,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
-from rogue_ball.sim.driving import DRIVE_STOP, drive_target
+from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
@@ -93,6 +95,7 @@ from rogue_ball.sim.state import (
 )
 from rogue_ball.sim.step import TICK_HZ
 from rogue_ball.sim.transition import ball_man
+from rogue_ball.sim.vision import plays_man
 
 log = logging.getLogger(__name__)
 
@@ -150,6 +153,31 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     if rng.random() < MISREAD_CHANCE:
         return [Pass(holder.id, rng.choice(teammates))]
     return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
+
+
+def off_ball(state: GameState, team: Team) -> list[Command]:
+    """Off-ball reads, as the user's `Cut`, in a settled half court. A man whose defender
+    (in man) has lost sight of him for his own reaction time back-cuts, if the look at the
+    rim beats his squared-up look where he stands. Screeners, rollers, cutters and a
+    running play's cast are left to what they are doing."""
+    if state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition:
+        return []
+    cast = state.play.cast if state.play is not None else ()
+    cuts: list[Command] = []
+    for mate in state.team(team):
+        if (mate.id == state.ball.holder or mate.id in cast or mate.screen_for or mate.rolling
+                or mate.target.distance_to(state.basket) <= CUT_STOP + 0.5
+                or not in_frontcourt(state, mate)):
+            continue
+        man = next((d for d in state.team(team.opponent)
+                    if d.assignment == mate.id and plays_man(state, d)), None)
+        if man is None or man.unseen_ticks != reaction_ticks(mate, TICK_HZ):
+            continue
+        rim = drive_target(mate.position, state.basket, CUT_STOP)
+        if value_at(state, mate.id, rim) > shot_value(state, mate.id, squared=True):
+            log.debug("tick %d %s back-cuts: %s lost him", state.tick, mate.id, man.id)
+            cuts.append(Cut(mate.id))
+    return cuts
 
 
 def rest_value(state: GameState) -> float:
@@ -1099,4 +1127,5 @@ class Computer:
         self.scout.watch(state)
         return (self.defense.call(state, rng) + self.style.call(state, rng)
                 + self.offense.call(state, rng)
-                + run_offense(state, rng, self.team, moment=self.reader.moment(state)))
+                + run_offense(state, rng, self.team, moment=self.reader.moment(state))
+                + off_ball(state, self.team))

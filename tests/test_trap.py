@@ -1,5 +1,6 @@
 import random
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 
 import pytest
@@ -214,8 +215,9 @@ def _doubled_game(seed: int) -> tuple[Counter, int]:
 
 
 def test_a_doubled_man_is_trapped_through_a_game():
-    """Away doubles home's 1 for six minutes, three games: the doubles come, the duel and
-    the tag run, and the possessions keep ending."""
-    games = [_doubled_game(seed) for seed in (3, 4, 5)]
-    assert sum(seen["Trapped"] for seen, _ in games) >= 15
+    """Away doubles home's 1 for six minutes, six games: the doubles come (five a game, on
+    average), the duel and the tag run, and the possessions keep ending."""
+    with ProcessPoolExecutor() as pool:
+        games = list(pool.map(_doubled_game, range(3, 9)))
+    assert sum(seen["Trapped"] for seen, _ in games) >= 5 * len(games)
     assert all(seen["DoubleSet"] == 0 and possessions > 20 for seen, possessions in games)
