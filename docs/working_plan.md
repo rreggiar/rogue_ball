@@ -1679,3 +1679,7 @@ ball position, state and player; each player's position, target and assignment. 
     - **Coverage churn:** 13.2 coverage calls per team-game (about 32 trips). Forced PnR every trip drives `read_play`. With GOOD_LOOK 1.1, 76% of trips are damage, so a coverage is burned almost every time it's read.
     - GOOD_LOOK share of trips with a look ≥ T: 1.1 → 0.76, 1.2 → 0.59, 1.3 → 0.38, 1.36 → 0.27, 1.45 → 0.16.
     - Inside shots by defenders within 6 ft: 0 → FG .771 / xP 1.53; 1 → .668 / 1.35; 2 → .636 / 1.29; 3+ → .581 / 1.14. A second and third defender in the paint cost little, which is the user's point 3.
+
+#### Transition ends when the defense is matched up (bug/transition-ends)
+User log play.jsonl (5-out): 21 of 24 user shots open. The break flag stayed on for 41% of frontcourt held-ball time, the handler 32–44 ft out (the break only ended with the handler within SETTLED_WITHIN = 30 ft). The low man was pinned at the rim, his wing open on the kick-out. Fix: `transition.matched_up` (ball held in the frontcourt, nobody behind the play, in man every man has his own defender) also ends the break.
+Computer vs computer, 128 games × 2 seed sets: transition s/trip 6.2 → 4.8; pts/trip 1.229 → 1.275 and 1.239 → 1.271 (noise about ±0.02). Rim fg .686 → .711, short .571 → .597. The half-court man defense protects the paint worse than the break's deep pickup did: addressed next by crowded-paint shooting.

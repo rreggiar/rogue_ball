@@ -1,8 +1,10 @@
 """Transition defense: getting back after the ball changes hands.
 
-Until the new offense has settled (`possession.settled`) with every defender in his own
-half, the defense plays it by the old rule of transition: protect the rim, stop the ball,
-then match up. (Not "every defender nearer the rim than the ball": in the half court the
+Until the new offense has settled (`possession.settled`) or the defense has matched up
+(`matched_up`: nobody behind the play, a man each), with every defender in his own half,
+the defense plays it by the old rule of transition: protect the rim, stop the ball, then
+match up. (Matched up ends it however deep the ball: a five-out set run from 40 ft kept the
+break, and its low man at the rim, alive for seconds, his shooter open on the kick-out.) (Not "every defender nearer the rim than the ball": in the half court the
 ball goes to the corner, the post and the rim, and the break would never end.) A handler
 still driving at the rim has not settled: a rush is the break until it stops.
 
@@ -173,13 +175,28 @@ def driving_at_rim(state: GameState) -> bool:
     return holder.target.distance_to(state.basket) <= DRIVE_STOP + 0.5
 
 
+def matched_up(state: GameState) -> bool:
+    """The defense has won the race: the ball is held in the frontcourt and nobody is behind
+    the play, and in man every offensive player has his own defender. Then the break is over
+    however deep the ball is: a five-out set run from 40 ft is the half court."""
+    if not isinstance(state.ball, BallHeld) \
+            or not in_frontcourt(state, state.player(state.ball.holder)):
+        return False
+    defenders = state.team(state.offense.opponent)
+    if any(behind_the_play(state, d) for d in defenders):
+        return False
+    if state.calls[state.offense.opponent] is not Scheme.MAN:
+        return True
+    return {d.assignment for d in defenders} == {p.id for p in state.team(state.offense)}
+
+
 def get_back(state: GameState) -> GameState:
     """Override the defense's targets while in transition; end it once the offense has
     settled and every defender is back."""
     if not state.transition or ball_man(state) is None:  # a shot or loose ball: the glass
         return state
     rim, ball = state.basket, ball_position(state)
-    if settled(state) and not driving_at_rim(state) \
+    if (settled(state) or matched_up(state)) and not driving_at_rim(state) \
             and all(in_frontcourt(state, d) for d in state.team(state.offense.opponent)):
         return replace(pick_up_the_rest(state), transition=False)
     shadow = _shadow(state)

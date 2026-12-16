@@ -13,7 +13,7 @@ from rogue_ball.sim.defense import update_defense_targets, zone_2_3_targets
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallOut, DefenseCalls, Scheme, Team
+from rogue_ball.sim.state import BallHeld, BallOut, DefenseCalls, GameState, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.transition import PICKUP_DEPTH, get_back, protect_spot
 
@@ -102,6 +102,38 @@ def test_transition_ends_with_the_ball_deeper_than_a_defender_once_all_are_in_th
     state = turned_over({"away-1": corner, **back})
     assert state.player("home-5").position.distance_to(RIM) > corner.distance_to(RIM)
     assert not get_back(state).transition
+
+
+def _matched_up(handler: Point) -> GameState:
+    """Away set up five out in the frontcourt, the ball with away-1 at `handler`; each home
+    defender on his own man, between him and the rim."""
+    men = {"away-1": handler, "away-2": Point(68.0, 8.0), "away-3": Point(68.0, 42.0),
+           "away-4": Point(86.0, 3.0), "away-5": Point(86.0, 47.0)}
+    at = dict(men)
+    for i in range(1, 6):
+        m = men[f"away-{i}"]
+        at[f"home-{i}"] = Point(m.x + (RIM.x - m.x) * 0.15, m.y + (RIM.y - m.y) * 0.15)
+    state = turned_over(at)
+    return replace(state, players=tuple(
+        replace(p, assignment=f"away-{p.id[-1]}") if p.id.startswith("home") else p
+        for p in state.players))
+
+
+def test_transition_ends_once_the_defense_is_back_and_matched_up_however_deep_the_ball():
+    """A five-out offense running its set from 40 ft has not 'brought the ball up' by depth,
+    but the defense is back with a man each: the break is over and the half court begins
+    (a low man left at the rim would leave his shooter for the kick-out)."""
+    handler = Point(RIM.x - 40.0, 25.0)
+    assert not get_back(_matched_up(handler)).transition
+    one_short = _matched_up(handler)
+    one_short = replace(one_short, players=tuple(
+        replace(p, assignment=None) if p.id == "home-3" else p for p in one_short.players))
+    assert get_back(one_short).transition  # a man unguarded: still the break
+    beaten = _matched_up(handler)
+    beaten = replace(beaten, players=tuple(
+        replace(p, position=Point(60.0, 42.0)) if p.id == "home-3" else p
+        for p in beaten.players))
+    assert get_back(beaten).transition  # his man is past him: still the break
 
 
 def test_after_a_make_the_defense_waits_for_its_men_instead_of_running_out_to_them():
