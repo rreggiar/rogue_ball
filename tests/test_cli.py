@@ -74,4 +74,4 @@ def test_game_runs_plays_and_mixes_coverages(tmp_path):
     assert set(summary.plays) == {"high pick and roll", "spain pick and roll", "pick and pop",
                                   "horns"}
     assert summary.events["ScreenSet"] > 0 and summary.events["Screened"] > 0
-    assert len(summary.shots_by_coverage) == 3
+    assert len(summary.shots_by_coverage) >= 2  # the coach commits, then changes on damage

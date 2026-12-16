@@ -22,6 +22,7 @@ from rogue_ball.sim.commands import (
     SetAlignment,
     SetCoverage,
     SetDefense,
+    SetDouble,
     SetGlass,
     SetHelp,
     SetPressure,
@@ -125,7 +126,8 @@ def test_the_computer_commands_only_its_own_team_and_makes_every_kind_of_call():
             commands += mine
         kinds.update(type(c).__name__ for c in commands)
         state = step(state, commands, rng).state
-    assert {"Pass", "Shoot", "CallPlay", "SetDefense"} <= set(kinds)
+    assert {"Pass", "Shoot", "CallPlay"} <= set(kinds)
+    assert {"SetDefense", "SetPressure", "SetCoverage", "SetBreakDefense"} & set(kinds)
 
 
 def _with_profiles(state, team, **ratings):
@@ -644,6 +646,17 @@ def test_a_play_that_burns_two_coverages_gets_loaded_help_and_the_third():
         assert calls == [SetCoverage(Team.AWAY, Coverage.SWITCH), SetHelp(Team.AWAY, Help.LOAD)]
 
 
+def test_a_coverage_outside_his_tendencies_is_read_like_the_rest():
+    """A damage answer put him in blitz, which his tendencies never call: Spain burned it,
+    so he leaves it like any other."""
+    state, coach = _seen([(Coverage.BLITZ, 1.3), (Coverage.BLITZ, 1.2)],
+                         coverage=Coverage.BLITZ)
+    for seed in range(20):
+        calls = coach().call(state, random.Random(seed))
+        assert [type(c) for c in calls] == [SetCoverage]
+        assert calls[0].coverage is not Coverage.BLITZ
+
+
 def test_a_play_that_burns_every_coverage_gets_the_least_bad():
     state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2),
                           (Coverage.HEDGE, 1.5), (Coverage.HEDGE, 1.4),
@@ -742,3 +755,148 @@ def test_the_scout_files_every_defensive_trip_with_its_damage():
     assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
     assert all(t.points >= GOOD_LOOK for t in defended if t.damage is not None)
     assert all(t.shooter.startswith("home") for t in defended if t.damage is not None)
+
+
+def _hurt(damage, calls=lambda c: c):
+    """Away's coach, opened and committed, at a new defensive possession; its scout saw
+    `damage`: (Damage or None, shooter) per trip, in order. `calls` edits away's calls."""
+    from rogue_ball.sim.autopilot import Defended, Scout
+
+    state = five_out_vs_man(Team.HOME)
+    state = replace(state, calls=calls(state.calls))
+    scout = Scout(Team.AWAY, defended=[Defended(1.2 if d else 0.5, d, s) for d, s in damage])
+    coach = DefensiveCoach(Team.AWAY, scout=scout, opened=True,
+                           pace_seen=state.pace[Team.HOME])
+    return state, coach
+
+
+def test_the_coach_keeps_his_calls_while_nothing_hurts_twice():
+    from rogue_ball.sim.autopilot import Damage
+
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1"), (None, None), (Damage.THREE, "home-2")])
+    for seed in range(20):
+        coach.last_possession = 0
+        assert coach.call(state, random.Random(seed)) == []
+
+
+def _record(coach, **allowed):
+    """Give the coach's scout 20 trips of each coverage at `allowed` expected points."""
+    from rogue_ball.sim.autopilot import COVERAGE
+
+    for name, points in allowed.items():
+        for _ in range(20):
+            coach.scout.tallies[COVERAGE].add(Coverage(name), points)
+
+
+def _man_beat_zone(coach):
+    from rogue_ball.sim.autopilot import SCHEME
+    from rogue_ball.sim.state import Scheme
+
+    for _ in range(20):
+        coach.scout.tallies[SCHEME].add(Scheme.MAN, 0.9)
+        coach.scout.tallies[SCHEME].add(Scheme.ZONE_2_3, 1.3)
+
+
+def test_downhill_twice_with_no_record_tries_another_coverage():
+    from rogue_ball.sim.autopilot import Damage
+
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1"), (Damage.DOWNHILL, "home-1")])
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.HEDGE)]
+
+
+def test_downhill_against_a_coverage_that_did_worse_goes_back_to_the_one_that_did_better():
+    from rogue_ball.sim.autopilot import Damage
+
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1")] * 2,
+                         lambda c: c.set_coverage(Team.AWAY, Coverage.HEDGE))
+    _record(coach, drop=0.9, hedge=1.4)
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.DROP)]
+
+
+def test_downhill_against_the_best_coverage_tries_a_zone_then_doubles_or_loads_help():
+    from rogue_ball.sim.autopilot import Damage
+
+    hurt = [(Damage.DOWNHILL, "home-1"), (Damage.DOWNHILL, "home-1")]
+    state, coach = _hurt(hurt)
+    _record(coach, drop=0.9, hedge=1.3, switch=1.3, blitz=1.3)
+    assert coach.call(state, random.Random(0)) == [SetDefense(Team.AWAY, "2-3 zone")]
+    state, coach = _hurt(hurt)
+    _record(coach, drop=0.9, hedge=1.3, switch=1.3, blitz=1.3)
+    _man_beat_zone(coach)
+    assert coach.call(state, random.Random(0)) == [SetDouble(Team.AWAY, 1)]
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1"), (Damage.DOWNHILL, "home-3")])
+    _record(coach, drop=0.9, hedge=1.3, switch=1.3, blitz=1.3)
+    _man_beat_zone(coach)
+    assert coach.call(state, random.Random(0)) == [SetHelp(Team.AWAY, Help.LOAD)]
+
+
+def test_downhill_against_a_zone_packs_the_paint_then_goes_man():
+    from rogue_ball.sim.autopilot import Damage
+    from rogue_ball.sim.state import Scheme
+
+    hurt = [(Damage.DOWNHILL, "home-1"), (Damage.DOWNHILL, "home-2")]
+    zone = lambda c: c.set(Team.AWAY, Scheme.ZONE_2_3)
+    state, coach = _hurt(hurt, zone)
+    assert coach.call(state, random.Random(0)) == [SetPressure(Team.AWAY, Pressure.PACK)]
+    state, coach = _hurt(hurt, lambda c: zone(c).set_pressure(Team.AWAY, Pressure.PACK))
+    assert coach.call(state, random.Random(0)) == [SetDefense(Team.AWAY, Scheme.MAN)]
+
+
+def test_the_roller_sends_the_coverage_back_to_drop_and_a_mismatch_takes_it_off_the_switch():
+    from rogue_ball.sim.autopilot import Damage
+
+    state, coach = _hurt([(Damage.ROLLER, "home-5")] * 2,
+                         lambda c: c.set_coverage(Team.AWAY, Coverage.BLITZ))
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.DROP)]
+    state, coach = _hurt([(Damage.ROLLER, "home-5")] * 2)
+    assert coach.call(state, random.Random(0)) == [SetHelp(Team.AWAY, Help.LOAD)]
+    state, coach = _hurt([(Damage.MISMATCH, "home-5")] * 2,
+                         lambda c: c.set_coverage(Team.AWAY, Coverage.SWITCH))
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.DROP)]
+
+
+def test_threes_call_off_the_double_then_load_then_the_zone_then_press_shooters():
+    from rogue_ball.sim.autopilot import Damage
+    from rogue_ball.sim.state import Scheme
+
+    hurt = [(Damage.THREE, "home-2"), (None, None), (Damage.THREE, "home-4")]
+    for edit, answer in [
+            (lambda c: c.set_double(Team.AWAY, 1), SetDouble(Team.AWAY, None)),
+            (lambda c: c.set_help(Team.AWAY, Help.LOAD), SetHelp(Team.AWAY, Help.NORMAL)),
+            (lambda c: c.set(Team.AWAY, Scheme.ZONE_2_3), SetDefense(Team.AWAY, Scheme.MAN)),
+            (lambda c: c, SetPressure(Team.AWAY, Pressure.PRESS)),
+            (lambda c: c.set_pressure(Team.AWAY, Pressure.PRESS),
+             SetHelp(Team.AWAY, Help.STAY_HOME))]:
+        state, coach = _hurt(hurt, edit)
+        assert coach.call(state, random.Random(0)) == [answer]
+
+
+def test_after_an_answer_the_coach_counts_afresh():
+    from rogue_ball.sim.autopilot import Damage, Defended
+
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1")] * 2)
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.HEDGE)]
+    coach.last_possession = 0
+    assert coach.call(state, random.Random(0)) == []  # the same two trips: already answered
+    coach.scout.defended.append(Defended(1.4, Damage.DOWNHILL, "home-1"))
+    coach.last_possession = 0
+    assert coach.call(state, random.Random(0)) == []  # one since the answer
+    coach.scout.defended.append(Defended(1.4, Damage.DOWNHILL, "home-1"))
+    coach.last_possession = 0
+    state = replace(state, calls=state.calls.set_coverage(Team.AWAY, Coverage.HEDGE))
+    _record(coach, drop=1.3, hedge=0.9, switch=1.3, blitz=1.3)
+    _man_beat_zone(coach)
+    assert coach.call(state, random.Random(0)) == [SetDouble(Team.AWAY, 1)]
+
+
+def test_the_coach_calls_the_break_again_when_the_other_team_changes_pace():
+    from rogue_ball.sim.commands import SetBreakDefense
+    from rogue_ball.sim.state import Pace
+
+    state, coach = _hurt([])
+    coach.break_weights = {BreakDefense.GET_BACK: 1.0}
+    assert coach.call(state, random.Random(0)) == []  # same pace: no new call
+    pushed = replace(state, pace=state.pace.set(Team.HOME, Pace.PUSH))
+    coach.last_possession = 0
+    assert coach.call(pushed, random.Random(0)) == [
+        SetBreakDefense(Team.AWAY, BreakDefense.GET_BACK)]

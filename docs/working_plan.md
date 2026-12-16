@@ -1073,3 +1073,30 @@ containment effect was a flat rule. The user's rules:
   - **Not a bug:** in the log the trap began before the screen was set. A blitz starts as the screener comes within COVERAGE_FROM, like hedge and drop.
   - **Re-measured** (high PnR, APP=1, 32×12 min): drop 1.138→1.090, blitz 1.198→1.113 (1 within 6 ft 0.50→0.43), hedge 1.321→1.336. Same order as before.
   - **Seen, not yet fixed:** the computer's coach changed its defense about 60 times in 34 trips, nearly every trip. This goes into damage reads as a commitment rule.
+- **2026-12-15 — damage reads and a committed computer defense (`feature/damage-reads`).**
+  - **Scout:** every defensive trip is filed as `Defended(points, damage, shooter)`. Damage is the first look worth ≥ GOOD_LOOK, named in this order:
+    1. mismatch: a switched man, in man;
+    2. three;
+    3. roller: a screener;
+    4. downhill: anything else.
+    - Mix over 16 computer games (1345 trips): none 0.62, three 0.16, downhill 0.16, mismatch 0.04, roller 0.02.
+  - **Commitment:** the coach opens with its full call, then changes only for a reason:
+    - the other team changes pace: re-pick the break;
+    - the same damage twice in the last 3 trips: counter;
+    - in-possession play reads (`read_play`, unchanged).
+    - After a counter it counts again from zero.
+  - **Counters** (placeholder table; the first answer that changes a call to one whose record in this game is no worse wins):
+    - downhill in a zone: pack, then man;
+    - downhill in man: press → normal, the coverage leaning best (untried ones are even, blitz included), a zone, double the one man, help one notch up;
+    - roller: drop, then help load;
+    - mismatch: the better of drop and hedge;
+    - three: double off, load → normal help, man, press, normal → stay-home help.
+  - **Measured:**
+    - Computer vs computer, 16×12 min, defensive changes per 34 trips: 64.2 → 9.5. Points per trip 1.018 → 1.011.
+    - User-pattern PnR vs the computer coach (APP=1, 32×12 min), xP before → after: high 1.092 → 1.135; Spain 1.254 → 1.243.
+    - In the high PnR the coach still spends trips in man-hedge (1.38 xP), and seldom finds switch.
+    - The first version always answered downhill-vs-drop with hedge (1.177). Following the record brought it back some of the way.
+  - **Spec changes:**
+    - `test_the_computer_commands_only_its_own_team_and_makes_every_kind_of_call` accepts any defensive command in place of SetDefense, because the coach no longer resets every trip.
+    - `test_game_runs_plays_and_mixes_coverages` asserts ≥2 coverages, not 3, because a committed coach can sit in two in one game.
+  - **Fixed along the way:** `read_play` raised a KeyError when the coverage in force (blitz) was outside the coach's tendencies.

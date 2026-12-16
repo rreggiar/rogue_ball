@@ -49,6 +49,7 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDouble,
     SetGlass,
     SetHelp,
     SetPace,
@@ -232,6 +233,7 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 # The coaches' families of calls, as the scout records them.
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
+HELP, DOUBLE = "help", "double"  # defensive calls the scout does not record
 NO_PLAY = "no play"  # the play family's option of calling none
 
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
@@ -536,16 +538,19 @@ def break_lean(weights: dict[BreakDefense, float], state: GameState,
 
 @dataclass
 class DefensiveCoach:
-    """Calls a scheme, a pressure, a screen coverage, a break defense and help for `team`
-    once per defensive possession.
+    """Calls a scheme, a pressure, a screen coverage, a break defense and help for `team`,
+    and keeps them until he has a reason to change one.
 
-    `zone_rate`, `pressure_weights`, `coverage_weights`, `break_weights` and `help` are the
-    coach's tendencies (placeholders for the coach model); the break call is leaned by
-    `break_lean`. With a `scout`, each but help is leaned by the points it has allowed in
-    this game (`Scout.lean`), and the coverage and help are re-called when the other team
-    calls a play the scout has seen (`read_play`). `patience` is how many good looks in
-    the last MEMORY trips of a play against one coverage the coach stands before he burns
-    that coverage for the play.
+    The opening call, at his first defensive possession (`open`), draws each from the
+    coach's tendencies (`zone_rate`, `pressure_weights`, `coverage_weights`,
+    `break_weights`, `help`: placeholders for the coach model); the break call is leaned by
+    `break_lean`, and with a `scout` each but help by the points it has allowed in this
+    game (`Scout.lean`). After that he changes a call only for a reason:
+    - the other team changes its pace: the break call is drawn again (`rebreak`);
+    - the same `Damage` hurt him `patience` times in the last MEMORY trips since his last
+      change: he answers it (`read_damage`, `counter`);
+    - the other team calls a play the scout has seen hurt a coverage (`read_play`).
+    `patience` also counts the good looks a play needs against a coverage to burn it.
     """
 
     team: Team
@@ -558,6 +563,9 @@ class DefensiveCoach:
     scout: "Scout | None" = None
     last_possession: int = 0
     read_possession: int = 0  # the last possession whose play the coach read
+    opened: bool = False  # the opening call is made
+    pace_seen: Pace | None = None  # the other team's pace at his last break call
+    since: int = 0  # the scout's defended trips before his last change are forgotten
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is self.team:
@@ -565,6 +573,14 @@ class DefensiveCoach:
         if state.possession == self.last_possession:
             return self.read_play(state, rng)
         self.last_possession = state.possession
+        if not self.opened:
+            self.opened = True
+            return self.open(state, rng)
+        return self.rebreak(state, rng) + self.read_damage(state)
+
+    def open(self, state: GameState, rng: random.Random) -> list[Command]:
+        """The opening call: each family drawn from the tendencies, leaned."""
+        self.pace_seen = state.pace[self.team.opponent]
         schemes = _lean(self.scout, SCHEME, {Scheme.ZONE_2_3: self.zone_rate,
                                              Scheme.MAN: 1.0 - self.zone_rate})
         zone = schemes[Scheme.ZONE_2_3] / sum(schemes.values())
@@ -582,9 +598,116 @@ class DefensiveCoach:
             calls.append(SetCoverage(self.team, coverage))
         if break_call is not state.calls.break_defense(self.team):
             calls.append(SetBreakDefense(self.team, break_call))
-        if self.help is not state.calls.help(self.team):  # loaded only against a play
+        if self.help is not state.calls.help(self.team):
             calls.append(SetHelp(self.team, self.help))
         return calls
+
+    def rebreak(self, state: GameState, rng: random.Random) -> list[Command]:
+        """Draw the break call again if the other team's pace has changed."""
+        pace = state.pace[self.team.opponent]
+        if pace is self.pace_seen:
+            return []
+        self.pace_seen = pace
+        call = _pick(_lean(self.scout, BREAK, break_lean(self.break_weights, state, self.team)),
+                     rng)
+        if call is state.calls.break_defense(self.team):
+            return []
+        return [SetBreakDefense(self.team, call)]
+
+    def read_damage(self, state: GameState) -> list[Command]:
+        """If one kind of `Damage` has hurt him `patience` times in the scout's last MEMORY
+        defended trips since his last change, answer it (`counter`) and start counting
+        afresh, whether or not he had an answer left."""
+        if self.scout is None:
+            return []
+        trips = self.scout.defended[self.since:][-MEMORY:]
+        hits = Counter(t.damage for t in trips if t.damage is not None)
+        kind = next((k for k, n in hits.items() if n >= self.patience), None)
+        if kind is None:
+            return []
+        self.since = len(self.scout.defended)
+        shooters = {t.shooter for t in trips if t.damage is kind}
+        calls = self.counter(kind, shooters, state)
+        log.info("%s reads damage %s by %s: %s", self.team, kind, sorted(shooters),
+                 calls or "no answer left")
+        return calls
+
+    def counter(self, kind: Damage, shooters: set[str], state: GameState) -> list[Command]:
+        """The first of his `answers` to the damage that changes a call to one whose
+        record in this game is no worse than the call in force (`_no_worse`); none if
+        every answer is spent or known worse."""
+        for family, option in self.answers(kind, shooters, state):
+            current = self._call(family, state)
+            if option != current and self._no_worse(family, option, current):
+                return [self._command(family, option)]
+        return []
+
+    def answers(self, kind: Damage, shooters: set[str],
+                state: GameState) -> list[tuple[str, object]]:
+        """His answers to one kind of damage, (family, call) in order (placeholder table):
+
+        - downhill: in a zone, pack the paint, then go man. In man: stop pressing shooters
+          (tight on the ball is beaten off the dribble); the coverage whose record leans
+          best of the others, blitz included (untried ones are even with the team's, so
+          each gets a try); a zone, to pack it in; if one man did it all, double him;
+          help one notch more.
+        - roller: back to drop (the big walls off the roll); load up help (a tag).
+        - mismatch: off the switch, to whichever of drop and hedge leans best.
+        - three: call off a double (it leaves a shooter); help one notch less from load;
+          a zone goes man; press shooters; help one notch less from normal.
+        """
+        me, calls = self.team, state.calls
+        man = calls[me] is Scheme.MAN
+        coverage, help_ = calls.coverage(me), calls.help(me)
+        if kind is Damage.DOWNHILL:
+            if not man:
+                return [(PRESSURE, Pressure.PACK), (SCHEME, Scheme.MAN)]
+            steps = [(PRESSURE, Pressure.NORMAL)] if calls.pressure(me) is Pressure.PRESS \
+                else []
+            steps.append((COVERAGE, self._best_of(*(c for c in Coverage if c is not coverage))))
+            steps.append((SCHEME, Scheme.ZONE_2_3))
+            if len(shooters) == 1:
+                (shooter,) = shooters
+                steps.append((DOUBLE, int(shooter.rsplit("-", 1)[1])))
+            more = {Help.STAY_HOME: Help.NORMAL, Help.NORMAL: Help.LOAD}
+            return steps + ([(HELP, more[help_])] if help_ in more else [])
+        if kind is Damage.ROLLER:
+            return ([(COVERAGE, Coverage.DROP)] if man else []) + [(HELP, Help.LOAD)]
+        if kind is Damage.MISMATCH:
+            return [(COVERAGE, self._best_of(Coverage.DROP, Coverage.HEDGE))]
+        return [(DOUBLE, None),
+                *([(HELP, Help.NORMAL)] if help_ is Help.LOAD else []),
+                (SCHEME, Scheme.MAN), (PRESSURE, Pressure.PRESS),
+                *([(HELP, Help.STAY_HOME)] if help_ is Help.NORMAL else [])]
+
+    def _call(self, family: str, state: GameState):
+        calls = state.calls
+        return {SCHEME: calls[self.team], PRESSURE: calls.pressure(self.team),
+                COVERAGE: calls.coverage(self.team), HELP: calls.help(self.team),
+                DOUBLE: calls.double(self.team)}[family]
+
+    def _command(self, family: str, option) -> Command:
+        make = {SCHEME: SetDefense, PRESSURE: SetPressure, COVERAGE: SetCoverage,
+                HELP: SetHelp, DOUBLE: SetDouble}[family]
+        return make(self.team, option)
+
+    def _no_worse(self, family: str, option, current) -> bool:
+        """The option's record in this game leans him at least as well as the call in
+        force (an untried one is even with the team's). Help and the double are not
+        recorded: always."""
+        if family not in (SCHEME, PRESSURE, COVERAGE):
+            return True
+        leaned = self.scout.lean(family, {option: 1.0, current: 1.0})
+        return leaned[option] >= leaned[current]
+
+    def _leans(self, coverage: Coverage) -> float:
+        """How the coverage's record in this game leans him (1.0: even with the team's, or
+        untried; more: it has allowed fewer points)."""
+        return self.scout.lean(COVERAGE, {coverage: 1.0})[coverage]
+
+    def _best_of(self, *coverages: Coverage) -> Coverage:
+        """Of `coverages`, the one whose record leans best (the first, on a tie)."""
+        return max(coverages, key=self._leans)
 
     def read_play(self, state: GameState, rng: random.Random) -> list[Command]:
         """Once per possession, when the other team calls a play this coach has seen.
@@ -607,9 +730,12 @@ class DefensiveCoach:
         if self.scout is None or not self.scout.tallies[family].possessions:
             return []
         current = state.calls.coverage(self.team)
-        burned = {c for c in self.coverage_weights if self.burned(name, c)}
-        record = self.scout.lean(family, {c: 1.0 for c in self.coverage_weights})
-        weights = self.scout.lean(family, _lean(self.scout, COVERAGE, self.coverage_weights))
+        # his tendencies, and the coverage he is in (a damage answer may be outside them)
+        tendency = dict(self.coverage_weights)
+        tendency.setdefault(current, sum(tendency.values()) / len(tendency))
+        burned = {c for c in tendency if self.burned(name, c)}
+        record = self.scout.lean(family, {c: 1.0 for c in tendency})
+        weights = self.scout.lean(family, _lean(self.scout, COVERAGE, tendency))
         if current in burned:
             fresh = {c: w for c, w in weights.items() if c not in burned}
             coverage = _pick(fresh, rng) if fresh else max(record, key=record.get)
