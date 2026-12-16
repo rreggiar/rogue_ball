@@ -606,6 +606,50 @@ Measured, 32 games × 12 min, computer coach unpinned, before → after:
 Open looks keep their rate; contested ones pay. Next: the positioning that puts a body
 there (transition low man; drop big leaving the rim after a switch), as player decisions.
 
+### D2a done: the low man in the break (player decisions, no new spots)
+
+Playtest: "the defense will all be at the level and easily back cut in transition for
+dunks at the rim; there is no low man." Traced (32 games): on off-ball transition rim/short
+shots, the shooter's defender was farther from the rim than his man 1 s before in .58 of
+them, moving at half speed. Four mechanics, each a decision the defender makes from what he
+sees, each its own commit:
+
+1. **Effort** (`running_back`): sprint while behind the play, i.e. not back of the ball *or*
+   beaten by his man; it used to be only the ball.
+2. **Sag never gives up goal side** (`man_target`): sagging toward the help line (the
+   ball–rim midpoint) used to pull a defender *out* past a man deeper than that line (a
+   wing ahead of the ball, a dunker). Help now goes over, never out.
+3. **Eyes** (`target_heading`): when ball and man cannot both be seen, watch the man if he
+   is remembered nearer the rim (the threat), else the ball. The half-court back-cut keeps
+   its window: a cutter is remembered upcourt of his defender until the glance.
+4. **Beaten means run to the rim** (`behind_the_play`, `passed`): a defender beaten by his
+   man by more than a step (GUARD_DISTANCE) is not back. He gives the man up and sprints
+   to the rim; while he runs, one defender who is back stays home (the existing protector
+   rule), and nobody in the break picks up a man already past him, which also stopped a
+   take/lose flicker of 11.7 assignment changes per transition second (now 2.0, was 1.3).
+
+Measured, 32 games × 12 min, computer coach unpinned (after D3 → after D2a):
+
+| | after D3 | after D2a |
+|---|---|---|
+| pts/trip | 1.152 | 1.121 |
+| transition rim/short shots per trip | .149 | .126 |
+| rim shots, contest 10+ ft | 115 | 70 |
+| shooter's defender behind him 1 s before (off-ball, transition) | .58 | .32 |
+| three share / FG | .30 / .340 | .34 / .323 |
+
+**Open: the big who stops the ball** (the playtest's "the big is in drop but once his
+assignment switches he runs up to the level of the ball handler and leaves the rim
+open"). Half-court drop is sound: across 159 drop screens the big stays a median 5–8 ft
+from the rim for 3 s. The leak is in the break: when the ball's defender is beaten, the
+cheapest defender who is back leaves what he has to stop the ball (726 times in 32 games),
+costed by lateness and mismatch only, never by what he leaves; his target is goal side of
+the handler at the handler's level. When he was the deepest defender (83 cases) a
+rim/short shot followed within 3 s .43 of the time (.23 with two or more deeper). Proposed:
+price the stop as half-court help does (`help.py`: run + LEAVE_COST × what he leaves,
+scaled by the help call, with the rim as what the low man leaves), and send the stopper to
+his meet spot on the ball's path rather than up to its level.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
