@@ -70,6 +70,15 @@ class SetCoverage(Command):
 
 
 @dataclass(frozen=True)
+class SetDouble(Command):
+    """Double the opponent in `slot` whenever he has the ball in the half court (None: no
+    double); takes effect immediately and lasts until changed."""
+
+    team: Team
+    slot: int | None
+
+
+@dataclass(frozen=True)
 class SetHelp(Command):
     """How readily a team helps on a beaten drive; takes effect immediately, lasts until changed."""
 

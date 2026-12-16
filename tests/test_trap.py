@@ -6,6 +6,7 @@ import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach
+from rogue_ball.sim.commands import SetDouble
 from rogue_ball.sim.onball import (
     TRAP_PICKUP,
     TRAP_SPLIT,
@@ -163,4 +164,52 @@ def test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game():
         seen.update(e.kind for e in result.events)
         state = result.state
     assert seen["Trapped"] >= 1
+    assert state.possession > 20
+
+
+def double_on(slot=1):
+    """Home's 1 has it at the top; away doubles home's `slot`. No screens."""
+    state = _place(five_out_vs_man(), home_1=BALL, away_1=Point(27.0, 25.0))
+    return replace(state, calls=state.calls.set_double(Team.AWAY, slot))
+
+
+def test_a_double_sends_the_cheapest_defender_after_his_reaction():
+    state, events = run(double_on(), ticks=1)
+    assert state.trapping == Trapping("home-1", 1, double=True) and not events
+    state, events = run(state, ticks=20)
+    (trap,) = [e for e in events if e.kind == "Trapped"]
+    assert trap.defender != "away-1" and state.trapping.trapper == trap.defender
+    doubler = state.player(trap.defender)
+    assert doubler.target.distance_to(BALL) == pytest.approx(TRAP_GAP)
+    assert doubler.target.distance_to(doubler.position) < BALL.distance_to(doubler.position)
+
+
+def test_a_double_waits_for_its_man_and_ends_when_called_off():
+    state, _ = run(double_on(slot=2), ticks=10)
+    assert state.trapping is None
+    state, _ = run(double_on(), ticks=20)
+    assert state.trapping.trapper is not None
+    state = replace(state, calls=state.calls.set_double(Team.AWAY, None))
+    state, _ = run(state, ticks=1)
+    assert state.trapping is None
+
+
+def test_no_double_in_transition():
+    state, _ = run(replace(double_on(), transition=True), ticks=10)
+    assert state.trapping is None
+
+
+def test_a_doubled_man_is_trapped_through_a_game():
+    """Away doubles home's 1 for six minutes: the doubles come, the duel and the tag run,
+    and the possessions keep ending."""
+    rng, state = random.Random(3), five_out_vs_man()
+    home, away = Computer(Team.HOME), Computer(Team.AWAY)
+    away.defense.zone_rate = 0.0
+    state = step(state, [SetDouble(Team.AWAY, 1)], rng).state
+    seen = Counter()
+    for _ in range(6 * 60 * HZ):
+        result = step(state, home.commands(state, rng) + away.commands(state, rng), rng)
+        seen.update(e.kind for e in result.events)
+        state = result.state
+    assert seen["Trapped"] >= 5 and seen["DoubleSet"] == 0
     assert state.possession > 20

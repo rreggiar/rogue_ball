@@ -17,6 +17,7 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDouble,
     SetGlass,
     SetHelp,
     SetInbounder,
@@ -52,7 +53,7 @@ from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.swaps import swap_back
 from rogue_ball.sim.transition import apply_break_call, get_back, press_break
-from rogue_ball.sim.trap import trap_the_ball
+from rogue_ball.sim.trap import apply_double_call, trap_the_ball
 from rogue_ball.sim.vision import update_memory
 
 TICK_HZ = 20
@@ -107,6 +108,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_coverage_call(state, cmd)
         elif isinstance(cmd, SetGlass):
             state, event = apply_glass_call(state, cmd)
+        elif isinstance(cmd, SetDouble):
+            state, event = apply_double_call(state, cmd)
         elif isinstance(cmd, SetHelp):
             state, event = apply_help_call(state, cmd)
         elif isinstance(cmd, SetBreakDefense):

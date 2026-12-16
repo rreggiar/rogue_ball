@@ -6,7 +6,7 @@ The words name the sim's own decisions, the first that applies, so what you see 
 the code is doing, not a guess at it:
 
 - defense: caught (held on a screen), beaten (frozen by a lost duel), help / rotate (the
-  help episode, sim/help.py), trap / tag (the trap, sim/trap.py), on ball (the duel's defender, `contain` while holding the
+  help episode, sim/help.py), trap / double / tag (the trap, sim/trap.py), on ball (the duel's defender, `contain` while holding the
   handler in), zone, back (no assignment: transition), the screen coverage he is playing
   (drop / hedge / show: switch), on roll (his man is rolling), else guard N.
 - offense: drive / ball (picked up, trapped, contained) for the handler, screen N / set, roll, else space.
@@ -58,7 +58,7 @@ def _defense(state: GameState, d: Player) -> str:
         return f"rotate {slot(left)}" if left else "rotate"
     t = state.trapping
     if t is not None and d.id == t.trapper:
-        return "trap"
+        return "double" if t.double else "trap"
     if t is not None and d.id == t.rotator:
         left = state.player(t.trapper).assignment
         return f"tag {slot(left)}" if left else "tag"
@@ -78,6 +78,10 @@ def _defense(state: GameState, d: Player) -> str:
     return f"guard {slot(man.id)}"
 
 
+def _double(slot: int | None) -> str:
+    return "-" if slot is None else str(slot)
+
+
 def coach_lines(state: GameState, team: Team) -> list[str]:
     """The calls `team`'s coach has on, one per line, for the coach panel."""
     calls = state.calls
@@ -86,6 +90,7 @@ def coach_lines(state: GameState, team: Team) -> list[str]:
             f"defense  {calls[team]}  {calls.coverage(team)}",
             f"pressure {calls.pressure(team)}",
             f"help     {calls.help(team)}",
+            f"double   {_double(calls.double(team))}",
             f"break    {calls.break_defense(team)}",
             f"offense  {state.alignment[team]}  {state.pace[team]}",
             f"glass    {state.glass[team]}",

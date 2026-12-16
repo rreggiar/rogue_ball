@@ -1,15 +1,21 @@
 """Trapping the ball: two defenders on the handler, at the cost of the man one of them left.
 
-A trap starts by a call:
+A trap starts by a call, in man (zone traps are not modelled):
 
 - blitz (`Coverage.BLITZ`, man scheme): once a screen for the handler comes within
   COVERAGE_FROM (sim/defense.py), the screener's defender leaves the screener and traps.
   He reads it early, as every coverage does, so he is the trapper from the start. It is
   a ball-screen coverage out on the floor: a handler inside BLITZ_FROM of the rim (a
   roller who caught it, a back screen at the rim) is played as usual.
+- double (`SetDouble`, a slot): when that man has the ball in the half court, settled
+  (not in transition), the others notice after their reaction time and the cheapest of
+  them, by help's cost (his run plus the man he leaves, sim/help.py), comes to trap him,
+  from his own side. The call says a double comes, so it is not held to the help budget;
+  the help call still sets who is cheap. Calling it off ends the trap.
 
-While it lasts (`state.trapping`), the trapper crowds the handler TRAP_GAP from him, on
-his man's side (the screen's: where the handler means to go), and the handler's defender
+While it lasts (`state.trapping`), the trapper crowds the handler TRAP_GAP from him (in a
+blitz on his man's side, the screen's: where the handler means to go; in a double on the
+side he comes from), and the handler's defender
 stays on him as usual: the duel between them
 and the handler is a trap duel (sim/onball.py). Once the trap is on, the others notice
 after their reaction time, and the cheapest, by help's budget (sim/help.py), leaves his
@@ -25,9 +31,11 @@ and the rotator trade men if that saves them time (`help.trade`).
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.commands import SetDouble
 from rogue_ball.sim.defense import COVERAGE_FROM
-from rogue_ball.sim.events import Event, Rotated, Trapped
+from rogue_ball.sim.events import DoubleSet, Event, Rotated, Trapped
 from rogue_ball.sim.help import HELP_BUDGET, cost, noticed, rotate_spot, trade
+from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Trapping
 
 TRAP_GAP = 2.0  # feet from the handler the trapper crowds him at
@@ -52,6 +60,30 @@ def blitz_trapper(state: GameState, holder: Player) -> Player | None:
             if d.assignment == screener.id and d.held_until <= state.tick:
                 return d
     return None
+
+
+def apply_double_call(state: GameState, cmd: SetDouble) -> tuple[GameState, Event]:
+    state = replace(state, calls=state.calls.set_double(cmd.team, cmd.slot))
+    return state, DoubleSet(state.tick, str(cmd.team), cmd.slot)
+
+
+def doubled(state: GameState, holder: Player) -> bool:
+    """`holder` is the man his defense has called to double, and he has it in the half
+    court, settled."""
+    defending = state.offense.opponent
+    slot = state.calls.double(defending)
+    return (slot is not None and holder.id == f"{state.offense}-{slot}"
+            and state.calls[defending] is Scheme.MAN and not state.transition
+            and in_frontcourt(state, holder))
+
+
+def pick_doubler(state: GameState, t: Trapping, hz: int) -> Player | None:
+    """The cheapest defender who has noticed the ball reach the doubled man (his own
+    defender aside): his run to the handler plus the man he leaves."""
+    holder = state.player(t.holder)
+    options = [d for d in noticed(state, t.since, hz, {t.holder}) if d.assignment is not None]
+    return min(options, key=lambda d: cost(state, d, crowd_spot(holder, d.position)),
+               default=None)
 
 
 def crowd_spot(holder: Player, toward: Point) -> Point:
@@ -82,9 +114,11 @@ def end_trap(state: GameState) -> tuple[GameState, list[Event]]:
 
 
 def over(state: GameState, t: Trapping) -> bool:
-    """The ball has left the handler, or he has split the trap."""
+    """The ball has left the handler, he has split the trap, or the double is off."""
     ball = state.ball
     if not isinstance(ball, BallHeld) or ball.holder != t.holder:
+        return True
+    if t.double and not doubled(state, state.player(t.holder)):
         return True
     return t.trapper is not None and state.player(t.trapper).held_until > state.tick
 
@@ -92,8 +126,7 @@ def over(state: GameState, t: Trapping) -> bool:
 def steer(state: GameState, t: Trapping) -> GameState:
     holder = state.player(t.holder)
     trapper = state.player(t.trapper)
-    side = trapper.position if trapper.assignment is None \
-        else state.player(trapper.assignment).position
+    side = trapper.position if t.double else state.player(trapper.assignment).position
     targets = {trapper.id: crowd_spot(holder, side)}
     if t.rotator is not None and trapper.assignment is not None:
         targets[t.rotator] = rotate_spot(state, state.player(trapper.assignment))
@@ -114,10 +147,19 @@ def trap_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
             return state, events
         holder = state.player(state.ball.holder)
         trapper = blitz_trapper(state, holder)
-        if trapper is None:
+        if trapper is not None:
+            t = Trapping(holder.id, state.tick, trapper.id, state.tick)
+            events.append(Trapped(state.tick, trapper.id, holder.id))
+        elif doubled(state, holder):
+            t = Trapping(holder.id, state.tick, double=True)
+        else:
             return state, events
-        t = Trapping(holder.id, state.tick, trapper.id, state.tick)
-        events.append(Trapped(state.tick, trapper.id, holder.id))
+    if t.trapper is None:
+        d = pick_doubler(state, t, hz)
+        if d is None:  # nobody has seen it yet
+            return replace(state, trapping=t), events
+        t = replace(t, trapper=d.id, trapped_at=state.tick)
+        events.append(Trapped(state.tick, d.id, t.holder))
     if t.rotator is None:
         d = pick_rotator(state, t, hz)
         if d is not None:

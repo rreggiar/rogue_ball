@@ -13,6 +13,7 @@ from rogue_ball.sim.events import (
     CoverageSet,
     CutStarted,
     DefenseSet,
+    DoubleSet,
     DriveStarted,
     Event,
     FiveSeconds,
@@ -120,6 +121,9 @@ def describe(event: Event) -> str | None:
             text = f"{event.team} inbounder: {slot}"
         case CoverageSet():
             text = f"{event.team} defense: {event.coverage} screens"
+        case DoubleSet():
+            text = f"{event.team} defense: " + ("no double" if event.slot is None
+                                                 else f"double {event.slot}")
         case HelpSet():
             text = f"{event.team} defense: {event.help}"
         case Helped():

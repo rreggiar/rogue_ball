@@ -71,6 +71,9 @@ def test_the_coach_panel_lists_the_calls_on():
     lines = coach_lines(state, Team.AWAY)
     assert lines[0] == "AWAY coach"
     assert any("man" in line and "switch" in line for line in lines)
+    assert "double   -" in lines
+    doubling = replace(state, calls=state.calls.set_double(Team.AWAY, 4))
+    assert "double   4" in coach_lines(doubling, Team.AWAY)
 
 
 def test_a_handler_who_has_picked_up_says_so():
@@ -89,3 +92,5 @@ def test_a_trap_says_trapped_trap_and_tag():
     assert intent(state, state.player("home-1")) == "trapped"
     assert intent(state, state.player("away-5")) == "trap"
     assert intent(state, state.player("away-4")) == "tag 5"
+    doubled = replace(state, trapping=replace(state.trapping, double=True))
+    assert intent(doubled, state.player("away-5")) == "double"

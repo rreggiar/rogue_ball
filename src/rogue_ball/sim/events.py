@@ -125,6 +125,12 @@ class HelpSet(Event):
 
 
 @dataclass(frozen=True)
+class DoubleSet(Event):
+    team: str
+    slot: int | None
+
+
+@dataclass(frozen=True)
 class Helped(Event):
     defender: str  # left his man to stop the drive
     holder: str

@@ -287,8 +287,8 @@ PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85
 
 @dataclass(frozen=True)
 class DefenseCalls:
-    """The scheme, pressure, screen coverage, break defense and help each team plays when
-    it is on defense."""
+    """The scheme, pressure, screen coverage, break defense, help and double (the slot of
+    the opponent to double when he has the ball, or None) each team plays on defense."""
 
     home: Scheme = Scheme.MAN
     away: Scheme = Scheme.MAN
@@ -300,6 +300,8 @@ class DefenseCalls:
     away_break: BreakDefense = BreakDefense.NORMAL
     home_help: Help = Help.NORMAL
     away_help: Help = Help.NORMAL
+    home_double: int | None = None
+    away_double: int | None = None
 
     def __getitem__(self, team: Team) -> Scheme:
         return self.home if team is Team.HOME else self.away
@@ -330,6 +332,12 @@ class DefenseCalls:
 
     def set_help(self, team: Team, call: Help) -> "DefenseCalls":
         return replace(self, **{f"{team}_help": call})
+
+    def double(self, team: Team) -> int | None:
+        return self.home_double if team is Team.HOME else self.away_double
+
+    def set_double(self, team: Team, slot: int | None) -> "DefenseCalls":
+        return replace(self, **{f"{team}_double": slot})
 
 
 @dataclass(frozen=True)
@@ -362,13 +370,14 @@ class Helping:
 class Trapping:
     """A trap in progress (sim/trap.py): `holder` is to be trapped from tick `since`;
     `trapper` left his man to trap him at `trapped_at`; `rotator` left his to tag the
-    trapper's."""
+    trapper's. `double`: a double on a named man, not a blitz of a screen."""
 
     holder: str
     since: int
     trapper: str | None = None
     trapped_at: int = 0
     rotator: str | None = None
+    double: bool = False
 
 
 @dataclass(frozen=True)
