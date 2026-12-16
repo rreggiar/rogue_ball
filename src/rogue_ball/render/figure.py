@@ -26,6 +26,7 @@ SHOULDER_HALF_WIDTH = 0.12
 STANCE_HALF_WIDTH = 0.09  # feet apart a little wider than the hips at rest
 HAND_DOWN = 0.42  # hand height with the arm hanging
 CHEST = 0.70  # hands holding the ball
+CHEST_REACH = 0.16  # ... this far in front of the chest
 OVERHEAD = 1.12  # hands raised for a shot
 
 # run cycle
@@ -69,6 +70,7 @@ class Figure:
     hip_joints: tuple[Joint, Joint]
     knees: tuple[Joint, Joint]
     feet: tuple[Joint, Joint]
+    ball: Joint  # where a ball held at his chest sits, whatever his arms are doing
 
 
 def stride_amount(speed: float) -> float:
@@ -139,7 +141,8 @@ def figure(floor: Point, heading: float, move_heading: float, height_ft: float,
         elbows.append(_bent(shoulder, hand, heading, -0.04 * h, 0.0 if arms is not Arms.UP else 0.05 * h))
     return Figure(head=head, head_radius=HEAD_RADIUS * h, neck=neck, hips=hips,
                   shoulders=tuple(shoulders), elbows=tuple(elbows), hands=tuple(hands),
-                  hip_joints=tuple(hip_joints), knees=tuple(knees), feet=tuple(feet))
+                  hip_joints=tuple(hip_joints), knees=tuple(knees), feet=tuple(feet),
+                  ball=Joint(_at(torso_top, CHEST_REACH * h, 0.0, heading), CHEST * h + lift))
 
 
 def _hand(arms: Arms, i: int, torso_top: Point, side: float, heading: float, h: float,
@@ -148,7 +151,7 @@ def _hand(arms: Arms, i: int, torso_top: Point, side: float, heading: float, h: 
     if arms is Arms.UP:
         return Joint(_at(torso_top, 0.08 * h, side * 0.06 * h, heading), OVERHEAD * h + lift)
     if arms is Arms.CHEST:
-        return Joint(_at(torso_top, 0.16 * h, side * 0.06 * h, heading), CHEST * h + lift)
+        return Joint(_at(torso_top, CHEST_REACH * h, side * 0.06 * h, heading), CHEST * h + lift)
     if arms is Arms.WIDE:
         return Joint(_at(torso_top, 0.08 * h, side * 0.30 * h, heading), 0.55 * h + lift)
     if arms is Arms.DRIBBLE and i == 1:
