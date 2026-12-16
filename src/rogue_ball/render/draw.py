@@ -1,8 +1,8 @@
 """pygame drawing of the court, players and ball. Reads state, never changes it."""
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from functools import partial
 
 import pygame
@@ -60,6 +60,8 @@ class Hud:
     queued: Sequence[str] = ()
     feed: Sequence[str] = ()  # oldest first
     hint: str = ""
+    callouts: Mapping[str, str] = field(default_factory=dict)  # player id -> what he's doing
+    coach: Sequence[str] = ()  # the other coach's calls, under the score
 
 
 def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) -> list[Point]:
@@ -187,10 +189,15 @@ def _draw_player(surface, proj, prev: Player, cur: Player, alpha: float, has_bal
         pygame.draw.circle(surface, LINE, centre, radius_px + 3, 2)
 
 
-def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float):
+def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float,
+                callout: str | None = None):
     sx, sy = proj.to_screen(_player_pos(prev, cur, alpha))
+    left = sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6
     label = font.render(cur.id.split("-")[1], True, TEXT)
-    surface.blit(label, label.get_rect(midleft=(sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6, sy)))
+    surface.blit(label, label.get_rect(midleft=(left, sy)))
+    if callout:
+        words = font.render(callout, True, KEY_TEXT)
+        surface.blit(words, words.get_rect(topleft=(left, sy + label.get_height() / 2)))
 
 
 def options_top(window_height: int, hud: Hud) -> int:
@@ -254,7 +261,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
-        _draw_label(surface, proj, font, p, c, alpha)
+        _draw_label(surface, proj, font, p, c, alpha, hud.callouts.get(c.id))
     hint = font.render(hud.hint, True, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
     _draw_options(surface, font, hud)
@@ -262,6 +269,9 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
                         f"possession {cur.possession}", True, TEXT)
     surface.blit(score, (12, 10))
+    for i, line in enumerate(hud.coach):
+        colour = TEXT if i == 0 else DIM_TEXT
+        surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
     if paused:
         text = font.render("PAUSED", True, TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))

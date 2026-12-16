@@ -1,0 +1,72 @@
+import random
+
+from rogue_ball.intent import coach_lines, intent
+from rogue_ball.sim.commands import CallPlay, Drive, SetAlignment, SetCoverage, SetDefense
+from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
+from rogue_ball.sim.state import Coverage, Scheme, Team
+from rogue_ball.sim.step import step
+
+
+def app_roster():
+    rng = random.Random(0)  # the app's default roster seed
+    return with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), rng), rng)
+
+
+def spain_until_the_screen_is_set(coverage=Coverage.DROP, seed=0):
+    rng = random.Random(seed)
+    state = step(app_roster(), [SetAlignment(Team.HOME, "one four high"),
+                                SetCoverage(Team.AWAY, coverage)], rng).state
+    for _ in range(80):
+        state = step(state, [], rng).state
+    play = load_playbook()["spain pick and roll"]
+    state = step(state, [CallPlay(Team.HOME, play, ("home-5", "home-2"))], rng).state
+    for _ in range(200):
+        if state.player("home-5").screen_set:
+            return state
+        state = step(state, [], rng).state
+    raise AssertionError("the 5's screen never set")
+
+
+def test_the_screener_and_his_defender_show_the_screen_and_the_coverage():
+    state = spain_until_the_screen_is_set(Coverage.DROP)
+    assert intent(state, state.player("home-5")) == "set"
+    big = next(d for d in state.team(Team.AWAY) if d.assignment == "home-5")
+    assert intent(state, big) == "drop"
+    assert intent(state, state.player("home-1")) in {"ball", "drive", "contained"}
+
+
+def test_hedge_reads_as_hedge():
+    state = spain_until_the_screen_is_set(Coverage.HEDGE)
+    big = next(d for d in state.team(Team.AWAY) if d.assignment == "home-5")
+    assert intent(state, big) == "hedge"
+
+
+def test_the_helper_says_help_when_the_1_drives_off_spain():
+    """The user's pattern: drive off the 5's screen; under drop the help comes (seed 1)."""
+    state = spain_until_the_screen_is_set(Coverage.DROP, seed=1)
+    rng = random.Random(1)
+    for t in range(60):
+        state = step(state, [Drive("home-1")] if t == 17 else [], rng).state
+        if state.helping is not None and state.helping.helper is not None:
+            assert intent(state, state.player(state.helping.helper)) == "help"
+            assert intent(state, state.player("home-1")) in {"drive", "contained"}
+            return
+    raise AssertionError("no help came")
+
+
+def test_a_zone_defender_reads_zone():
+    rng = random.Random(0)
+    state = step(five_out_vs_man(), [SetDefense(Team.AWAY, Scheme.ZONE_2_3)], rng).state
+    for _ in range(40):
+        state = step(state, [], rng).state
+    words = {intent(state, d) for d in state.team(Team.AWAY)}
+    assert "zone" in words and words <= {"zone", "on ball", "contain", "beaten", "caught"}
+
+
+def test_the_coach_panel_lists_the_calls_on():
+    state = five_out_vs_man()
+    state = step(state, [SetCoverage(Team.AWAY, Coverage.SWITCH)], random.Random(0)).state
+    lines = coach_lines(state, Team.AWAY)
+    assert lines[0] == "AWAY coach"
+    assert any("man" in line and "switch" in line for line in lines)

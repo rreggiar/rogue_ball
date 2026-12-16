@@ -1,0 +1,82 @@
+"""Debug callouts: in a word or two, what each player is trying to do right now, and the
+calls a team's coach has on. Reads the sim state, never changes it; the renderer draws
+the words under each player (toggled in the app) and the coach panel.
+
+The words name the sim's own decisions, the first that applies, so what you see is what
+the code is doing, not a guess at it:
+
+- defense: caught (held on a screen), beaten (frozen by a lost duel), help / rotate (the
+  help episode, sim/help.py), on ball (the duel's defender, `contain` while holding the
+  handler in), zone, back (no assignment: transition), the screen coverage he is playing
+  (drop / hedge / show: switch), on roll (his man is rolling), else guard N.
+- offense: drive / ball (contained) for the handler, screen N / set, roll, else space.
+"""
+
+from rogue_ball.sim.defense import screen_coverage_target
+from rogue_ball.sim.onball import ball_defender
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Team
+from rogue_ball.sim.transition import driving_at_rim
+
+COVERAGE_WORD = {Coverage.DROP: "drop", Coverage.HEDGE: "hedge", Coverage.SWITCH: "show"}
+
+
+def slot(player_id: str) -> str:
+    return player_id.split("-")[1]
+
+
+def intent(state: GameState, player: Player) -> str:
+    """What `player` is trying to do, in a word or two."""
+    if player.team is state.offense:
+        return _offense(state, player)
+    return _defense(state, player)
+
+
+def _offense(state: GameState, p: Player) -> str:
+    if isinstance(state.ball, BallHeld) and state.ball.holder == p.id:
+        if p.contained_until > state.tick:
+            return "contained"
+        return "drive" if driving_at_rim(state) else "ball"
+    if p.rolling:
+        return "roll"
+    if p.screen_for is not None:
+        return "set" if p.screen_set else f"screen {slot(p.screen_for)}"
+    return "space"
+
+
+def _defense(state: GameState, d: Player) -> str:
+    if d.held_until > state.tick:
+        return "caught" if d.screened_by is not None else "beaten"
+    h = state.helping
+    if h is not None and d.id == h.helper:
+        return "help"
+    if h is not None and d.id == h.rotator:
+        left = state.player(h.helper).assignment
+        return f"rotate {slot(left)}" if left else "rotate"
+    on_ball = ball_defender(state)
+    if on_ball is not None and on_ball.id == d.id:
+        holder = state.player(state.ball.holder)
+        return "contain" if holder.contained_until > state.tick else "on ball"
+    if state.calls[d.team] is Scheme.ZONE_2_3:
+        return "zone"
+    if d.assignment is None:
+        return "back"
+    man = state.player(d.assignment)
+    if man.rolling:
+        return "on roll"
+    if screen_coverage_target(state, man) is not None:
+        return COVERAGE_WORD[state.calls.coverage(d.team)]
+    return f"guard {slot(man.id)}"
+
+
+def coach_lines(state: GameState, team: Team) -> list[str]:
+    """The calls `team`'s coach has on, one per line, for the coach panel."""
+    calls = state.calls
+    running = state.play.play.name if state.play is not None and state.offense is team else "-"
+    return [f"{team.value.upper()} coach",
+            f"defense  {calls[team]}  {calls.coverage(team)}",
+            f"pressure {calls.pressure(team)}",
+            f"help     {calls.help(team)}",
+            f"break    {calls.break_defense(team)}",
+            f"offense  {state.alignment[team]}  {state.pace[team]}",
+            f"glass    {state.glass[team]}",
+            f"play     {running}"]

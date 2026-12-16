@@ -25,6 +25,7 @@ from rogue_ball.input import (
     SearchPlays,
     SendCut,
     TakeShot,
+    ToggleCallouts,
     TogglePace,
     TogglePause,
 )
@@ -221,8 +222,9 @@ def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team
 
 
 def hint_line(keymap: dict[str, Action]) -> str:
-    """App keys (pause, quit) for the bottom hint, read from the keymap."""
-    parts = [(key_for(keymap, TogglePause()), "pause"), (key_for(keymap, Quit()), "quit")]
+    """App keys (pause, callouts, quit) for the bottom hint, read from the keymap."""
+    parts = [(key_for(keymap, TogglePause()), "pause"),
+             (key_for(keymap, ToggleCallouts()), "callouts"), (key_for(keymap, Quit()), "quit")]
     return "   ".join(f"{k.upper()} {what}" for k, what in parts if k is not None)
 
 

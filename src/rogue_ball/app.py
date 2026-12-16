@@ -18,9 +18,11 @@ from rogue_ball.input import (
     Quit,
     SearchAlignments,
     SearchPlays,
+    ToggleCallouts,
     TogglePause,
     action_to_command,
 )
+from rogue_ball.intent import coach_lines, intent
 from rogue_ball.options import (
     alignment_options,
     command_label,
@@ -77,6 +79,7 @@ def main(argv: list[str] | None = None) -> None:
 
     rng = random.Random(args.seed)
     computer = Computer(USER_TEAM.opponent)  # the user's team has no autopilot
+    show_callouts = True  # debug: what each player is doing (toggle in the keymap)
     roster_seed = args.seed if args.roster_seed is None else args.roster_seed
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
@@ -126,6 +129,8 @@ def main(argv: list[str] | None = None) -> None:
                     search = AlignmentSearch()
                 elif isinstance(action, Quit):
                     running = False
+                elif isinstance(action, ToggleCallouts):
+                    show_callouts = not show_callouts
                 elif isinstance(action, TogglePause):
                     sim_clock.toggle_pause()
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
@@ -171,7 +176,10 @@ def main(argv: list[str] | None = None) -> None:
             hud = Hud(options=options,
                       title=title,
                       queued=[command_label(c) for c in pending],
-                      feed=list(feed), hint=hint_line(keymap))
+                      feed=list(feed), hint=hint_line(keymap),
+                      callouts=({p.id: intent(state, p) for p in state.players}
+                                if show_callouts else {}),
+                      coach=coach_lines(state, USER_TEAM.opponent))
             camera = camera.follow(look_at(state), elapsed)
             draw_frame(screen, camera.projection(*WINDOW), font, prev, state, sim_clock.alpha,
                        sim_clock.paused, hud)
