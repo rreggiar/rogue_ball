@@ -4,7 +4,7 @@ Offense is layered: the coach's calls (handlers, play, alignment) bound what the
 may do, and within them he picks by value (`holder_options`, `choose`). On a fixed cadence
 each thing he could do is priced in expected points: his shot (`shot_value`: zone, his
 rating for it, contest, facing), his drive (`drive_value`: the duels against the nearest
-defender, `onball.duel_odds`), a pass (the receiver's look squared up, or the possession
+defender, `onball.duel_odds`), a pass (the receiver's look squared up where he will catch it, or the possession
 going on), or holding (`rest_value`, falling as the shot clock runs). A handler may hold
 and drive; anyone else plays off the catch: he shoots, drives only a closeout, or moves it
 on, back to a handler at no cost. He picks by softmax, sharper the more aware he is, and
@@ -70,6 +70,7 @@ from rogue_ball.sim.help import reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
+from rogue_ball.sim.passing import pass_speed
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
@@ -200,7 +201,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read.
-    - pass: the receiver's squared-up look, or the possession going on: `rest_value` for a
+    - pass: the receiver's squared-up look where he will catch it (`catch_spot`), or the possession going on: `rest_value` for a
       handler, less RESET_COST for anyone else (he would have to give it back). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
       for an average reader, less for a sharp one): then he sees every lane as open.
@@ -228,7 +229,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             going_on = 0.0  # only for a look: surveying, or the outlet is on and he is ahead
         if not misread and lane_risk(state, holder.id, mate.id, TICK_HZ) is not None:
             continue
-        values[Pass(holder.id, mate.id)] = max(shot_value(state, mate.id, squared=True), going_on)
+        look = value_at(state, mate.id, catch_spot(state, holder, mate))
+        values[Pass(holder.id, mate.id)] = max(look, going_on)
     return values
 
 
@@ -304,6 +306,16 @@ def attack(state: GameState, rng: random.Random, holder: Player) -> list[Command
     if _can_drive(state, holder):
         return [Drive(holder.id)]
     return []
+
+
+def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
+    """Where `mate` will be when a pass from `passer` gets there: along his run toward his
+    target, at his current speed, for the ball's flight (a roller or cutter catches it
+    nearer the rim; a man standing catches it where he stands)."""
+    flight = passer.position.distance_to(mate.position) / pass_speed(passer)
+    run = math.hypot(mate.velocity.x, mate.velocity.y) * flight
+    left = mate.position.distance_to(mate.target)
+    return drive_target(mate.position, mate.target, max(left - run, 0.0)) if run else mate.position
 
 
 def value_at(state: GameState, player_id: str, at: Point) -> float:

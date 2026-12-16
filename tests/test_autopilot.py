@@ -1,4 +1,5 @@
 import itertools
+import math
 import random
 from collections import Counter
 from dataclasses import replace
@@ -1178,3 +1179,26 @@ def test_the_computer_back_cuts_a_defender_who_lost_him():
     assert Cut("home-2") not in off_ball(_lost(state, "home-2", react + 1), Team.HOME)
     assert off_ball(state, Team.HOME) == []
     assert off_ball(_lost(state, "home-2", react), Team.AWAY) == []  # only on offense
+
+
+def test_a_pass_is_priced_where_the_receiver_will_catch_it():
+    """A man standing catches it where he stands; a man running to the rim catches it
+    further along his run (by his speed over the ball's flight), never past his target."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import catch_spot
+    from rogue_ball.sim.passing import pass_speed
+
+    state = five_out_vs_man()
+    passer, mate = state.player("home-1"), state.player("home-5")
+    assert catch_spot(state, passer, replace(mate, velocity=Point(0.0, 0.0))) == mate.position
+    rim = state.basket
+    toward = rim.angle_to(mate.position)
+    speed = 10.0
+    running = replace(mate, target=rim, velocity=Point(-speed * math.cos(toward),
+                                                       -speed * math.sin(toward)))
+    spot = catch_spot(state, passer, running)
+    flight = passer.position.distance_to(mate.position) / pass_speed(passer)
+    assert mate.position.distance_to(spot) == pytest.approx(speed * flight)
+    assert spot.distance_to(rim) < mate.position.distance_to(rim)
+    sprint = replace(running, velocity=Point(-99.0 * math.cos(toward), -99.0 * math.sin(toward)))
+    assert catch_spot(state, passer, sprint).distance_to(rim) == pytest.approx(0.0, abs=1e-9)
