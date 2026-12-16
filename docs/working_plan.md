@@ -482,6 +482,13 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - **After:** 3.35 passes per trip (was 3.64); median hold 0.70 s, upper quartile 1.55 s (was 0.35 / 0.95); 62% of catches released in under 1 s (was 76%); 9.0 s per trip; xP per trip 1.112 (was 1.145).
 - **Why most catches still move on** (`moment_why.py`): on 63% of catch reads the best pass is priced over holding (1.06 against 0.96), with the receiver's nearest defender a median 6.3 ft off. The look is priced with defenders where they stand, not after closing out during the flight. That is the over-pricing AI4 found (1.2–1.4 priced, 1.16 realized). Next: price the closeout.
 
+**Back-cuts into a crowd (bug/cut-into-crowd, 2026-12-16).** User (`runs/passing.jsonl`): the computer sends nearly every player cutting to the basket and crowds the paint. In that game the computer cut 27 times in 17 trips, and 4 of the cuts were passed to.
+- **Measured** (`paint.py`, 24 computer-vs-computer games, settled half court): 1.19 back-cuts per trip. Offense men in the paint averaged 1.34, with 3 or more 18% of the time. With back-cuts off: 1.02 men, and 10% of the time.
+- **Cause:** `off_ball` cut any man whose defender lost him, if the rim look beat his own, even with the lane already full. Two men lost on the same tick both cut.
+- **Fix:** a man back-cuts only into an empty paint, with no teammate in the lane or heading for the rim (`_paint_taken`), and one at a time.
+- **After:** 0.17 back-cuts per trip. Paint occupancy averages 1.03 men, with 3 or more 9% of the time. 3.38 passes per trip, steals 0.076 per trip (was 0.064), xP per trip 1.077 (was 1.112): back-cuts had been creating looks.
+- **Spec change:** the scout's damage test was pooled over seeds 3–6. Downhill looks fell from 86 to 71 over 16 games, because back-cuts had been pulling help into the paint and opening drives. Seed 3 alone had none.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.

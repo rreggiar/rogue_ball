@@ -843,14 +843,13 @@ def test_the_scout_names_how_a_good_look_came_about():
     assert scout._damage(state, "home-1", 2) is Damage.DOWNHILL
 
 
-def test_the_scout_files_every_defensive_trip_with_its_damage():
-    """Six minutes of high PnRs: away's scout files one `Defended` per home possession, its
-    points the trip's expected points; good looks are named, the rest are not."""
-    from rogue_ball.sim.autopilot import COVERAGE, GOOD_LOOK, Computer, Damage
+def _scouted_game(seed: int) -> Counter:
+    """Six minutes of high PnRs; checks away's scout's books and returns its named damage."""
+    from rogue_ball.sim.autopilot import COVERAGE, GOOD_LOOK, Computer
     from rogue_ball.sim.step import step
 
     book = load_playbook()
-    rng, state = random.Random(3), five_out_vs_man()
+    rng, state = random.Random(seed), five_out_vs_man()
     high = OffensiveCoach(Team.HOME, play_rate=1.0,
                           playbook={"high pick and roll": book["high pick and roll"]})
     computers = [Computer(Team.HOME, offense=high), Computer(Team.AWAY)]
@@ -862,10 +861,22 @@ def test_the_scout_files_every_defensive_trip_with_its_damage():
     assert len(defended) == sum(scout.tallies[COVERAGE].possessions.values())
     assert sum(t.points for t in defended) == pytest.approx(
         sum(scout.tallies[COVERAGE].points.values()))
-    named = Counter(t.damage for t in defended)
-    assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
     assert all(t.points >= GOOD_LOOK for t in defended if t.damage is not None)
     assert all(t.shooter.startswith("home") for t in defended if t.damage is not None)
+    return Counter(t.damage for t in defended)
+
+
+def test_the_scout_files_every_defensive_trip_with_its_damage():
+    """Six minutes of high PnRs, four games: away's scout files one `Defended` per home
+    possession, its points the trip's expected points; good looks are named, the rest are
+    not. Downhill looks run about 4.5 a game (a game can have none)."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    from rogue_ball.sim.autopilot import Damage
+
+    with ProcessPoolExecutor() as pool:
+        named = sum(pool.map(_scouted_game, range(3, 7)), Counter())
+    assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
 
 
 def _hurt(damage, calls=lambda c: c):
@@ -1200,6 +1211,32 @@ def test_the_computer_back_cuts_a_defender_who_lost_him():
     assert Cut("home-2") not in off_ball(_lost(state, "home-2", react + 1), Team.HOME)
     assert off_ball(state, Team.HOME) == []
     assert off_ball(_lost(state, "home-2", react), Team.AWAY) == []  # only on offense
+
+
+def test_nobody_back_cuts_into_a_taken_paint():
+    """The 2's man has lost him, but the 5 is in the lane, or the 4 is already cutting:
+    the 2 stays out of the crowd. With two men lost and the paint empty, only one cuts."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import off_ball
+    from rogue_ball.sim.commands import Cut
+    from rogue_ball.sim.help import reaction_ticks
+
+    state = five_out_vs_man()
+    react = reaction_ticks(state.player("home-2"), 20)
+    lost = _lost(state, "home-2", react)
+    rim = state.basket
+    in_lane = Point(rim.x + (8.0 if rim.x < 47 else -8.0), rim.y)
+    posted = replace(lost, players=tuple(replace(p, position=in_lane) if p.id == "home-5" else p
+                                         for p in lost.players))
+    cutting = replace(lost, players=tuple(replace(p, target=rim) if p.id == "home-4" else p
+                                          for p in lost.players))
+    assert Cut("home-2") in off_ball(lost, Team.HOME)
+    assert off_ball(posted, Team.HOME) == []
+    assert off_ball(cutting, Team.HOME) == []
+    both = replace(lost, players=tuple(
+        replace(p, unseen_ticks=react) if p.assignment == "home-3" else p for p in lost.players))
+    if reaction_ticks(state.player("home-3"), 20) == react:
+        assert len(off_ball(both, Team.HOME)) == 1
 
 
 def test_a_pass_is_priced_where_the_receiver_will_catch_it():

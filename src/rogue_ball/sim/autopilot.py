@@ -165,9 +165,11 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
 def off_ball(state: GameState, team: Team) -> list[Command]:
     """Off-ball reads, as the user's `Cut`, in a settled half court. A man whose defender
     (in man) has lost sight of him for his own reaction time back-cuts, if the look at the
-    rim beats his squared-up look where he stands. Screeners, rollers, cutters and a
-    running play's cast are left to what they are doing."""
-    if state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition:
+    rim beats his squared-up look where he stands, and the paint is his to cut into: no
+    teammate in it or heading for the rim (`_paint_taken`). Screeners, rollers, cutters
+    and a running play's cast are left to what they are doing."""
+    if (state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition
+            or _paint_taken(state, team)):
         return []
     cast = state.play.cast if state.play is not None else ()
     cuts: list[Command] = []
@@ -183,8 +185,19 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
         rim = drive_target(mate.position, state.basket, CUT_STOP)
         if value_at(state, mate.id, rim) > shot_value(state, mate.id, squared=True):
             log.debug("tick %d %s back-cuts: %s lost him", state.tick, mate.id, man.id)
-            cuts.append(Cut(mate.id))
+            return [Cut(mate.id)]  # one at a time: his cut takes the paint
     return cuts
+
+
+def _paint_taken(state: GameState, team: Team) -> bool:
+    """A teammate is in the paint, or on his way to the rim (cutting, rolling): a cut
+    there would only bring another defender into the crowd."""
+    base = state.basket.x + (-court.RIM_FROM_BASELINE if state.basket.x < court.HALF_LENGTH
+                             else court.RIM_FROM_BASELINE)
+    return any((abs(p.position.x - base) <= court.FREE_THROW_LINE_FROM_BASELINE
+                and abs(p.position.y - state.basket.y) <= court.LANE_WIDTH / 2)
+               or p.rolling or p.target.distance_to(state.basket) <= CUT_STOP + 0.5
+               for p in state.team(team))
 
 
 def rest_value(state: GameState) -> float:
