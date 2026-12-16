@@ -16,6 +16,11 @@ every matchup every tick handed shooters from one defender to another mid-pass.)
 waits for him at most PICKUP_DEPTH from the rim (the ball's defender at BALL_PICKUP_DEPTH,
 about half court). Once all five are back nobody stays home and everyone has a man.
 
+A man the defense denies (its deny call, in man) is out of all that while he is off the
+ball: whoever guards him keeps him, back or not, and without one the cheapest matchup
+(`matchup_cost`) picks him up at once. His defender trails him in the passing lane and
+never protects the rim; the other four play the break without either of them.
+
 Who takes whom is the cheapest assignment (`match_up`), costed in seconds: how much later
 the defender would reach his man's pickup spot than the man does (the ball's lateness
 counting BALL_LATE times), plus the mismatch, the inches and speed the man has on him.
@@ -42,7 +47,7 @@ from itertools import permutations
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
-from rogue_ball.sim.defense import man_targets, no_deeper
+from rogue_ball.sim.defense import denied, man_targets, no_deeper
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.possession import in_frontcourt, settled
@@ -137,12 +142,14 @@ def get_back(state: GameState) -> GameState:
     if not state.transition or ball_man(state) is None:  # a shot or loose ball: the glass
         return state
     rim, ball = state.basket, ball_position(state)
-    defenders = state.team(state.offense.opponent)
+    if settled(state) and not driving_at_rim(state) \
+            and all(in_frontcourt(state, d) for d in state.team(state.offense.opponent)):
+        return replace(pick_up_the_rest(state), transition=False)
+    shadow = _shadow(state)
+    defenders = [d for d in state.team(state.offense.opponent)
+                 if shadow is None or d.id != shadow.id]
     back = sorted((d for d in defenders if is_back(d, ball, rim)),
                   key=lambda d: d.position.distance_to(rim))
-    if settled(state) and not driving_at_rim(state) \
-            and all(in_frontcourt(state, d) for d in defenders):
-        return replace(pick_up_the_rest(state), transition=False)
     home = protect_spot(rim, ball)
     targets = {d.id: home for d in defenders if d not in back}
     if state.calls[state.offense.opponent] is not Scheme.MAN:
@@ -150,9 +157,12 @@ def get_back(state: GameState) -> GameState:
     # a back defender keeps the man he took; if the ball's man is beaten (or there is none
     # yet), or the ball is driving at the rim, the cheapest defender back stops it
     first = ball_man(state)
+    threats = [m for m in _threat_order(state) if shadow is None or m.id != shadow.assignment]
     assignments: dict[str, str | None] = {d.id: None for d in defenders if d not in back}
+    if shadow is not None:
+        assignments[shadow.id] = shadow.assignment
     if len(back) < len(defenders) and back:  # who leaves the least to protect the rim
-        order = [m.id for m in _threat_order(state)]
+        order = [m.id for m in threats]
         protector = max(back, key=lambda d: order.index(d.assignment)
                         if d.assignment in order else len(order))
         back = [d for d in back if d is not protector]
@@ -164,7 +174,7 @@ def get_back(state: GameState) -> GameState:
             kept[d_id] = m_id  # he leaves his own man to stop the ball
     assignments.update(kept)
     free = [d for d in back if d.id not in kept]
-    assignments.update(match_up(state, free, [m for m in _threat_order(state)
+    assignments.update(match_up(state, free, [m for m in threats
                                               if m.id not in kept.values()]))
     state = _retarget(state, {}, assignments)
     matched = tuple(state.player(d.id) for d in back if assignments.get(d.id))
@@ -172,7 +182,24 @@ def get_back(state: GameState) -> GameState:
     for d_id, spot in man_targets(state, matched).items():
         depth = BALL_PICKUP_DEPTH if assignments[d_id] == first else PICKUP_DEPTH
         targets[d_id] = no_deeper(spot, rim, depth)
+    if shadow is not None:
+        targets.update(man_targets(state, (state.player(shadow.id),)))
     return _retarget(state, targets, {})
+
+
+def _shadow(state: GameState) -> Player | None:
+    """In man, the defender on the man his team denies while that man is off the ball:
+    the one guarding him, else the cheapest to pick him up (assigned to him here)."""
+    defense = state.offense.opponent
+    man_id = denied(state, defense)
+    if man_id is None or man_id == ball_man(state) or state.calls[defense] is not Scheme.MAN:
+        return None
+    defenders = state.team(defense)
+    on = next((d for d in defenders if d.assignment == man_id), None)
+    if on is not None:
+        return on
+    man = state.player(man_id)
+    return replace(min(defenders, key=lambda d: matchup_cost(state, d, man)), assignment=man_id)
 
 
 def pick_up_the_rest(state: GameState) -> GameState:

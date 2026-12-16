@@ -38,7 +38,7 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetHelp
-from rogue_ball.sim.defense import no_deeper
+from rogue_ball.sim.defense import denied, no_deeper
 from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.profile import tilt
@@ -154,8 +154,9 @@ def cost(state: GameState, defender: Player, spot: Point) -> float:
 
 
 def noticed(state: GameState, since: int, hz: int, exclude: set[str | None]) -> list[Player]:
-    """Defenders free to help or rotate (not frozen, not in `exclude`) who have had their
-    reaction time since tick `since`."""
+    """Defenders free to help or rotate (not frozen, not in `exclude`, not denying) who
+    have had their reaction time since tick `since`."""
+    exclude = exclude | {denied(state, state.offense.opponent)} - {None}
     return [d for d in state.team(state.offense.opponent)
             if d.id not in exclude and d.assignment not in exclude and d.held_until <= state.tick
             and state.tick - since >= reaction_ticks(d, hz)]

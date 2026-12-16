@@ -160,3 +160,25 @@ def test_pressure_call_is_kept_across_possessions_and_moves_defenders():
     normal = step(state, [], random.Random(0)).state
     assert pressed.player("away-2").target.distance_to(pressed.player("home-2").position) < \
         normal.player("away-2").target.distance_to(normal.player("home-2").position)
+
+
+def test_the_denier_plays_full_pressure_in_the_passing_lane():
+    """Denied, the 2's defender plays at full pressure whatever the team call: off the
+    ball he stands nearer the line from the ball to his man than he does by default."""
+    from rogue_ball.sim.defense import defender_pressure, man_targets
+    from rogue_ball.sim.state import Pressure
+
+    state = five_out_vs_man()
+    state = replace(state, calls=state.calls.set_pressure(Team.AWAY, Pressure.PACK))
+    d = next(p for p in state.team(Team.AWAY) if p.assignment == "home-2")
+    denied = replace(state, calls=state.calls.set_deny(Team.AWAY, 2))
+    assert defender_pressure(denied, d) == 1.0
+    assert defender_pressure(state, d) < 0.5
+    man, ball = state.player("home-2").position, state.player("home-1").position
+
+    def off_lane(s):
+        t = man_targets(s, (d,))[d.id]
+        return abs((ball.x - man.x) * (t.y - man.y) - (ball.y - man.y) * (t.x - man.x)) \
+            / man.distance_to(ball)
+
+    assert off_lane(denied) < off_lane(state)

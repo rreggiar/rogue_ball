@@ -9,8 +9,8 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import SetCoverage, SetDefense, SetPressure
-from rogue_ball.sim.events import CoverageSet, DefenseSet, Event, PressureSet, Switched
+from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
+from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
@@ -19,6 +19,7 @@ from rogue_ball.sim.state import (
     GameState,
     Player,
     Scheme,
+    Team,
     ball_position,
 )
 
@@ -88,7 +89,9 @@ def threat(state: GameState, man: Player) -> float:
 
 def defender_pressure(state: GameState, defender: Player) -> float:
     """Team call + the defender's own tendency (an undisciplined one gambles: presses up)
-    + the threat of his man, clamped to 0..1."""
+    + the threat of his man, clamped to 0..1; full pressure on the man his team denies."""
+    if defender.assignment is not None and defender.assignment == denied(state, defender.team):
+        return 1.0
     level = PRESSURE_LEVEL[state.calls.pressure(defender.team)]
     level += GAMBLE_PRESSURE * (AVERAGE - defender.profile.discipline)
     if defender.assignment is not None:
@@ -219,6 +222,17 @@ SCHEMES: dict[Scheme, SchemeTargets] = {Scheme.MAN: man_targets, Scheme.ZONE_2_3
 def apply_defense_call(state: GameState, cmd: SetDefense) -> tuple[GameState, Event]:
     state = replace(state, calls=state.calls.set(cmd.team, cmd.scheme))
     return state, DefenseSet(state.tick, str(cmd.team), str(cmd.scheme))
+
+
+def denied(state: GameState, team: Team) -> str | None:
+    """The id of the opponent `team` denies (its deny call), or None."""
+    slot = state.calls.deny(team)
+    return None if slot is None else f"{team.opponent}-{slot}"
+
+
+def apply_deny_call(state: GameState, cmd: SetDeny) -> tuple[GameState, Event]:
+    state = replace(state, calls=state.calls.set_deny(cmd.team, cmd.slot))
+    return state, DenySet(state.tick, str(cmd.team), cmd.slot)
 
 
 def apply_pressure_call(state: GameState, cmd: SetPressure) -> tuple[GameState, Event]:

@@ -199,3 +199,16 @@ def test_the_help_call_is_a_command():
     result = step(state, [SetHelp(Team.AWAY, Help.STAY_HOME)], random.Random(0))
     assert result.state.calls.help(Team.AWAY) is Help.STAY_HOME
     assert [e.kind for e in result.events] == ["HelpSet"]
+
+
+def test_the_denier_never_helps_or_rotates():
+    """Away denies the man whose defender would help: someone else helps, and he stays on
+    his man through the rotation too."""
+    _, events = run(drive(), 40)
+    (helped,) = kinds(events, "Helped")
+    state = drive()
+    man = state.player(helped.defender).assignment
+    state = replace(state, calls=state.calls.set_deny(Team.AWAY, int(man.rsplit("-", 1)[1])))
+    _, events = run(state, 40)
+    assert all(e.defender != helped.defender
+               for e in kinds(events, "Helped") + kinds(events, "Rotated"))

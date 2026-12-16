@@ -79,6 +79,15 @@ class SetDouble(Command):
 
 
 @dataclass(frozen=True)
+class SetDeny(Command):
+    """Keep the ball from the opponent in `slot` (None: no one): his defender denies him,
+    stays home and picks him up in transition; takes effect immediately, lasts until changed."""
+
+    team: Team
+    slot: int | None
+
+
+@dataclass(frozen=True)
 class SetHelp(Command):
     """How readily a team helps on a beaten drive; takes effect immediately, lasts until changed."""
 

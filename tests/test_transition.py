@@ -169,3 +169,18 @@ def test_a_rush_after_a_change_of_possession_meets_a_contest():
         contests = [c for per_seed in pool.map(_rush_contests, range(12)) for c in per_seed]
     assert len(contests) > 30
     assert statistics.mean(contests) < 4.2  # about 5.8 before transition defense
+
+
+def test_a_denied_man_running_ahead_is_picked_up_not_left_for_the_rim():
+    """Every home defender trails the ball. Away's 2 runs ahead to the corner: by the
+    break's rule nobody has him and everyone sprints to the rim; denied, the cheapest
+    defender takes him at once and heads for him, not the rim."""
+    corner = Point(RIM.x - 2.0, 3.0)
+    state = turned_over({"away-2": corner})
+    plain = get_back(state)
+    assert all(d.assignment != "away-2" for d in plain.team(Team.HOME))
+    denied = get_back(replace(state, calls=state.calls.set_deny(Team.HOME, 2)))
+    (shadow,) = [d for d in denied.team(Team.HOME) if d.assignment == "away-2"]
+    assert shadow.target.distance_to(corner) < 5.0
+    assert all(d.target == protect_spot(RIM, BALL) for d in denied.team(Team.HOME)
+               if d.id != shadow.id)

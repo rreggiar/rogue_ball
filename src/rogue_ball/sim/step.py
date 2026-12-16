@@ -17,6 +17,7 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDeny,
     SetDouble,
     SetGlass,
     SetHandlers,
@@ -30,6 +31,7 @@ from rogue_ball.sim.contact import separate
 from rogue_ball.sim.defense import (
     apply_coverage_call,
     apply_defense_call,
+    apply_deny_call,
     apply_pressure_call,
     switch_on_screens,
     update_defense_targets,
@@ -112,6 +114,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_glass_call(state, cmd)
         elif isinstance(cmd, SetDouble):
             state, event = apply_double_call(state, cmd)
+        elif isinstance(cmd, SetDeny):
+            state, event = apply_deny_call(state, cmd)
         elif isinstance(cmd, SetHelp):
             state, event = apply_help_call(state, cmd)
         elif isinstance(cmd, SetBreakDefense):
