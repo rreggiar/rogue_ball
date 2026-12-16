@@ -1010,3 +1010,32 @@ containment effect was a flat rule. The user's rules:
     - The default coach (drop 0.5): 1.169 on main, 1.159 here (16 games). Computer vs computer: 0.971 points a possession.
   - **Harness note**: `Computer` hands its scout only to coaches it builds. A coach passed in needs `scout=` or it never learns.
   - **Next**: damage reads. The scout classifies how a trip scored (handler at the rim, roller, kick-out, mismatch), and the coach maps that to a counter, from a counter table the user supplies.
+- **2026-12-15 — counters catalogue (research) and the trap (`feature/blitz-and-double`).**
+  - **User**: add double the ball and blitz to the counters; research others.
+  - **Catalogue** of ball-screen and help counters, from Breakthrough Basketball (PnR coverages), the Basketball Dictionary (Medium), NBA Playbook (tagging, X-out, scram) and Eurohoops (Basketball 101).
+
+    | counter | what it is | in the sim |
+    |---|---|---|
+    | drop | screener's defender sinks below the screen and walls off the roll | yes |
+    | at the level / catch | big sits level with the screen, crowds, then recovers | no; between drop and hedge |
+    | hedge / show | big steps out in front of the handler, then recovers to the roller | yes |
+    | blitz / trap | both defenders attack the handler until he gives it up; a 4-on-3 behind | **this branch** |
+    | switch | the two defenders swap men | yes |
+    | ice / down | side PnR: the on-ball defender forces the handler away from the screen, toward the sideline; big drops | no |
+    | weak | the on-ball defender pushes the handler away from the screen, toward his weak hand | no; needs handedness |
+    | over / under | the on-ball defender's path: chase over (shooter) or go under (non-shooter) | no |
+    | tag the roller | the low weak-side man bumps the roller, then recovers | **this branch**: the trap's rotator |
+    | X-out / scram | after a tag, the weak side trades perimeter men to close out the open shooter | partly: closeouts plus `Scrambled` trades |
+    | sink and fill / help the helper | after penetration, one defender sinks onto the big, another fills the lane | partly: help plus rotation |
+    | dig | a perimeter defender lunges at the ball, without doubling | no |
+    | double the ball | a second defender traps a named player whenever he holds it | **this branch** |
+    | pre-switch / peel switch | off-ball swap before the action, or a defender rotating to a beaten teammate's man | partly: `swap_back` |
+    | zone up / load to ball | the whole weak side shades to the ball | partly: help call LOAD |
+
+  - **The trap**, a shared mechanic. The trapper and the handler's defender both within REACH roll a trap duel, standing or not.
+    - Strip: both defenders' strip odds, summed.
+    - Split: the lesser of their beaten odds × TRAP_SPLIT. Both trappers freeze and the handler is loose (help takes it).
+    - Pickup: both pickup odds × TRAP_PICKUP, anywhere on the floor.
+    - Otherwise contained: no ground given.
+    - Picked up, only the strip is rolled. The rotator tags the trapper's man (help's budget and reaction). When the ball leaves, everyone recovers, and the trapper and rotator trade men if that saves time.
+  - **How a trap starts**: blitz is a coverage; the screener's defender traps once the screen comes within COVERAGE_FROM. Double is a call naming an offense player; the cheapest defender who notices traps him whenever he holds the ball in the half court.
