@@ -393,6 +393,31 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
   - `test_game_mixes_defensive_schemes`: pooled over seeds 1–2. Seed 1 no longer goes to the zone; 5 of 8 seeds do (4 of 8 on main).
 - New tests: a handsy defender cuts drives; a non-handler drives only off a closeout; a reset is worth more to a handler; a sharp reader takes the better option more often.
 
+**AI2 done (2026-12-15).** `autopilot.Reader` (one per `Computer`), plus `run_offense(moment=)` and `holder_options(surveying=)`.
+- **Moments.** The reader remembers the last tick, as a user sees the screen. Three things count:
+  - a new holder (the catch, the board);
+  - the holder beats his man (`state.helping` starts);
+  - a teammate comes open, his nearest defender now more than CLOSEOUT_GAP away.
+- **Timing.** The holder acts after his reaction time, using the defenders' own rule (`help.reaction_ticks`: 0.3 s, 0.16–0.55 s by awareness).
+- **What a moment does.** He decides at once, not on the 1.5 s cadence. Holding is in his menu at `rest_value`, and he acts only on an advantage: a pass is worth only the receiver's look.
+- **Not built:** "a screen set" as a moment. It is left to AI4, if the coverage reads need it.
+- **Three tries, measured** (32 × 12 min, sampled rosters, computer vs computer):
+
+  | measure | AI1 | instant moments (help commit) | surveying + open-man trigger | + reaction time (kept) |
+  |---|---|---|---|---|
+  | seconds per trip | 10.9 | 8.4 | 8.0 | 8.3 |
+  | passes per trip | 3.76 | 5.18 | 4.59 | 3.65 |
+  | steals per trip | 0.070 | 0.073 | 0.077 | 0.063 |
+  | xP per trip | 1.016 | 1.096 | 1.102 | 1.100 |
+  | catch-and-shoot share (≤ 0.5 s) | 0.12 | 0.71 | 0.76 | 0.71 |
+  | kick-out delay after `Helped`, median ticks | 17 | 18 | 12 | 9 |
+  | traps per 6 min, doubled 1 (12 seeds) | 10.8 | 2.8 | 3.6 | 9.0 |
+
+  - `Helped` fires when the helper *leaves*, before anyone is open. Kicking out at that instant read nothing, hence the open-man trigger.
+  - With zero reaction time, the doubled 1 passed before every trap. The reaction-time rule restored the trap and also cut the passes.
+- **Watch item: pace and catch-and-shoot share are both above real.** Trips run 8.3 s against about 14 s in the NBA. 71% of shots come within 0.5 s of the catch; in the NBA about a third of shots are catch-and-shoot. The xP gain suggests catches are too often open, which is a defensive closeout question for mechanics tuning (item 1), not a decision rule. Expect the user to see it in play.
+- Spec change: none. New tests: the catch fires after the reaction time (sooner when aware), a teammate coming open is a moment, and on a moment a pass is worth only its look.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
