@@ -359,6 +359,40 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - Points per trip over 144 games: main 1.007, branch 0.992, which is within noise (about 12k trips each).
 - Spec change: none. Every default is (1, 2), so the old tests hold.
 
+**User decision (2026-12-15):** a 5 as primary or secondary is fine when he is the best or second-best playmaker. Later: install post / mid-post offense, off-ball plays for bigs to initiate from.
+
+**AI1 done (2026-12-15).** `autopilot.holder_options` + `choose`. Built narrower than the row above:
+- Built: shoot (`shot_value`), drive (`drive_value`), pass (the receiver's squared-up look, or the possession going on), hold (`rest_value`). Choice by softmax: temperature READ_TEMP 0.1, sharpened by awareness.
+- Lanes: tried pricing the steal into the pass (value × (1 − 0.23) − 0.23 × a 0.3 run-out cost). Steals per trip rose 0.08 → 0.14, and xP per trip fell 1.014 → 0.964. Reverted: a read lane is left out unless the holder misreads, with one MISREAD_CHANCE roll per decision (tilted by awareness).
+- `rest_value`: REST_PAR 1.0 with a full clock, down linearly to CLOCK_PAR 0.75 as the clock runs out. A pass to a non-handler is worth at least rest − RESET_COST (0.1). A pass to a handler is worth at least rest.
+- `drive_value`: over DRIVE_DUELS (3) duels, beat × value at the drive target + contained × rest. A strip is worth 0.
+- The handlers call shapes the menu: only handlers hold. Non-handlers drive only past a closeout (nearest defender more than CLOSEOUT_GAP, 6 ft, away).
+- The outlet call (`wants_outlet`) is in the menu too: the rebounder may hold for the outlet man and throws ahead only for a look.
+- Not built: PullBack as an option (AI3), "hold while the play has steps left", and `attack` as the same chooser. The numbers break and the picked-up/trapped branch keep their own rules.
+- Placeholders: every constant above.
+- **Measured** (computer vs computer, sampled rosters, 32 × 12 min; main → branch):
+
+  | measure | main | branch |
+  |---|---|---|
+  | seconds per trip | 8.9 | 11.0 |
+  | drives per trip, handler | 0.46 | 0.99 |
+  | drives per trip, other | 0.47 | 0.34 |
+  | passes per trip, to a handler | 1.68 | 2.14 |
+  | passes per trip, to another | 1.73 | 1.67 |
+  | xP per trip | 0.982 (16 × 12) | 1.016 |
+  | steals per trip | 0.08 | 0.07 |
+
+  - Points per trip over 48 games: 1.003 (main on seeds 0–47 was 1.024; noise ≈ 0.03).
+  - Trips are longer. NBA pace is about 14 s per trip, so this moves toward it. A 10-minute game with default rosters now has about 45 shots, where it had 60.
+- **Spec changes:**
+  - `test_autopilot_mostly_avoids_read_lanes` → `…_and_a_sharp_reader_more_so`. The `shoot_chance` knob is gone. It counts passes only and compares awareness 0.2 / 0.5 / 0.8.
+  - `test_the_handler_drives_only_a_favourable_matchup` → `…_drives_more_the_better_his_matchup`. Drives are now priced, not gated: monotone in handle.
+  - Scout test: 5 minutes instead of 4, because trips are longer (10 trips finished where it needed more than 10).
+  - Transition rush test: counts only possessions won by a make or a defensive rebound. The computer now drives more and loses more live balls, and the run-outs after those (contest 5.6–6.2) are not what the get-back defense is for. On main the same split gave 2.8–3.2 for makes and rebounds.
+  - `test_a_doubled_man_is_trapped_through_a_game`: pooled over seeds 3–5 (≥ 15 traps). Seed 3 alone gave 3. Over 12 seeds the mean was 10.8 per game, against 8.8 on main.
+  - `test_game_mixes_defensive_schemes`: pooled over seeds 1–2. Seed 1 no longer goes to the zone; 5 of 8 seeds do (4 of 8 on main).
+- New tests: a handsy defender cuts drives; a non-handler drives only off a closeout; a reset is worth more to a handler; a sharp reader takes the better option more often.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
