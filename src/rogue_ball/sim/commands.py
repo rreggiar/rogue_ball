@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from rogue_ball.sim.plays import Play
-from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Pace, Pressure, Scheme, Team
+from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Help, Pace, Pressure, Scheme, Team
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,14 @@ class SetCoverage(Command):
 
     team: Team
     coverage: Coverage
+
+
+@dataclass(frozen=True)
+class SetHelp(Command):
+    """How readily a team helps on a beaten drive; takes effect immediately, lasts until changed."""
+
+    team: Team
+    help: Help
 
 
 @dataclass(frozen=True)

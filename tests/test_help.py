@@ -1,15 +1,23 @@
+import random
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.commands import SetHelp
 from rogue_ball.sim.driving import drive_target
-from rogue_ball.sim.help import help_the_ball, helper, in_lane
+from rogue_ball.sim.help import help_the_ball, in_lane, meet_spot, rotate_spot
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import Help, Team
+from rogue_ball.sim.step import step
+from rogue_ball.sim.swaps import swap_back
 
+HZ = 20
 DRIVER = Point(30.0, 25.0)
 DRIVING = Point(-15.0, 0.0)  # home attacks the rim at x = 5.25
+GAPS = {"away-2": Point(18.0, 33.0), "away-3": Point(18.0, 17.0),  # wings sagged to the gaps
+        "away-4": Point(5.25, 47.0), "away-5": Point(5.25, 3.0)}  # bigs out of reach, in the corners
 
 
-def drive(ratings=None, **moves):
+def drive(ratings=None, help_call=Help.NORMAL, **moves):
     """Home's 1 drives down the middle from (30, 25); his man, away-1, is beaten behind him
     and frozen. `moves`: other players' positions; `ratings`: id -> profile changes."""
     state = five_out_vs_man()
@@ -25,57 +33,129 @@ def drive(ratings=None, **moves):
             p = replace(p, held_until=10_000)
         return p
 
-    return replace(state, players=tuple(place(p) for p in state.players))
+    state = replace(state, players=tuple(place(p) for p in state.players))
+    return replace(state, calls=state.calls.set_help(Team.AWAY, help_call))
+
+
+def run(state, ticks=20):
+    """Help logic only, players standing where they are, for `ticks` ticks."""
+    events = []
+    for _ in range(ticks):
+        state = replace(state, tick=state.tick + 1)
+        state, new = help_the_ball(state, HZ)
+        events += new
+    return state, events
+
+
+def kinds(events, kind):
+    return [e for e in events if e.kind == kind]
 
 
 def test_a_loose_drive_draws_one_helper_into_his_path_who_keeps_his_man():
     state = drive()
-    d, spot = helper(state)
-    after = help_the_ball(state)
-    assert d.id != "away-1" and after.player(d.id).assignment == d.assignment
-    assert after.player(d.id).target == spot
-    assert in_lane(spot, DRIVER, state.basket)
+    after, events = run(state)
+    (helped,) = kinds(events, "Helped")
+    d = after.player(helped.defender)
+    assert helped.holder == "home-1" and d.id != "away-1"
+    assert d.assignment == state.player(d.id).assignment
+    assert after.helping.helper == d.id
+    assert in_lane(d.target, DRIVER, state.basket)
 
 
 def test_the_helper_meets_the_driver_where_he_gets_there_first():
     """A helper beside the lane steps up into it; one farther off meets him deeper."""
-    near = drive(**{"away-5": Point(12.0, 20.0)})
-    deep = drive(**{"away-5": Point(8.0, 14.0)})
-    assert helper(near)[0].id == helper(deep)[0].id == "away-5"
-    rim = near.basket
-    assert helper(near)[1].distance_to(rim) > helper(deep)[1].distance_to(rim)
-
-
-GAPS = {"away-2": Point(18.0, 33.0), "away-3": Point(18.0, 17.0),  # wings sagged to the gaps
-        "away-4": Point(5.25, 47.0), "away-5": Point(5.25, 3.0)}  # bigs out of reach, in the corners
+    state = drive()
+    holder, d = state.player("home-1"), state.player("away-5")
+    near = meet_spot(replace(d, position=Point(12.0, 20.0)), holder, state.basket)
+    deep = meet_spot(replace(d, position=Point(8.0, 14.0)), holder, state.basket)
+    assert near.distance_to(state.basket) > deep.distance_to(state.basket)
 
 
 def test_the_defense_helps_off_the_non_shooter():
-    off_3 = helper(drive({"home-2": {"three": 0.1}, "home-3": {"three": 0.9}}, **GAPS))[0]
-    off_2 = helper(drive({"home-2": {"three": 0.9}, "home-3": {"three": 0.1}}, **GAPS))[0]
-    assert off_3.assignment == "home-2" and off_2.assignment == "home-3"
+    def helper(ratings):
+        _, events = run(drive(ratings, **GAPS))
+        return kinds(events, "Helped")[0].defender
+
+    assert helper({"home-2": {"three": 0.1}, "home-3": {"three": 0.9}}) == "away-2"
+    assert helper({"home-2": {"three": 0.9}, "home-3": {"three": 0.1}}) == "away-3"
+
+
+def test_stay_home_keeps_them_on_shooters_and_load_up_sends_help_anyway():
+    shooters = {f"home-{i}": {"three": 0.8, "mid": 0.8, "finishing": 0.8} for i in range(2, 6)}
+
+    def helped(call):
+        return bool(kinds(run(drive(shooters, call, **GAPS))[1], "Helped"))
+
+    assert not helped(Help.STAY_HOME)
+    assert helped(Help.LOAD)
+
+
+def test_an_aware_helper_reacts_sooner():
+    def tick_helped(awareness):
+        state = drive({"away-2": {"awareness": awareness}},
+                      **{**GAPS, "away-3": Point(18.0, 3.0)})  # away-2 the only one in reach
+        (helped,) = kinds(run(state)[1], "Helped")
+        assert helped.defender == "away-2"
+        return helped.tick
+
+    assert tick_helped(0.9) < tick_helped(0.1)
+
+
+def test_once_help_has_gone_another_rotates_goal_side_of_the_helpers_man():
+    """The big helps off the corner; the wing above him sinks to the corner."""
+    after, events = run(drive(), 40)
+    (helped,), (rotated,) = kinds(events, "Helped"), kinds(events, "Rotated")
+    helper = after.player(helped.defender)
+    assert rotated.man == helper.assignment
+    assert rotated.defender not in (helper.id, "away-1")
+    man = after.player(helper.assignment)
+    assert after.player(rotated.defender).target == rotate_spot(after, man)
+    assert rotated.tick > helped.tick
+
+
+def test_nobody_rotates_when_the_helpers_man_is_out_of_everyones_reach():
+    """The wing helps from the gap: no one can get to his man inside the budget."""
+    after, events = run(drive(**GAPS), 40)
+    assert kinds(events, "Helped") and not kinds(events, "Rotated")
+
+
+def test_when_the_drive_ends_the_helper_and_rotator_keep_each_others_men():
+    state, events = run(drive(), 40)
+    helper, rotator = state.helping.helper, state.helping.rotator
+    his, theirs = state.player(helper).assignment, state.player(rotator).assignment
+    # the helper ended up by the rotator's man, the rotator on the helper's man; the drive stops
+    spots = {helper: state.player(theirs).position, rotator: state.player(his).position}
+    state = replace(state, players=tuple(
+        replace(p, position=spots[p.id]) if p.id in spots
+        else replace(p, target=p.position) if p.id == "home-1" else p
+        for p in state.players))
+    state, events = run(state, 1)
+    assert kinds(events, "Scrambled")
+    assert state.helping is None
+    assert state.player(helper).assignment == theirs and state.player(rotator).assignment == his
 
 
 def test_a_defender_behind_the_play_cannot_help():
-    state = drive(**{p: Point(40.0, y) for p, y in
-                     (("away-2", 40.0), ("away-3", 10.0), ("away-4", 45.0), ("away-5", 5.0))})
-    assert helper(state) is None
+    behind = {p: Point(40.0, y) for p, y in
+              (("away-2", 40.0), ("away-3", 10.0), ("away-4", 45.0), ("away-5", 5.0))}
+    assert not kinds(run(drive(**behind))[1], "Helped")
 
 
 def test_no_help_while_his_own_man_is_still_in_front():
-    assert helper(drive(**{"away-1": Point(14.0, 25.0)})) is None
+    after, events = run(drive(**{"away-1": Point(26.0, 25.0)}))
+    assert after.helping is None and not events
 
 
 def test_no_help_when_the_handler_is_not_driving():
     state = drive()
     walking = replace(state, players=tuple(replace(p, target=Point(12.0, 20.0)) if p.id == "home-1"
                                            else p for p in state.players))
-    assert helper(walking) is None
+    assert run(walking)[0].helping is None
 
 
 def test_no_help_when_a_defender_already_stands_in_the_drivers_path():
     """A drop big waiting in the paint is help already there."""
-    assert helper(drive(**{"away-5": Point(9.0, 25.5)})) is None
+    assert run(drive(**{"away-5": Point(9.0, 25.5)}))[0].helping is None
 
 
 def test_no_help_for_a_ball_nobody_has_picked_up_yet():
@@ -83,9 +163,20 @@ def test_no_help_for_a_ball_nobody_has_picked_up_yet():
     state = drive()
     loose = replace(state, players=tuple(replace(p, assignment=None) if p.id == "away-1" else p
                                          for p in state.players))
-    assert helper(loose) is None
+    assert run(loose)[0].helping is None
 
 
-def test_the_helper_in_front_stays_the_helper():
-    """Once away-4 is in front, he keeps the ball even if another would now be cheaper."""
-    assert helper(drive(**{"away-4": Point(27.0, 25.0)}))[0].id == "away-4"
+def test_no_swap_backs_while_help_is_on():
+    crossed = {"away-2": "home-5", "away-5": "home-2"}
+    state, _ = run(drive(**GAPS))
+    state = replace(state, players=tuple(replace(p, assignment=crossed[p.id]) if p.id in crossed
+                                         else p for p in state.players))
+    rng = random.Random(0)
+    assert not any(swap_back(state, rng, HZ)[1] for _ in range(200))
+
+
+def test_the_help_call_is_a_command():
+    state = five_out_vs_man()
+    result = step(state, [SetHelp(Team.AWAY, Help.STAY_HOME)], random.Random(0))
+    assert result.state.calls.help(Team.AWAY) is Help.STAY_HOME
+    assert [e.kind for e in result.events] == ["HelpSet"]

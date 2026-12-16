@@ -7,7 +7,7 @@ matchup cost (sim/transition.py `matchup_cost`: lateness to the man plus mismatc
 neither man has the ball; it happens at SWAP_RATE per second for an average pair, faster
 for an aware one (they see it and talk), slower for an unaware one. One trade a tick. A
 trade means both are briefly running to new men, which readiness (sim/readiness.py)
-already charges for.
+already charges for. No trades while help is on (sim/help.py): that scramble settles first.
 """
 
 import random
@@ -36,7 +36,7 @@ def swap_back(state: GameState, rng: random.Random, hz: int) -> tuple[GameState,
     """In the half court, man to man, with the ball held: maybe trade one crossed pair."""
     defense = state.offense.opponent
     if state.transition or state.calls[defense] is not Scheme.MAN \
-            or not isinstance(state.ball, BallHeld):
+            or not isinstance(state.ball, BallHeld) or state.helping is not None:
         return state, []
     holder = state.ball.holder
     matched = [d for d in state.team(defense) if d.assignment not in (None, holder)]

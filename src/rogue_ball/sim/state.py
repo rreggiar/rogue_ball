@@ -196,6 +196,15 @@ class Coverage(StrEnum):
     SWITCH = "switch"  # the two defenders swap men: no gap, but maybe a mismatch
 
 
+class Help(StrEnum):
+    """How readily a team's defenders leave their men to stop a drive that has beaten its
+    defender (sim/help.py), and to rotate to the helper's man."""
+
+    STAY_HOME = "stay home"  # help only off a poor shooter, and only if close
+    NORMAL = "normal help"
+    LOAD = "load up"  # help off anyone who can get there
+
+
 class Glass(StrEnum):
     """What a team's players do when it shoots: chase the miss or get back on defense."""
 
@@ -275,8 +284,8 @@ PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85
 
 @dataclass(frozen=True)
 class DefenseCalls:
-    """The scheme, pressure, screen coverage and break defense each team plays when it is
-    on defense."""
+    """The scheme, pressure, screen coverage, break defense and help each team plays when
+    it is on defense."""
 
     home: Scheme = Scheme.MAN
     away: Scheme = Scheme.MAN
@@ -286,6 +295,8 @@ class DefenseCalls:
     away_coverage: Coverage = Coverage.DROP
     home_break: BreakDefense = BreakDefense.NORMAL
     away_break: BreakDefense = BreakDefense.NORMAL
+    home_help: Help = Help.NORMAL
+    away_help: Help = Help.NORMAL
 
     def __getitem__(self, team: Team) -> Scheme:
         return self.home if team is Team.HOME else self.away
@@ -311,6 +322,12 @@ class DefenseCalls:
     def set_break_defense(self, team: Team, call: BreakDefense) -> "DefenseCalls":
         return replace(self, **{f"{team}_break": call})
 
+    def help(self, team: Team) -> Help:
+        return self.home_help if team is Team.HOME else self.away_help
+
+    def set_help(self, team: Team, call: Help) -> "DefenseCalls":
+        return replace(self, **{f"{team}_help": call})
+
 
 @dataclass(frozen=True)
 class RunningPlay:
@@ -323,6 +340,19 @@ class RunningPlay:
     step_tick: int
     cast: tuple[str, ...]
     hand: int = 1
+
+
+@dataclass(frozen=True)
+class Helping:
+    """A help episode in progress (sim/help.py): the drive by `holder` got loose at tick
+    `since`; `helper` left his man to stop it at `helped_at`; `rotator` left his to pick up
+    the helper's."""
+
+    holder: str
+    since: int
+    helper: str | None = None
+    helped_at: int = 0
+    rotator: str | None = None
 
 
 @dataclass(frozen=True)
@@ -341,6 +371,7 @@ class GameState:
     pace: PaceCalls = PaceCalls()
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
+    helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

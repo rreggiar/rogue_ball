@@ -1,43 +1,64 @@
-"""Help defense: stopping a ball that has beaten its man, at the cost of leaving another.
+"""Help defense: stopping a ball that has beaten its man, at the cost of leaving another,
+and the rotation that covers the man left open.
 
-The ball is loose when its handler is driving at the rim (`transition.driving_at_rim`: a
-drive, a rush), has got past his man (`beaten`: nearer the rim than his assigned defender)
-and nobody is in front of him (no `onball.ball_defender`) or in his path to the rim
-(`lane_covered`: a drop big or a man sagging in the paint is help already there). With
-nobody on the ball yet, early in a break, the transition stopper and protector are the
-help (sim/transition.py), so this does not fire.
+A drive is loose when its handler is driving at the rim (`transition.driving_at_rim`), is
+nearer the rim than his assigned defender (`beaten`), and nobody is in front of him
+(`onball.ball_defender`) or in his path (`lane_covered`: a drop big or a man sagging in
+the paint is help already there). With nobody on the ball yet, early in a break, the
+transition stopper and protector are the help (sim/transition.py), so this does not fire.
+The episode (`state.helping`) lasts while the same handler is still driving past his man.
 
-One off-ball defender then meets the driver: at `meet_spot`, the farthest point on the
-driver's line to the rim that he reaches HELP_LEAD seconds before the driver does (so he
-is set when the driver arrives; never deeper than HELP_FLOOR). A defender who cannot beat
-the driver to any point of his path, such as one trailing the play, cannot help. Once
-there he is the ball's defender like any other (sim/onball.py): he duels the driver
-(contains, is beaten, strips) and contests the finish.
+Help. Each off-ball defender notices the loose drive after his reaction time (REACT_TIME,
+shorter for an aware one). Of those who have noticed, the one who helps is the cheapest:
+his run to his meet spot plus what leaving his man costs, if that fits HELP_BUDGET. His
+meet spot is the farthest point of the driver's path he reaches HELP_LEAD before the
+driver (so he is set there; never deeper than HELP_FLOOR); a defender who beats the
+driver to none of it, such as one trailing the play, cannot help. In front of the driver
+he is the ball's defender like any other (sim/onball.py): he duels and contests.
 
-Who helps is the cheapest, in seconds: his time to his meet spot, plus LEAVE_COST times
-the rating his man shoots with from where he stands (three beyond the arc, mid inside it,
-finishing at the rim). So a team helps off its non-shooters, and the driver's best kick-out
-is the helper's man. The helper keeps his assignment: when the drive stops or the ball
-moves, he recovers to his man, and a closeout at full tilt is an unset contest
-(sim/readiness.py). That is the cost of help. Nobody rotates to the helper's man yet.
+Rotation. Once help has gone, the others notice after their own reaction time (counted
+from the help) and the cheapest, by the same budget, leaves his man to pick up the
+helper's: he goes ROTATE_GAP goal side of him.
 
-A helper who is in front of the ball (the ball defender, though not the driver's own man)
-stays the helper until the drive is over.
+Leaving a man costs LEAVE_COST × the rating that man shoots with from his spot (three
+beyond the arc, mid inside it, finishing at the rim), scaled by the team's help call:
+stay home makes it dear (help only comes off a poor shooter, and close by), load up cheap.
+So the call sets how often help comes; speed, awareness and the duel set how well it does.
+
+Everyone keeps his assignment through the drive: when it ends (a pass, a stop, a shot,
+his man back in front), each goes back to his man, and a closeout at full tilt is an unset
+contest (sim/readiness.py). That open man is the price of help. If the helper and the
+rotator would then rather keep each other's men (`swaps.saving` > 0), they trade
+(`Scrambled`); a poor trade gets swapped back later in the half court (sim/swaps.py).
 """
 
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.commands import SetHelp
+from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.onball import ball_defender
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.shooting import ZONE_SKILL, zone_of
-from rogue_ball.sim.state import BallHeld, GameState, Player
-from rogue_ball.sim.transition import driving_at_rim
+from rogue_ball.sim.state import BallHeld, GameState, Help, Helping, Player
+from rogue_ball.sim.swaps import saving
+from rogue_ball.sim.transition import driving_at_rim, no_deeper
 
 HELP_FLOOR = 4.0  # feet from the rim: no help spot is deeper than this
 HELP_LEAD = 0.25  # seconds the helper must be there before the driver, to be set
 LANE_HALF = 3.0  # feet either side of the driver's line to the rim that count as his path
-LEAVE_COST = 1.0  # seconds per rating point of the man he leaves (average shooter: 0.5 s)
 STEP = 1.0  # feet between the points of the driver's path tried as meet spots
+LEAVE_COST = 1.0  # seconds per rating point of the man he leaves (average shooter: 0.5 s)
+LEAVE_SCALE = {Help.STAY_HOME: 3.0, Help.NORMAL: 1.0, Help.LOAD: 0.25}
+HELP_BUDGET = 1.5  # seconds: the most a help or rotation may cost (run + leaving his man)
+REACT_TIME = 0.3  # seconds an average defender takes to notice the drive (or the help)
+REACT_K = 2.0  # reaction: x0.55 (0.16 s) for the most aware, x1.8 (0.55 s) for the least
+ROTATE_GAP = 3.0  # feet goal side of the helper's man the rotator picks him up
+
+
+def apply_help_call(state: GameState, cmd: SetHelp) -> tuple[GameState, Event]:
+    state = replace(state, calls=state.calls.set_help(cmd.team, cmd.help))
+    return state, HelpSet(state.tick, str(cmd.team), str(cmd.help))
 
 
 def beaten(state: GameState, holder: Player) -> bool:
@@ -45,6 +66,16 @@ def beaten(state: GameState, holder: Player) -> bool:
     to_rim = holder.position.distance_to(state.basket)
     men = [d for d in state.team(holder.team.opponent) if d.assignment == holder.id]
     return bool(men) and all(d.position.distance_to(state.basket) > to_rim for d in men)
+
+
+def driver(state: GameState) -> Player | None:
+    """The handler, if he is driving at the rim past his man."""
+    if not isinstance(state.ball, BallHeld):
+        return None
+    holder = state.player(state.ball.holder)
+    if not driving_at_rim(state) or not beaten(state, holder):
+        return None
+    return holder
 
 
 def in_lane(p: Point, holder: Point, rim: Point) -> bool:
@@ -74,53 +105,114 @@ def meet_spot(defender: Player, holder: Player, rim: Point) -> Point | None:
     while depth >= HELP_FLOOR:
         spot = Point(rim.x + (holder.position.x - rim.x) * depth / out,
                      rim.y + (holder.position.y - rim.y) * depth / out)
-        driver = (out - depth) / holder.max_speed
-        if defender.position.distance_to(spot) / defender.max_speed + HELP_LEAD <= driver:
+        driver_time = (out - depth) / holder.max_speed
+        if defender.position.distance_to(spot) / defender.max_speed + HELP_LEAD <= driver_time:
             return spot
         depth -= STEP
     return None
 
 
-def leave_cost(state: GameState, man: Player) -> float:
-    """Seconds: what leaving `man` open costs, by the rating he shoots with from his spot."""
-    zone = zone_of(state, man.id)[0]
-    return LEAVE_COST * getattr(man.profile, ZONE_SKILL[zone])
+def rotate_spot(state: GameState, man: Player) -> Point:
+    """ROTATE_GAP goal side of `man`, on his line to the rim."""
+    out = man.position.distance_to(state.basket)
+    return no_deeper(man.position, state.basket, max(0.0, out - ROTATE_GAP))
 
 
-def help_cost(state: GameState, defender: Player, spot: Point) -> float:
-    run = defender.position.distance_to(spot) / defender.max_speed
+def reaction_ticks(defender: Player, hz: int) -> int:
+    """Ticks `defender` takes to notice: REACT_TIME, shorter the more aware he is."""
+    return round(REACT_TIME / tilt(defender.profile.awareness, REACT_K) * hz)
+
+
+def leave_cost(state: GameState, defender: Player) -> float:
+    """Seconds: what leaving his man open costs, by the rating the man shoots with from his
+    spot, scaled by the team's help call."""
     if defender.assignment is None:
-        return run
-    return run + leave_cost(state, state.player(defender.assignment))
+        return 0.0
+    man = state.player(defender.assignment)
+    zone = zone_of(state, man.id)[0]
+    call = state.calls.help(defender.team)
+    return LEAVE_SCALE[call] * LEAVE_COST * getattr(man.profile, ZONE_SKILL[zone])
 
 
-def helper(state: GameState) -> tuple[Player, Point] | None:
-    """Who helps on the loose ball now, and where; None if the ball is not loose or nobody
-    can get in front of it."""
-    if not isinstance(state.ball, BallHeld):
+def cost(state: GameState, defender: Player, spot: Point) -> float:
+    return defender.position.distance_to(spot) / defender.max_speed + leave_cost(state, defender)
+
+
+def noticed(state: GameState, since: int, hz: int, exclude: set[str | None]) -> list[Player]:
+    """Defenders free to help or rotate (not frozen, not in `exclude`) who have had their
+    reaction time since tick `since`."""
+    return [d for d in state.team(state.offense.opponent)
+            if d.id not in exclude and d.assignment not in exclude and d.held_until <= state.tick
+            and state.tick - since >= reaction_ticks(d, hz)]
+
+
+def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
+    options = [(d, spot) for d in noticed(state, h.since, hz, {holder.id})
+               if (spot := meet_spot(d, holder, state.basket)) is not None]
+    options = [(d, spot) for d, spot in options if cost(state, d, spot) <= HELP_BUDGET]
+    return min(options, key=lambda o: cost(state, *o), default=(None, None))[0]
+
+
+def pick_rotator(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
+    helper = state.player(h.helper)
+    if helper.assignment is None:
         return None
-    holder = state.player(state.ball.holder)
-    if not driving_at_rim(state) or not beaten(state, holder):
-        return None
-    guard = ball_defender(state)
-    if guard is not None:
-        if guard.assignment == holder.id:
-            return None
-        return guard, meet_spot(guard, holder, state.basket) or guard.position
-    if lane_covered(state, holder):
-        return None
-    options = [(d, spot) for d in state.team(holder.team.opponent)
-               if d.assignment != holder.id and d.held_until <= state.tick
-               and (spot := meet_spot(d, holder, state.basket)) is not None]
-    return min(options, key=lambda o: help_cost(state, *o), default=None)
+    spot = rotate_spot(state, state.player(helper.assignment))
+    options = [d for d in noticed(state, h.helped_at, hz, {holder.id, helper.id})
+               if d.assignment is not None and cost(state, d, spot) <= HELP_BUDGET]
+    return min(options, key=lambda d: cost(state, d, spot), default=None)
 
 
-def help_the_ball(state: GameState) -> GameState:
-    """Send the helper (if any) to his meet spot; runs after the scheme and transition
-    targets and overrides them."""
-    help = helper(state)
-    if help is None:
-        return state
-    d, spot = help
-    return replace(state, players=tuple(replace(p, target=spot) if p.id == d.id else p
+def end_help(state: GameState) -> tuple[GameState, list[Event]]:
+    """The drive is over: the helper and rotator trade men if that saves them time."""
+    h, state = state.helping, replace(state, helping=None)
+    if h.helper is None or h.rotator is None:
+        return state, []
+    a, b = state.player(h.helper), state.player(h.rotator)
+    if a.team is state.offense or a.assignment is None or b.assignment is None \
+            or saving(state, a, b) <= 0.0:
+        return state, []
+    traded = {a.id: replace(a, assignment=b.assignment, man_seen=None),
+              b.id: replace(b, assignment=a.assignment, man_seen=None)}
+    state = replace(state, players=tuple(traded.get(p.id, p) for p in state.players))
+    return state, [Scrambled(state.tick, a.id, b.id)]
+
+
+def steer(state: GameState, holder: Player) -> GameState:
+    """Point the helper at his meet spot and the rotator at the helper's man."""
+    h = state.helping
+    targets = {}
+    if h.helper is not None:
+        helper = state.player(h.helper)
+        targets[helper.id] = meet_spot(helper, holder, state.basket) or helper.position
+        if h.rotator is not None and helper.assignment is not None:
+            targets[h.rotator] = rotate_spot(state, state.player(helper.assignment))
+    return replace(state, players=tuple(replace(p, target=targets[p.id]) if p.id in targets else p
                                         for p in state.players))
+
+
+def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
+    """Start, advance or end the help episode, and steer the helper and the rotator. Runs
+    after the scheme and transition targets and overrides them."""
+    holder, events = driver(state), []
+    if state.helping is not None and (holder is None or holder.id != state.helping.holder):
+        state, events = end_help(state)
+    if holder is None:
+        return state, events
+    h = state.helping
+    if h is None:
+        if ball_defender(state) is not None or lane_covered(state, holder):
+            return state, events
+        h = Helping(holder.id, state.tick)
+    if h.helper is None:
+        d = pick_helper(state, h, holder, hz)
+        if d is not None:
+            h = replace(h, helper=d.id, helped_at=state.tick)
+            events.append(Helped(state.tick, d.id, holder.id))
+    elif h.rotator is None:
+        d = pick_rotator(state, h, holder, hz)
+        if d is not None:
+            h = replace(h, rotator=d.id)
+            events.append(Rotated(state.tick, d.id, state.player(h.helper).assignment))
+    state = replace(state, helping=h)
+    return steer(state, holder), events

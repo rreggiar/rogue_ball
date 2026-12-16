@@ -103,6 +103,30 @@ class SwappedBack(Event):
 
 
 @dataclass(frozen=True)
+class HelpSet(Event):
+    team: str
+    help: str
+
+
+@dataclass(frozen=True)
+class Helped(Event):
+    defender: str  # left his man to stop the drive
+    holder: str
+
+
+@dataclass(frozen=True)
+class Rotated(Event):
+    defender: str  # left his man to pick up the helper's
+    man: str
+
+
+@dataclass(frozen=True)
+class Scrambled(Event):
+    defender: str  # the helper and the rotator keep each other's men
+    other: str
+
+
+@dataclass(frozen=True)
 class PlayCalled(Event):
     team: str
     play: str
