@@ -740,6 +740,40 @@ im}`.
 Also fixed (own commit c9309d7 on this branch): the scout priced a shot at the tick before
 the step took it, so a screen hold ending on that tick changed its block odds.
 
+### D2c: cross-matches (`bug/cross-matches`), after playtest 4
+
+**User (playtest 4):** "cross match and early offense issues for defenses". Then: accept
+the crosses, but make any chance to switch an autoswitch between the two crossed
+defenders, even when the call is not switch.
+
+**Diagnosis** (64 games; "off natural" = defenders not on their own slot's man, which
+is also the least-mismatch assignment). In man half court ~2 of 5 defenders are off their
+natural man; 2/3 of shots come with 2+ crossed, and those are open (>= 8 ft) 19-21% of
+the time against 12.5% uncrossed. The same on the pre-commitments build: the crosses are
+dealt in the break (every possession starts unassigned; in a push the nearest picks up)
+and the half-court trade (`swap_back`, priced by lateness) is on only when the two men
+are within ~10 ft (17% of crossed-pair time), so a fix takes ~12 s. Pricing the trade by
+exposure to a pass instead was tried and reverted: eligible 17% -> 25%, shots unchanged.
+
+**Fix:** `sim/mismatch.py` holds the mismatch price (moved from transition) and
+`crossed`: a trade saves >= CROSSED (0.5 s: three inches or 2 ft/s). A crossed pair
+switches any screen between their men under drop or hedge (`defense.switches`; it also
+shows on the screen like a switch; not a blitz, which is a trap), and switches on the spot
+when their men pass within CROSS_GAP (6 ft) (`swaps.swap_back`). The talk-it-out trade
+stays for the rest.
+
+| | before | after |
+|---|---|---|
+| fixes per game (Switched off a switch call + extra, SwappedBack) | 7.0 swaps | 6.8 + 4.6 autoswitches, 4.6 swaps |
+| excess mismatch, s (8 / 12 / 16 s into the possession) | 1.04 / 0.90 / 0.81 | 0.93 / 0.80 / 0.56 |
+| open share of shots, 0-4 / 4-8 / 8+ s | .31 / .25 / .12 | .28 / .24 / .12 |
+| pts/trip (128 games) | 1.138 | 1.134 |
+
+Crosses unwind faster late in a possession; most shots come at 4-8 s, before many
+chances, so early offense is unchanged. Spec change: `test_cli::test_game_mixes_defensive_schemes`
+seeds (1, 2) -> (3, 4): the coach goes zone only on damage, and with man doing better
+neither of the old seeds' coaches went there in ten minutes.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
