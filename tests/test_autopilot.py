@@ -540,8 +540,8 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     the glass call in force at the miss, valued at its expected points minus those of the
     other team's next possession."""
     from rogue_ball.sim.autopilot import GLASS, Computer
-    from rogue_ball.sim.shooting import shot_odds
-    from rogue_ball.sim.state import BallLoose, BallShot
+    from rogue_ball.sim.shooting import shot_launched, shot_odds
+    from rogue_ball.sim.state import BallLoose
     from rogue_ball.sim.step import step
 
     rng, state = random.Random(3), five_out_vs_man()
@@ -551,8 +551,8 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     for _ in range(8 * 60 * 20):
         commands = [c for computer in computers for c in computer.commands(state, rng)]
         new = step(state, commands, rng).state
-        if isinstance(new.ball, BallShot) and not isinstance(state.ball, BallShot):
-            expected += shot_odds(state, new.ball.shooter).probability * new.ball.points
+        if (shot := shot_launched(new.ball, new.tick)) is not None:  # in the air, or blocked
+            expected += shot_odds(state, shot[0]).probability * shot[1]
         if isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose):
             glass = glass or new.glass[new.offense]
         if new.possession != state.possession:
