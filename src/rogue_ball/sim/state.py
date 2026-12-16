@@ -113,8 +113,8 @@ class BallShot:
 
 @dataclass(frozen=True)
 class BallLoose:
-    """A missed shot coming off the rim: it falls at `end` on `arrival_tick` and lies
-    there until someone gets to it."""
+    """A missed shot coming off the rim (or a blocked one, off the shooter): it falls at
+    `end` on `arrival_tick` and lies there until someone gets to it."""
 
     start: Point  # the rim
     end: Point  # where it comes down
@@ -122,6 +122,7 @@ class BallLoose:
     arrival_tick: int
     shooter: str | None = None  # whose miss it is: the glass call places him
     shot_distance: float = 0.0  # feet he shot it from
+    blocked_by: str | None = None  # a blocked shot: it never reached the rim
 
 
 @dataclass(frozen=True)

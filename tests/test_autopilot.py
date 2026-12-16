@@ -425,7 +425,7 @@ def test_the_scout_records_each_possession_by_the_calls_in_force():
     points (from the event log) and to the finished possessions, per side of the ball."""
     from rogue_ball.sim.autopilot import ALIGNMENT, PLAY, SCHEME, Computer
     from rogue_ball.sim.events import ShotTaken
-    from rogue_ball.sim.state import BallShot
+    from rogue_ball.sim.shooting import shot_launched
     from rogue_ball.sim.step import step
 
     rng, state = random.Random(3), five_out_vs_man()
@@ -435,9 +435,9 @@ def test_the_scout_records_each_possession_by_the_calls_in_force():
         commands = [c for computer in computers for c in computer.commands(state, rng)]
         result = step(state, commands, rng)
         for e in result.events:
-            if isinstance(e, ShotTaken):
-                assert isinstance(result.state.ball, BallShot)
-                expected[state.offense] += e.probability * result.state.ball.points
+            if isinstance(e, ShotTaken):  # in the air, or blocked
+                _, points = shot_launched(result.state.ball, result.state.tick)
+                expected[state.offense] += e.probability * points
         if result.state.possession != state.possession:
             finished[state.offense] += 1
         state = result.state

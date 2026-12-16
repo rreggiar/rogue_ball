@@ -76,13 +76,12 @@ from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.shooting import shot_odds
+from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
     BallOut,
-    BallShot,
     BreakDefense,
     Coverage,
     GameState,
@@ -549,12 +548,13 @@ class Scout:
         ball = state.ball
         if state.offense is not self.team and state.possession == before.possession:
             self._see_defending(before, state)
-        if isinstance(ball, BallShot) and ball.launch_tick == state.tick:
-            look = shot_odds(before, ball.shooter).probability * ball.points
+        shot = shot_launched(ball, state.tick)
+        if shot is not None:
+            shooter, points = shot
+            look = shot_odds(before, shooter).probability * points
             self.expected += look
             if state.offense is not self.team and look >= GOOD_LOOK and self.damage is None:
-                self.damage = (self._damage(before, ball.shooter, ball.points),
-                               ball.shooter)
+                self.damage = (self._damage(before, shooter, points), shooter)
         if (isinstance(ball, BallLoose) and not isinstance(before.ball, BallLoose)
                 and state.offense is self.team and self.missed_with is None):
             self.missed_with = state.glass[self.team]

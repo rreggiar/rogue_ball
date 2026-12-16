@@ -166,7 +166,8 @@ def _blitzed_game(seed: int) -> tuple[Counter, int]:
     seen = Counter()
     for _ in range(6 * 60 * HZ):
         result = step(state, home.commands(state, rng) + away.commands(state, rng), rng)
-        seen.update(e.kind for e in result.events)
+        seen.update(e.kind for e in result.events
+                    if e.kind != "DoubleSet" or e.team == "away")  # home's own reads are its own
         state = result.state
     return seen, state.possession
 

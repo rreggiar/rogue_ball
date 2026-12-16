@@ -17,10 +17,18 @@ by distance: all finishing at the rim's edge, all mid-range at the short zone's 
 It is 1.0 for an average shooter. Composure
 shrinks (or, below average, grows) what a contest costs.
 
-Contest is the nearest defender's effective distance: real distance, less his reach over
-the shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and
-when he is not set (sim/readiness.py: still running to his spot, or flying at the
-shooter): a closeout out of control bothers less.
+Contest is each defender's effective distance: real distance, less his reach over the
+shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and when
+he is not set (sim/readiness.py: still running to his spot, or flying at the shooter): a
+closeout out of control bothers less. Every defender within OPEN_AT of it alters the
+shot, so a second man at the rim (the low man, the drop big) costs it more than one does;
+the event reports the nearest.
+
+Blocks. At the release of a two, every defender within BLOCK_REACH feet of the shooter
+may block it: likelier the closer he is, the more his jump reach (standing reach plus
+vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
+chase-down). A blocked shot never reaches the rim: it comes loose off the shooter, and the
+rebound race decides who has it. A shot nobody can reach keeps its open rate.
 """
 
 import math
@@ -34,6 +42,7 @@ from rogue_ball.sim.events import (
     CommandRejected,
     Event,
     PossessionStarted,
+    ShotBlocked,
     ShotMade,
     ShotMissed,
     ShotTaken,
@@ -43,7 +52,7 @@ from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.rebounding import carom
-from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Player
 
 # Make rate for an uncontested, squared-up shot by an average shooter: a two by distance,
 # (feet, rate) points joined by straight lines and flat beyond the ends; a three by zone.
@@ -76,6 +85,13 @@ TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) t
 UNSET_STRETCH = 1.0  # a defender not set at all contests as if (1 + this) times as far
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
+BLOCK_REACH = 4.0  # feet from the shooter: farther than this, no block. Placeholders:
+BASE_BLOCK = 0.2  # block odds at no gap, for a defender who jumps as high as the shooter
+BLOCK_INCHES = 6.0  # every this many inches of jump reach over the shooter: odds x e
+TRAILING_BLOCK = 0.5  # odds multiple for a defender directly behind the shooter
+BLOCK_TIMING_K = 0.5  # awareness: timing the jump
+BLOCK_CAROM = (3.0, 10.0)  # feet a blocked ball comes down from the shooter
+BLOCK_HANG = 0.5  # seconds before it does
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
 SHOT_SPEED = 40.0  # feet per second
 
@@ -87,8 +103,9 @@ class ShotOdds:
     three: bool
     contest: float
     facing_off: float  # radians
-    probability: float
+    probability: float  # that it goes in: blocks included
     dunk: bool = False
+    block: float = 0.0  # that it is blocked
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
@@ -142,10 +159,13 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     rate += (DUNK_RATE - rate) * dunk_share(lift, distance)
     dunk = lift > 0 and distance < DUNK_CALL
 
-    defenders = state.team(shooter.team.opponent)
-    contest = min(contest_distance(shooter, d, state.basket) for d in defenders)
-    cost = (1 - CONTESTED_FACTOR) * (1 - min(contest / OPEN_AT, 1.0))
-    contest_factor = max(0.0, 1 - cost * tilt(shooter.profile.composure, -COMPOSURE_K))
+    contests = [contest_distance(shooter, d, state.basket)
+                for d in state.team(shooter.team.opponent)]
+    contest = min(contests)
+    poise = tilt(shooter.profile.composure, -COMPOSURE_K)
+    contest_factor = math.prod(
+        max(0.0, 1 - (1 - CONTESTED_FACTOR) * (1 - min(c / OPEN_AT, 1.0)) * poise)
+        for c in contests)
 
     off = abs(wrap_angle(shooter.heading - shooter.position.angle_to(state.basket)))
     over = max(0.0, off - SQUARE_WITHIN) / (math.pi - SQUARE_WITHIN)
@@ -153,7 +173,49 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
 
     cap = DUNK_RATE if dunk else MAX_RATE
     p = min(cap, max(MIN_RATE, rate * contest_factor * facing_factor))
-    return ShotOdds(zone, distance, three, contest, off, p, dunk)
+    block = block_odds(state, shooter_id)
+    return ShotOdds(zone, distance, three, contest, off, p * (1.0 - block), dunk, block)
+
+
+def jump_reach(player: Player) -> float:
+    """Inches: his standing reach plus his vertical."""
+    return 12.0 * player.body.reach + vertical(player)
+
+
+def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
+    """Each defender's odds of blocking the shot `shooter_id` would take now (only those
+    who can); see the module docstring."""
+    shooter = state.player(shooter_id)
+    if zone_of(state, shooter_id)[2]:
+        return {}
+    to_rim = shooter.position.angle_to(state.basket)
+    odds = {}
+    for d in state.team(shooter.team.opponent):
+        gap = d.position.distance_to(shooter.position)
+        if gap > BLOCK_REACH or d.held_until > state.tick:
+            continue
+        behind = 0.0 if gap == 0.0 else \
+            (1.0 - math.cos(shooter.position.angle_to(d.position) - to_rim)) / 2.0
+        lift = math.exp((jump_reach(d) - jump_reach(shooter)) / BLOCK_INCHES)
+        p = BASE_BLOCK * (1.0 - gap / BLOCK_REACH) * lift \
+            * (1.0 - (1.0 - TRAILING_BLOCK) * behind) * tilt(d.profile.awareness, BLOCK_TIMING_K)
+        odds[d.id] = min(p, 1.0)
+    return odds
+
+
+def block_odds(state: GameState, shooter_id: str) -> float:
+    """The odds that somebody blocks it."""
+    return 1.0 - math.prod(1.0 - p for p in blocks(state, shooter_id).values())
+
+
+def shot_launched(ball: object, tick: int) -> tuple[str, int] | None:
+    """(shooter, points at stake) if a shot went up on `tick`: in the air, or blocked
+    (only a two is blocked)."""
+    if isinstance(ball, BallShot) and ball.launch_tick == tick:
+        return ball.shooter, ball.points
+    if isinstance(ball, BallLoose) and ball.blocked_by and ball.launch_tick == tick:
+        return ball.shooter, 2
+    return None
 
 
 def open_two(distance: float) -> float:
@@ -169,9 +231,13 @@ def open_two(distance: float) -> float:
 
 def lift_over_rim(player: Player) -> float:
     """Inches his reach at the top of his jump clears DUNK_CLEARS by (negative: short)."""
+    return REACH_PER_HEIGHT * player.body.height_in + vertical(player) - DUNK_CLEARS
+
+
+def vertical(player: Player) -> float:
+    """Inches he jumps: from his burst (top speed x acceleration)."""
     burst = player.max_speed * player.acceleration
-    vertical = AVERAGE_VERTICAL * math.sqrt(burst / AVERAGE_BURST)
-    return REACH_PER_HEIGHT * player.body.height_in + vertical - DUNK_CLEARS
+    return AVERAGE_VERTICAL * math.sqrt(burst / AVERAGE_BURST)
 
 
 def dunk_share(lift: float, distance: float) -> float:
@@ -182,11 +248,14 @@ def dunk_share(lift: float, distance: float) -> float:
 
 
 def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
-                tick_hz: int) -> tuple[GameState, Event]:
+                tick_hz: int) -> tuple[GameState, list[Event]]:
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.shooter):
-        return state, CommandRejected(state.tick, repr(cmd), "shooter does not hold the ball")
+        return state, [CommandRejected(state.tick, repr(cmd), "shooter does not hold the ball")]
     odds = shot_odds(state, cmd.shooter)
-    made = rng.random() < odds.probability
+    if odds.block > 0.0 and rng.random() < odds.block:
+        by = blocks(state, cmd.shooter)
+        return _blocked(state, cmd.shooter, odds, max(by, key=by.get), rng, tick_hz)
+    made = rng.random() < odds.probability / (1.0 - odds.block)
     hang = SHOT_HANG + odds.distance / SHOT_SPEED
     arrival = state.tick + max(1, math.ceil(hang * tick_hz))
     start = state.player(cmd.shooter).position
@@ -195,7 +264,22 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), made, arrival, odds.dunk)
-    return replace(state, ball=ball), event
+    return replace(state, ball=ball), [event]
+
+
+def _blocked(state: GameState, shooter_id: str, odds: ShotOdds, blocker: str,
+             rng: random.Random, tick_hz: int) -> tuple[GameState, list[Event]]:
+    """The shot is swatted: it comes loose BLOCK_CAROM feet off the shooter, any way."""
+    start = state.player(shooter_id).position
+    length, angle = rng.uniform(*BLOCK_CAROM), rng.uniform(-math.pi, math.pi)
+    end = court.Point(min(max(start.x + length * math.cos(angle), 1.0), court.LENGTH - 1.0),
+                      min(max(start.y + length * math.sin(angle), 1.0), court.WIDTH - 1.0))
+    ball = BallLoose(start, end, state.tick, state.tick + max(1, round(BLOCK_HANG * tick_hz)),
+                     shooter_id, odds.distance, blocker)
+    taken = ShotTaken(state.tick, shooter_id, odds.zone, round(odds.distance, 2),
+                      round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
+                      round(odds.probability, 4), False, state.tick, odds.dunk)
+    return replace(state, ball=ball), [taken, ShotBlocked(state.tick, shooter_id, blocker)]
 
 
 def resolve_shot(state: GameState, rng: random.Random,

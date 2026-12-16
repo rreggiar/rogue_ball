@@ -210,6 +210,12 @@ class ShotTaken(Event):
 
 
 @dataclass(frozen=True)
+class ShotBlocked(Event):
+    shooter: str
+    blocker: str
+
+
+@dataclass(frozen=True)
 class ShotMade(Event):
     shooter: str
     points: int

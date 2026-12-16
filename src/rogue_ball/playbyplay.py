@@ -38,6 +38,7 @@ from rogue_ball.sim.events import (
     Scrambled,
     Screened,
     ScreenSet,
+    ShotBlocked,
     ShotClockViolation,
     ShotMade,
     ShotMissed,
@@ -102,6 +103,8 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.shooter)} scores {event.points}: home {event.home}, away {event.away}"
         case ShotMissed():
             text = f"{who(event.shooter)} misses"
+        case ShotBlocked():
+            text = f"{who(event.blocker)} blocks {who(event.shooter)}"
         case Rebound():
             text = f"{'offensive' if event.offensive else 'defensive'} rebound, {who(event.player)}"
         case PossessionStarted():

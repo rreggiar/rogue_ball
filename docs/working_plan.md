@@ -576,6 +576,36 @@ The deny follow-ups wait. **No new schemes:** the existing calls (man/zone, pack
   1. D3 first: make a defender near the shot physically matter (block, verticality, altered shot), by who he is and whether he is set.
   2. Then D2 as a per-defender decision: the threat at the rim against the cost of leaving his man (his shooting, passes away), with the help call scaling the cost as in `help.py`.
 
+### D3 done: blocks and stacked contests (`shooting.py`)
+
+A defender near a shot now matters beyond being the nearest distance:
+
+- **Blocks.** At the release of a two, each defender within BLOCK_REACH 4 ft may block:
+  BASE_BLOCK .2 × closeness × e^(jump-reach edge in inches / 6) × (½ from behind) × awareness
+  timing. Jump reach = standing reach + vertical (from burst, as the dunk uses). A blocked
+  shot comes loose 3–10 ft off the shooter (`BallLoose.blocked_by`), and the rebound race
+  takes it. `ShotOdds.probability` now includes the block (the scout and options see it);
+  `ShotOdds.block` carries the odds of the block itself; new `ShotBlocked` event.
+- **Stacked contests.** Each defender within OPEN_AT alters the shot: the contest factor is
+  the product over defenders. A second body at the rim costs more than one does.
+- **Spec changes in tests.** The scout's expected-points test counts blocked shots (they
+  have no `BallShot`); the trap test counts only away's `DoubleSet` (home's coach reacting
+  to its own damage is not the double under test).
+
+Measured, 32 games × 12 min, computer coach unpinned, before → after:
+
+| | before | after |
+|---|---|---|
+| pts/trip | 1.196 | 1.152 |
+| rim share / FG | .31 / .735 | .27 / .669 |
+| rim blocked | – | .063 (.12 at contest < 3 ft) |
+| rim FG, contest < 3 ft | .65 | .52 |
+| rim FG, contest 10+ ft | .71 | .78 (n ≈ 100) |
+| short blocked / FG | – / .501 | .039 / .486 |
+
+Open looks keep their rate; contested ones pay. Next: the positioning that puts a body
+there (transition low man; drop big leaving the rim after a switch), as player decisions.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.

@@ -247,3 +247,59 @@ def test_composure_shrinks_what_a_contest_costs():
             < shot_odds(cool, "home-1").probability)
     assert (shot_odds(rate(wide, "home-1", composure=0.1), "home-1").probability
             == shot_odds(wide, "home-1").probability)  # open: nothing to be composed about
+
+
+class _Lowest(random.Random):
+    """Every roll comes up 0: the shot goes in unless blocked, and any block happens."""
+
+    def random(self):
+        return 0.0
+
+
+def _contested_at(feet, defenders, shooter="home-1"):
+    """`_alone_at(feet)`, with defenders placed {id: (slot body, point)}, standing still."""
+    s = _alone_at(feet, shooter)
+    for pid, (slot, at) in defenders.items():
+        s = move(s, pid, at)
+        s = replace(s, players=tuple(replace(p, body=ARCHETYPES[slot].body) if p.id == pid
+                                     else p for p in s.players))
+    return s
+
+
+def test_a_defender_in_reach_can_block_a_two_and_the_ball_comes_loose_off_the_shooter():
+    from rogue_ball.sim.events import ShotBlocked
+    from rogue_ball.sim.state import BallLoose
+
+    s = _contested_at(6.0, {"away-5": (5, Point(court.LEFT_RIM.x + 4.0, court.LEFT_RIM.y))})
+    assert s.basket == court.LEFT_RIM
+    shooter = s.player("home-1").position
+    result = step(s, [Shoot("home-1")], _Lowest())
+    (taken,) = [e for e in result.events if isinstance(e, ShotTaken)]
+    (blocked,) = [e for e in result.events if isinstance(e, ShotBlocked)]
+    assert blocked.blocker == "away-5" and not taken.made
+    ball = result.state.ball
+    assert isinstance(ball, BallLoose)
+    assert ball.start.distance_to(shooter) < 1.0 and ball.end.distance_to(shooter) < 15.0
+
+
+def test_block_odds_rise_with_the_defenders_lift_and_closeness_and_need_reach():
+    from rogue_ball.sim.shooting import block_odds
+
+    rim = court.LEFT_RIM
+    def odds(slot, gap, feet=6.0):
+        return block_odds(_contested_at(feet, {"away-1": (slot, Point(rim.x + feet - gap, rim.y))}),
+                          "home-1")
+    assert odds(5, 2.0) > odds(1, 2.0) > 0.0  # a big's lift beats a guard's
+    assert odds(5, 1.0) > odds(5, 2.5)
+    assert odds(5, 6.0) == 0.0  # out of reach
+    assert block_odds(_alone_at(6.0), "home-1") == 0.0  # open: nothing to block
+    assert odds(5, 2.0, feet=24.0) == 0.0  # a three is not blocked (for now)
+
+
+def test_a_second_defender_at_the_rim_lowers_the_odds_further():
+    """Every defender near the shot alters it, not only the nearest: the low man counts."""
+    rim = court.LEFT_RIM
+    one = {"away-1": (1, Point(rim.x + 3.0, rim.y))}
+    two = {**one, "away-5": (5, Point(rim.x + 4.0, rim.y + 3.0))}
+    assert shot_odds(_contested_at(5.0, two), "home-1").probability < \
+        shot_odds(_contested_at(5.0, one), "home-1").probability

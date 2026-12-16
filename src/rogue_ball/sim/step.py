@@ -96,9 +96,11 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, jumped = jump_lane(state, TICK_HZ)
             events.extend([event, *jumped])
             continue
-        elif isinstance(cmd, Shoot):
-            state, event = launch_shot(state, cmd, rng, TICK_HZ)
-        elif isinstance(cmd, Drive):
+        if isinstance(cmd, Shoot):
+            state, shot = launch_shot(state, cmd, rng, TICK_HZ)
+            events.extend(shot)
+            continue
+        if isinstance(cmd, Drive):
             state, event = launch_drive(state, cmd)
         elif isinstance(cmd, PullBack):
             state, event = launch_pull_back(state, cmd)
