@@ -3,12 +3,11 @@ bar that drains smoothly between ticks.
 
 Over URGENT_SECONDS it reads whole seconds, rounded up, as an arena shows them; under it,
 tenths, in a colour that runs to red, with the box pulsing on every whole second. When the
-clock (re)starts the box flashes white for effects.RESET_FLASH_SECONDS. While the clock is
-off it shows "--", dimmed.
+clock (re)starts the box flashes white, the digits dark on it, for
+effects.RESET_FLASH_SECONDS. While the clock is off it shows "--", dimmed.
 """
 
 import math
-from functools import cache
 
 import pygame
 
@@ -24,7 +23,8 @@ BAR_BACK = (48, 50, 58)
 FLASH = (255, 255, 255)
 BOX = (96, 58)  # width, height in pixels
 TOP = 34  # pixels from the window's top (under "PAUSED")
-DIGITS_SIZE = 46  # font size of the seconds
+DIGITS_SIZE = 46  # font size of the seconds (made each frame: cheap, and a cached font
+# dies with pygame.font.quit)
 
 
 def clock_text(left: float | None) -> str:
@@ -55,11 +55,6 @@ def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))
 
 
-@cache
-def _digits_font() -> pygame.font.Font:
-    return pygame.font.Font(None, DIGITS_SIZE)
-
-
 def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: float) -> None:
     """Draw the clock box centred at the top of `surface`. `left` is seconds remaining
     (None: off); `since_start` seconds since it last started."""
@@ -70,12 +65,12 @@ def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: fl
     rect.midtop = (surface.get_width() // 2, TOP - grow)
     flash = fade(since_start, RESET_FLASH_SECONDS)
     hot = urgency(left)
-    pygame.draw.rect(surface, _mix(_mix(PANEL, (90, 20, 15), hot * beat), FLASH, flash * 0.8),
+    pygame.draw.rect(surface, _mix(_mix(PANEL, (90, 20, 15), hot * beat), FLASH, flash * 0.85),
                      rect, border_radius=6)
     edge = OFF if left is None else _mix(CALM, URGENT, hot)
     pygame.draw.rect(surface, edge, rect, 2 + round(2 * beat), border_radius=6)
-    digits = _digits_font().render(clock_text(left), True,
-                                   OFF if left is None else _mix(CALM, URGENT, hot))
+    ink = OFF if left is None else _mix(CALM, URGENT, hot)
+    digits = pygame.font.Font(None, DIGITS_SIZE).render(clock_text(left), True, _mix(ink, PANEL, flash))
     surface.blit(digits, digits.get_rect(center=(rect.centerx, rect.top + rect.height * 0.42)))
     bar = pygame.Rect(rect.left + 8, rect.bottom - 11, rect.width - 16, 5)
     pygame.draw.rect(surface, BAR_BACK, bar)

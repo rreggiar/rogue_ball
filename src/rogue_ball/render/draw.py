@@ -10,12 +10,13 @@ import pygame
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.options import Option
+from rogue_ball.render.clock_hud import draw_shot_clock
 from rogue_ball.render.effects import Effects
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
 from rogue_ball.render.figure import Arms, Figure, dribble_height, figure, stride_amount
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.facing import wrap_angle
-from rogue_ball.sim.shot_clock import remaining
+from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import (
     BallHeld,
     BallOut,
@@ -85,10 +86,12 @@ class Hud:
     coach: Sequence[str] = ()  # the other coach's calls, under the score
 
 
-def _clock(state: GameState) -> str:
-    """The shot clock as an arena shows it: whole seconds, rounded up; "-" while off."""
-    left = remaining(state, TICK_HZ)
-    return "-" if left is None else str(math.ceil(left))
+def _clock_left(state: GameState, now: float) -> float | None:
+    """Seconds on the shot clock at visual tick `now`, or None while it is off. Drawing
+    lags the sim by up to a tick, so a fresh clock is held at its full length."""
+    if state.shot_clock_ends is None:
+        return None
+    return min(max(0.0, (state.shot_clock_ends - now) / TICK_HZ), SHOT_CLOCK_SECONDS)
 
 
 def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) -> list[Point]:
@@ -417,11 +420,12 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     _draw_options(surface, font, hud)
     _draw_feed(surface, font, hud)
     score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
-                        f"possession {cur.possession}   shot clock {_clock(cur)}", True, TEXT)
+                        f"possession {cur.possession}", True, TEXT)
     surface.blit(score, (12, 10))
     for i, line in enumerate(hud.coach):
         colour = TEXT if i == 0 else DIM_TEXT
         surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
+    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
     if paused:
         text = font.render("PAUSED", True, TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))
