@@ -93,19 +93,38 @@ def in_lane(p: Point, holder: Point, rim: Point) -> bool:
     return abs((p.x - holder.x) * dy - (p.y - holder.y) * dx) / length2 ** 0.5 <= LANE_HALF
 
 
-def meet_spot(defender: Player, holder: Player, rim: Point) -> Point | None:
-    """The farthest point on the driver's line to the rim that `defender` reaches HELP_LEAD
-    before the driver does, or None if he beats him to none of it."""
+def path_point(holder: Player, rim: Point, depth: float) -> Point:
+    """The point of the driver's line to the rim `depth` feet from the rim."""
+    out = holder.position.distance_to(rim)
+    return Point(rim.x + (holder.position.x - rim.x) * depth / out,
+                 rim.y + (holder.position.y - rim.y) * depth / out)
+
+
+def meet_spot(defender: Player, holder: Player, rim: Point,
+              lead: float = HELP_LEAD) -> Point | None:
+    """The farthest point on the driver's line to the rim that `defender` reaches `lead`
+    seconds before the driver does, or None if he beats him to none of it."""
     out = holder.position.distance_to(rim)
     depth = out - STEP
     while depth >= HELP_FLOOR:
-        spot = Point(rim.x + (holder.position.x - rim.x) * depth / out,
-                     rim.y + (holder.position.y - rim.y) * depth / out)
+        spot = path_point(holder, rim, depth)
         driver_time = (out - depth) / holder.max_speed
-        if defender.position.distance_to(spot) / defender.max_speed + HELP_LEAD <= driver_time:
+        if defender.position.distance_to(spot) / defender.max_speed + lead <= driver_time:
             return spot
         depth -= STEP
     return None
+
+
+def chase_spot(helper: Player, holder: Player, rim: Point) -> Point:
+    """Where a helper already sent goes: his meet spot, or, once the drive has outrun it
+    (he was sent with no time to spare, and is still getting going), the farthest point he
+    still reaches no later than the driver; failing that, the deepest help spot, in front
+    of the rim. Inside that, he goes at the driver to contest. He never stops where he
+    stands while the driver goes by."""
+    if holder.position.distance_to(rim) <= HELP_FLOOR:
+        return holder.position
+    return (meet_spot(helper, holder, rim) or meet_spot(helper, holder, rim, lead=0.0)
+            or path_point(holder, rim, HELP_FLOOR))
 
 
 def rotate_spot(state: GameState, man: Player) -> Point:
@@ -175,12 +194,13 @@ def end_help(state: GameState) -> tuple[GameState, list[Event]]:
 
 
 def steer(state: GameState, holder: Player) -> GameState:
-    """Point the helper at his meet spot and the rotator at the helper's man."""
+    """Point the helper at his spot on the drive (`chase_spot`) and the rotator at the
+    helper's man."""
     h = state.helping
     targets = {}
     if h.helper is not None:
         helper = state.player(h.helper)
-        targets[helper.id] = meet_spot(helper, holder, state.basket) or helper.position
+        targets[helper.id] = chase_spot(helper, holder, state.basket)
         if h.rotator is not None and helper.assignment is not None:
             targets[h.rotator] = rotate_spot(state, state.player(helper.assignment))
     return replace(state, players=tuple(replace(p, target=targets[p.id]) if p.id in targets else p

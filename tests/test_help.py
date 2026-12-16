@@ -71,6 +71,21 @@ def test_the_helper_meets_the_driver_where_he_gets_there_first():
     assert near.distance_to(state.basket) > deep.distance_to(state.basket)
 
 
+def test_a_helper_who_can_no_longer_beat_the_driver_still_gets_in_his_path():
+    """Once sent, the helper does not freeze when the drive outruns his meet spot: he goes
+    to the path anyway, deep in front of the rim if that is all he can still reach."""
+    after, events = run(drive())
+    (helped,) = kinds(events, "Helped")
+    gone = replace(after, players=tuple(replace(p, position=Point(12.0, 25.0))
+                                        if p.id == "home-1" else p for p in after.players))
+    assert meet_spot(gone.player(helped.defender), gone.player("home-1"), gone.basket) is None
+    steered, _ = run(gone, ticks=1)
+    d = steered.player(helped.defender)
+    assert d.target != d.position
+    assert in_lane(d.target, Point(12.0, 25.0), steered.basket) \
+        or d.target.distance_to(steered.basket) <= 4.5
+
+
 def test_the_defense_helps_off_the_non_shooter():
     def helper(ratings):
         _, events = run(drive(ratings, **GAPS))
