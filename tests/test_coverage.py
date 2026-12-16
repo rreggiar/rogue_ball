@@ -106,3 +106,20 @@ def test_contain_roll_never_steps_back_out():
     assert spot.distance_to(LEFT_RIM) == pytest.approx(12.0)  # stays down, on the roll line
     near = Point(LEFT_RIM.x + 8, LEFT_RIM.y)
     assert contain_roll(big, near, LEFT_RIM).distance_to(LEFT_RIM) == pytest.approx(8 - GUARD_DISTANCE)
+
+
+def test_a_crossed_pair_switches_a_screen_under_drop():
+    """The guard is on the screener and the big on the handler: the screen is their chance
+    to get back to their own men, so they switch it though the call is drop."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    men = {"away-1": "home-5", "away-5": "home-1"}
+    state = replace(state, players=tuple(replace(p, assignment=men.get(p.id, p.assignment))
+                                         for p in state.players))
+    commands, events = [SetCoverage(Team.AWAY, Coverage.DROP), CallPlay(Team.HOME, HIGH)], []
+    for _ in range(120):
+        result = step(state, commands, rng)
+        state, commands = result.state, []
+        events.extend(result.events)
+    assert [(e.defender, e.other) for e in events if e.kind == "Switched"] == [("away-5", "away-1")]
+    assert state.player("away-1").assignment == "home-1"
+    assert state.player("away-5").assignment == "home-5"

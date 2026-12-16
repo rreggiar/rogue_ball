@@ -1,10 +1,11 @@
 import random
 from dataclasses import replace
 
-from rogue_ball.sim.events import SwappedBack
+from rogue_ball.court import Point
+from rogue_ball.sim.events import SwappedBack, Switched
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Scheme
-from rogue_ball.sim.swaps import SWAP_MIN, saving, swap_back
+from rogue_ball.sim.swaps import CROSS_GAP, SWAP_MIN, saving, swap_back
 
 HZ = 20
 
@@ -59,3 +60,14 @@ def test_an_aware_pair_trades_back_sooner():
     sharp = sum(ticks_to_swap(crossed(awareness=1.0), s)[0] for s in range(40))
     lost = sum(ticks_to_swap(crossed(awareness=0.0), s)[0] for s in range(40))
     assert sharp < lost
+
+
+def test_a_crossed_pair_switches_on_the_spot_when_their_men_cross():
+    state = crossed()
+    at = state.player("home-2").position
+    state = replace(state, players=tuple(
+        replace(p, position=Point(at.x + CROSS_GAP - 1.0, at.y)) if p.id == "home-5" else p
+        for p in state.players))
+    after, events = swap_back(state, random.Random(0), HZ)
+    assert events == [Switched(state.tick, "away-2", "away-5")]
+    assert after.player("away-2").assignment == "home-2"

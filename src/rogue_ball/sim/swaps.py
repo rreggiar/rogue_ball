@@ -8,6 +8,9 @@ neither man has the ball; it happens at SWAP_RATE per second for an average pair
 for an aware one (they see it and talk), slower for an unaware one. One trade a tick. A
 trade means both are briefly running to new men, which readiness (sim/readiness.py)
 already charges for. No trades while help is on (sim/help.py): that scramble settles first.
+
+A crossed pair (sim/mismatch.py) does not wait for the talk: when their men's paths cross
+(within CROSS_GAP of each other) they switch on the spot, as they would on a screen.
 """
 
 import random
@@ -15,7 +18,8 @@ import statistics
 from dataclasses import replace
 from itertools import combinations
 
-from rogue_ball.sim.events import Event, SwappedBack
+from rogue_ball.sim.events import Event, SwappedBack, Switched
+from rogue_ball.sim.mismatch import crossed
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, GameState, Player, Scheme
 from rogue_ball.sim.transition import matchup_cost
@@ -23,6 +27,7 @@ from rogue_ball.sim.transition import matchup_cost
 SWAP_MIN = 0.5  # seconds of matchup cost a trade must save to be worth calling
 SWAP_RATE = 0.5  # trades per second for an average pair that has one (about 2 s)
 AWARENESS_K = 1.0  # rate: x0.61 for the least aware pair, x1.65 for the most
+CROSS_GAP = 6.0  # feet between a crossed pair's men: their paths cross, and they switch
 
 
 def saving(state: GameState, a: Player, b: Player) -> float:
@@ -41,13 +46,19 @@ def swap_back(state: GameState, rng: random.Random, hz: int) -> tuple[GameState,
     holder = state.ball.holder
     matched = [d for d in state.team(defense) if d.assignment not in (None, holder)]
     for a, b in combinations(matched, 2):
+        x, y = state.player(a.assignment), state.player(b.assignment)
+        if crossed(a, x, b, y) and x.position.distance_to(y.position) <= CROSS_GAP:
+            return _trade(state, a, b), [Switched(state.tick, a.id, b.id)]
         if saving(state, a, b) < SWAP_MIN:
             continue
         aware = statistics.mean((a.profile.awareness, b.profile.awareness))
         if rng.random() >= SWAP_RATE * tilt(aware, AWARENESS_K) / hz:
             continue
-        traded = {a.id: replace(a, assignment=b.assignment, man_seen=None),
-                  b.id: replace(b, assignment=a.assignment, man_seen=None)}
-        state = replace(state, players=tuple(traded.get(p.id, p) for p in state.players))
-        return state, [SwappedBack(state.tick, a.id, b.id)]
+        return _trade(state, a, b), [SwappedBack(state.tick, a.id, b.id)]
     return state, []
+
+
+def _trade(state: GameState, a: Player, b: Player) -> GameState:
+    traded = {a.id: replace(a, assignment=b.assignment, man_seen=None),
+              b.id: replace(b, assignment=a.assignment, man_seen=None)}
+    return replace(state, players=tuple(traded.get(p.id, p) for p in state.players))

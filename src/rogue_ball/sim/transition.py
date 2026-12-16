@@ -63,6 +63,7 @@ from rogue_ball.sim.defense import GUARD_DISTANCE, denied, man_targets, no_deepe
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.leaving import leave_cost
+from rogue_ball.sim.mismatch import mismatch
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.state import (
     BallDead,
@@ -79,8 +80,6 @@ from rogue_ball.sim.state import (
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
 STICKY = 0.25  # seconds: a defender keeps his man unless another assignment saves this much
 BALL_LATE = 4.0  # stop the ball first: a second late on it outweighs the worst mismatch
-HEIGHT_COST = 1.0 / 6.0  # seconds per inch the man has on his defender (half a foot: 1 s)
-SPEED_COST = 0.25  # seconds per ft/s of top speed the man has on his defender
 PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
 BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
 PRESS_GAP = 3.0  # feet: a pressing defender picks up the ball this far in front of it
@@ -165,9 +164,7 @@ def matchup_cost(state: GameState, defender: Player, man: Player, late: float = 
     spot = no_deeper(man.position, rim, depth)
     lateness = max(0.0, defender.position.distance_to(spot) / defender.max_speed
                    - man.position.distance_to(spot) / man.max_speed)
-    mismatch = HEIGHT_COST * max(0.0, man.body.height_in - defender.body.height_in) \
-        + SPEED_COST * max(0.0, man.max_speed - defender.max_speed)
-    return late * lateness + mismatch
+    return late * lateness + mismatch(defender, man)
 
 
 def driving_at_rim(state: GameState) -> bool:

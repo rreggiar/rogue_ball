@@ -12,6 +12,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
+from rogue_ball.sim.mismatch import crossed
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
@@ -112,7 +113,8 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
     screened = state.player(screener.screen_for).position
     if not screener.screen_set and screener.position.distance_to(screened) > COVERAGE_FROM:
         return None
-    coverage = state.calls.coverage(screener.team.opponent)
+    coverage = Coverage.SWITCH if switches(state, screener) \
+        else state.calls.coverage(screener.team.opponent)
     if coverage is Coverage.DROP:
         from_rim = state.basket.distance_to(screened)
         return _toward(state.basket, screened, DROP_DEPTH / from_rim) if from_rim > DROP_DEPTH \
@@ -170,23 +172,37 @@ def read_man(state: GameState, defender: Player, man: Player) -> Point:
                  min(max(man.position.y + man.velocity.y * ahead, 0.0), court.WIDTH))
 
 
+def _on(state: GameState, man_id: str | None) -> Player | None:
+    """The defender assigned to `man_id`, if any."""
+    return next((d for d in state.team(state.offense.opponent) if d.assignment == man_id), None)
+
+
+def switches(state: GameState, screener: Player) -> bool:
+    """The defenders of `screener` and of the man he screens for will switch his screen:
+    the call is switch, or they are crossed (sim/mismatch.py), so the screen is their
+    chance to get back to men who suit them under any call but a blitz (a trap is not a
+    switch)."""
+    defending = screener.team.opponent
+    if state.calls[defending] is not Scheme.MAN or screener.screen_for is None:
+        return False
+    a, b = _on(state, screener.id), _on(state, screener.screen_for)
+    if a is None or b is None:
+        return False
+    coverage = state.calls.coverage(defending)
+    return coverage is Coverage.SWITCH or coverage is not Coverage.BLITZ \
+        and crossed(a, screener, b, state.player(screener.screen_for))
+
+
 def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
-    """Under a switch call, once a screen is set the screener's defender and the screened
-    player's defender swap men. Neither can be caught by that screen."""
+    """Once a screen is set that its two defenders switch (`switches`), they swap men.
+    Neither can be caught by that screen."""
     events: list[Event] = []
-    defending = state.offense.opponent
-    if state.calls[defending] is not Scheme.MAN or \
-            state.calls.coverage(defending) is not Coverage.SWITCH:
-        return state, events
     for s in state.team(state.offense):
-        if not s.screen_set:
+        if not s.screen_set or not switches(state, s):
             continue
-        on_screener = [d for d in state.team(defending) if d.assignment == s.id]
-        on_screened = [d for d in state.team(defending) if d.assignment == s.screen_for]
-        if not on_screener or not on_screened or s.id in (on_screener[0].screened_by,
-                                                           on_screened[0].screened_by):
+        a, b = _on(state, s.id), _on(state, s.screen_for)
+        if s.id in (a.screened_by, b.screened_by):
             continue
-        a, b = on_screener[0], on_screened[0]
         swapped = {a.id: replace(a, assignment=b.assignment, man_seen=None, screened_by=s.id),
                    b.id: replace(b, assignment=a.assignment, man_seen=None, screened_by=s.id)}
         state = replace(state, players=tuple(swapped.get(p.id, p) for p in state.players))
