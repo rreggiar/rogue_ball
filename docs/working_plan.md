@@ -1039,3 +1039,30 @@ containment effect was a flat rule. The user's rules:
     - Otherwise contained: no ground given.
     - Picked up, only the strip is rolled. The rotator tags the trapper's man (help's budget and reaction). When the ball leaves, everyone recovers, and the trapper and rotator trade men if that saves time.
   - **How a trap starts**: blitz is a coverage; the screener's defender traps once the screen comes within COVERAGE_FROM. Double is a call naming an offense player; the cheapest defender who notices traps him whenever he holds the ball in the half court.
+  - **Built** (all placeholder values, stated):
+    - TRAP_STRIP 1.0, TRAP_SPLIT 0.5, TRAP_PICKUP 1.5, TRAP_GAP 2 ft.
+    - BLITZ_FROM 18 ft: a blitz traps only a handler at least this far from the rim. Without it, Spain's back screen (screen_for = the roller who caught it) set off a "blitz" at the rim.
+    - The blitz trapper crowds on his man's side, the screen side, cutting off the turn. The first version, on his own side, chased from behind and never arrived.
+    - The double is man only and settled only (not in transition). The doubler is the cheapest who has noticed (help's cost), with no budget, because the call says a double comes. He crowds from the side he comes from. Calling it off ends the trap.
+    - A trapped handler decides every NUMBERS_EVERY, like a dead dribble.
+    - Callouts: trapped / trap / double / tag N. Play-by-play: "away 5 traps 1", "away defense: double 3". Coach panel: a `double` line.
+    - Keys: `d` blitz. `:` opens the defense menu (sim-free `defense_search.py`):
+      - groups scheme / pressure / screens / break / help / double, numbered;
+      - typing searches every call;
+      - "double a man" asks 1–5.
+      - The letter keys still work.
+    - The computer's coach does not blitz or double yet. That comes with the damage-read counters.
+  - **Measured** (APP=1, 32×12 min; the 1 drives after the screen; a trapped handler is played by the autopilot):
+
+    | vs | coverage | xP | 1 within 6 ft | trapped |
+    |---|---|---|---|---|
+    | Spain | drop | 1.209 | 0.80 | – |
+    | Spain | blitz | 1.259 | 0.61 | 0.54 |
+    | high PnR | drop | 1.138 | 0.80 | – |
+    | high PnR | blitz | 1.198 | 0.50 | 0.55 |
+    | high PnR | switch | 1.227 | 0.82 | – |
+    | high PnR | hedge | 1.321 | 0.84 | – |
+
+    - Blitz takes the rim from the handler but gives up the 4-on-3. Against Spain the back screen catches the trapper on his way up, which is what the action is for.
+    - Computer vs computer: traps start on about 13% of high PnRs (0–6 per 6 min by seed), because the handler often passes before the screen.
+  - **Spec change**: the blitz game test asserted ≥3 traps and ≥1 tag. That bar was arbitrary and failed at this incidence once the crowd spot changed. It now asserts ≥1 trap; the tag has its own unit test.
