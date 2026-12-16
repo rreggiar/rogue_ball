@@ -568,6 +568,14 @@ The deny follow-ups wait. **No new schemes:** the existing calls (man/zone, pack
   - Half-court numbers within noise.
 - Next in D1: shorten the handoff scramble (a defender a step behind the ball's line can turn and take a man).
 
+**User's playtest (2026-12-16, after D1a):** less squirrelly; still many low-man problems; some transition weirdness. In one 5-min game (31 shots), 9 of 12 corner threes had the nearest defender 17–31 ft away, and three rim/short shots had 13–25 ft.
+- With the computer coach unpinned (32 games): wide-open (12+ ft) corner threes .26; wide-open (10+ ft) rim shots .13 (about half in transition, with 2.3 defenders unassigned); short .16, mostly after drives. Nobody stands at the rim on purpose in the half court.
+- **Tried and reverted: a geometric help line** (defenders two passes away sink to a foot in the paint level with their man, scaled by the help call and pressure). Rim share .36 → .34, rim FG .76 → .75, wide-open rim .13 → .12, corner-three FG .40 → .46, and 11 scripted tests broke. A body in the paint changes nothing here unless it is the nearest contest. Nobody blocks, walls up or deters, so where help stands does not matter yet.
+- **User (2026-12-16): "I do want this to be a sim and not just invoke rules."** Behaviour must come from players perceiving, deciding and acting on their ratings, under the coach's call. No fixed spots by formula.
+- Order from here:
+  1. D3 first: make a defender near the shot physically matter (block, verticality, altered shot), by who he is and whether he is set.
+  2. Then D2 as a per-defender decision: the threat at the rim against the cost of leaving his man (his shooting, passes away), with the help call scaling the cost as in `help.py`.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
