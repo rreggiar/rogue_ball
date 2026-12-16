@@ -64,6 +64,20 @@ def test_late_getting_back_the_nearest_takes_the_ball_and_they_cross_match():
     assert state.player("home-5").assignment == "away-1"
 
 
+def test_a_cross_match_made_in_the_break_holds_while_both_are_back():
+    """Matchups made in the break stick: re-dealing them every tick handed a shooter from
+    one defender to another mid-pass and left him open. Crossed pairs trade back in the
+    half court (sim/swaps.py)."""
+    back = {f"home-{i}": Point(60.0, 10.0 + 7 * i) for i in range(1, 5)}
+    back["home-5"] = Point(35.0, 25.0)
+    state = get_back(turned_over(back))
+    crossed = {"home-1": "away-4", "home-4": "away-1"}  # the guard on the 4, the 4 on the guard
+    state = replace(state, players=tuple(replace(p, assignment=crossed.get(p.id, p.assignment))
+                                         for p in state.players))
+    state = get_back(state)
+    assert {d: state.player(d).assignment for d in crossed} == crossed
+
+
 def test_transition_ends_once_the_offense_settles_with_everyone_back():
     behind = turned_over({"away-1": Point(70.0, 25.0)})  # the defense is all behind the ball
     assert behind.transition and get_back(behind).transition

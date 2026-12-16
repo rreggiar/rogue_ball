@@ -73,9 +73,7 @@ def change_possession(state: GameState, offense: Team, holder: str) -> GameState
         p = _fresh(p)
         if p.team is offense:
             p = replace(p, target=spot_for(state, p))
-        else:
-            p = replace(p, assignment=f"{offense}-{_slot(p)}")
-        players.append(p)
+        players.append(p)  # the defense starts the break without men: get_back deals them
     return replace(state, players=tuple(players), ball=BallHeld(holder), offense=offense,
                    basket=basket, possession=state.possession + 1, play=None,
                    transition=True, shot_clock_ends=None)

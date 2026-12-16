@@ -22,13 +22,13 @@ def test_change_possession_flips_the_ball_where_it_is():
     assert all(p.position == before[p.id] for p in nxt.players)  # nobody teleports
 
 
-def test_new_offense_heads_for_its_spots_and_new_defense_picks_up_slot_on_slot():
+def test_new_offense_heads_for_its_spots_and_new_defense_starts_the_break_without_men():
     nxt = change_possession(five_out_vs_man(), Team.AWAY, "away-1")
     spots = [spot_from_rim(BASKETS[Team.AWAY], d, a) for d, a in FIVE_OUT]
     for i in range(1, 6):
         attacker, defender = nxt.player(f"away-{i}"), nxt.player(f"home-{i}")
         assert attacker.target == spots[i - 1] and attacker.assignment is None
-        assert defender.assignment == f"away-{i}"
+        assert defender.assignment is None  # get_back deals the matchups
 
 
 def test_frontcourt_and_settled():

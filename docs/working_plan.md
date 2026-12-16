@@ -446,6 +446,28 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - **AI baseline after AI3 + AI4** (32 games, `ai2_measure.py`): xP per trip 1.120 → 1.178, 7.9 s per trip, 3.68 passes, 0.061 steals, 0.68 cuts per trip.
 - **Not built, on purpose:** no coverage-specific reads. Once mechanics tuning makes closeouts real, re-run `ai4_measure.py`; the soft spots should then come through the same value reads.
 
+**Transition matchups held (bug/transition-matchups, 2026-12-16).** Read from the user's games: their corner threes came with 17–18 ft of space.
+- **Cause** (`corner_churn.py`, `churn_source.py`, 16 CvC games, home in mid screen left): `get_back` re-dealt every matchup every tick. The corner shooter's defender changed hands 93 times inside transition before his shot, and corner threes after transition came with about 19 ft of space (89 shots at 20.0 ft).
+- **Fix:**
+  - Defenders keep the man they take for the break.
+  - The ball changes defenders only when its guard is beaten (not back) or the ball is driving at the rim.
+  - The rim protector is the defender back who leaves the least: no man first, else the least threatening one. User's choice (variant C) over "the nearest back protects", which drops the corner man's defender.
+- **Spec change:** `change_possession` no longer assigns slot-on-slot; `get_back` deals the matchups on the first tick. Before, it overwrote them there anyway. `test_possession` was renamed and updated.
+- **New test:** a cross-match made in the break holds while both defenders are back.
+- **Measured:**
+
+| | main | branch |
+|---|---|---|
+| matchup swaps in transition before a corner three | 93 | 6 |
+| corner threes after transition | 112 | 94 |
+| their space, ft (reassigned / same guard) | 20.0 / 14.8 | 16.1 / 11.2 |
+| rush contest, ft (test bar 4.2) | 3.25 | 3.17 |
+| xP per trip (`ai2_measure.py`, 32 games) | 1.178 | 1.145 |
+| catch-and-shoot share | 0.74 | 0.70 |
+
+- AI4 coverage xP per trip: drop 1.111, hedge 1.103, switch 1.087, blitz 1.108.
+- **Still open:** a defender the ball passes drops his man and sprints to the rim (the get-back rule), and his man may stay open until a free defender, or the end of transition, picks him up. This is part of the AI5 follow-up and mechanics tuning, not this fix.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.

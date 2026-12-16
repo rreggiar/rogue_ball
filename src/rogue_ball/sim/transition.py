@@ -7,9 +7,12 @@ ball goes to the corner, the post and the rim, and the break would never end.) A
 still driving at the rim has not settled: a rush is the break until it stops.
 
 Within the break, a defender is back once he is as close to his rim as the ball is. A defender who is not
-back sprints to the rim. Of those who are back, the first back (nearest the rim) stays home
-at the rim while anyone is still running; the rest take the ball first, then the
-unguarded men nearest the rim. A matched defender does not run out to meet his man: he
+back sprints to the rim and gives up his man. While anyone is still running, one of those back
+stays home at the rim: the one who leaves the least (no man, else the least threatening
+one). The rest keep the man they took; the ball keeps its defender unless he is beaten (not
+back) or the ball is driving at the rim, when the cheapest defender back leaves his own man
+to stop it; defenders back without a man take the unguarded men nearest the rim. (Re-dealing
+every matchup every tick handed shooters from one defender to another mid-pass.) A matched defender does not run out to meet his man: he
 waits for him at most PICKUP_DEPTH from the rim (the ball's defender at BALL_PICKUP_DEPTH,
 about half court). Once all five are back nobody stays home and everyone has a man.
 
@@ -18,8 +21,7 @@ the defender would reach his man's pickup spot than the man does (the ball's lat
 counting BALL_LATE times), plus the mismatch, the inches and speed the man has on him.
 Time is the budget: a defense that got back early can afford its natural matchups, and a
 late one takes whoever is nearest, so cross-matches come from being scrambled, not from a
-rule. A defender who arrives late swaps back onto his own man if that is cheaper by more
-than STICKY. When the offense settles, anyone still without a man
+rule; crossed pairs may trade back once in the half court (sim/swaps.py). When the offense settles, anyone still without a man
 takes an unguarded one, and the matchups made in transition are kept into the half
 court; a zone keeps its spots and only uses the sprint back.
 
@@ -145,14 +147,27 @@ def get_back(state: GameState) -> GameState:
     targets = {d.id: home for d in defenders if d not in back}
     if state.calls[state.offense.opponent] is not Scheme.MAN:
         return _retarget(state, targets, {})
-    free = list(back)
+    # a back defender keeps the man he took; if the ball's man is beaten (or there is none
+    # yet), or the ball is driving at the rim, the cheapest defender back stops it
+    first = ball_man(state)
     assignments: dict[str, str | None] = {d.id: None for d in defenders if d not in back}
-    if len(back) < len(defenders) and free:
-        protector = free.pop(0)
+    if len(back) < len(defenders) and back:  # who leaves the least to protect the rim
+        order = [m.id for m in _threat_order(state)]
+        protector = max(back, key=lambda d: order.index(d.assignment)
+                        if d.assignment in order else len(order))
+        back = [d for d in back if d is not protector]
         targets[protector.id], assignments[protector.id] = home, None
-    assignments.update(match_up(state, free))
+    kept = {d.id: d.assignment for d in back if d.assignment is not None}
+    if first not in kept.values() or (isinstance(state.ball, BallHeld) and driving_at_rim(state)):
+        kept = {d_id: m_id for d_id, m_id in kept.items() if m_id != first}
+        for d_id, m_id in match_up(state, back, [state.player(first)]).items():
+            kept[d_id] = m_id  # he leaves his own man to stop the ball
+    assignments.update(kept)
+    free = [d for d in back if d.id not in kept]
+    assignments.update(match_up(state, free, [m for m in _threat_order(state)
+                                              if m.id not in kept.values()]))
     state = _retarget(state, {}, assignments)
-    matched = tuple(state.player(d.id) for d in free if assignments.get(d.id))
+    matched = tuple(state.player(d.id) for d in back if assignments.get(d.id))
     first = ball_man(state)
     for d_id, spot in man_targets(state, matched).items():
         depth = BALL_PICKUP_DEPTH if assignments[d_id] == first else PICKUP_DEPTH
