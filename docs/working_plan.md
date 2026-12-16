@@ -553,6 +553,21 @@ The deny follow-ups wait. **No new schemes:** the existing calls (man/zone, pack
 - **Spec change:** the drive option shows strip odds to a tenth of a percent (`strip 0.4%`); at whole percents it read 0%.
 - Not touched: the trap duel sums both defenders' strip odds, so it falls by the same factor.
 
+**D1 measured (2026-12-16, `feature/steady-defense`; man, 32 games, computer vs computer).**
+- Defenders do get set (readiness .65 in the first second of the half court → .90 after 4 s). Possessions rarely get that far: the computer shoots 8.2 s into a trip, and 37% of shots come in transition or in the first second after it.
+- At the transition → half-court handoff, 2.6 of 5 defenders have no man: 1.8 are not back (a median 5 ft behind the ball's line) and 0.7 are the rim protector. Those that pick up a man are a median 18.8 ft from their spot; that is the scramble.
+- Steering overshoot is not the main cause. Tried: pursuit steering (lead a moving target). Reversals rose 1.45 → 1.63 per defender-second and seven tests failed, because exact pursuit removes the reaction lag that back-cuts and screens depend on. Reverted.
+- User (2026-12-16): "defenders take forever to get back and there is often no low man." Cause: under the default break call (normal) the defense ran back at its jog pace while a pushing offense sprints at up to 1.25×. Only the get-back call made defenders sprint.
+
+**D1a done: sprint back under any call (`feature/steady-defense`).**
+- A defender who is not back sprints (`transition.running_back`; his motor sets how hard), whatever the break call. Get back is the whole defense sprinting, those already back too. The glass call already sets how many get back at the shot; the break call does not.
+- **Measured** (32 games, default calls, before → after):
+  - transition rim shots per trip .095 → .080;
+  - of those, with no defender within 10 ft of the rim .15 → .06;
+  - nearest defender on them 12.3 → 7.8 ft (mean).
+  - Half-court numbers within noise.
+- Next in D1: shorten the handoff scramble (a defender a step behind the ball's line can turn and take a man).
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
