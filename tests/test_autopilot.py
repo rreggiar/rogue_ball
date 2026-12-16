@@ -5,7 +5,9 @@ from dataclasses import replace
 
 from rogue_ball.sim.autopilot import (
     HURRY_SECONDS,
+    MEMORY,
     MISREAD_CHANCE,
+    READ_PATIENCE,
     SHOT_PAR,
     DefensiveCoach,
     OffensiveCoach,
@@ -18,13 +20,14 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetHelp,
     SetPressure,
     Shoot,
 )
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BreakDefense, Coverage, Glass, Pressure, Team
+from rogue_ball.sim.state import BallHeld, BreakDefense, Coverage, Glass, Help, Pressure, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -582,6 +585,75 @@ def test_the_scout_records_each_coverage_against_the_play_it_faced():
     tally = computers[1].scout.tallies[COVERAGE, "spain pick and roll"]
     assert sum(ran.values()) > 10
     assert +tally.possessions == +ran
+    trips = computers[1].scout.trips["spain pick and roll"]
+    assert Counter(t.coverage for t in trips) == +tally.possessions
+
+
+SPAIN = "spain pick and roll"
+
+
+def _seen(trips, patience=READ_PATIENCE, coverage=Coverage.DROP):
+    """Away's coach, its opening call made, in `coverage`, with Spain running and a scout
+    that saw `trips` of it: (coverage, expected points) in order."""
+    from rogue_ball.sim.autopilot import COVERAGE, Scout, Trip
+
+    scout = Scout(Team.AWAY)
+    for cov, points in trips:
+        scout.tallies[COVERAGE, SPAIN].add(cov, points)
+        scout.tallies[COVERAGE].add(cov, points)
+        scout.trips[SPAIN].append(Trip(cov, points))
+    state = _running(five_out_vs_man(Team.HOME), SPAIN)
+    state = replace(state, calls=state.calls.set_coverage(Team.AWAY, coverage))
+    return state, lambda: DefensiveCoach(Team.AWAY, scout=scout, patience=patience,
+                                         last_possession=state.possession)
+
+
+def test_two_good_looks_in_three_trips_burn_a_coverage_for_the_play():
+    """Spain got 1.3 and 1.2 out of drop: the coach leaves drop the next time it is called,
+    though one hold in a long record would not have moved him."""
+    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 0.0), (Coverage.DROP, 1.2)])
+    for seed in range(100):
+        calls = coach().call(state, random.Random(seed))
+        assert [type(c) for c in calls] == [SetCoverage]
+        assert calls[0].coverage is not Coverage.DROP
+
+
+def test_a_patient_coach_stands_two_good_looks():
+    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 0.0), (Coverage.DROP, 1.2)],
+                         patience=3)
+    for seed in range(100):
+        assert coach().call(state, random.Random(seed)) == []
+
+
+def test_only_the_last_trips_count():
+    """Two good looks, then three holds: drop has stopped the play lately."""
+    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2)]
+                         + [(Coverage.DROP, 0.0)] * MEMORY)
+    for seed in range(100):
+        assert coach().call(state, random.Random(seed)) == []
+
+
+def test_a_play_that_burns_two_coverages_gets_loaded_help_and_the_third():
+    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2),
+                          (Coverage.HEDGE, 1.5), (Coverage.HEDGE, 1.4)])
+    for seed in range(100):
+        calls = coach().call(state, random.Random(seed))
+        assert calls == [SetCoverage(Team.AWAY, Coverage.SWITCH), SetHelp(Team.AWAY, Help.LOAD)]
+
+
+def test_a_play_that_burns_every_coverage_gets_the_least_bad():
+    state, coach = _seen([(Coverage.DROP, 1.3), (Coverage.DROP, 1.2),
+                          (Coverage.HEDGE, 1.5), (Coverage.HEDGE, 1.4),
+                          (Coverage.SWITCH, 1.3), (Coverage.SWITCH, 1.4)])
+    calls = coach().call(state, random.Random(0))
+    assert calls == [SetHelp(Team.AWAY, Help.LOAD)]  # drop allowed the least: kept
+
+
+def test_loaded_help_is_for_the_play_the_next_possession_starts_at_normal():
+    state = five_out_vs_man(Team.HOME)
+    state = replace(state, calls=state.calls.set_help(Team.AWAY, Help.LOAD))
+    calls = DefensiveCoach(Team.AWAY).call(state, random.Random(0))
+    assert SetHelp(Team.AWAY, Help.NORMAL) in calls
 
 
 def test_with_the_shot_clock_running_out_the_handler_shoots():

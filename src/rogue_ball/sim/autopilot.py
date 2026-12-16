@@ -49,6 +49,7 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetHelp,
     SetPace,
     SetPressure,
     Shoot,
@@ -72,6 +73,7 @@ from rogue_ball.sim.state import (
     Coverage,
     GameState,
     Glass,
+    Help,
     Pace,
     Player,
     Pressure,
@@ -223,6 +225,20 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
 NO_PLAY = "no play"  # the play family's option of calling none
+
+# The coach's short memory of a play (`DefensiveCoach.read_play`).
+MEMORY = 3  # the last this many trips of a play against one coverage
+READ_PATIENCE = 2  # good looks among them that burn the coverage for that play
+GOOD_LOOK = 1.1  # expected points: a trip at or above this hurt (the league is ~0.98)
+LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on it
+
+
+@dataclass(frozen=True)
+class Trip:
+    """One possession of the other team's play, as the defending scout saw it."""
+
+    coverage: Coverage
+    points: float  # expected points
 PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.49 / spread of true option values 0.08)**2
 LEARN_K = 40.0  # weight multiplier e**(k x edge in expected points per possession)
 
@@ -277,7 +293,7 @@ class Scout:
     alignment, pace and play yielded on its possessions, and what each scheme, pressure,
     coverage and break defense allowed on the other team's. Coverage has a second record
     per play faced, under `(COVERAGE, play name)`, so the coach can re-cover a play it has
-    seen (`DefensiveCoach`).
+    seen (`DefensiveCoach`), and the play's `trips` in order, for the coach's short memory.
 
     A possession's yield is its expected points: for every shot taken in it, the make odds
     at release (`shot_odds`) times its value. A turnover yields 0. Its mean is the points
@@ -297,6 +313,7 @@ class Scout:
         default_factory=lambda: defaultdict(Tally, {GLASS: glass_tally()}))
     last: GameState | None = None
     expected: float = 0.0  # expected points so far in the current possession
+    trips: dict[str, list[Trip]] = field(default_factory=lambda: defaultdict(list))
     play: str | None = None  # the play run in the current possession, if any (either side)
     missed_with: Glass | None = None  # the glass call at the first miss of an own possession
     glass_owed: tuple[Glass, float] | None = None  # (call, own expected points) to net
@@ -330,6 +347,7 @@ class Scout:
                        COVERAGE: calls.coverage(self.team), BREAK: calls.break_defense(self.team)}
             if self.play is not None:  # the coverage against the play faced
                 options[COVERAGE, self.play] = calls.coverage(self.team)
+                self.trips[self.play].append(Trip(calls.coverage(self.team), self.expected))
         for family, option in options.items():
             if option is not None:
                 self.tallies[family].add(option, self.expected)
@@ -460,14 +478,16 @@ def break_lean(weights: dict[BreakDefense, float], state: GameState,
 
 @dataclass
 class DefensiveCoach:
-    """Calls a scheme, a pressure, a screen coverage and a break defense for `team` once per
-    defensive possession.
+    """Calls a scheme, a pressure, a screen coverage, a break defense and help for `team`
+    once per defensive possession.
 
-    `zone_rate`, `pressure_weights`, `coverage_weights` and `break_weights` are the coach's
-    tendencies (placeholders for the coach model); the break call is leaned by
-    `break_lean`. With a `scout`, each is leaned by the points it has allowed in this game
-    (`Scout.lean`), and the coverage is re-picked when the other team calls a play the
-    scout has a record against (`read_play`).
+    `zone_rate`, `pressure_weights`, `coverage_weights`, `break_weights` and `help` are the
+    coach's tendencies (placeholders for the coach model); the break call is leaned by
+    `break_lean`. With a `scout`, each but help is leaned by the points it has allowed in
+    this game (`Scout.lean`), and the coverage and help are re-called when the other team
+    calls a play the scout has seen (`read_play`). `patience` is how many good looks in
+    the last MEMORY trips of a play against one coverage the coach stands before he burns
+    that coverage for the play.
     """
 
     team: Team
@@ -475,6 +495,8 @@ class DefensiveCoach:
     pressure_weights: dict[Pressure, float] = field(default_factory=lambda: dict(PRESSURE_WEIGHTS))
     coverage_weights: dict[Coverage, float] = field(default_factory=lambda: dict(COVERAGE_WEIGHTS))
     break_weights: dict[BreakDefense, float] = field(default_factory=lambda: dict(BREAK_WEIGHTS))
+    help: Help = Help.NORMAL
+    patience: int = READ_PATIENCE
     scout: "Scout | None" = None
     last_possession: int = 0
     read_possession: int = 0  # the last possession whose play the coach read
@@ -502,29 +524,55 @@ class DefensiveCoach:
             calls.append(SetCoverage(self.team, coverage))
         if break_call is not state.calls.break_defense(self.team):
             calls.append(SetBreakDefense(self.team, break_call))
+        if self.help is not state.calls.help(self.team):  # loaded only against a play
+            calls.append(SetHelp(self.team, self.help))
         return calls
 
     def read_play(self, state: GameState, rng: random.Random) -> list[Command]:
-        """Once per possession, when the other team calls a play this coach has a record
-        against: re-pick the screen coverage, leaned by what each coverage allowed against
-        that play (on top of the overall lean), among the current coverage and those whose
-        record against the play beats it. No record, or nothing better, no change: a
-        coverage that has held the play is not traded for the coach's tendency."""
+        """Once per possession, when the other team calls a play this coach has seen.
+
+        Short memory first: a coverage the play has burned (`burned`) is dropped for it,
+        for one it has not burned, leaned by the record against the play and overall; if it
+        has burned them all, the least bad by record. When the play has burned LOAD_AFTER
+        coverages the coach also loads up help on it: the screen is not the answer, more
+        bodies at the ball are.
+
+        Otherwise the long record: re-pick among the current coverage and those whose
+        record against the play beats it, leaned the same way. No record, or nothing
+        better, no change: a coverage that has held the play is not traded for the coach's
+        tendency."""
         if state.play is None or self.read_possession == state.possession:
             return []
         self.read_possession = state.possession
-        family = (COVERAGE, state.play.play.name)
+        name = state.play.play.name
+        family = (COVERAGE, name)
         if self.scout is None or not self.scout.tallies[family].possessions:
             return []
         current = state.calls.coverage(self.team)
+        burned = {c for c in self.coverage_weights if self.burned(name, c)}
         record = self.scout.lean(family, {c: 1.0 for c in self.coverage_weights})
         weights = self.scout.lean(family, _lean(self.scout, COVERAGE, self.coverage_weights))
-        weights = {c: w for c, w in weights.items() if c is current or record[c] > record[current]}
-        coverage = _pick(weights, rng)
-        if coverage is state.calls.coverage(self.team):
-            return []
-        log.debug("%s reads %s: %s screens", self.team, family[1], coverage)
-        return [SetCoverage(self.team, coverage)]
+        if current in burned:
+            fresh = {c: w for c, w in weights.items() if c not in burned}
+            coverage = _pick(fresh, rng) if fresh else max(record, key=record.get)
+        else:
+            coverage = _pick({c: w for c, w in weights.items()
+                              if c is current or record[c] > record[current]}, rng)
+        calls: list[Command] = []
+        if coverage is not current:
+            log.debug("%s reads %s: %s screens (burned %s)", self.team, name, coverage,
+                      sorted(burned))
+            calls.append(SetCoverage(self.team, coverage))
+        if len(burned) >= LOAD_AFTER and state.calls.help(self.team) is not Help.LOAD:
+            log.debug("%s reads %s: loads up help (burned %s)", self.team, name, sorted(burned))
+            calls.append(SetHelp(self.team, Help.LOAD))
+        return calls
+
+    def burned(self, play: str, coverage: Coverage) -> bool:
+        """`patience` good looks (GOOD_LOOK) in the play's last MEMORY trips against
+        `coverage`."""
+        trips = [t.points for t in self.scout.trips[play] if t.coverage is coverage][-MEMORY:]
+        return sum(points >= GOOD_LOOK for points in trips) >= self.patience
 
 
 def _pick(weights: dict, rng: random.Random):

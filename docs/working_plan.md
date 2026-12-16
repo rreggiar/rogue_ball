@@ -995,3 +995,18 @@ containment effect was a flat rule. The user's rules:
 
     The 1 reaches 6 ft on 76% of trips against drop (was 90%), and his rim shots fall from 88% to 65%. Drop now beats hedge against Spain by about 0.25 (SE ~0.07): a real edge for the coach to find. Computer vs computer: 0.973 points a possession (was 0.985), 0 shot clock violations.
   - **Next**: the coach reads the play (user: "the fundamental aspect").
+- **2026-12-15 — the coach reads the play, step 1: short memory (`feature/coach-reads-play`).**
+  - **User decisions**: build a short memory first, damage reads later. The coach may also change help, not only the screen coverage.
+  - **Short memory**: `Scout.trips[play]` keeps each trip of the other team's play in order, as (coverage, expected points). Against the current coverage, if `patience` (READ_PATIENCE 2) of the play's last MEMORY (3) trips were good looks (≥ GOOD_LOOK 1.1 xP), the coverage is burned for that play.
+    - When the play is called again, the coach leaves a burned coverage. The new one is leaned by the record against the play and overall.
+    - If every coverage is burned, he takes the one with the least bad record.
+    - Unburned, he keeps the long-record re-pick he had before.
+  - **Help**: once a play has burned LOAD_AFTER (2) coverages, the coach also loads up help (`SetHelp LOAD`) on it. Each new possession resets help to his `help` tendency (NORMAL), so loaded help is spent only against that play.
+  - **Stated defaults, for the user to tune**: patience is a coach trait (placeholder for the coach model). GOOD_LOOK 1.1 sits below Spain's mean against most coverages (~1.2), so against a play that is working, every coverage burns fast and the coach churns. That is by design for now; damage reads should replace the bare threshold.
+  - **Measured**, the user's Spain pattern (APP=1, 64 × 12 min), a learning coach whose tendency is hedge (0.8; the worst coverage here):
+    - main: hedges on 68% of trips 8–15, xP 1.264;
+    - this branch: hedges on 18% of trips 8–15 (drop 56%), xP 1.222 (SE ~0.035).
+    - The ceiling: even drop in man allows 1.24 a trip against this pattern.
+    - The default coach (drop 0.5): 1.169 on main, 1.159 here (16 games). Computer vs computer: 0.971 points a possession.
+  - **Harness note**: `Computer` hands its scout only to coaches it builds. A coach passed in needs `scout=` or it never learns.
+  - **Next**: damage reads. The scout classifies how a trip scored (handler at the rim, roller, kick-out, mismatch), and the coach maps that to a counter, from a counter table the user supplies.
