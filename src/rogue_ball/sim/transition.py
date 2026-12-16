@@ -40,7 +40,7 @@ from itertools import permutations
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
-from rogue_ball.sim.defense import man_targets
+from rogue_ball.sim.defense import man_targets, no_deeper
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.possession import in_frontcourt, settled
@@ -71,14 +71,6 @@ def protect_spot(rim: Point, ball: Point) -> Point:
     """PROTECT_DEPTH in front of the rim on the line to the ball."""
     a = rim.angle_to(ball)
     return Point(rim.x + PROTECT_DEPTH * math.cos(a), rim.y + PROTECT_DEPTH * math.sin(a))
-
-
-def no_deeper(target: Point, rim: Point, depth: float) -> Point:
-    """`target`, pulled in along its line to the rim to at most `depth` feet out."""
-    out = target.distance_to(rim)
-    if out <= depth:
-        return target
-    return Point(rim.x + (target.x - rim.x) * depth / out, rim.y + (target.y - rim.y) * depth / out)
 
 
 def is_back(defender: Player, ball: Point, rim: Point) -> bool:

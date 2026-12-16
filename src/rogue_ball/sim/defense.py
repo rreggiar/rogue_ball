@@ -40,6 +40,14 @@ DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened
 COVERAGE_FROM = 8.0  # feet: the coverage starts once the screener is this close to his man
 
 
+def no_deeper(target: Point, rim: Point, depth: float) -> Point:
+    """`target`, pulled in along its line to the rim to at most `depth` feet out."""
+    out = target.distance_to(rim)
+    if out <= depth:
+        return target
+    return Point(rim.x + (target.x - rim.x) * depth / out, rim.y + (target.y - rim.y) * depth / out)
+
+
 def goal_side(man: Point, rim: Point, distance: float) -> Point:
     """`distance` feet from `man` toward the rim, but never past the rim."""
     distance = min(distance, man.distance_to(rim))
@@ -167,6 +175,7 @@ def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
 # Guards at the elbows, forwards at the short corners, centre in front of the rim. Placeholder.
 ZONE_2_3_SPOTS = {1: (12.0, 7.0), 2: (12.0, -7.0), 3: (4.0, -10.0), 4: (4.0, 10.0), 5: (5.0, 0.0)}
 ZONE_SHIFT = 0.3  # fraction of the way each zone spot slides toward the ball
+ZONE_PICKUP_DEPTH = 30.0  # feet from the rim: the zone meets the ball no farther out than this
 
 
 def zone_spot(rim: Point, out: float, across: float) -> Point:
@@ -175,8 +184,10 @@ def zone_spot(rim: Point, out: float, across: float) -> Point:
 
 
 def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
-    """Shift every spot toward the ball; the defender nearest the ball steps out onto it."""
-    ball = ball_position(state)
+    """Shift every spot toward the ball; the defender nearest the ball steps out onto it.
+    A ball beyond ZONE_PICKUP_DEPTH counts as being there: the zone waits for it rather
+    than picking it up full court (only a press does that, sim/transition.py)."""
+    ball = no_deeper(ball_position(state), state.basket, ZONE_PICKUP_DEPTH)
     targets = {}
     for d in defenders:
         home = zone_spot(state.basket, *ZONE_2_3_SPOTS[int(d.id.split("-")[1])])

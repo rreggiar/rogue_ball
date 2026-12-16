@@ -8,9 +8,11 @@ from rogue_ball.sim.commands import Pass, SetDefense, SetPressure
 from rogue_ball.sim.defense import (
     GUARD_DISTANCE,
     NORMAL_PRESSURE,
+    ZONE_PICKUP_DEPTH,
     defender_pressure,
     goal_side,
     man_target,
+    zone_2_3_targets,
 )
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
@@ -90,6 +92,16 @@ def test_zone_steps_one_defender_out_and_packs_the_rest():
     on_ball = min(state.team(Team.AWAY), key=lambda d: d.position.distance_to(handler))
     others = [d for d in state.team(Team.AWAY) if d.id != on_ball.id]
     assert all(d.position.distance_to(state.basket) < 18.0 for d in others)
+
+
+def test_zone_waits_for_a_ball_still_in_the_backcourt():
+    """Nobody steps out to pick the ball up 70 ft from the rim: the zone meets it inside
+    its pickup depth."""
+    state = five_out_vs_man()
+    far = replace(state, players=tuple(replace(p, position=Point(75.0, 25.0)) if p.id == "home-1"
+                                       else p for p in state.players))
+    targets = zone_2_3_targets(far, far.team(Team.AWAY))
+    assert all(t.distance_to(far.basket) <= ZONE_PICKUP_DEPTH for t in targets.values())
 
 
 def test_zone_closes_out_to_the_corner():
