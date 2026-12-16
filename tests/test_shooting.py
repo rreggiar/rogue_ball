@@ -134,7 +134,7 @@ def test_misses_go_to_both_kinds_of_rebound():
 def _pair(defender_at: Point, slot: int = 1):
     state = five_out_vs_man()
     shooter = replace(state.player("home-1"), position=Point(25.0, 25.0))
-    defender = replace(state.player("away-1"), position=defender_at,
+    defender = replace(state.player("away-1"), position=defender_at, target=defender_at,
                        body=ARCHETYPES[slot].body)
     return shooter, defender, state.basket
 

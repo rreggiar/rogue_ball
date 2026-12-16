@@ -18,7 +18,9 @@ It is 1.0 for an average shooter. Composure
 shrinks (or, below average, grows) what a contest costs.
 
 Contest is the nearest defender's effective distance: real distance, less his reach over
-the shooter's, stretched when he is behind the shooter (a trailing hand bothers less).
+the shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and
+when he is not set (sim/readiness.py: still running to his spot, or flying at the
+shooter): a closeout out of control bothers less.
 """
 
 import math
@@ -39,6 +41,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, tilt
+from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
@@ -70,6 +73,7 @@ CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
 OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
+UNSET_STRETCH = 1.0  # a defender not set at all contests as if (1 + this) times as far
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
@@ -110,7 +114,8 @@ def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> flo
     to_rim = shooter.position.angle_to(rim)
     to_defender = shooter.position.angle_to(defender.position)
     behind = (1.0 - math.cos(to_defender - to_rim)) / 2.0  # 0 in front ... 1 directly behind
-    return reach * (1.0 + TRAILING_STRETCH * behind)
+    return reach * (1.0 + TRAILING_STRETCH * behind) \
+        * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter)))
 
 
 def skill_factor(profile: Profile, zone: str, distance: float) -> float:

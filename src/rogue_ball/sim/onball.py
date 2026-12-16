@@ -17,7 +17,8 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - strip odds: the defender's hands and length against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more.
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
-  gambler gets beaten more. In the post (a handler inside the short zone, backing down),
+  gambler gets beaten more, and so does a defender not set (sim/readiness.py), up to
+  1 + UNSET_BEATEN times as often. In the post (a handler inside the short zone, backing down),
   weight and finishing take the place of burst and handle: size and touch win there.
 - retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
   giving the ground himself, so he is neither contained nor blowing by anyone.
@@ -33,6 +34,7 @@ from dataclasses import dataclass, replace
 from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PossessionStarted
 from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
+from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player
 
@@ -55,6 +57,7 @@ GAMBLE_K = 1.0  # discipline: a gambler strips and gets beaten more
 MOTOR_K = 1.0  # incidence
 CONTAIN_K = 0.5  # on-ball D tightens the contain pace
 AWARENESS_K = 1.0  # recovery from a beat
+UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times as often
 
 
 @dataclass(frozen=True)
@@ -122,7 +125,8 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
     else:
         advantage = (_burst(holder) / _burst(defender)) ** 2
         skill = edge(h.handle, d.on_ball_d, SKILL_K)
-    beaten = BASE_BEATEN * advantage * skill * gamble
+    unset = 1.0 + UNSET_BEATEN * (1.0 - readiness(defender, holder))
+    beaten = BASE_BEATEN * advantage * skill * gamble * unset
     strip = min(strip, 1.0)
     return DuelOdds(strip=strip, beaten=min(beaten, 1.0 - strip))
 
