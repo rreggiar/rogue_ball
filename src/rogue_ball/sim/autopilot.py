@@ -77,7 +77,7 @@ from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
-from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
+from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
@@ -105,8 +105,10 @@ MISREAD_CHANCE = 0.15  # an average reader's chance, per decision, to see every 
 OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
 SHOT_PAR = 0.9  # expected points: a look worth this is a good one on the break
 PASS_K = 2.0  # pressed or on the break: how sharply a receiver's shot value draws the pass
-REST_PAR = 1.0  # placeholder: expected points of a live possession with the full clock left
-CLOCK_PAR = 0.75  # placeholder: ... with the clock out (what a forced shot is worth)
+REST_PAR = 1.12  # expected points of a live half-court possession with the clock not yet late (measured)
+LATE_CLOCK = 12.0  # shot-clock seconds: from here the possession's worth runs down (measured)
+CLOCK_PAR = 0.5  # ... to this with the clock out (measured: 0.53 holding inside 4 s)
+MISS_VALUE = 0.16  # expected points of a miss: the offensive rebound and what follows (measured)
 RESET_COST = 0.1  # placeholder: a catch with no look has to go back to a handler
 DRIVE_DUELS = 3.0  # placeholder: on-ball duels in one drive, for its odds
 CLOSEOUT_GAP = 6.0  # feet: a non-handler drives only past a defender this far off him
@@ -201,12 +203,13 @@ def _paint_taken(state: GameState, team: Team) -> bool:
 
 
 def rest_value(state: GameState) -> float:
-    """Expected points of keeping the possession alive: REST_PAR with the full clock, down
-    in a straight line to CLOCK_PAR as it runs out."""
+    """Expected points of keeping the possession alive: REST_PAR until LATE_CLOCK, then down
+    in a straight line to CLOCK_PAR as the clock runs out (computer vs computer, the
+    realized worth of holding is flat until about 10 s left)."""
     left = remaining(state, TICK_HZ)
     if left is None:
         return REST_PAR
-    return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / SHOT_CLOCK_SECONDS)
+    return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / LATE_CLOCK)
 
 
 def holder_options(state: GameState, holder: Player, rng: random.Random,
@@ -289,9 +292,11 @@ def _closing_out(state: GameState, holder: Player) -> bool:
 
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
     """A drive's worth: over DRIVE_DUELS duels against the nearest defender
-    (`duel_odds`), the share that beats him is worth the look at the drive's end
-    (`value_at`), the share stripped nothing, and the share contained the possession going
-    on (`rest`)."""
+    (`duel_odds`), the share that beats him is worth the better of the look at the drive's
+    end and the kick out (`rest`), the share stripped nothing, and the share contained the
+    possession going on (`rest`). The look at the end is against the defense as it will be
+    when he gets there: every defender closes on the stop for the drive's time at the
+    driver's top speed (`closed_in`), so the help and the low man are in it."""
     defender = min(state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
     odds = duel_odds(defender, holder, in_post(state, holder))
@@ -299,8 +304,10 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
     beat = ends * odds.beaten / decided
     stripped = ends * odds.strip / decided
-    end = value_at(state, holder.id, drive_target(holder.position, state.basket))
-    return beat * end + (1.0 - beat - stripped) * rest
+    stop = drive_target(holder.position, state.basket)
+    time = holder.position.distance_to(stop) / holder.max_speed
+    end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
+    return beat * max(end, rest) + (1.0 - beat - stripped) * rest
 
 
 def _hurried(state: GameState) -> bool:
@@ -359,15 +366,20 @@ def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> Gam
     (unset, sim/readiness.py)."""
     flight = passer.position.distance_to(at) / pass_speed(passer)
     read = (reaction_ticks(mate, TICK_HZ) + round(DECIDE_TIME * TICK_HZ)) / TICK_HZ
+    return closed_in(state, mate, at, flight + read)
+
+
+def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
+    """The defense after `time` seconds of every defender running at `at`, where `shooter`
+    will shoot: less his own reaction, at his top speed, stopping GUARD_DISTANCE off."""
     moved = []
     for p in state.players:
         gap = p.position.distance_to(at)
-        time = flight + read - reaction_ticks(p, TICK_HZ) / TICK_HZ
-        if p.team is mate.team or time <= 0 or gap <= GUARD_DISTANCE:
+        left = time - reaction_ticks(p, TICK_HZ) / TICK_HZ
+        if p.team is shooter.team or left <= 0 or gap <= GUARD_DISTANCE:
             moved.append(p)
             continue
-        reach = p.max_speed * time
-        run = min(reach, gap - GUARD_DISTANCE)
+        run = min(p.max_speed * left, gap - GUARD_DISTANCE)
         ux, uy = (at.x - p.position.x) / gap, (at.y - p.position.y) / gap
         there = Point(p.position.x + ux * run, p.position.y + uy * run)
         speed = p.max_speed if run < gap - GUARD_DISTANCE else 0.0
@@ -386,15 +398,16 @@ def value_at(state: GameState, player_id: str, at: Point) -> float:
 
 
 def shot_value(state: GameState, player_id: str, squared: bool = False) -> float:
-    """Expected points if the player shot now (`shot_odds` x 2 or 3); `squared` as if he
-    faced the rim (a receiver squares up on the catch)."""
+    """Expected points if the player shot now: the make (`shot_odds` x 2 or 3) and the miss
+    (MISS_VALUE, what the glass gives back); `squared` as if he faced the rim (a receiver
+    squares up on the catch)."""
     if squared:
         p = state.player(player_id)
         turned = replace(p, heading=p.position.angle_to(state.basket))
         state = replace(state, players=tuple(turned if q.id == player_id else q
                                              for q in state.players))
     odds = shot_odds(state, player_id)
-    return odds.probability * (3 if odds.three else 2)
+    return odds.probability * (3 if odds.three else 2) + (1.0 - odds.probability) * MISS_VALUE
 
 
 def _can_drive(state: GameState, holder: Player) -> bool:
