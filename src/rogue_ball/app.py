@@ -1,6 +1,7 @@
 """Interactive window: input -> commands -> fixed-step sim -> interpolated render."""
 
 import argparse
+import json
 import logging
 import random
 from collections import deque
@@ -56,6 +57,7 @@ from rogue_ball.sim.setup import (
 )
 from rogue_ball.sim.state import Team
 from rogue_ball.sim.step import DT, step
+from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 
 WINDOW = (1280, 720)
 FPS = 60
@@ -104,6 +106,7 @@ def main(argv: list[str] | None = None) -> None:
     frames = 0
     with args.log.open("w") as f:
         event_log = EventLog(f)
+        f.write(json.dumps(roster(state)) + "\n")
         running = True
         taps = DoubleTap()
         while running:
@@ -172,6 +175,8 @@ def main(argv: list[str] | None = None) -> None:
                 prev = state
                 state = result.state
                 event_log.write(result.events)
+                if state.tick % SNAPSHOT_EVERY == 0:
+                    f.write(json.dumps(snapshot(state)) + "\n")
                 for e in result.events:
                     log.info("%s", e)
                     line = describe(e)
