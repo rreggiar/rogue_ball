@@ -984,3 +984,32 @@ def test_the_coach_calls_the_break_again_when_the_other_team_changes_pace():
     coach.last_possession = 0
     assert coach.call(pushed, random.Random(0)) == [
         SetBreakDefense(Team.AWAY, BreakDefense.GET_BACK)]
+
+
+def test_the_glass_par_is_the_league_s_moved_by_this_game_s_offenses():
+    from rogue_ball.sim.autopilot import (
+        GLASS_PAR,
+        OWN_PAR,
+        PRIOR_POSSESSIONS,
+        Defended,
+        Scout,
+        glass_par,
+    )
+
+    scout = Scout(Team.HOME)
+    assert glass_par(scout) == pytest.approx(GLASS_PAR)
+    n = int(PRIOR_POSSESSIONS)  # as many as the prior: halfway to the game's level
+    scout.defended = [Defended(OWN_PAR + 0.4)] * n
+    assert glass_par(scout) == pytest.approx(GLASS_PAR - 0.2)
+    scout.own = [OWN_PAR + 0.4] * n
+    assert glass_par(scout) == pytest.approx(GLASS_PAR)
+
+
+def test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_game():
+    from rogue_ball.sim.autopilot import GLASS_SD, Defended, Scout, failing, glass_par
+
+    nets = [-0.4] * 4
+    average, hot = Scout(Team.HOME), Scout(Team.HOME, defended=[Defended(1.6)] * 20)
+    assert failing(nets, glass_par(average), GLASS_SD)
+    assert not failing(nets, glass_par(hot), GLASS_SD)
+

@@ -466,6 +466,22 @@ def failing(trips: list[float], par: float, sd: float) -> bool:
     return n >= FAILING_AFTER and (sum(trips) / n - par) * math.sqrt(n) / sd < -FAILING_Z
 
 
+def level(trips: list[float]) -> float:
+    """A team's expected points per possession in this game, shrunk toward the league's
+    OWN_PAR by PRIOR_POSSESSIONS: the broad expectation, tuned by the game."""
+    return (PRIOR_POSSESSIONS * OWN_PAR + sum(trips)) / (PRIOR_POSSESSIONS + len(trips))
+
+
+def glass_par(scout: Scout) -> float:
+    """The par for a glass net in this game: the league's GLASS_PAR, moved by how far this
+    game's two offenses (`level`) sit from the league. A net is own expected points less
+    the other team's next possession, so an offense that scores well all game, half court
+    included, raises what a glass call must net to be failing it, and a strong own offense
+    raises it the other way."""
+    theirs = level([trip.points for trip in scout.defended])
+    return GLASS_PAR + (level(scout.own) - OWN_PAR) - (theirs - OWN_PAR)
+
+
 def replacement(scout: Scout, family: str, weights: dict, current,
                 key=lambda option: option):
     """The option to change a failing call to: of the others (by `key`) whose record in
@@ -490,7 +506,7 @@ class OffensiveCoach:
 
     The glass call is made at the first such possession, by `glass_weights` leaned by the
     roster (`glass_lean`) and the record, and kept until its nets since then fail
-    (`failing` against GLASS_PAR); then it goes to the `replacement`. Without a scout it
+    (`failing` against this game's `glass_par`); then it goes to the `replacement`. Without a scout it
     is kept."""
 
     team: Team
@@ -532,7 +548,7 @@ class OffensiveCoach:
         if self.scout is None:
             return None
         nets = self.scout.nets[self.glass_since:]
-        if not failing(nets, GLASS_PAR, GLASS_SD):
+        if not failing(nets, glass_par(self.scout), GLASS_SD):
             return None
         self.glass_since = len(self.scout.nets)
         current = state.glass[self.team]

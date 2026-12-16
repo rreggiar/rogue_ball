@@ -1120,4 +1120,10 @@ containment effect was a flat rule. The user's rules:
   - **Spec changes:**
     - `test_style_coach_decides_once_per_stretch_of_own_possessions` became `test_style_coach_decides_once_then_holds_while_nothing_fails`. The stretch is gone.
     - `test_a_doubled_man_is_trapped_through_a_game` turns off the away coach's reads. Its damage counter called off the double, which the test predates.
+- **2026-12-15 — the glass par blends the league and the game (`feature/glass-par-by-game`).**
+  - **Seen in the user's log:** the computer's balance call was judged failing (4 nets, mean −0.38) mostly because the user's half-court possessions after its misses were good. A glass net subtracts the other team's next possession, so against the fixed GLASS_PAR, a strong opposing offense made any glass call fail.
+  - **Now** `glass_par` = GLASS_PAR + (own `level` − OWN_PAR) − (their `level` − OWN_PAR). Each level is the game's expected points per possession, shrunk toward OWN_PAR by PRIOR_POSSESSIONS (36). The par carries the broad expectation, and the game tunes it as possessions accumulate.
+    - From the logged numbers, by hand: the par would have been about 0.13 and z about −1.4. The call would have held.
+  - The style coach keeps the fixed OWN_PAR. Its call in force is usually the team's whole record, so a game-level par would never find it failing.
+  - **Measured** (48×12 min): glass changes 80 → 66; offensive changes per 34 trips 2.4 → 2.3; points per trip 1.021 → 1.024.
 
