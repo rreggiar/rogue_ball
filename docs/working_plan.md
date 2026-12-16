@@ -1590,3 +1590,67 @@ ball position, state and player; each player's position, target and assignment. 
   - The style coach keeps the fixed OWN_PAR. Its call in force is usually the team's whole record, so a game-level par would never find it failing.
   - **Measured** (48×12 min): glass changes 80 → 66; offensive changes per 34 trips 2.4 → 2.3; points per trip 1.021 → 1.024.
 
+- **2026-12-16 — the computer offense refit to the current mechanics (`feature/refit-offense`).**
+  - **Symptom (user playtest):** the user scored 54 on 38 shots (median contest 13.5 ft) and the computer 41 on 41 (median contest 4.4 ft), with the computer shooting into 2–3 defenders.
+  - **Harness:** computer vs computer, `with_sampled_profiles(five_out_vs_man(), Random(1000+seed))`, 12 min. Every `choose` decision is logged with its option values, and "realized" is the expected points of the possession's shots from that tick on. Seeds 0–127 were used for diagnosis and tuning; seeds 128–383 are held out.
+  - **Diagnosis (main):**
+    - Shots are calibrated (p .478 vs made .473), but the options are not:
+      - drive: predicted 1.27, realized 1.14;
+      - hold: predicted 0.92–0.98, realized 1.11–1.14;
+      - pass: predicted 0.97–1.04, realized 1.16–1.18;
+      - shoot: predicted 1.14, realized 1.22. Missing from the prediction: the offensive rebound.
+    - **Drive value carried no information.** Predicted values of 0.9–1.8 all realized about 1.0–1.2, because the end look was priced against a frozen defense: no help, no low man.
+    - **Holding was underpriced** (REST_PAR 1.0 against 1.11 realized, flat until about 10 s on the clock). So shots worth 0.6–0.8 were taken over a continuation worth about 1.12: 1281 set-play shoot decisions in 128 games.
+    - Off-drive shots were 31% of shots at 1.05 xP per shot, against 1.19 for catch-and-shoot.
+  - **Refit (autopilot only; no mechanics changed):**
+    - `rest_value`: REST_PAR 1.22 until LATE_CLOCK 14 s, then linear to CLOCK_PAR 0.5. Iterated to the fixed point.
+    - `shot_value` adds MISS_VALUE 0.16 per miss (measured: the possession's later xP per unit of miss chance ≈ 0.16).
+    - `drive_value`: the end look is priced against `closed_in`, the defense closed on the stop over the drive's time (the `closed_out` logic, factored out), with the kick-out (rest) as a floor.
+      - DRIVE_DUELS 3 → 2: measured, 33% of drives beat a man; the model predicts 31% at 2 duels.
+    - RESET_COST 0.1 → 0.05. Measured: a pass at the floor realized 1.10 against 1.145 for holding.
+    - READ_TEMP 0.1 → 0.03. With calibrated values, a sharper read is worth more (held-out xP per trip):
+      | READ_TEMP | xP per trip |
+      |---|---|
+      | 0.2 | 1.101 |
+      | 0.1 | 1.184 |
+      | 0.05 | 1.228 |
+      | 0.025 | 1.243 |
+      | 0.01 | 1.252 |
+
+      I chose 0.03 to keep the awareness spread meaningful.
+    - Scout pars re-measured: OWN_PAR 1.24, GLASS_PAR 0.08, TRIP_SD 0.48, GLASS_SD 0.70. PRIOR_POSSESSIONS stays 36.
+  - **Measured** (seeds 0–127, main → branch):
+
+    | measure | main | branch |
+    |---|---|---|
+    | pts/trip | 1.138 | 1.238 |
+    | pts/trip, held out | 1.150 | 1.251 |
+    | xP/trip | 1.153 | 1.233 |
+    | pts/shot | 1.100 | 1.247 |
+    | xP/shot | 1.115 | 1.244 |
+    | sec/trip | 9.3 | 11.1 |
+    | passes/trip | 2.50 | 2.89 |
+    | turnovers/trip | .040 | .061 (strips .013 → .020, steals .027 → .041) |
+    | mid-range share | .12 | .03 |
+    | rim share | .24 | .38 |
+    | off-drive xP/shot | 1.05 | 1.26 |
+    | open (≥ 6 ft) shots | .31 | .35 |
+
+    - Calibration, predicted / realized:
+
+      | option | main | branch |
+      |---|---|---|
+      | drive | 1.27 / 1.14 | 1.25 / 1.21 |
+      | hold | 0.92–0.98 / 1.11–1.14 | 1.19–1.22 / 1.17–1.21 |
+      | pass | 0.97–1.04 / 1.16–1.18 | 1.23 / 1.19–1.24 |
+      | shoot | 1.00–1.14 / 1.09–1.22 | 1.31–1.34 / 1.30–1.32 |
+
+  - **Spec / fixture changes:**
+    - `test_a_sharp_reader_takes_the_better_option_more_often`: the gap is now 2×READ_TEMP.
+    - `test_a_good_shooter_takes_the_look_a_poor_one_passes_up`: three ratings 0.6/0.8/1.0. At 0.2/0.5 a guarded three never beats REST_PAR.
+    - The style-coach and glass-net fixtures are set against the new OWN_PAR / GLASS_PAR.
+    - `test_a_doubled_man_is_trapped_through_a_game` also turns off home's reads. Home's coach doubled away's scorer in one seed.
+  - **Open, outside autopilot's levers:**
+    - **Crowded inside shots stay good.** Rim/short FG is .65 with 2 defenders within 6 ft and .57 with 3+ (xP 1.28 / 1.15, above the 1.22 continuation), so the computer still rightly takes them (shooting.py).
+    - **The user's open looks** (median contest 13 ft) point at the computer's defense, not its offense.
+    - **GOOD_LOOK 1.1 is stale.** 77% of the computer's shots now clear it (46% on main), so damage reads fire more. Re-basing it to ~1.36 (OWN_PAR + 0.12) breaks seven defensive-coach tests, so I left it for the defense work.
