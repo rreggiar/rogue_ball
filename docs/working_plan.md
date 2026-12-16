@@ -64,6 +64,7 @@ src/rogue_ball/
     draw.py       pygame drawing: court, raised hoops, sprites, facing wedge, ball + shadow; depth-sorted
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
+  shot_clock.py   24 s shot clock (`GameState.shot_clock_ends`); on the first hold of a live ball, 14 s after an OREB; off while loose or dead; `ShotClockViolation` -> dead ball where held, the other team takes it out
   intent.py       debug callouts: each player's current intent in a word, the coach-calls panel (pure)
   play_search.py  `/` play search: type to narrow, digits name screeners (pure)
   alignment_search.py `a` alignment search: type to narrow, enter sets it (pure)
@@ -956,10 +957,22 @@ containment effect was a flat rule. The user's rules:
     - offense: contained / drive / ball / roll / screen N / set / space.
   - `coach_lines` lists the opponent's scheme, coverage, pressure, help, break, alignment, pace, glass and running play. It is drawn under the score.
   - Callouts are drawn under each slot label; backtick toggles them (`ToggleCallouts`, rebindable). The hint line gains "` callouts". **Spec change**: `test_hint_line_follows_the_keymap` now expects that part. `d` stays unbound, per the old drive key test.
-- **2026-12-15 — PnR still too effective; the computer doesn't adjust (`bug/pnr-adjust`, not merged).**
+- **2026-12-15 — PnR still too effective; the computer doesn't adjust (`bug/pnr-adjust`, merged).**
   - **AI adjustment**, measured with `spain/user.py auto` (the app's `Computer`, app roster, 24 games × 24 min, about 11 Spain trips a game). Man-drop's share of Spain trips rises over the game (first 8 trips 37%, trips 16–23 52%), although man-drop allows 1.38 xP a trip and zone-drop 1.21. The coverage tally learns from about 11 noisy trips (sd ~0.9 a trip). Edges of 0.1–0.2 are not detectable in one game, so an outcome-only learner can't adjust.
   - **Why the coverages barely differ** (traced with `intent()`): drop works as intended. The big stops the 1 at about 12 ft, the guard recovers and takes over, and the big returns to the roller. But a contained handler was only speed-capped (CONTAIN_PACE 0.8 of the defender's top speed, ~12 ft/s), so his defender escorted him to the rim.
   - **Changed**: containment now caps only the velocity toward the rim (`movement.hold_ground`), and CONTAIN_PACE is 0.25. The handler is free sideways and away from the rim. **Spec change**: the driving tests give an average contained drive 8 s instead of 3 s to reach the rim zone.
   - **Measured**: no effect on the user's pattern beyond noise (drop 1.25, hedge 1.48, switch 1.33, zone 1.19; SE ~0.07). Even with CONTAIN_PACE 0 the 1 reaches 6 ft on ~90% of trips. A failed duel costs the driver nothing and there is no clock, so a persistent driver keeps rolling the 10% "beaten" chance every 0.5 s until it hits.
   - **Open (user decision)**: what does a stalled drive cost? Options: (a) a shot/possession clock; (b) a contained driver stops: he has to pick up, kick or pull up (one drive, one beat attempt); (c) cumulative risk while contained: each further duel raises strip/charge odds and the help converges; (d) the computer coach reacting to what it sees (the same play scoring repeatedly) rather than only to outcome averages.
 
+- **2026-12-15 — user decisions on the PnR options.** (a) shot clock: yes. (b) a contained driver can be forced to pick up his dribble, a probabilistic outcome of the defender against the driver's profile. (c) rising risk while contained comes from stamina, later. (d) the computer coach reacting to what it sees: "the fundamental aspect". Order: shot clock, pickup, coach reads the play.
+- **2026-12-15 — shot clock (`feature/shot-clock`).**
+  - **Added**: `sim/shot_clock.py`, run last in `step`. `GameState.shot_clock_ends` holds the tick the clock runs out, or None while it is off.
+    - It starts at 24 s when a team first holds a live ball: the catch of a throw-in, a rebound, a steal.
+    - It starts at 14 s instead when the offense rebounds its own miss. **Default stated**: always 14, not max(14, left), because the clock is off while the ball is loose.
+    - It keeps running while a shot is in the air, so a shot released in time is good. It goes off once the ball is loose, dead, or through the net. `change_possession` clears it.
+  - **Violation**: the clock is out with the ball held (a pass in the air is called on the catch). Event `ShotClockViolation`; play-by-play "shot clock violation on home: turnover"; it counts as a turnover in the sim summary. The ball goes dead on the floor where it was held (`BallDead` off a rim lies at height 0). The other team's man nearest it picks it up and takes it out under the rim the violating team attacked, as after a make.
+  - **HUD**: "shot clock N" (whole seconds, rounded up; "-" while off) on the score line.
+  - **Autopilot**: with under HURRY_SECONDS (3 s) left in the frontcourt, the handler shoots what he has.
+  - **Measured**:
+    - computer vs computer, 16 × 12 min, sampled rosters: 0 violations; 0.985 points a possession either way; 86.7 possessions a game vs 86.5 on main.
+    - The user's Spain pattern against drop (APP=1): xP 1.261 vs 1.247 on main (noise), and the 1 still reaches 6 ft on 90% of trips. The drive takes about 3 s, so the clock is not what stops it. It is the deadline that makes a forced pickup (next) cost something.

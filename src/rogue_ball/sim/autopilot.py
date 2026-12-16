@@ -62,6 +62,7 @@ from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_odds
+from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
@@ -92,6 +93,7 @@ PASS_K = 2.0  # how sharply a receiver's shot value draws the pass
 DRIVE_CHANCE = 0.25  # drive chance per unit of duel favour over an average matchup
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
 NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
+HURRY_SECONDS = 3.0  # shot clock: with this little left the handler gets up what he has
 PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61 to x1.65 by awareness
 
 
@@ -110,6 +112,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [outlet]
     if numbers_up(state):
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
+    if _hurried(state) and in_frontcourt(state, holder):
+        return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     if state.tick % every != 0:
         return []
     if in_frontcourt(state, holder):
@@ -124,6 +128,12 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
     weights = [shot_value(state, t, squared=True) ** PASS_K for t in safe]
     return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
+
+
+def _hurried(state: GameState) -> bool:
+    """The shot clock is about to run out."""
+    left = remaining(state, TICK_HZ)
+    return left is not None and left < HURRY_SECONDS
 
 
 def numbers_up(state: GameState) -> bool:

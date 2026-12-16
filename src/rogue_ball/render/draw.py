@@ -13,7 +13,9 @@ from rogue_ball.options import Option
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team, ball_position
+from rogue_ball.sim.step import TICK_HZ
 
 BACKGROUND = (24, 26, 31)
 FLOOR = (196, 160, 112)
@@ -62,6 +64,12 @@ class Hud:
     hint: str = ""
     callouts: Mapping[str, str] = field(default_factory=dict)  # player id -> what he's doing
     coach: Sequence[str] = ()  # the other coach's calls, under the score
+
+
+def _clock(state: GameState) -> str:
+    """The shot clock as an arena shows it: whole seconds, rounded up; "-" while off."""
+    left = remaining(state, TICK_HZ)
+    return "-" if left is None else str(math.ceil(left))
 
 
 def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) -> list[Point]:
@@ -267,7 +275,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     _draw_options(surface, font, hud)
     _draw_feed(surface, font, hud)
     score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
-                        f"possession {cur.possession}", True, TEXT)
+                        f"possession {cur.possession}   shot clock {_clock(cur)}", True, TEXT)
     surface.blit(score, (12, 10))
     for i, line in enumerate(hud.coach):
         colour = TEXT if i == 0 else DIM_TEXT

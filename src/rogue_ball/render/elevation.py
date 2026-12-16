@@ -3,11 +3,13 @@
 The sim moves the ball along the floor; the renderer lifts it: a shot arcs from the
 release up over the rim and drops into it, a miss falls off the rim to where it lands,
 a pass travels at chest height. A make drops through the net, stretching it, and bounces
-under the rim until the inbounder picks it up and carries it at chest height.
+under the rim until the inbounder picks it up and carries it at chest height. A ball
+dead anywhere else (a violation) lies on the floor.
 """
 
 import math
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.state import BallDead, BallInFlight, BallLoose, BallOut, BallShot, GameState
 
@@ -19,6 +21,7 @@ PASS_HEIGHT = 4.0  # feet
 CAROM_BOUNCE = 2.0  # feet of extra rise as a miss comes off the rim
 BOUNCE_KEEP = 0.55  # share of its speed a dropped ball keeps on each bounce
 BOUNCES = 3  # then it lies still
+RIMS = (court.LEFT_RIM, court.RIGHT_RIM)
 SWISH_SPAN = 0.8  # the net stretches and springs back over this share of the drop
 
 
@@ -41,7 +44,7 @@ def ball_height(state: GameState) -> float:
     if isinstance(ball, BallInFlight | BallOut):
         return PASS_HEIGHT
     if isinstance(ball, BallDead):
-        return _dropped_height(state, ball)
+        return _dropped_height(state, ball) if ball.start in RIMS else 0.0
     return 0.0
 
 

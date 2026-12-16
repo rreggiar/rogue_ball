@@ -1,8 +1,10 @@
 import itertools
 import random
 from collections import Counter
+from dataclasses import replace
 
 from rogue_ball.sim.autopilot import (
+    HURRY_SECONDS,
     MISREAD_CHANCE,
     SHOT_PAR,
     DefensiveCoach,
@@ -16,11 +18,13 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetGlass,
     SetPressure,
+    Shoot,
 )
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Pressure, Team
+from rogue_ball.sim.step import TICK_HZ
 
 
 def test_coach_calls_once_per_own_defensive_possession():
@@ -577,3 +581,10 @@ def test_the_scout_records_each_coverage_against_the_play_it_faced():
     tally = computers[1].scout.tallies[COVERAGE, "spain pick and roll"]
     assert sum(ran.values()) > 10
     assert +tally.possessions == +ran
+
+
+def test_with_the_shot_clock_running_out_the_handler_shoots():
+    state = five_out_vs_man()  # the home 1 has it in his frontcourt
+    state = replace(state, tick=40, shot_clock_ends=40 + int(HURRY_SECONDS * TICK_HZ) - 1)
+    for seed in range(20):
+        assert run_offense(state, random.Random(seed), Team.HOME) == [Shoot("home-1")]

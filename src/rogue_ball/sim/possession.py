@@ -78,7 +78,7 @@ def change_possession(state: GameState, offense: Team, holder: str) -> GameState
         players.append(p)
     return replace(state, players=tuple(players), ball=BallHeld(holder), offense=offense,
                    basket=basket, possession=state.possession + 1, play=None,
-                   transition=True)
+                   transition=True, shot_clock_ends=None)
 
 
 def in_frontcourt(state: GameState, p: Player) -> bool:

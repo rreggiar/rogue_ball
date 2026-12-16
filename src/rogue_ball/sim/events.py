@@ -37,6 +37,14 @@ class FiveSeconds(Event):
 
 
 @dataclass(frozen=True)
+class ShotClockViolation(Event):
+    """`team` did not get a shot up in time: a turnover; `holder` had the ball."""
+
+    team: str
+    holder: str
+
+
+@dataclass(frozen=True)
 class DriveStarted(Event):
     player: str
     target_x: float

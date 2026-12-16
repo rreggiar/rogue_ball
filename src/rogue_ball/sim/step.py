@@ -47,6 +47,7 @@ from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
+from rogue_ball.sim.shot_clock import run_shot_clock
 from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.swaps import swap_back
@@ -74,8 +75,9 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a loose drive draws help and a rotation; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
-    players turn.
+    players turn, and the shot clock runs (sim/shot_clock.py).
     """
+    before = state
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
     for cmd in commands:
@@ -154,6 +156,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = update_movement(state, DT)
     state = separate(state)
     state = update_facing(state, DT)
+    state, clock_events = run_shot_clock(before, state, TICK_HZ)
+    events.extend(clock_events)
     for e in events:
         log.debug("%s", e)
     return StepResult(state, tuple(events))

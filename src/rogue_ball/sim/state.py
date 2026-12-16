@@ -373,6 +373,7 @@ class GameState:
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)
+    shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

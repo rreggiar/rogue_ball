@@ -34,6 +34,7 @@ from rogue_ball.sim.events import (
     Scrambled,
     Screened,
     ScreenSet,
+    ShotClockViolation,
     ShotMade,
     ShotMissed,
     ShotTaken,
@@ -62,6 +63,8 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.inbounder)} inbounds to {who(event.receiver)}"
         case FiveSeconds():
             text = f"five seconds on {who(event.inbounder)}: turnover"
+        case ShotClockViolation():
+            text = f"shot clock violation on {event.team}: turnover"
         case DriveStarted():
             text = f"{who(event.player)} drives"
         case PullBackStarted():
