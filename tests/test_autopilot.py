@@ -3,6 +3,8 @@ import random
 from collections import Counter
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball.sim.autopilot import (
     HURRY_SECONDS,
     MEMORY,
@@ -703,3 +705,40 @@ def test_with_his_dribble_picked_up_the_handler_moves_it_on_quickly_and_never_dr
     for seed in range(50):
         cmds = run_offense(replace(dead, tick=40), random.Random(seed), Team.HOME)
         assert cmds and not isinstance(cmds[0], Drive)
+
+
+def test_the_scout_names_how_a_good_look_came_about():
+    from rogue_ball.sim.autopilot import Damage, Scout
+
+    state = five_out_vs_man(Team.HOME)  # away defends, man
+    scout = Scout(Team.AWAY, screeners={"home-5"}, switched={"home-2"})
+    assert scout._damage(state, "home-2", 2) is Damage.MISMATCH  # before anything else
+    assert scout._damage(state, "home-2", 3) is Damage.MISMATCH
+    assert scout._damage(state, "home-1", 3) is Damage.THREE
+    assert scout._damage(state, "home-5", 2) is Damage.ROLLER
+    assert scout._damage(state, "home-1", 2) is Damage.DOWNHILL
+
+
+def test_the_scout_files_every_defensive_trip_with_its_damage():
+    """Six minutes of high PnRs: away's scout files one `Defended` per home possession, its
+    points the trip's expected points; good looks are named, the rest are not."""
+    from rogue_ball.sim.autopilot import COVERAGE, GOOD_LOOK, Computer, Damage
+    from rogue_ball.sim.step import step
+
+    book = load_playbook()
+    rng, state = random.Random(3), five_out_vs_man()
+    high = OffensiveCoach(Team.HOME, play_rate=1.0,
+                          playbook={"high pick and roll": book["high pick and roll"]})
+    computers = [Computer(Team.HOME, offense=high), Computer(Team.AWAY)]
+    for _ in range(6 * 60 * 20):
+        state = step(state, [c for k in computers for c in k.commands(state, rng)], rng).state
+    scout = computers[1].scout
+    defended = scout.defended
+    assert len(defended) >= 15
+    assert len(defended) == sum(scout.tallies[COVERAGE].possessions.values())
+    assert sum(t.points for t in defended) == pytest.approx(
+        sum(scout.tallies[COVERAGE].points.values()))
+    named = Counter(t.damage for t in defended)
+    assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
+    assert all(t.points >= GOOD_LOOK for t in defended if t.damage is not None)
+    assert all(t.shooter.startswith("home") for t in defended if t.damage is not None)

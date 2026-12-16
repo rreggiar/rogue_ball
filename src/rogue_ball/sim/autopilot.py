@@ -34,6 +34,7 @@ import math
 import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 
 from rogue_ball import court
 from rogue_ball.court import Point
@@ -246,6 +247,25 @@ class Trip:
 
     coverage: Coverage
     points: float  # expected points
+
+
+class Damage(StrEnum):
+    """How a good look (GOOD_LOOK or better) against the defense came about."""
+
+    MISMATCH = "mismatch"  # under a switch, by a man switched onto in the trip
+    ROLLER = "roller"  # a two by a man who set a screen in the trip
+    DOWNHILL = "downhill"  # any other two: a drive or a cut to the rim
+    THREE = "three"  # a three
+
+
+@dataclass(frozen=True)
+class Defended:
+    """One defensive possession, as the scout saw it: its expected points and the first
+    good look in it (`damage`, by `shooter`), if any."""
+
+    points: float
+    damage: Damage | None = None
+    shooter: str | None = None
 PRIOR_POSSESSIONS = 36.0  # (sd per possession 0.49 / spread of true option values 0.08)**2
 LEARN_K = 40.0  # weight multiplier e**(k x edge in expected points per possession)
 
@@ -321,6 +341,10 @@ class Scout:
     last: GameState | None = None
     expected: float = 0.0  # expected points so far in the current possession
     trips: dict[str, list[Trip]] = field(default_factory=lambda: defaultdict(list))
+    defended: list[Defended] = field(default_factory=list)  # every defensive possession
+    damage: tuple[Damage, str] | None = None  # the current one's first good look
+    screeners: set[str] = field(default_factory=set)  # who set a screen in it
+    switched: set[str] = field(default_factory=set)  # who was switched onto in it
     play: str | None = None  # the play run in the current possession, if any (either side)
     missed_with: Glass | None = None  # the glass call at the first miss of an own possession
     glass_owed: tuple[Glass, float] | None = None  # (call, own expected points) to net
@@ -331,8 +355,14 @@ class Scout:
         if before is None or state.tick == before.tick:
             return
         ball = state.ball
+        if state.offense is not self.team and state.possession == before.possession:
+            self._see_defending(before, state)
         if isinstance(ball, BallShot) and ball.launch_tick == state.tick:
-            self.expected += shot_odds(before, ball.shooter).probability * ball.points
+            look = shot_odds(before, ball.shooter).probability * ball.points
+            self.expected += look
+            if state.offense is not self.team and look >= GOOD_LOOK and self.damage is None:
+                self.damage = (self._damage(before, ball.shooter, ball.points),
+                               ball.shooter)
         if (isinstance(ball, BallLoose) and not isinstance(before.ball, BallLoose)
                 and state.offense is self.team and self.missed_with is None):
             self.missed_with = state.glass[self.team]
@@ -342,6 +372,24 @@ class Scout:
             self.play = state.play.play.name
         elif state.offense is self.team and self.play is None and settled(state):
             self.play = NO_PLAY
+
+    def _see_defending(self, before: GameState, state: GameState) -> None:
+        """Note the screeners, and, under a switch, the men switched onto."""
+        self.screeners |= {p.id for p in state.team(state.offense) if p.screen_set}
+        if state.calls.coverage(self.team) is not Coverage.SWITCH:
+            return
+        for d in state.team(self.team):
+            was = before.player(d.id).assignment
+            if d.assignment is not None and was is not None and d.assignment != was:
+                self.switched.add(d.assignment)
+
+    def _damage(self, state: GameState, shooter: str, points: int) -> Damage:
+        """`Damage`, in that order of precedence."""
+        if shooter in self.switched and state.calls[self.team] is Scheme.MAN:
+            return Damage.MISMATCH
+        if points == 3:
+            return Damage.THREE
+        return Damage.ROLLER if shooter in self.screeners else Damage.DOWNHILL
 
     def _close(self, state: GameState) -> None:
         """Record the possession that `state` (its last tick) ends."""
@@ -355,6 +403,8 @@ class Scout:
             if self.play is not None:  # the coverage against the play faced
                 options[COVERAGE, self.play] = calls.coverage(self.team)
                 self.trips[self.play].append(Trip(calls.coverage(self.team), self.expected))
+            damage, shooter = self.damage or (None, None)
+            self.defended.append(Defended(self.expected, damage, shooter))
         for family, option in options.items():
             if option is not None:
                 self.tallies[family].add(option, self.expected)
@@ -362,6 +412,7 @@ class Scout:
                   state.possession, state.offense, self.expected, options)
         self._net_glass(state)
         self.expected, self.play, self.missed_with = 0.0, None, None
+        self.damage, self.screeners, self.switched = None, set(), set()
 
     def _net_glass(self, state: GameState) -> None:
         """Owe the glass call an own possession with a miss; pay it with the next one."""
