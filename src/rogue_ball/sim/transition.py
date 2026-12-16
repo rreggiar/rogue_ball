@@ -9,11 +9,17 @@ still driving at the rim has not settled: a rush is the break until it stops.
 Within the break, a defender is back once he is as close to his rim as the ball is. A defender who is not
 back sprints to the rim. Of those who are back, the first back (nearest the rim) stays home
 at the rim while anyone is still running; the rest take the ball first, then the
-unguarded men nearest the rim, each going to the nearest free defender. A matched
-defender does not run out to meet his man: he waits for him at most PICKUP_DEPTH from the
-rim (the ball's defender at BALL_PICKUP_DEPTH, about half court). That is where
-cross-matches come from: a guard can end up on a big. Once all five are back nobody
-stays home and everyone has a man. When the offense settles, anyone still without a man
+unguarded men nearest the rim. A matched defender does not run out to meet his man: he
+waits for him at most PICKUP_DEPTH from the rim (the ball's defender at BALL_PICKUP_DEPTH,
+about half court). Once all five are back nobody stays home and everyone has a man.
+
+Who takes whom is the cheapest assignment (`match_up`), costed in seconds: how much later
+the defender would reach his man's pickup spot than the man does (the ball's lateness
+counting BALL_LATE times), plus the mismatch, the inches and speed the man has on him.
+Time is the budget: a defense that got back early can afford its natural matchups, and a
+late one takes whoever is nearest, so cross-matches come from being scrambled, not from a
+rule. A defender who arrives late swaps back onto his own man if that is cheaper by more
+than STICKY. When the offense settles, anyone still without a man
 takes an unguarded one, and the matchups made in transition are kept into the half
 court; a zone keeps its spots and only uses the sprint back.
 
@@ -29,6 +35,7 @@ so a beaten press leaves fewer men back. Matchups are not changed: only where th
 
 import math
 from dataclasses import replace
+from itertools import permutations
 
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
@@ -50,7 +57,10 @@ from rogue_ball.sim.state import (
 )
 
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
-STICKY = 4.0  # feet: a defender keeps his man unless a free defender is this much closer
+STICKY = 0.25  # seconds: a defender keeps his man unless another assignment saves this much
+BALL_LATE = 4.0  # stop the ball first: a second late on it outweighs the worst mismatch
+HEIGHT_COST = 1.0 / 6.0  # seconds per inch the man has on his defender (half a foot: 1 s)
+SPEED_COST = 0.25  # seconds per ft/s of top speed the man has on his defender
 PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
 BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
 PRESS_GAP = 3.0  # feet: a pressing defender picks up the ball this far in front of it
@@ -94,19 +104,31 @@ def _threat_order(state: GameState) -> list[Player]:
 
 def match_up(state: GameState, free: list[Player],
              men: list[Player] | None = None) -> dict[str, str]:
-    """Defender id -> man id, greedily over `men` (default: the whole offense) by threat;
-    a defender's current man counts as STICKY feet closer so matchups do not flicker
-    between ticks."""
-    matches: dict[str, str] = {}
-    free = list(free)
-    for man in _threat_order(state) if men is None else men:
-        if not free:
-            break
-        d = min(free, key=lambda d: d.position.distance_to(man.position)
-                - (STICKY if d.assignment == man.id else 0.0))
-        free.remove(d)
-        matches[d.id] = man.id
-    return matches
+    """Defender id -> man id: the cheapest assignment (`matchup_cost`) of `free` to the
+    most threatening of `men` (default: the whole offense, by threat order); a defender's
+    current man costs STICKY less so matchups do not flicker between ticks."""
+    men = (_threat_order(state) if men is None else men)[:len(free)]
+    first = ball_man(state)
+
+    cost = {(d.id, m.id): matchup_cost(state, d, m, BALL_LATE if m.id == first else 1.0)
+            - (STICKY if d.assignment == m.id else 0.0) for d in free for m in men}
+    best = min(permutations(free, len(men)),
+               key=lambda ds: sum(cost[d.id, m.id] for d, m in zip(ds, men, strict=True)),
+               default=())
+    return {d.id: m.id for d, m in zip(best, men, strict=False)}
+
+
+def matchup_cost(state: GameState, defender: Player, man: Player, late: float = 1.0) -> float:
+    """Seconds: `late` times how much later `defender` reaches `man`'s pickup spot than
+    `man` does, plus the mismatch (the inches and top speed `man` has on him)."""
+    rim = state.basket
+    depth = BALL_PICKUP_DEPTH if man.id == ball_man(state) else PICKUP_DEPTH
+    spot = no_deeper(man.position, rim, depth)
+    lateness = max(0.0, defender.position.distance_to(spot) / defender.max_speed
+                   - man.position.distance_to(spot) / man.max_speed)
+    mismatch = HEIGHT_COST * max(0.0, man.body.height_in - defender.body.height_in) \
+        + SPEED_COST * max(0.0, man.max_speed - defender.max_speed)
+    return late * lateness + mismatch
 
 
 def driving_at_rim(state: GameState) -> bool:

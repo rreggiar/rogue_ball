@@ -47,9 +47,17 @@ def test_the_next_defender_back_stops_the_ball():
     assert state.player("home-4").target.distance_to(RIM) < BALL.distance_to(RIM)
 
 
-def test_once_all_five_are_back_everyone_has_a_man_and_they_can_cross_match():
+def test_back_in_time_everyone_takes_his_own_size():
     back = {f"home-{i}": Point(60.0, 10.0 + 7 * i) for i in range(1, 5)}
-    back["home-5"] = Point(35.0, 25.0)  # the big is nearest the ball
+    back["home-5"] = Point(35.0, 25.0)  # the big is nearest the ball, but all are in time
+    state = get_back(turned_over(back))
+    men = [state.player(f"home-{i}").assignment for i in range(1, 6)]
+    assert men == [f"away-{i}" for i in range(1, 6)]
+
+
+def test_late_getting_back_the_nearest_takes_the_ball_and_they_cross_match():
+    back = {f"home-{i}": Point(85.0, 10.0 + 7 * i) for i in range(1, 5)}  # back, but deep
+    back["home-5"] = Point(35.0, 25.0)  # only the big can stop the ball in time
     state = get_back(turned_over(back))
     men = [state.player(f"home-{i}").assignment for i in range(1, 6)]
     assert None not in men and len(set(men)) == 5
