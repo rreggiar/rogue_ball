@@ -489,6 +489,12 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - **After:** 0.17 back-cuts per trip. Paint occupancy averages 1.03 men, with 3 or more 9% of the time. 3.38 passes per trip, steals 0.076 per trip (was 0.064), xP per trip 1.077 (was 1.112): back-cuts had been creating looks.
 - **Spec change:** the scout's damage test was pooled over seeds 3–6. Downhill looks fell from 86 to 71 over 16 games, because back-cuts had been pulling help into the paint and opening drives. Seed 3 alone had none.
 
+**Closeouts priced (feature/price-the-closeout, 2026-12-16).** The computer still made 3.4 passes a trip. On 63% of catch reads its best pass was priced over holding, against defenders frozen where they stood.
+- **Fix:** `closed_out`. Each defender runs at the catch spot for the ball's flight plus the receiver's read (his reaction + DECIDE_TIME), less his own reaction, at top speed, stopping at GUARD_DISTANCE. One still running when the shot goes up is unset (readiness). The pass look is priced against that defense (`holder_options`; the break's `attack` is unchanged).
+- **Spec change:** `test_on_a_moment_he_acts_only_on_an_advantage` now prices a surveying pass at the receiver's closed-out look, not his look as it stands.
+- **After** (computer vs computer): 2.41 passes per trip (was 3.38); median hold after a catch 1.35 s (was 0.70); 47% of catches released in under 1 s (was 62%); steals 0.038 per trip (was 0.076); xP per trip 1.097 (was 1.077); 8.3 s per trip (was 9.0). On catch reads the best pass beats holding 35% of the time (was 63%).
+- **Open:** trips are shorter (8.3 s). Watch whether the computer now shoots too early. The user said it "shoots quite often".
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.

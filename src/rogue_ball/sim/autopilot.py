@@ -64,6 +64,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import reaction_ticks
@@ -220,7 +221,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read.
-    - pass: the receiver's squared-up look where he will catch it (`catch_spot`), or the possession going on: `rest_value` for a
+    - pass: the receiver's squared-up look where he will catch it (`catch_spot`), against
+      the defense closed out by the time he gets it off (`closed_out`), or the possession going on: `rest_value` for a
       handler, less RESET_COST for anyone else (he would have to give it back). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
       for an average reader, less for a sharp one): then he sees every lane as open.
@@ -248,7 +250,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             going_on = 0.0  # only for a look: surveying, or the outlet is on and he is ahead
         if not misread and lane_risk(state, holder.id, mate.id, TICK_HZ) is not None:
             continue
-        look = value_at(state, mate.id, catch_spot(state, holder, mate))
+        spot = catch_spot(state, holder, mate)
+        look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
         values[Pass(holder.id, mate.id)] = max(look, going_on)
     return values
 
@@ -347,6 +350,31 @@ def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
     run = math.hypot(mate.velocity.x, mate.velocity.y) * flight
     left = mate.position.distance_to(mate.target)
     return drive_target(mate.position, mate.target, max(left - run, 0.0)) if run else mate.position
+
+
+def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
+    """The defense when `mate`, caught at `at`, can get his shot off: each defender has
+    run at `at` for the ball's flight and the receiver's read (his reaction plus
+    DECIDE_TIME), less his own reaction, at his top speed, stopping GUARD_DISTANCE off.
+    One who arrived is set there; one still running is caught closing at full tilt
+    (unset, sim/readiness.py)."""
+    flight = passer.position.distance_to(at) / pass_speed(passer)
+    read = (reaction_ticks(mate, TICK_HZ) + round(DECIDE_TIME * TICK_HZ)) / TICK_HZ
+    moved = []
+    for p in state.players:
+        gap = p.position.distance_to(at)
+        time = flight + read - reaction_ticks(p, TICK_HZ) / TICK_HZ
+        if p.team is mate.team or time <= 0 or gap <= GUARD_DISTANCE:
+            moved.append(p)
+            continue
+        reach = p.max_speed * time
+        run = min(reach, gap - GUARD_DISTANCE)
+        ux, uy = (at.x - p.position.x) / gap, (at.y - p.position.y) / gap
+        there = Point(p.position.x + ux * run, p.position.y + uy * run)
+        speed = p.max_speed if run < gap - GUARD_DISTANCE else 0.0
+        moved.append(replace(p, position=there, target=there,
+                             velocity=Point(ux * speed, uy * speed)))
+    return replace(state, players=tuple(moved))
 
 
 def value_at(state: GameState, player_id: str, at: Point) -> float:

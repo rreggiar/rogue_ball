@@ -1172,8 +1172,16 @@ def test_a_teammate_coming_open_is_a_moment():
 
 def test_on_a_moment_he_acts_only_on_an_advantage():
     """Surveying on the catch: open, a good shooter lets it go; covered, a pass is worth
-    only the receiver's look (no reset on the spot), and keeping it is worth the rest."""
-    from rogue_ball.sim.autopilot import choose, holder_options, rest_value, shot_value
+    only the receiver's look, closed out (no reset on the spot), and keeping it is worth
+    the rest."""
+    from rogue_ball.sim.autopilot import (
+        catch_spot,
+        choose,
+        closed_out,
+        holder_options,
+        rest_value,
+        value_at,
+    )
 
     def picks(gap, three):
         state = _player_profile(_with_ball(five_out_vs_man(), "home-4", gap), "home-4",
@@ -1187,9 +1195,46 @@ def test_on_a_moment_he_acts_only_on_an_advantage():
     state = _with_ball(five_out_vs_man(), "home-4", 1.5)
     values = holder_options(state, state.player("home-4"), random.Random(0), surveying=True)
     assert values[None] == rest_value(state)
+    holder = state.player("home-4")
     for command, value in values.items():
         if isinstance(command, Pass):
-            assert value == shot_value(state, command.receiver, squared=True)
+            mate = state.player(command.receiver)
+            spot = catch_spot(state, holder, mate)
+            assert value == value_at(closed_out(state, holder, mate, spot), mate.id, spot)
+
+
+def test_a_pass_is_priced_against_the_closeout():
+    """The 2 stands open, his man 10 ft off. By the time the 2 has caught it and read it, his
+    man has closed to GUARD_DISTANCE and is set: the look is worth less than it stands now.
+    Moved 40 ft off, his man is still running when the shot goes up."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import closed_out, value_at
+    from rogue_ball.sim.defense import GUARD_DISTANCE
+
+    def off(feet):
+        state = five_out_vs_man()
+        mate = state.player("home-2")
+        rim = state.basket
+        gap = mate.position.distance_to(rim)
+        at = Point(mate.position.x + (rim.x - mate.position.x) / gap * feet,
+                   mate.position.y + (rim.y - mate.position.y) / gap * feet)
+        man = next(d for d in state.team(Team.AWAY) if d.assignment == "home-2")
+        others = [d for d in state.team(Team.AWAY) if d is not man]
+        state = replace(state, players=tuple(
+            replace(p, position=at, target=at) if p is man
+            else replace(p, position=Point(rim.x, 0.0)) if p in others else p
+            for p in state.players))
+        return state, state.player("home-1"), state.player("home-2"), man.id
+
+    state, passer, mate, man = off(10.0)
+    closed = closed_out(state, passer, mate, mate.position)
+    assert closed.player(man).position.distance_to(mate.position) == pytest.approx(GUARD_DISTANCE)
+    assert closed.player(man).velocity == Point(0.0, 0.0)
+    assert value_at(closed, mate.id, mate.position) < value_at(state, mate.id, mate.position)
+    state, passer, mate, man = off(40.0)
+    closed = closed_out(state, passer, mate, mate.position)
+    assert closed.player(man).position.distance_to(mate.position) > GUARD_DISTANCE
+    assert closed.player(man).velocity != Point(0.0, 0.0)
 
 
 def _lost(state, cutter, ticks):
