@@ -153,9 +153,13 @@ def test_no_help_when_the_handler_is_not_driving():
     assert run(walking)[0].helping is None
 
 
-def test_no_help_when_a_defender_already_stands_in_the_drivers_path():
-    """A drop big waiting in the paint is help already there."""
-    assert run(drive(**{"away-5": Point(9.0, 25.5)}))[0].helping is None
+def test_a_defender_already_in_the_drivers_path_is_the_one_who_helps():
+    """A drop big waiting in the paint is the cheapest help: he is sent, and held, in front
+    of the driver rather than left to drift back to his man."""
+    after, events = run(drive(**{"away-5": Point(12.0, 25.5)}))
+    (helped,) = kinds(events, "Helped")
+    assert helped.defender == "away-5"
+    assert in_lane(after.player("away-5").target, DRIVER, after.basket)
 
 
 def test_no_help_for_a_ball_nobody_has_picked_up_yet():

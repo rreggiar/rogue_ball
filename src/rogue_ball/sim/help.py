@@ -3,9 +3,11 @@ and the rotation that covers the man left open.
 
 A drive is loose when its handler is driving at the rim (`transition.driving_at_rim`), is
 nearer the rim than his assigned defender (`beaten`), and nobody is in front of him
-(`onball.ball_defender`) or in his path (`lane_covered`: a drop big or a man sagging in
-the paint is help already there). With nobody on the ball yet, early in a break, the
-transition stopper and protector are the help (sim/transition.py), so this does not fire.
+(`onball.ball_defender`). A drop big or a man sagging in the paint is not help by standing
+there: he keeps guarding his own man and drifts out of the path. He is the cheapest
+helper (little run), so he is usually the one sent, and steered, into the path. With
+nobody on the ball yet, early in a break, the transition stopper and protector are the
+help (sim/transition.py), so this does not fire.
 The episode (`state.helping`) lasts while the same handler is still driving past his man.
 
 Help. Each off-ball defender notices the loose drive after his reaction time (REACT_TIME,
@@ -89,13 +91,6 @@ def in_lane(p: Point, holder: Point, rim: Point) -> bool:
     if not 0.0 < t <= 1.0:
         return False
     return abs((p.x - holder.x) * dy - (p.y - holder.y) * dx) / length2 ** 0.5 <= LANE_HALF
-
-
-def lane_covered(state: GameState, holder: Player) -> bool:
-    """A defender (not frozen) already stands in the driver's path: a drop big, a man
-    sagging in the paint. The driver runs into him; nobody needs to leave a man."""
-    return any(in_lane(d.position, holder.position, state.basket)
-               for d in state.team(holder.team.opponent) if d.held_until <= state.tick)
 
 
 def meet_spot(defender: Player, holder: Player, rim: Point) -> Point | None:
@@ -202,7 +197,7 @@ def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
         return state, events
     h = state.helping
     if h is None:
-        if ball_defender(state) is not None or lane_covered(state, holder):
+        if ball_defender(state) is not None:
             return state, events
         h = Helping(holder.id, state.tick)
     if h.helper is None:
