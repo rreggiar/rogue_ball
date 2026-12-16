@@ -5,6 +5,7 @@ from rogue_ball.input import (
     DEFAULT_KEYMAP,
     CallCoverage,
     CallDefense,
+    CallDeny,
     CallDouble,
     CallHelp,
     SearchDefense,
@@ -52,7 +53,7 @@ def test_typing_searches_every_call_and_enter_takes_the_top():
 
 def test_double_asks_whom_and_no_double_clears_it():
     asking = keys("6", "1")
-    assert asking.search.doubling and asking.call is None
+    assert asking.search.asking == "double a man" and asking.call is None
     assert search_panel(asking.search, CALLS, Team.HOME)[0] == "double whom?"
     assert keys("6", "1", "3").call == CallDouble(3)
     assert keys("d", "o", "u", "return", "5").call == CallDouble(5)
@@ -60,11 +61,22 @@ def test_double_asks_whom_and_no_double_clears_it():
     assert keys("6", "2").call == CallDouble(None)
 
 
+def test_deny_asks_whom_and_no_deny_clears_it():
+    asking = keys("7", "1")
+    assert search_panel(asking.search, CALLS, Team.HOME)[0] == "deny whom?"
+    assert keys("7", "1", "2").call == CallDeny(2)
+    assert keys("d", "e", "n", "return", "4").call == CallDeny(4)
+    assert keys("7", "2").call == CallDeny(None)
+    calls = CALLS.set_deny(Team.HOME, 2)
+    _, rows = search_panel(DefenseSearch(asking="deny a man"), calls, Team.HOME)
+    assert "their 2 (current)" in [o.label for o in rows]
+
+
 def test_the_current_calls_are_marked():
     calls = CALLS.set_double(Team.HOME, 4).set_coverage(Team.HOME, Coverage.HEDGE)
     _, rows = search_panel(DefenseSearch(group="screens"), calls, Team.HOME)
     assert "hedge screens (current)" in [o.label for o in rows]
-    _, rows = search_panel(DefenseSearch(doubling=True), calls, Team.HOME)
+    _, rows = search_panel(DefenseSearch(asking="double a man"), calls, Team.HOME)
     assert "their 4 (current)" in [o.label for o in rows]
 
 

@@ -7,7 +7,7 @@
     backspace    undo the last letter, or go back a level
     escape       close without changing anything
 
-"double a man" asks whom next: 1-5, their player in that slot. Every call here is a
+"double a man" and "deny a man" ask whom next: 1-5, their player in that slot. Every call here is a
 standing call, so the menu works on offense too (it holds for the next defense). The
 single-key calls in the keymap still work alongside it.
 """
@@ -19,6 +19,7 @@ from rogue_ball.input import (
     CallBreakDefense,
     CallCoverage,
     CallDefense,
+    CallDeny,
     CallDouble,
     CallHelp,
     CallPressure,
@@ -28,14 +29,16 @@ from rogue_ball.options import Option
 from rogue_ball.play_search import SHOWN, SLOTS, matches
 from rogue_ball.sim.state import BreakDefense, Coverage, DefenseCalls, Help, Pressure, Scheme, Team
 
-DOUBLE_A_MAN = "double a man"  # the one call that asks a follow-up (whom)
+DOUBLE_A_MAN, DENY_A_MAN = "double a man", "deny a man"  # the calls that ask whom
+WHOM = {DOUBLE_A_MAN: ("double whom?", CallDouble, DefenseCalls.double),
+        DENY_A_MAN: ("deny whom?", CallDeny, DefenseCalls.deny)}
 
 
 @dataclass(frozen=True)
 class DefenseSearch:
     query: str = ""
     group: str | None = None  # the group taken, while its calls are listed
-    doubling: bool = False  # "double a man" taken: asking whom
+    asking: str | None = None  # a call in WHOM taken: asking whom
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,7 @@ class Picked:
 
 
 def groups(calls: DefenseCalls, team: Team) -> dict[str, list[tuple[str, SimAction | None, bool]]]:
-    """Each group's calls as (name, action, current); `action` None asks whom to double."""
+    """Each group's calls as (name, action, current); `action` None asks whom (WHOM)."""
     return {
         "scheme": [(str(s), CallDefense(s), s is calls[team]) for s in Scheme],
         "pressure": [(str(p), CallPressure(p), p is calls.pressure(team)) for p in Pressure],
@@ -56,6 +59,8 @@ def groups(calls: DefenseCalls, team: Team) -> dict[str, list[tuple[str, SimActi
         "help": [(f"help: {h}", CallHelp(h), h is calls.help(team)) for h in Help],
         "double": [(DOUBLE_A_MAN, None, calls.double(team) is not None),
                    ("no double", CallDouble(None), calls.double(team) is None)],
+        "deny": [(DENY_A_MAN, None, calls.deny(team) is not None),
+                 ("no deny", CallDeny(None), calls.deny(team) is None)],
     }
 
 
@@ -76,8 +81,8 @@ def _take(search: DefenseSearch, row: tuple[str, SimAction | None, bool]) -> Pic
     name, action, _ = row
     if action is not None:
         return Picked(None, action)
-    if name == DOUBLE_A_MAN:
-        return Picked(replace(search, doubling=True))
+    if name in WHOM:
+        return Picked(replace(search, asking=name))
     return Picked(DefenseSearch(group=name))  # a group
 
 
@@ -86,10 +91,11 @@ def press(search: DefenseSearch, key: str, text: str, calls: DefenseCalls,
     """Apply one key press (`key` as pygame names it, `text` the character it types)."""
     if key == "escape":
         return Picked(None)
-    if search.doubling:
+    if search.asking is not None:
         if key == "backspace":
-            return Picked(replace(search, doubling=False))
-        return Picked(None, CallDouble(int(key))) if key in SLOTS else Picked(search)
+            return Picked(replace(search, asking=None))
+        call = WHOM[search.asking][1]
+        return Picked(None, call(int(key))) if key in SLOTS else Picked(search)
     rows = _rows(search, calls, team)
     if key == "backspace":
         if search.query:
@@ -108,11 +114,12 @@ def press(search: DefenseSearch, key: str, text: str, calls: DefenseCalls,
 def search_panel(search: DefenseSearch, calls: DefenseCalls,
                  team: Team) -> tuple[str, Sequence[Option]]:
     """Title and key + label lines for the HUD while the menu is open."""
-    if search.doubling:
-        current = calls.double(team)
+    if search.asking is not None:
+        title, _, current_of = WHOM[search.asking]
+        current = current_of(calls, team)
         rows = [Option(s, f"their {s} (current)" if current == int(s) else f"their {s}")
                 for s in SLOTS]
-        return "double whom?", [*rows, Option("bksp", "back"), Option("esc", "cancel")]
+        return title, [*rows, Option("bksp", "back"), Option("esc", "cancel")]
     rows = [Option(str(i), f"{name} (current)" if current else name)
             for i, (name, _, current) in enumerate(_rows(search, calls, team), start=1)]
     if not rows:

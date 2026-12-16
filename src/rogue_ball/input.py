@@ -2,7 +2,7 @@
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`,
-`CallHelp`, `CallDouble`, `CallHandlers`) become sim commands via
+`CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
 `action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `PickHandlers`, `TogglePause`, `ToggleCallouts`, `Quit`)
 are handled by the app itself.
 
@@ -26,6 +26,7 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDeny,
     SetDouble,
     SetGlass,
     SetHandlers,
@@ -165,6 +166,13 @@ class CallDouble:
 
 
 @dataclass(frozen=True)
+class CallDeny:
+    """Input action: deny the opponent in `slot` the ball (None: no one)."""
+
+    slot: int | None
+
+
+@dataclass(frozen=True)
 class CallHandlers:
     """Input action: the user's ball handlers by slot, primary then secondary (from the
     handlers menu)."""
@@ -210,7 +218,7 @@ class Quit:
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CycleInbounder | CycleHelp | CallHelp | CallDouble | CallHandlers)
+             | CycleInbounder | CycleHelp | CallHelp | CallDouble | CallDeny | CallHandlers)
 AppAction = (SearchPlays | SearchDefense | SearchAlignments | PickHandlers | TogglePause
              | ToggleCallouts | Quit)
 Action = SimAction | AppAction
@@ -315,6 +323,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetHelp(user_team, action.help)
     if isinstance(action, CallDouble):
         return SetDouble(user_team, action.slot)
+    if isinstance(action, CallDeny):
+        return SetDeny(user_team, action.slot)
     if isinstance(action, CycleHelp):
         return SetHelp(user_team, next_help(state.calls.help(user_team)))
     if isinstance(action, CallHandlers):

@@ -89,7 +89,7 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
                       ("x", "switch screens"), ("d", "blitz screens"),
                       ("u", "break: normal transition (current)"),
                       ("y", "break: get back"), ("o", "break: full-court press"),
-                      (".", "help: normal help (cycle)"), (":", "defense menu (double: none)")]
+                      (".", "help: normal help (cycle)"), (":", "defense menu (double: none, deny: none)")]
     calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
              SetCoverage(Team.HOME, Coverage.SWITCH)]
     zoned = step(state, calls, random.Random(0)).state
@@ -99,7 +99,7 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
                       "switch screens (current)", "blitz screens",
                       "break: normal transition (current)",
                       "break: get back", "break: full-court press", "help: normal help (cycle)",
-                      "defense menu (double: none)"]
+                      "defense menu (double: none, deny: none)"]
     assert command_label(SetPressure(Team.HOME, Pressure.PACK)) == "pressure: pack the paint"
     assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"
 

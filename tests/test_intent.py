@@ -71,7 +71,7 @@ def test_the_coach_panel_lists_the_calls_on():
     lines = coach_lines(state, Team.AWAY)
     assert lines[0] == "AWAY coach"
     assert any("man" in line and "switch" in line for line in lines)
-    assert "double   -" in lines
+    assert "double   -" in lines and "deny     -" in lines
     assert "handlers 1, 2" in lines
     doubling = replace(state, calls=state.calls.set_double(Team.AWAY, 4))
     assert "double   4" in coach_lines(doubling, Team.AWAY)
