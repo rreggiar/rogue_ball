@@ -196,6 +196,7 @@ class Coverage(StrEnum):
     DROP = "drop"  # the screener's defender sinks toward the rim: contain the roll
     HEDGE = "hedge"  # he steps out in front of the handler until the screener leaves
     SWITCH = "switch"  # the two defenders swap men: no gap, but maybe a mismatch
+    BLITZ = "blitz"  # he traps the handler with his defender (sim/trap.py); his man is tagged
 
 
 class Help(StrEnum):
@@ -358,6 +359,19 @@ class Helping:
 
 
 @dataclass(frozen=True)
+class Trapping:
+    """A trap in progress (sim/trap.py): `holder` is to be trapped from tick `since`;
+    `trapper` left his man to trap him at `trapped_at`; `rotator` left his to tag the
+    trapper's."""
+
+    holder: str
+    since: int
+    trapper: str | None = None
+    trapped_at: int = 0
+    rotator: str | None = None
+
+
+@dataclass(frozen=True)
 class GameState:
     tick: int
     players: tuple[Player, ...]
@@ -374,6 +388,7 @@ class GameState:
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)
+    trapping: Trapping | None = None  # the defense's trap on the ball (sim/trap.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
 
     def player(self, player_id: str) -> Player:

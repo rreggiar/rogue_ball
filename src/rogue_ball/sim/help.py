@@ -181,9 +181,15 @@ def pick_rotator(state: GameState, h: Helping, holder: Player, hz: int) -> Playe
 def end_help(state: GameState) -> tuple[GameState, list[Event]]:
     """The drive is over: the helper and rotator trade men if that saves them time."""
     h, state = state.helping, replace(state, helping=None)
-    if h.helper is None or h.rotator is None:
+    return trade(state, h.helper, h.rotator)
+
+
+def trade(state: GameState, left: str | None, rotator: str | None) -> tuple[GameState, list[Event]]:
+    """The defender who `left` his man and the `rotator` who picked him up trade men, if
+    that saves them time (`swaps.saving`)."""
+    if left is None or rotator is None:
         return state, []
-    a, b = state.player(h.helper), state.player(h.rotator)
+    a, b = state.player(left), state.player(rotator)
     if a.team is state.offense or a.assignment is None or b.assignment is None \
             or saving(state, a, b) <= 0.0:
         return state, []

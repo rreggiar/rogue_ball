@@ -131,6 +131,12 @@ class Helped(Event):
 
 
 @dataclass(frozen=True)
+class Trapped(Event):
+    defender: str  # left his man to trap the ball with the handler's defender
+    holder: str
+
+
+@dataclass(frozen=True)
 class Rotated(Event):
     defender: str  # left his man to pick up the helper's
     man: str

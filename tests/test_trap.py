@@ -1,0 +1,166 @@
+import random
+from collections import Counter
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.court import Point
+from rogue_ball.sim.autopilot import Computer, OffensiveCoach
+from rogue_ball.sim.onball import (
+    TRAP_PICKUP,
+    TRAP_SPLIT,
+    TRAP_STRIP,
+    duel,
+    duel_odds,
+    trap_odds,
+)
+from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, BallInFlight, Coverage, Team, Trapping
+from rogue_ball.sim.step import step
+from rogue_ball.sim.trap import BLITZ_FROM, TRAP_GAP, trap_the_ball
+
+HZ = 20
+BALL = Point(30.0, 25.0)  # home attacks the rim at x = 5.25
+
+
+def _place(state, **spots):
+    return replace(state, players=tuple(replace(p, position=spots[p.id.replace("-", "_")])
+                                        if p.id.replace("-", "_") in spots else p
+                                        for p in state.players))
+
+
+def screen_for_the_ball(coverage=Coverage.BLITZ, screen_for="home-1"):
+    """Home's 5 sets a screen beside the 1 at the top; away-5 guards the 5."""
+    state = five_out_vs_man()
+    state = replace(state, calls=state.calls.set_coverage(Team.AWAY, coverage))
+    state = _place(state, home_1=BALL, away_1=Point(27.0, 25.0), home_5=Point(30.0, 29.0),
+                   away_5=Point(27.0, 31.0))
+    return replace(state, players=tuple(
+        replace(p, screen_for=screen_for, screen_set=True) if p.id == "home-5" else p
+        for p in state.players))
+
+
+def run(state, ticks=20):
+    """Trap logic only, players standing where they are."""
+    events = []
+    for _ in range(ticks):
+        state = replace(state, tick=state.tick + 1)
+        state, new = trap_the_ball(state, HZ)
+        events += new
+    return state, events
+
+
+def test_a_blitz_sends_the_screeners_defender_to_trap_the_handler():
+    state, events = run(screen_for_the_ball(), ticks=1)
+    assert state.trapping == Trapping("home-1", 1, "away-5", 1)
+    assert [e.kind for e in events] == ["Trapped"]
+    target = state.player("away-5").target
+    assert target.distance_to(BALL) == pytest.approx(TRAP_GAP)
+    assert target.y > BALL.y  # on the screen's side, where the 1 means to go
+
+
+@pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE, Coverage.SWITCH])
+def test_the_other_coverages_do_not_trap(coverage):
+    state, events = run(screen_for_the_ball(coverage), ticks=5)
+    assert state.trapping is None and not events
+
+
+def test_a_blitz_does_not_trap_off_the_ball():
+    state, _ = run(screen_for_the_ball(screen_for="home-2"), ticks=5)
+    assert state.trapping is None
+
+
+def test_a_blitz_does_not_trap_a_handler_near_the_rim():
+    near = Point(5.25 + BLITZ_FROM - 1.0, 25.0)
+    state = _place(screen_for_the_ball(), home_1=near, home_5=Point(near.x, 29.0),
+                   away_1=Point(near.x - 3.0, 25.0), away_5=Point(near.x - 3.0, 31.0))
+    state, _ = run(state, ticks=5)
+    assert state.trapping is None
+
+
+def test_once_the_trap_is_on_another_tags_the_trappers_man():
+    state, events = run(screen_for_the_ball(), ticks=20)
+    (tag,) = [e for e in events if e.kind == "Rotated"]
+    assert tag.man == "home-5" and state.trapping.rotator == tag.defender
+    tagger = state.player(tag.defender)
+    assert tagger.target.distance_to(state.player("home-5").position) < 4.0
+
+
+def test_the_trap_ends_when_the_ball_leaves():
+    state, _ = run(screen_for_the_ball(), ticks=20)
+    state = replace(state, ball=BallInFlight("home-1", "home-5", BALL, Point(30.0, 29.0),
+                                             state.tick, state.tick + 5))
+    state, _ = run(state, ticks=1)
+    assert state.trapping is None
+
+
+def test_trap_odds_add_both_defenders():
+    state = screen_for_the_ball()
+    holder, other, trapper = (state.player(i) for i in ("home-1", "away-1", "away-5"))
+    a, b = duel_odds(other, holder), duel_odds(trapper, holder)
+    odds = trap_odds(other, trapper, holder)
+    assert odds.strip == pytest.approx((a.strip + b.strip) * TRAP_STRIP)
+    assert odds.beaten == pytest.approx(min(a.beaten, b.beaten) * TRAP_SPLIT)
+    assert odds.pickup == pytest.approx((a.pickup + b.pickup) * TRAP_PICKUP)
+    assert odds.strip > a.strip and odds.beaten < a.beaten
+
+
+def trapped(picked_up=False):
+    """The 1 standing 30 ft out, the trap on: away-1 and away-5 both within reach."""
+    state = screen_for_the_ball()
+    state = _place(state, away_5=Point(30.0, 27.0))
+    state = replace(state, tick=100, trapping=Trapping("home-1", 90, "away-5", 90),
+                    ball=BallHeld("home-1", picked_up=picked_up))
+    return state
+
+
+def outcomes(state, seeds=400):
+    seen = Counter()
+    for seed in range(seeds):
+        after, events = duel(state, random.Random(seed))
+        if any(e.kind == "BallStripped" for e in events):
+            seen["strip"] += 1
+        elif any(e.kind == "BeatenOnBall" for e in events):
+            seen["split"] += 1
+            assert all(after.player(d).held_until > state.tick for d in ("away-1", "away-5"))
+        elif any(e.kind == "PickedUp" for e in events):
+            seen["pickup"] += 1
+            assert after.ball.picked_up
+        else:
+            seen["contained"] += 1
+            assert after.player("home-1").contain_pace == 0.0
+    return seen
+
+
+def test_a_standing_handler_far_out_is_trapped_into_every_outcome():
+    """Standing still, 25 ft from the rim: no ordinary duel would fire, the trap does, and
+    it can make him pick up out there."""
+    seen = outcomes(trapped())
+    assert set(seen) == {"strip", "split", "pickup", "contained"}
+
+
+def test_with_his_dribble_picked_up_a_trapped_handler_can_only_be_stripped():
+    seen = outcomes(trapped(picked_up=True))
+    assert set(seen) == {"strip", "contained"}
+
+
+def test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game():
+    """Home runs high pick and roll at away's man blitz for six minutes: the traps come
+    (on ~13% of them: the handler often passes before the screen), and the possessions
+    keep ending. The tag behind a trap is tested on its own above."""
+    book = load_playbook()
+    rng, state = random.Random(3), five_out_vs_man()
+    state = replace(state, calls=state.calls.set_coverage(Team.AWAY, Coverage.BLITZ))
+    pnr = OffensiveCoach(Team.HOME, play_rate=1.0,
+                         playbook={"high pick and roll": book["high pick and roll"]})
+    home = Computer(Team.HOME, offense=pnr)
+    away = Computer(Team.AWAY)
+    away.defense.coverage_weights, away.defense.zone_rate = {Coverage.BLITZ: 1.0}, 0.0
+    seen = Counter()
+    for _ in range(6 * 60 * HZ):
+        result = step(state, home.commands(state, rng) + away.commands(state, rng), rng)
+        seen.update(e.kind for e in result.events)
+        state = result.state
+    assert seen["Trapped"] >= 1
+    assert state.possession > 20

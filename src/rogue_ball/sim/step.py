@@ -52,6 +52,7 @@ from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.swaps import swap_back
 from rogue_ball.sim.transition import apply_break_call, get_back, press_break
+from rogue_ball.sim.trap import trap_the_ball
 from rogue_ball.sim.vision import update_memory
 
 TICK_HZ = 20
@@ -70,10 +71,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), steals, on-ball duels (contain, strip, beaten), passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots,
+    defender), steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (in transition they get back first, or press the break; a loose drive draws help and a rotation; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
+    targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
     players turn, and the shot clock runs (sim/shot_clock.py).
     """
@@ -145,6 +146,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = update_defense_targets(state)
     state = get_back(state)
     state = press_break(state)
+    state, trap_events = trap_the_ball(state, TICK_HZ)
+    events.extend(trap_events)
     state, help_events = help_the_ball(state, TICK_HZ)
     events.extend(help_events)
     state = inbound_targets(state)

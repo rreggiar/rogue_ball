@@ -111,6 +111,8 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
             else None
     if coverage is Coverage.HEDGE:
         return goal_side(screened, state.basket, GUARD_DISTANCE)
+    if coverage is Coverage.BLITZ:  # the trap steers him on the ball (sim/trap.py)
+        return None
     # switch: beside the screener where the ball will come off (its route runs over the
     # screener's spot), so when the assignments swap at the set (switch_on_screens) he is
     # already in front of the ball, not walled off behind the screener's body

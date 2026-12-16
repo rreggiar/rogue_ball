@@ -1,0 +1,127 @@
+"""Trapping the ball: two defenders on the handler, at the cost of the man one of them left.
+
+A trap starts by a call:
+
+- blitz (`Coverage.BLITZ`, man scheme): once a screen for the handler comes within
+  COVERAGE_FROM (sim/defense.py), the screener's defender leaves the screener and traps.
+  He reads it early, as every coverage does, so he is the trapper from the start. It is
+  a ball-screen coverage out on the floor: a handler inside BLITZ_FROM of the rim (a
+  roller who caught it, a back screen at the rim) is played as usual.
+
+While it lasts (`state.trapping`), the trapper crowds the handler TRAP_GAP from him, on
+his man's side (the screen's: where the handler means to go), and the handler's defender
+stays on him as usual: the duel between them
+and the handler is a trap duel (sim/onball.py). Once the trap is on, the others notice
+after their reaction time, and the cheapest, by help's budget (sim/help.py), leaves his
+man to tag the trapper's: he goes goal side of him. So the call sets how often a trap
+comes; the profiles set what it wins (the duel) and what it gives up (the rotation, and
+the pass out of it).
+
+The trap ends when the ball leaves the handler (a pass, a shot, a strip) or he splits it
+(the trapper is frozen, beaten); then each defender goes back to his man, and the trapper
+and the rotator trade men if that saves them time (`help.trade`).
+"""
+
+from dataclasses import replace
+
+from rogue_ball.court import Point
+from rogue_ball.sim.defense import COVERAGE_FROM
+from rogue_ball.sim.events import Event, Rotated, Trapped
+from rogue_ball.sim.help import HELP_BUDGET, cost, noticed, rotate_spot, trade
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Trapping
+
+TRAP_GAP = 2.0  # feet from the handler the trapper crowds him at
+BLITZ_FROM = 18.0  # feet from the rim: a blitz traps only a handler at least this far out
+
+
+def blitz_trapper(state: GameState, holder: Player) -> Player | None:
+    """Under a blitz, the defender of a screener coming to (or set for) the handler."""
+    defending = state.offense.opponent
+    if state.calls[defending] is not Scheme.MAN or \
+            state.calls.coverage(defending) is not Coverage.BLITZ:
+        return None
+    if holder.position.distance_to(state.basket) < BLITZ_FROM:
+        return None
+    for screener in state.team(state.offense):
+        if screener.screen_for != holder.id:
+            continue
+        if not screener.screen_set and \
+                screener.position.distance_to(holder.position) > COVERAGE_FROM:
+            continue
+        for d in state.team(defending):
+            if d.assignment == screener.id and d.held_until <= state.tick:
+                return d
+    return None
+
+
+def crowd_spot(holder: Player, toward: Point) -> Point:
+    """TRAP_GAP from the handler, on the side of `toward`."""
+    apart = toward.distance_to(holder.position)
+    if apart == 0.0:
+        return toward
+    f = TRAP_GAP / apart
+    return Point(holder.position.x + (toward.x - holder.position.x) * f,
+                 holder.position.y + (toward.y - holder.position.y) * f)
+
+
+def pick_rotator(state: GameState, t: Trapping, hz: int) -> Player | None:
+    """The cheapest defender who has noticed the trap, by help's budget, to tag the
+    trapper's man."""
+    trapper = state.player(t.trapper)
+    if trapper.assignment is None:
+        return None
+    spot = rotate_spot(state, state.player(trapper.assignment))
+    options = [d for d in noticed(state, t.trapped_at, hz, {t.holder, trapper.id})
+               if d.assignment is not None and cost(state, d, spot) <= HELP_BUDGET]
+    return min(options, key=lambda d: cost(state, d, spot), default=None)
+
+
+def end_trap(state: GameState) -> tuple[GameState, list[Event]]:
+    t, state = state.trapping, replace(state, trapping=None)
+    return trade(state, t.trapper, t.rotator)
+
+
+def over(state: GameState, t: Trapping) -> bool:
+    """The ball has left the handler, or he has split the trap."""
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or ball.holder != t.holder:
+        return True
+    return t.trapper is not None and state.player(t.trapper).held_until > state.tick
+
+
+def steer(state: GameState, t: Trapping) -> GameState:
+    holder = state.player(t.holder)
+    trapper = state.player(t.trapper)
+    side = trapper.position if trapper.assignment is None \
+        else state.player(trapper.assignment).position
+    targets = {trapper.id: crowd_spot(holder, side)}
+    if t.rotator is not None and trapper.assignment is not None:
+        targets[t.rotator] = rotate_spot(state, state.player(trapper.assignment))
+    return replace(state, players=tuple(replace(p, target=targets[p.id]) if p.id in targets
+                                        else p for p in state.players))
+
+
+def trap_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
+    """Start, advance or end the trap, and steer the trapper and the rotator. Runs after
+    the scheme targets and before help, which overrides it on a split."""
+    events: list[Event] = []
+    t = state.trapping
+    if t is not None and over(state, t):
+        state, events = end_trap(state)
+        t = None
+    if t is None:
+        if not isinstance(state.ball, BallHeld):
+            return state, events
+        holder = state.player(state.ball.holder)
+        trapper = blitz_trapper(state, holder)
+        if trapper is None:
+            return state, events
+        t = Trapping(holder.id, state.tick, trapper.id, state.tick)
+        events.append(Trapped(state.tick, trapper.id, holder.id))
+    if t.rotator is None:
+        d = pick_rotator(state, t, hz)
+        if d is not None:
+            t = replace(t, rotator=d.id)
+            events.append(Rotated(state.tick, d.id, state.player(t.trapper).assignment))
+    state = replace(state, trapping=t)
+    return steer(state, t), events

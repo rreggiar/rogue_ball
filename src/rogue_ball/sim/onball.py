@@ -36,6 +36,15 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - containment: the handler gains ground toward the rim at CONTAIN_PACE of the defender's
   top speed, less for a better on-ball defender; a beaten defender is frozen longer if he is slow to react
   (awareness).
+
+Trapped (sim/trap.py: the trapper and another defender both within REACH), the duel is a
+trap duel, moving or standing, on the trapper's schedule, from both defenders' odds:
+
+- strip: their strip odds summed, x TRAP_STRIP.
+- split: the lesser of their beaten odds x TRAP_SPLIT (he has to beat both); both are
+  frozen and he is loose.
+- pickup: their pickup odds summed, x TRAP_PICKUP, anywhere on the floor.
+- contained: he gives no ground. With his dribble picked up only the strip is rolled.
 """
 
 import logging
@@ -48,7 +57,7 @@ from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.shooting import SHORT_WITHIN
-from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player
+from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player, Trapping
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +81,9 @@ MOTOR_K = 1.0  # incidence
 CONTAIN_K = 0.5  # on-ball D tightens the contain pace
 AWARENESS_K = 1.0  # recovery from a beat
 UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times as often
+TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
+TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
+TRAP_PICKUP = 1.5  # x their pickup odds summed
 
 
 @dataclass(frozen=True)
@@ -157,8 +169,68 @@ def beaten_ticks(defender: Player) -> int:
     return max(1, round(BEATEN_TICKS / tilt(defender.profile.awareness, AWARENESS_K)))
 
 
+def trap_pair(state: GameState) -> tuple[Player, Player] | None:
+    """(the handler's other defender, the trapper), both within REACH and not frozen, if
+    the ball is trapped."""
+    t: Trapping | None = state.trapping
+    if t is None or t.trapper is None or not isinstance(state.ball, BallHeld) \
+            or state.ball.holder != t.holder:
+        return None
+    holder, trapper = state.player(t.holder), state.player(t.trapper)
+
+    def on(d: Player) -> bool:
+        return d.position.distance_to(holder.position) <= REACH and d.held_until <= state.tick
+    if not on(trapper):
+        return None
+    others = [d for d in state.team(holder.team.opponent) if d.id != trapper.id and on(d)]
+    other = min(others, key=lambda d: d.position.distance_to(holder.position), default=None)
+    return None if other is None else (other, trapper)
+
+
+def trap_odds(other: Player, trapper: Player, holder: Player) -> DuelOdds:
+    """The trap duel's odds, from both defenders' (see the module docstring)."""
+    a, b = duel_odds(other, holder), duel_odds(trapper, holder)
+    strip = min((a.strip + b.strip) * TRAP_STRIP, 1.0)
+    split = min(min(a.beaten, b.beaten) * TRAP_SPLIT, 1.0 - strip)
+    pickup = min((a.pickup + b.pickup) * TRAP_PICKUP, 1.0 - strip - split)
+    return DuelOdds(strip=strip, beaten=split, pickup=pickup)
+
+
+def trap_duel(state: GameState, rng: random.Random, other: Player,
+              trapper: Player) -> tuple[GameState, list[Event]]:
+    """The trap duel; see the module docstring."""
+    holder = state.player(state.ball.holder)
+    if state.tick % duel_every(state, holder, trapper):
+        return state, []
+    odds = trap_odds(other, trapper, holder)
+    roll = rng.random()
+    if roll < odds.strip:
+        stripped = BallStripped(state.tick, trapper.id, holder.id)  # credited to the trapper
+        state = change_possession(state, trapper.team, trapper.id)
+        return state, [stripped, PossessionStarted(state.tick, str(state.offense),
+                                                   state.possession)]
+    if state.ball.picked_up:
+        return state, []
+    if roll < odds.strip + odds.beaten:
+        events: list[Event] = []
+        for d in (other, trapper):
+            state = _update(state, replace(d, held_until=state.tick + beaten_ticks(d)))
+            events.append(BeatenOnBall(state.tick, holder.id, d.id))
+        return state, events
+    if roll < odds.strip + odds.beaten + odds.pickup:
+        stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
+        state = replace(_update(state, stopped), ball=BallHeld(holder.id, picked_up=True))
+        return state, [PickedUp(state.tick, holder.id, trapper.id)]
+    held = replace(holder, contained_until=state.tick + duel_every(state, holder, trapper),
+                   contain_pace=0.0)
+    return _update(state, held), []
+
+
 def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     """Run the on-ball duel on duel ticks; see the module docstring."""
+    pair = trap_pair(state)
+    if pair is not None:
+        return trap_duel(state, rng, *pair)
     defender = ball_defender(state)
     if defender is None:
         return state, []
