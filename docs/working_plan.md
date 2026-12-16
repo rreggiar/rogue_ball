@@ -1066,3 +1066,10 @@ containment effect was a flat rule. The user's rules:
     - Blitz takes the rim from the handler but gives up the 4-on-3. Against Spain the back screen catches the trapper on his way up, which is what the action is for.
     - Computer vs computer: traps start on about 13% of high PnRs (0–6 per 6 min by seed), because the handler often passes before the screen.
   - **Spec change**: the blitz game test asserted ≥3 traps and ≥1 tag. That bar was arbitrary and failed at this incidence once the crowd spot changed. It now asserts ≥1 trap; the tag has its own unit test.
+- **2026-12-15 — fixes from the user's game log (`bug/trap-reads-and-early-inbound`).**
+  - **Early throw-ins:** 7 user throw-ins were rejected as "inbounder is not out yet". A throw-in called early is now kept on `BallOut.called` and thrown once he is out.
+    - Spec change: `test_the_inbounder_cannot_throw_it_in_before_he_is_out` became `test_a_throw_in_called_before_he_is_out_waits_for_him`.
+  - **Trapped heave:** a trapped big shot a 30-ft three (p .24) the tick after he was trapped. A pressed holder (trapped or dribble picked up) decides every NUMBERS_EVERY but was still rolling the normal shot chance, about 5× as often per second. Now a pressed holder shoots only if his own look is at least the best safe teammate's squared-up look; otherwise he passes. No drive from a trap; escaping it is the trap duel's split.
+  - **Not a bug:** in the log the trap began before the screen was set. A blitz starts as the screener comes within COVERAGE_FROM, like hedge and drop.
+  - **Re-measured** (high PnR, APP=1, 32×12 min): drop 1.138→1.090, blitz 1.198→1.113 (1 within 6 ft 0.50→0.43), hedge 1.321→1.336. Same order as before.
+  - **Seen, not yet fixed:** the computer's coach changed its defense about 60 times in 34 trips, nearly every trip. This goes into damage reads as a commitment rule.
