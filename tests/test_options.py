@@ -40,7 +40,7 @@ def test_start_of_possession_lists_shoot_drive_and_four_passes():
     assert [o.key for o in options] == ["s", "k", "j", "2", "3", "4", "5", "w/e/r/t"]
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
-    assert options[1].label == "drive at 1: beat 10%, strip 2%"
+    assert options[1].label == "drive at 1: beat 10%, strip 0.4%"
     assert options[2].label == "pull back"
     assert options[3].label.startswith("pass to 2: defender ")
     assert options[-1].label == "back-cut 2/3/4/5 (twice: through)"

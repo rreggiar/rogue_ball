@@ -72,7 +72,7 @@ BEATEN_TICKS = 10  # 0.5 s a beaten average defender stands frozen
 
 # Placeholder odds for two average players, and how hard each profile input moves them
 # (`edge` / `tilt` exponents: at the extremes a factor of e**k).
-BASE_STRIP = 0.02
+BASE_STRIP = 0.004  # per scheduled duel: about 0.008 strips per guarded second (NBA live-ball steals, roughly)
 BASE_BEATEN = 0.10
 BASE_PICKUP = 0.05
 PICKUP_WITHIN = 20.0  # feet from the rim: a drive stopped inside this can end in a pickup

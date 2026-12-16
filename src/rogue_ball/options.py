@@ -95,7 +95,7 @@ def _pass_choice(state: GameState, passer: str, mate: str, verb: str) -> tuple[A
 
 
 def _drive_label(state: GameState, holder_id: str) -> str:
-    """'drive at 5: beat 34%, strip 2%': per-duel odds against the nearest defender;
+    """'drive at 5: beat 34%, strip 0.4%': per-duel odds against the nearest defender;
     'post up at 5: ...' close to the rim, where the post odds apply."""
     holder = state.player(holder_id)
     defender = min(state.team(holder.team.opponent),
@@ -103,7 +103,7 @@ def _drive_label(state: GameState, holder_id: str) -> str:
     post = in_post(state, holder)
     odds = duel_odds(defender, holder, post)
     return (f"{'post up' if post else 'drive'} at {defender.id.split('-')[1]}: "
-            f"beat {odds.beaten:.0%}, strip {odds.strip:.0%}")
+            f"beat {odds.beaten:.0%}, strip {odds.strip:.1%}")
 
 
 def _keyed(keymap: dict[str, Action], choices: list[tuple[Action, str]]) -> list[Option]:
