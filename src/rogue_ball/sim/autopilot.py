@@ -112,6 +112,7 @@ DRIVE_DUELS = 3.0  # placeholder: on-ball duels in one drive, for its odds
 CLOSEOUT_GAP = 6.0  # feet: a non-handler drives only past a defender this far off him
 READ_TEMP = 0.1  # placeholder: softmax temperature in expected points, an average reader
 READ_K = 1.0  # awareness sharpens the read: temperature / tilt(awareness, READ_K)
+DECIDE_TIME = 0.3  # placeholder seconds: choosing what to do, on top of noticing (`Reader`)
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
 NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
 HURRY_SECONDS = 3.0  # shot clock: with this little left the handler gets up what he has
@@ -119,9 +120,11 @@ PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
-                every: int = DECISION_EVERY, moment: bool = False) -> list[Command]:
-    """The on-ball play for `team`. The holder decides on the cadence (`every`), or at once
-    on a `moment` (`Reader`), when he may also hold to survey."""
+                every: int = DECISION_EVERY, moment: bool = False,
+                since: int | None = None) -> list[Command]:
+    """The on-ball play for `team`. The holder decides on the cadence (`every` ticks; given
+    `since`, the tick he caught it, counted from the catch and never on it), or at once on
+    a `moment` (`Reader`), when he may also hold to survey."""
     if state.offense is not team:
         return []
     if isinstance(state.ball, BallOut):
@@ -138,7 +141,10 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     if _hurried(state) and in_frontcourt(state, holder):
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = state.ball.picked_up or trap_pair(state) is not None
-    if not moment and state.tick % (NUMBERS_EVERY if pressed else every) != 0:
+    if not moment and state.tick == since:
+        return []  # nobody acts on the catch itself: the Reader fires after his reaction
+    held = state.tick - (since or 0)
+    if not moment and (state.tick % NUMBERS_EVERY if pressed else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     if not pressed:
         options = holder_options(state, holder, rng, surveying=moment)
@@ -237,10 +243,22 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
 def choose(values: dict[Command | None, float], awareness: float,
            rng: random.Random) -> Command | None:
     """One option by softmax on its value: temperature READ_TEMP for an average reader,
-    cooler (sharper) the more aware he is. Holding if there is nothing else."""
+    cooler (sharper) the more aware he is. Holding if there is nothing else. He picks a
+    kind first (hold, shoot, drive, or pass at its best receiver), then, passing, whom to:
+    four teammates are one choice to pass, not four votes against holding."""
     if not values:
         return None
     temp = READ_TEMP / tilt(awareness, READ_K)
+    passes = {o: v for o, v in values.items() if isinstance(o, Pass)}
+    kinds = {o: v for o, v in values.items() if not isinstance(o, Pass)}
+    if passes:
+        best = max(passes, key=passes.__getitem__)
+        kinds[best] = passes[best]
+    choice = _softmax(kinds, temp, rng)
+    return _softmax(passes, temp, rng) if isinstance(choice, Pass) else choice
+
+
+def _softmax(values: dict, temp: float, rng: random.Random):
     top = max(values.values())
     options = list(values)
     weights = [math.exp((values[o] - top) / temp) for o in options]
@@ -1086,12 +1104,14 @@ class Reader:
     sees the screen. A moment: the ball has a new holder (the catch, the board), the
     holder has beaten his man (help is needed), or a teammate has come open, his nearest
     defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut). He acts on
-    it after his reaction time (`help.reaction_ticks`, the defenders' rule)."""
+    it after his reaction time (`help.reaction_ticks`, the defenders' rule) plus
+    DECIDE_TIME: a computer holder reads no faster than the human playing him."""
 
     holder: str | None = None
     helping: Helping | None = None
     open_men: frozenset[str] = frozenset()
     seen: int | None = None  # tick of the change not yet acted on
+    caught: int | None = None  # tick the holder caught it
 
     def moment(self, state: GameState) -> bool:
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
@@ -1107,10 +1127,12 @@ class Reader:
             log.debug("tick %d change: caught=%s beaten=%s opened=%s",
                       state.tick, caught, beaten, opened)
             self.seen = state.tick if caught or self.seen is None else self.seen
+        if caught:
+            self.caught = state.tick
         if holder is None:
             self.seen = None
         if self.seen is None or state.tick - self.seen < reaction_ticks(
-                state.player(holder), TICK_HZ):
+                state.player(holder), TICK_HZ) + round(DECIDE_TIME * TICK_HZ):
             return False
         self.seen = None
         return True
@@ -1139,5 +1161,6 @@ class Computer:
         self.scout.watch(state)
         return (self.defense.call(state, rng) + self.style.call(state, rng)
                 + self.offense.call(state, rng)
-                + run_offense(state, rng, self.team, moment=self.reader.moment(state))
+                + run_offense(state, rng, self.team, moment=self.reader.moment(state),
+                              since=self.reader.caught)
                 + off_ball(state, self.team))

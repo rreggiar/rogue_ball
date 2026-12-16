@@ -468,6 +468,20 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - AI4 coverage xP per trip: drop 1.111, hedge 1.103, switch 1.087, blitz 1.108.
 - **Still open:** a defender the ball passes drops his man and sprints to the rim (the get-back rule), and his man may stay open until a free defender, or the end of transition, picks him up. This is part of the AI5 follow-up and mechanics tuning, not this fix.
 
+**Computer passing tempo (feature/catch-and-survey, 2026-12-16).** User: the computer's offense passes a gimmicky amount.
+- **Measured** (`tempo.py`): the computer released 77–81% of catches in under 1 s, with a median hold of 0.35 s (its reaction time); the user's median hold is 1.5–2.6 s. Computer vs computer: 3.64 passes in 7.9 s per trip, about twice the NBA rate (roughly 3 per 14 s, from memory). Shot mix near league norms: rim 0.37, threes 0.39.
+- **Causes:**
+  - `choose` took a softmax over every option, so four pass options outvoted holding.
+  - The decision cadence ran on the global clock (`tick % 30`), forcing a non-handler to move the ball 0–1.5 s after a hold.
+  - Nothing kept the computer from reading at the sharpest defender's reaction speed.
+- **Fix:**
+  - `choose` picks a kind (hold, shoot, drive, pass at its best receiver), then the receiver.
+  - The cadence counts from the catch, and nobody acts on the catch tick (`run_offense(since=)`, from `Reader.caught`).
+  - User's request: `DECIDE_TIME` 0.3 s (placeholder) on top of noticing, so the sharpest computer reader acts no sooner than 0.4 s, about a person's choice reaction.
+- **Spec change:** the blitz game test was pooled over seeds 3–8 (≥1 trap a game on average). Seed 3 alone fell to 0 traps; over 36 seeds the branch has 57 traps against main's 59.
+- **After:** 3.35 passes per trip (was 3.64); median hold 0.70 s, upper quartile 1.55 s (was 0.35 / 0.95); 62% of catches released in under 1 s (was 76%); 9.0 s per trip; xP per trip 1.112 (was 1.145).
+- **Why most catches still move on** (`moment_why.py`): on 63% of catch reads the best pass is priced over holding (1.06 against 0.96), with the receiver's nearest defender a median 6.3 ft off. The look is priced with defenders where they stand, not after closing out during the flight. That is the over-pricing AI4 found (1.2–1.4 priced, 1.16 realized). Next: price the closeout.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.

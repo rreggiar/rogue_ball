@@ -1102,6 +1102,27 @@ def test_a_sharp_reader_takes_the_better_option_more_often():
     assert 0.5 < share[0.2] < share[0.5] < share[0.8]
 
 
+def test_many_receivers_are_one_choice_to_pass_not_votes_against_holding():
+    """Holding worth a little more than each of four passes: he holds more often than not
+    (a softmax over every option alone passed ~70% of the time, the hot potato)."""
+    from rogue_ball.sim.autopilot import choose
+
+    values = {None: 1.0, **{Pass("home-1", f"home-{i}"): 0.95 for i in range(2, 6)}}
+    held = sum(choose(values, 0.5, random.Random(s)) is None for s in range(1000)) / 1000
+    assert held > 0.55
+
+
+def test_even_the_sharpest_computer_reader_is_no_quicker_than_a_human():
+    """Noticing plus deciding: the most aware holder acts on the catch no sooner than
+    0.4 s, about a person's choice reaction."""
+    from rogue_ball.sim.autopilot import Reader
+
+    state = _player_profile(five_out_vs_man(), "home-1", awareness=1.0)
+    reader = Reader()
+    fired = next(t for t in range(40) if reader.moment(replace(state, tick=t)))
+    assert fired >= 0.4 * TICK_HZ
+
+
 def test_the_reader_acts_on_the_catch_after_his_reaction_time():
     """The catch is a moment, acted on once his reaction time has passed: sooner for an
     aware holder."""

@@ -154,12 +154,9 @@ def test_with_his_dribble_picked_up_a_trapped_handler_can_only_be_stripped():
     assert set(seen) == {"strip", "contained"}
 
 
-def test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game():
-    """Home runs high pick and roll at away's man blitz for six minutes: the traps come
-    (on ~13% of them: the handler often passes before the screen), and the possessions
-    keep ending. The tag behind a trap is tested on its own above."""
+def _blitzed_game(seed: int) -> tuple[Counter, int]:
     book = load_playbook()
-    rng, state = random.Random(3), five_out_vs_man()
+    rng, state = random.Random(seed), five_out_vs_man()
     state = replace(state, calls=state.calls.set_coverage(Team.AWAY, Coverage.BLITZ))
     pnr = OffensiveCoach(Team.HOME, play_rate=1.0,
                          playbook={"high pick and roll": book["high pick and roll"]})
@@ -171,8 +168,17 @@ def test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game():
         result = step(state, home.commands(state, rng) + away.commands(state, rng), rng)
         seen.update(e.kind for e in result.events)
         state = result.state
-    assert seen["Trapped"] >= 1
-    assert state.possession > 20
+    return seen, state.possession
+
+
+def test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game():
+    """Home runs high pick and roll at away's man blitz for six minutes, six games: the
+    traps come (about 1.6 a game: the handler often passes before the screen), and the
+    possessions keep ending. The tag behind a trap is tested on its own above."""
+    with ProcessPoolExecutor() as pool:
+        games = list(pool.map(_blitzed_game, range(3, 9)))
+    assert sum(seen["Trapped"] for seen, _ in games) >= len(games)
+    assert all(possessions > 20 for _, possessions in games)
 
 
 def double_on(slot=1):
