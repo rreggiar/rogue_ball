@@ -64,6 +64,7 @@ src/rogue_ball/
     draw.py       pygame drawing: court, raised hoops, sprites, facing wedge, ball + shadow; depth-sorted
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
+  intent.py       debug callouts: each player's current intent in a word, the coach-calls panel (pure)
   play_search.py  `/` play search: type to narrow, digits name screeners (pure)
   alignment_search.py `a` alignment search: type to narrow, enter sets it (pure)
   playbyplay.py   event → one play-by-play line (pure)
@@ -948,3 +949,10 @@ containment effect was a flat rule. The user's rules:
   - **Bug 2**: once in front, the helper was the ball's defender for 4 ticks, all between duel ticks (`tick % DUEL_TICKS`), so he never dueled and the driver detoured around him. **Fix**: a defender new to the ball (`Player.dueled_by`, the handler's last duel opponent) duels when he meets it; the same defender then waits for the schedule. The call still sets the rate of repeat duels.
   - **Measured**, computer vs computer (`spain/probe.py`, 32 × 12 min), Spain against man: drop 1.166 → 1.075, hedge 1.170 → 1.126, switch 1.184 → 1.156. The user's pattern under drop: xP 1.287 → 1.217.
   - **Open (user decision)**: under hedge against one four high, nobody is deep on the ball side. The weak-side big cannot reach the path HELP_LEAD before the driver, so no help comes. Should a helper who can only arrive late still rotate to contest at the rim?
+- **2026-12-15 — debug callouts and the opposing coach panel (`feature/debug-callouts`).**
+  - **Ask**: PnR is still too effective and the AI doesn't adjust. The user wants to see what each player is trying to do, and the opposing coach's calls.
+  - **Added**: `intent.py`. `intent(state, player)` names the sim's own decision, the first that applies:
+    - defense: caught / beaten / help / rotate N / on ball / contain / zone / back / drop / hedge / show / on roll / guard N;
+    - offense: contained / drive / ball / roll / screen N / set / space.
+  - `coach_lines` lists the opponent's scheme, coverage, pressure, help, break, alignment, pace, glass and running play. It is drawn under the score.
+  - Callouts are drawn under each slot label; backtick toggles them (`ToggleCallouts`, rebindable). The hint line gains "` callouts". **Spec change**: `test_hint_line_follows_the_keymap` now expects that part. `d` stays unbound, per the old drive key test.
