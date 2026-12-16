@@ -1654,3 +1654,7 @@ ball position, state and player; each player's position, target and assignment. 
     - **Crowded inside shots stay good.** Rim/short FG is .65 with 2 defenders within 6 ft and .57 with 3+ (xP 1.28 / 1.15, above the 1.22 continuation), so the computer still rightly takes them (shooting.py).
     - **The user's open looks** (median contest 13 ft) point at the computer's defense, not its offense.
     - **GOOD_LOOK 1.1 is stale.** 77% of the computer's shots now clear it (46% on main), so damage reads fire more. Re-basing it to ~1.36 (OWN_PAR + 0.12) breaks seven defensive-coach tests, so I left it for the defense work.
+
+#### Spec changes on merging the offense refit
+- `test_cli::test_game_mixes_defensive_schemes`: seeds (3, 4) → (0, 1). The coaches go zone in 27 of 32 ten-minute games after the refit (26 of 32 before); seeds 3 and 4 are among the five that don't.
+- `_scouted_game`: at least 12 home trips in six minutes, down from 15. Possessions run about 11.1 s instead of 9.3 s, so six minutes now gives about 14.
