@@ -18,6 +18,7 @@ from rogue_ball.sim.events import (
     Event,
     FiveSeconds,
     GlassSet,
+    HandlersSet,
     Helped,
     HelpSet,
     Inbounded,
@@ -116,6 +117,8 @@ def describe(event: Event) -> str | None:
             text = f"{event.team} offense: {event.pace} the ball up"
         case AlignmentSet():
             text = f"{event.team} offense: {event.name}"
+        case HandlersSet():
+            text = f"{event.team} handlers: {event.primary}, then {event.secondary}"
         case InbounderSet():
             slot = "nearest the rim" if event.slot is None else str(event.slot)
             text = f"{event.team} inbounder: {slot}"

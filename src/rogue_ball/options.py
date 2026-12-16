@@ -44,6 +44,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetDouble,
     SetGlass,
+    SetHandlers,
     SetHelp,
     SetInbounder,
     SetPace,
@@ -131,7 +132,7 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
         (PullOut(), "pull back"),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
-    outlet = outlet_man(user_team) if wants_outlet(state) else None
+    outlet = outlet_man(state, user_team) if wants_outlet(state) else None
     choices += [_pass_choice(state, holder.id, m.id, "outlet" if m.id == outlet else "pass")
                 for m in mates]
     options = _keyed(keymap, choices)
@@ -266,6 +267,8 @@ def command_label(cmd: Command) -> str:
             return f"double: {'none' if cmd.slot is None else cmd.slot}"
         case SetHelp():
             return f"help: {cmd.help}"
+        case SetHandlers():
+            return f"handlers: {cmd.primary}, {cmd.secondary}"
         case SetInbounder():
             return f"inbounder: {'default' if cmd.slot is None else cmd.slot}"
         case CallPlay():

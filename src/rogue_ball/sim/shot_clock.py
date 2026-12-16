@@ -17,6 +17,7 @@ import math
 from dataclasses import replace
 
 from rogue_ball.sim.events import Event, PossessionStarted, ShotClockViolation
+from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallLoose, BallShot, GameState
@@ -56,10 +57,10 @@ def violation(state: GameState) -> tuple[GameState, list[Event]]:
     rim, offense = state.basket, state.offense.opponent
     called = ShotClockViolation(state.tick, str(state.offense), holder.id)
     inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(holder.position))
-    receiver = f"{offense}-{1 if not inbounder.id.endswith('-1') else 2}"
+    to = receiver_for(state, offense, inbounder.id)
     side = 1.0 if holder.position.y >= rim.y else -1.0
     state = change_possession(state, offense, inbounder.id)
     ball = BallDead(holder.position, holder.position, state.tick, state.tick + 1, inbounder.id,
-                    receiver, inbound_spot(rim, side))
+                    to, inbound_spot(rim, side))
     state = replace(state, ball=ball, shot_clock_ends=None)
     return state, [called, PossessionStarted(state.tick, str(offense), state.possession)]

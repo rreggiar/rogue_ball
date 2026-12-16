@@ -6,7 +6,7 @@ ball's side, near the sideline, at the end where the ball is. Once he has the ba
 ball is over half court, he heads for his alignment spot. If the 1 rebounds, he brings it
 up himself. The outlet pass is the holder's decision (a `Pass` like any other).
 
-The outlet man is the 1 for now; it will be tunable and assignable by player aptitude.
+The outlet man is the team's primary handler (sim/handlers.py), the 1 by default.
 
 Pace. A team's standing call (`SetPace`), push or pull. Pull brings the ball up into the
 alignment at the normal pace. Push: the new offense sprints (`PUSH_SPRINT` times its
@@ -27,6 +27,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetPace
 from rogue_ball.sim.events import PaceSet
+from rogue_ball.sim.handlers import primary
 from rogue_ball.sim.possession import in_frontcourt, spot_for
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.setup import BASKETS, spot_from_rim
@@ -45,8 +46,9 @@ def sprint_multiple(player: Player) -> float:
     return 1.0 + (PUSH_SPRINT - 1.0) * tilt(player.profile.motor, SPRINT_MOTOR_K)
 
 
-def outlet_man(team: Team) -> str:
-    return f"{team}-1"
+def outlet_man(state: GameState, team: Team) -> str:
+    """`team`'s outlet man: its primary handler (sim/handlers.py)."""
+    return primary(state, team)
 
 
 def outlet_spot(state: GameState, side_y: float) -> Point:
@@ -66,7 +68,7 @@ def wants_outlet(state: GameState) -> bool:
     if not (state.transition and isinstance(ball, BallHeld)):
         return False
     holder = state.player(ball.holder)
-    return holder.id != outlet_man(state.offense) and not in_frontcourt(state, holder)
+    return holder.id != outlet_man(state, state.offense) and not in_frontcourt(state, holder)
 
 
 def outlet_targets(state: GameState) -> GameState:
@@ -74,7 +76,7 @@ def outlet_targets(state: GameState) -> GameState:
     there for it) on to his alignment spot. A running play leaves him alone."""
     if state.play is not None:
         return state
-    man = state.player(outlet_man(state.offense))
+    man = state.player(outlet_man(state, state.offense))
     if wants_outlet(state):
         target = outlet_spot(state, state.player(state.ball.holder).position.y)
     elif man.target in (outlet_spot(state, 0.0), outlet_spot(state, court.WIDTH)):

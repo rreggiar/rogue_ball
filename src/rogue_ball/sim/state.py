@@ -254,6 +254,25 @@ class PaceCalls:
         return replace(self, **{str(team): pace})
 
 
+DEFAULT_HANDLERS = (1, 2)
+
+
+@dataclass(frozen=True)
+class HandlerCalls:
+    """Each team's ball handlers by slot: (primary, secondary). The primary is the outlet
+    man and receives the throw-in; the secondary receives it when the primary takes it out.
+    Lasts until changed (`SetHandlers`)."""
+
+    home: tuple[int, int] = DEFAULT_HANDLERS
+    away: tuple[int, int] = DEFAULT_HANDLERS
+
+    def __getitem__(self, team: Team) -> tuple[int, int]:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, slots: tuple[int, int]) -> "HandlerCalls":
+        return replace(self, **{str(team): slots})
+
+
 @dataclass(frozen=True)
 class InboundCalls:
     """Who throws the ball in after the other team scores: a slot (1-5) per team, or None
@@ -394,6 +413,7 @@ class GameState:
     calls: DefenseCalls = DefenseCalls()
     glass: GlassCalls = GlassCalls()
     inbound: InboundCalls = InboundCalls()
+    handlers: HandlerCalls = HandlerCalls()
     alignment: AlignmentCalls = AlignmentCalls()
     pace: PaceCalls = PaceCalls()
     play: RunningPlay | None = None

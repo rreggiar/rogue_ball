@@ -218,7 +218,7 @@ def press_break(state: GameState) -> GameState:
     on_ball = min(defenders, key=lambda d: d.position.distance_to(holder.position))
     targets = {on_ball.id: _toward(holder.position, state.basket, PRESS_GAP)}
     if wants_outlet(state):
-        man = state.player(outlet_man(state.offense))
+        man = state.player(outlet_man(state, state.offense))
         rest = [d for d in defenders if d.id != on_ball.id]
         denier = min(rest, key=lambda d: d.position.distance_to(man.position))
         targets[denier.id] = _toward(man.position, holder.position, DENY_GAP)

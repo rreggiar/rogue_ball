@@ -129,6 +129,16 @@ class SetInbounder(Command):
 
 
 @dataclass(frozen=True)
+class SetHandlers(Command):
+    """A team's ball handlers by slot, primary then secondary (two different slots 1-5);
+    lasts until changed."""
+
+    team: Team
+    primary: int
+    secondary: int
+
+
+@dataclass(frozen=True)
 class CallPlay(Command):
     """The offense starts a play; it replaces any play in progress. Passing, shooting
     and driving stay available throughout. `screeners` (player ids) fill the play's

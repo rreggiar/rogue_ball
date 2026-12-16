@@ -94,4 +94,5 @@ def coach_lines(state: GameState, team: Team) -> list[str]:
             f"break    {calls.break_defense(team)}",
             f"offense  {state.alignment[team]}  {state.pace[team]}",
             f"glass    {state.glass[team]}",
+            "handlers {}, {}".format(*state.handlers[team]),
             f"play     {running}"]

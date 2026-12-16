@@ -271,6 +271,13 @@ class InbounderSet(Event):
 
 
 @dataclass(frozen=True)
+class HandlersSet(Event):
+    team: str
+    primary: int
+    secondary: int
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str

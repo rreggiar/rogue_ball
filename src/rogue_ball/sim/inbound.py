@@ -2,8 +2,8 @@
 
 On a make the ball is dead (BallDead): it falls through the net to the floor under the rim.
 Each team chooses its inbounder by slot (`SetInbounder`); by default it is the player
-nearest the rim other than the point guard, and the point guard receives (the 2 if the 1
-inbounds). The inbounder takes the ball as soon as it is in reach, out of the net if he is
+nearest the rim other than the primary handler, and the primary handler receives (the
+secondary if the primary inbounds; sim/handlers.py). The inbounder takes the ball as soon as it is in reach, out of the net if he is
 under it (BallOut), and steps out behind the baseline beside the lane while the receiver
 comes back toward the ball to meet it. Once he is out he can throw it in to any teammate (a
 `Pass`: the throw-in is a pass, and a defender may read it). The sim never throws it for
@@ -15,7 +15,8 @@ defense uses the time to get back (sim/transition.py).
 
 The five-second count runs from the moment he has the ball (BallOut). At COUNT_SECONDS
 without a throw it is a turnover (FiveSeconds): the other team takes it out at the same
-spot, by its player nearest it, to its 1 (the 2 if the 1 takes it out).
+spot, by its player nearest it, to its primary handler (the secondary if the primary takes
+it out).
 """
 
 import math
@@ -32,6 +33,7 @@ from rogue_ball.sim.events import (
     InbounderSet,
     PossessionStarted,
 )
+from rogue_ball.sim.handlers import primary, receiver_for
 from rogue_ball.sim.lanes import jump_lane, lane_risk
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.possession import change_possession, spot_for
@@ -85,14 +87,16 @@ def apply_inbound_call(state: GameState, cmd: SetInbounder) -> tuple[GameState, 
 
 def _inbound_pair(state: GameState, offense: Team, rim: Point) -> tuple[Player, Player]:
     """(inbounder, receiver): the team's chosen slot, else the player nearest the rim
-    other than the point guard; the point guard receives (the 2 if the 1 inbounds)."""
+    other than the primary handler; the primary receives (the secondary if the primary
+    inbounds)."""
     slot = state.inbound[offense]
     if slot is None:
-        receiver = state.player(f"{offense}-1")
-        inbounder = min((p for p in state.team(offense) if p.id != receiver.id),
+        first = primary(state, offense)
+        inbounder = min((p for p in state.team(offense) if p.id != first),
                         key=lambda p: p.position.distance_to(rim))
-        return inbounder, receiver
-    return state.player(f"{offense}-{slot}"), state.player(f"{offense}-{1 if slot != 1 else 2}")
+    else:
+        inbounder = state.player(f"{offense}-{slot}")
+    return inbounder, state.player(receiver_for(state, offense, inbounder.id))
 
 
 def dead_ball(state: GameState, tick_hz: int) -> GameState:
@@ -151,10 +155,10 @@ def five_seconds(state: GameState) -> tuple[GameState, list[Event]]:
     ball = state.ball
     offense = state.offense.opponent
     inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(ball.spot))
-    receiver = f"{offense}-{1 if not inbounder.id.endswith('-1') else 2}"
+    to = receiver_for(state, offense, inbounder.id)
     violation = FiveSeconds(state.tick, ball.inbounder)
     state = change_possession(state, offense, inbounder.id)
-    state = replace(state, ball=BallOut(inbounder.id, receiver, ball.spot, state.tick))
+    state = replace(state, ball=BallOut(inbounder.id, to, ball.spot, state.tick))
     return state, [violation, PossessionStarted(state.tick, str(offense), state.possession)]
 
 

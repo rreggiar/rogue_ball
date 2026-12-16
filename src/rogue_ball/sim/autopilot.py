@@ -223,7 +223,7 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
     """The outlet pass, if it is on and the 1 is there for it with a clean lane."""
     if not wants_outlet(state):
         return None
-    one = state.player(outlet_man(state.offense))
+    one = state.player(outlet_man(state, state.offense))
     spot = outlet_spot(state, state.player(holder).position.y)
     if one.position.distance_to(spot) > OUTLET_READY:
         return None
@@ -584,9 +584,9 @@ def press_matchup(state: GameState, team: Team) -> tuple[Player, Player]:
     itself does (`transition.press_break`)."""
     other = team.opponent
     if wants_outlet(state):
-        handler = outlet_man(other)
+        handler = outlet_man(state, other)
     else:
-        handler = ball_man(state) or outlet_man(other)
+        handler = ball_man(state) or outlet_man(state, other)
     man = state.player(handler)
     picker = min(state.team(team), key=lambda d: d.position.distance_to(man.position))
     return picker, man
