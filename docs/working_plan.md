@@ -428,6 +428,24 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - Not built: overplay/denial cuts, cut-through to fill a spot a drive empties, and drift after help.
 - **Spec change:** `test_a_doubled_man_is_trapped_through_a_game` is now pooled over six seeds (3–8) at the original bar of 5 traps per game. Three seeds drew 14 against a bar of 15; 12 seeds average 9.1.
 
+**AI4 measured: the shot mix does not move toward each coverage's soft spot. The cause is a defensive mechanic, not the reads (2026-12-16).**
+- **Built:** `catch_spot`. A pass is priced at the spot where the receiver will catch it: along his run at his speed for the ball's flight. Before, it was priced where he stood. That was the only read gap the trace found.
+- **Bug fixed on its way** (`bug/blitz-in-transition`): a blitz could start in transition. `get_back` then took the trapper's man away and `trap.steer` raised `KeyError(None)` in 6 of 16 games with the blitz pinned. The blitz now waits for the half court, as the double does.
+- **Measured** (`ai4_measure.py`, 24 games per coverage, home runs the high pick and roll every trip, away pinned in man):
+
+| coverage | xP/trip | handler shots | pull-ups | roller shots | other |
+|---|---|---|---|---|---|
+| drop | 1.086 | 0.39 | 0.21 | 0.14 | 0.46 |
+| hedge | 1.120 | 0.39 | 0.22 | 0.13 | 0.48 |
+| switch | 1.084 | 0.42 | 0.23 | 0.14 | 0.44 |
+| blitz | 1.068 | 0.38 | 0.20 | 0.13 | 0.48 |
+
+- **Why the mix does not move** (`ai4_geom.py`, a scripted pick and roll): under every coverage, for the whole action, the best pass is worth 1.29. That is an open corner three (0.43 × 3). Some spot-up man is priced wide open, so he beats every pick-and-roll read.
+- **The price is real** (`pass_price.py`, 24 games): passes priced at 1.2–1.4 become 1.16 catch-and-shoot looks, with the nearest defender 8.9 ft away at release. The read is calibrated; shooters really are left open. This is the AI2 watch item (catch-and-shoot 74%, pace 7.9 s) and belongs to mechanics tuning: off-ball help depth and closeouts.
+- **Where the coverages do show:** in drive value. Against the switch it sits at 1.47 for the whole action (the mismatch); against the hedge it peaks at 1.62; against drop and blitz it stays near 1.1–1.2. The pass to the roller stays about 0.85 under every coverage: the roll starts about 20 ticks after the screen is set and is still out of range when the action resolves.
+- **AI baseline after AI3 + AI4** (32 games, `ai2_measure.py`): xP per trip 1.120 → 1.178, 7.9 s per trip, 3.68 passes, 0.061 steals, 0.68 cuts per trip.
+- **Not built, on purpose:** no coverage-specific reads. Once mechanics tuning makes closeouts real, re-run `ai4_measure.py`; the soft spots should then come through the same value reads.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
