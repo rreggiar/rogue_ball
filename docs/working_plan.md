@@ -511,6 +511,32 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
   - The offense's counter (back-cut a denier) is not built.
   - The computer coach does not call a deny yet.
 
+### Order from here (user's direction, 2026-12-16): realistic defense through the existing calls
+
+The deny follow-ups wait. **No new schemes:** the existing calls (man/zone, pack/normal/press, stay home/normal/load, coverages) are the instruments used to tune the mechanics until their outcomes look like basketball.
+
+**Baseline** (`scripts/open_looks.py`, computer vs computer, sampled rosters, 24 × 12 min per call, both teams pinned to it):
+- Half-court eFG .596–.610 under every call. FG at the rim (< 4 ft) .72–.74; 4–14 ft .53–.63; mid .41–.52; threes .32–.36.
+- Shots are *not* too open. Wide open (≥ 6 ft) is .15–.21. On threes the nearest defender is a median 2.8–4.0 ft away (the NBA mean was 6.1 ft in 2014). AI4's "open corner three at 1.29" is the price of a pass in a scripted pick and roll, not what games produce.
+- Help almost never fires: 0.01–0.05 helps per trip against 1.2 drives and 0.83 beaten defenders per trip. A drive is "loose" (beaten, nobody in front) for about 0.16 s per trip, which is under the 0.3 s reaction time. A sagging defender in the paint steps out of the path by design (`help.py` docstring). So the help call barely moves anything.
+- Strips: 0.095 per trip, 64% in transition. Strips are rolled per duel. A duel comes every 0.5 s, plus an off-schedule duel each time a different defender meets the ball (2.1 per trip, 42% of all duels). The hazard is 0.06–0.11 strips per guarded second. The computer is guarded about 1.4 s per trip. A user who probes or brings it up for 5 s is stripped 30–40% of the time. User: "I'm always getting stripped now."
+- 8.2–8.9 s per trip; transition is 2–3% of shots.
+
+**User's decisions (2026-12-16):**
+- Help should already be in position (approved).
+- Targets: zone FG near the NBA (restricted area ~.65, paint outside it ~.44, mid ~.40, threes ~.36).
+- *Open* shots at the rim stay very accurate. Rim efficiency must come down through defensive mechanisms, not a lower make rate: fix pickups, add blocks, add verticality.
+- The defense looks "squirrely" and is rarely set.
+
+| step | what | test / evidence |
+|---|---|---|
+| D0 | **Strips as a hazard per guarded second** (`bug/strip-rate`). The strip odds in a duel scale with the time since the last duel, so an off-schedule duel adds no strip exposure. The base rate is set per second (placeholder ≈ 0.007 / s, from NBA live-ball steals of about 0.04 per trip over about 6 guarded seconds). | strips per guarded second fall to about the target; a meeting defender adds no extra strip odds; profile tests still order the same |
+| D1 | **Squirrely defense.** Measure first: target churn per defender per second, how often the ball's defender changes, readiness at release. Then fix what the measures find. | readiness at release and ball-defender changes per trip, before → after |
+| D2 | **Help in position.** Defenders at the help line step into the driver's path when the drive starts, not only once he is past his man. Pressure sets how deep they sit; the help call sets how readily they step over. | helps per trip rise and differ by call (stay home < normal < load); rim share and rim FG fall; kick-out threes come more open |
+| D3 | **Rim defense:** blocks and verticality (a set defender between the shooter and the rim, by height, reach and timing), and a pickup near the rim that costs something. Open rim shots keep their rate. | open rim FG unchanged; contested rim FG falls toward the targets; blocks per trip in a real range |
+| D4 | **Calibrate the make rates by distance** to the targets, after D2–D3. | zone FG within the target bands |
+| D5 | Pace and transition share. | seconds per trip toward 14; transition share up |
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
