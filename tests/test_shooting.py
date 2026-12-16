@@ -303,3 +303,20 @@ def test_a_second_defender_at_the_rim_lowers_the_odds_further():
     two = {**one, "away-5": (5, Point(rim.x + 4.0, rim.y + 3.0))}
     assert shot_odds(_contested_at(5.0, two), "home-1").probability < \
         shot_odds(_contested_at(5.0, one), "home-1").probability
+
+
+def test_a_crowded_paint_costs_a_two_even_from_beyond_the_contest():
+    """Bodies in the paint: a second defender between the shot and the rim alters it even
+    out of contest range (he walls off the finish), one trailing behind does not, and a
+    three over the top is not crowded at all."""
+    rim = court.LEFT_RIM
+    one = {"away-1": (1, Point(rim.x + 3.0, rim.y))}  # 2 ft in front of a 5-ft shot
+    wall = {**one, "away-5": (5, Point(rim.x + 1.0, rim.y + 5.5))}  # 6.8 ft, toward the rim
+    trail = {**one, "away-5": (5, Point(rim.x + 11.8, rim.y))}  # 6.8 ft, behind him
+    alone = shot_odds(_contested_at(5.0, one), "home-1").probability
+    assert shot_odds(_contested_at(5.0, wall), "home-1").probability < 0.9 * alone
+    assert shot_odds(_contested_at(5.0, trail), "home-1").probability == pytest.approx(alone)
+    deep = {"away-1": (1, Point(rim.x + 22.0, rim.y)), "away-5": (5, Point(rim.x + 15.0, rim.y))}
+    farther = {"away-1": (1, Point(rim.x + 22.0, rim.y))}
+    assert shot_odds(_contested_at(24.0, deep), "home-1").probability == \
+        pytest.approx(shot_odds(_contested_at(24.0, farther), "home-1").probability)

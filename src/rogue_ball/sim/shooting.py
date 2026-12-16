@@ -24,6 +24,12 @@ closeout out of control bothers less. Every defender within OPEN_AT of it alters
 shot, so a second man at the rim (the low man, the drop big) costs it more than one does;
 the event reports the nearest.
 
+Traffic. A two inside SHORT_WITHIN has to be finished through the bodies in the paint:
+every defender within CROWD_AT of the shooter and not trailing him (in front or beside,
+between him and the rim) walls off the finish, beyond his contest. The first is the man on
+him; each one after costs TRAFFIC_FACTOR, so a crowded paint is a poor shot and the kick
+out the better one. A three goes up over the top and is not crowded.
+
 Blocks. At the release of a two, every defender within BLOCK_REACH feet of the shooter
 may block it: likelier the closer he is, the more his jump reach (standing reach plus
 vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
@@ -83,6 +89,8 @@ OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
 UNSET_STRETCH = 1.0  # a defender not set at all contests as if (1 + this) times as far
+CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
+TRAFFIC_FACTOR = 0.7  # multiplier per body in the paint after the first
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 BLOCK_REACH = 4.0  # feet from the shooter: farther than this, no block. Placeholders:
@@ -135,6 +143,14 @@ def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> flo
         * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter)))
 
 
+def crowd(state: GameState, shooter: Player) -> int:
+    """Defenders within CROWD_AT of the shooter and not trailing him: in front or beside."""
+    to_rim = shooter.position.angle_to(state.basket)
+    return sum(1 for d in state.team(shooter.team.opponent)
+               if 0.0 < d.position.distance_to(shooter.position) <= CROWD_AT
+               and math.cos(shooter.position.angle_to(d.position) - to_rim) >= 0.0)
+
+
 def skill_factor(profile: Profile, zone: str, distance: float) -> float:
     """The shooter's odds multiplier for the zone; see the module docstring."""
     finishing = tilt(profile.finishing, FINISHING_K)
@@ -167,12 +183,15 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
         max(0.0, 1 - (1 - CONTESTED_FACTOR) * (1 - min(c / OPEN_AT, 1.0)) * poise)
         for c in contests)
 
+    traffic = 1.0 if three or distance >= SHORT_WITHIN else \
+        TRAFFIC_FACTOR ** max(0, crowd(state, shooter) - 1)
+
     off = abs(wrap_angle(shooter.heading - shooter.position.angle_to(state.basket)))
     over = max(0.0, off - SQUARE_WITHIN) / (math.pi - SQUARE_WITHIN)
     facing_factor = 1.0 - (1.0 - BACKWARDS_FACTOR) * over
 
     cap = DUNK_RATE if dunk else MAX_RATE
-    p = min(cap, max(MIN_RATE, rate * contest_factor * facing_factor))
+    p = min(cap, max(MIN_RATE, rate * contest_factor * traffic * facing_factor))
     block = block_odds(state, shooter_id)
     return ShotOdds(zone, distance, three, contest, off, p * (1.0 - block), dunk, block)
 
