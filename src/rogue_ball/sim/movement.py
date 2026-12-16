@@ -117,7 +117,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen (or beaten on the ball), or a handler who has picked up his
     dribble, does not move; a pushing offense and
-    a defense getting back sprint, as does any defender behind the ball in transition
+    a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a contained handler gains ground
     toward the rim only as fast as his defender gives it (`hold_ground`, `onball`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),

@@ -356,3 +356,25 @@ def test_motor_decides_how_hard_a_team_sprints_back():
     average = _ticks_until_all_back(breaking(BreakDefense.GET_BACK))
     hustle = _ticks_until_all_back(with_motor(breaking(BreakDefense.GET_BACK), 1.0))
     assert hustle < average < lazy
+
+
+def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
+    """A wing running his lane ahead of the ball: his defender is back of the ball but
+    losing the race to his man, so he sprints; one goal side of both does not."""
+    from rogue_ball.sim.transition import running_back
+
+    state = run(breaking(BreakDefense.NORMAL), 20)
+    rim, ball = state.basket, ball_position(state)
+    d = next(p for p in state.team(Team.HOME) if p.assignment)
+    toward = 1.0 if rim.x > ball.x else -1.0
+    out = abs(ball.x - rim.x)
+
+    def placed(defender_out, man_out):
+        at = {d.id: court.Point(rim.x - toward * defender_out, rim.y),
+              d.assignment: court.Point(rim.x - toward * man_out, rim.y + 6.0)}
+        return replace(state, players=tuple(replace(p, position=at[p.id]) if p.id in at else p
+                                            for p in state.players))
+
+    behind, ahead = placed(out - 5.0, out - 15.0), placed(out - 15.0, out - 5.0)
+    assert running_back(behind, behind.player(d.id))  # back of the ball, behind his man
+    assert not running_back(ahead, ahead.player(d.id))  # goal side of both
