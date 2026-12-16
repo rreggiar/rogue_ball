@@ -22,7 +22,9 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - incidence: every DUEL_TICKS, or PRESS_DUEL_TICKS while a full-court press is on the ball
   in the offense's backcourt; a defender with more motor attacks the ball more often. A
   defender new to the ball (one the handler has not just dueled, such as help arriving in
-  front of a drive) duels when he meets it, off the schedule.
+  front of a drive) duels when he meets it, off the schedule. That meeting can beat,
+  contain or pick him up, but not strip him: strip exposure is time on the ball, carried
+  by the scheduled duels, so defenders trading the ball don't multiply the strips.
 - strip odds: the defender's hands and length against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more.
 - pickup odds: on-ball defense against the handler's handle; a composed handler keeps
@@ -238,9 +240,12 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     every = duel_every(state, holder, defender)
     if state.tick % every and holder.dueled_by == defender.id:
         return state, []
+    meeting = state.tick % every != 0  # off the schedule: a defender new to the ball
     holder = replace(holder, dueled_by=defender.id)
     state = _update(state, holder)
     odds = duel_odds(defender, holder, in_post(state, holder))
+    if meeting:
+        odds = replace(odds, strip=0.0)
     roll = rng.random()
     if roll >= odds.strip and retreating(state, holder):
         return state, []

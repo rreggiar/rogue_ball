@@ -135,6 +135,31 @@ def test_a_defender_new_to_the_ball_duels_when_he_meets_it(pair):
     assert events == [] and after.player(holder.id).contained_until == 0
 
 
+class _Lowest(random.Random):
+    """An rng whose every roll is 0: the first outcome a duel allows always happens."""
+
+    def random(self) -> float:
+        return 0.0
+
+
+def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
+    """Strip exposure is time on the ball: the scheduled duel carries it. A meeting adds
+    a contest (beaten, contained) but no extra strip roll, so defenders trading the ball
+    don't multiply the strips."""
+    state, defender, holder = pair
+    toward = state.basket
+    holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
+    near = Point(holder.position.x + (-3.0 if toward.x < holder.position.x else 3.0), 25.0)
+    defender = replace(defender, position=near)
+    players = tuple({holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players)
+    met = replace(state, tick=DUEL_TICKS * 3 + 3, players=players)
+    _, events = duel(met, _Lowest())
+    assert [e.kind for e in events] == ["BeatenOnBall"]
+    scheduled = replace(state, tick=DUEL_TICKS * 3, players=players)
+    _, events = duel(scheduled, _Lowest())
+    assert events[0].kind == "BallStripped"
+
+
 def test_in_the_post_size_and_finishing_win_the_duel_not_quickness_or_handle(pair):
     state, guard, holder = pair
     big = state.player("home-5")  # heavier and slower than the guard defending him
