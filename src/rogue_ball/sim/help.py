@@ -36,13 +36,14 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetHelp
+from rogue_ball.sim.defense import no_deeper
 from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.shooting import ZONE_SKILL, zone_of
 from rogue_ball.sim.state import BallHeld, GameState, Help, Helping, Player
 from rogue_ball.sim.swaps import saving
-from rogue_ball.sim.transition import driving_at_rim, no_deeper
+from rogue_ball.sim.transition import driving_at_rim
 
 HELP_FLOOR = 4.0  # feet from the rim: no help spot is deeper than this
 HELP_LEAD = 0.25  # seconds the helper must be there before the driver, to be set

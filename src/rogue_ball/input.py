@@ -1,7 +1,7 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`) become sim commands via
+`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`) become sim commands via
 `action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `Quit`)
 are handled by the app itself.
 
@@ -25,6 +25,7 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetGlass,
+    SetHelp,
     SetInbounder,
     SetPace,
     SetPressure,
@@ -38,6 +39,7 @@ from rogue_ball.sim.state import (
     Coverage,
     GameState,
     Glass,
+    Help,
     Pace,
     Pressure,
     Scheme,
@@ -140,6 +142,11 @@ class CycleInbounder:
 
 
 @dataclass(frozen=True)
+class CycleHelp:
+    """Input action: step the user's help call on a beaten drive: stay home, normal, load up."""
+
+
+@dataclass(frozen=True)
 class SearchAlignments:
     """App action: open the alignment search (see `alignment_search`)."""
 
@@ -161,7 +168,7 @@ class Quit:
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CycleInbounder)
+             | CycleInbounder | CycleHelp)
 AppAction = SearchPlays | SearchAlignments | TogglePause | Quit
 Action = SimAction | AppAction
 
@@ -170,6 +177,12 @@ def next_inbounder(slot: int | None) -> int | None:
     if slot is None:
         return 1
     return slot + 1 if slot < 5 else None
+
+
+def next_help(call: Help) -> Help:
+    """The help call after `call`, in the cycle stay home, normal, load up, stay home."""
+    calls = list(Help)
+    return calls[(calls.index(call) + 1) % len(calls)]
 
 
 DOUBLE_TAP = 0.35  # seconds: a second press of the same cut key this soon cuts through
@@ -219,6 +232,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "a": SearchAlignments(),
     "f": TogglePace(),
     "i": CycleInbounder(),
+    ".": CycleHelp(),
     "space": TogglePause(),
     "escape": Quit(),
 }
@@ -250,6 +264,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if isinstance(action, TogglePace):
         pace = Pace.PULL if state.pace[user_team] is Pace.PUSH else Pace.PUSH
         return SetPace(user_team, pace)
+    if isinstance(action, CycleHelp):
+        return SetHelp(user_team, next_help(state.calls.help(user_team)))
     if isinstance(action, CycleInbounder):
         return SetInbounder(user_team, next_inbounder(state.inbound[user_team]))
     if isinstance(action, SendCut):

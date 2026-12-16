@@ -115,7 +115,7 @@ def test_once_help_has_gone_another_rotates_goal_side_of_the_helpers_man():
 
 def test_nobody_rotates_when_the_helpers_man_is_out_of_everyones_reach():
     """The wing helps from the gap: no one can get to his man inside the budget."""
-    after, events = run(drive(**GAPS), 40)
+    _, events = run(drive(**GAPS), 40)
     assert kinds(events, "Helped") and not kinds(events, "Rotated")
 
 

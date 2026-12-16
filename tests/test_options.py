@@ -2,7 +2,14 @@ import random
 from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.input import DEFAULT_KEYMAP, DEFAULT_PLAYBOOK, PassTo, TogglePause
+from rogue_ball.input import (
+    DEFAULT_KEYMAP,
+    DEFAULT_PLAYBOOK,
+    CycleHelp,
+    PassTo,
+    TogglePause,
+    action_to_command,
+)
 from rogue_ball.options import (
     command_label,
     defense_options,
@@ -19,11 +26,12 @@ from rogue_ball.sim.commands import (
     PullBack,
     SetCoverage,
     SetDefense,
+    SetHelp,
     SetPressure,
     Shoot,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallOut, Coverage, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, BallOut, Coverage, Help, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -79,7 +87,8 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
                       ("n", "normal pressure (current)"), ("p", "press shooters"),
                       ("b", "drop screens (current)"), ("h", "hedge screens"),
                       ("x", "switch screens"), ("u", "break: normal transition (current)"),
-                      ("y", "break: get back"), ("o", "break: full-court press")]
+                      ("y", "break: get back"), ("o", "break: full-court press"),
+                      (".", "help: normal help (cycle)")]
     calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
              SetCoverage(Team.HOME, Coverage.SWITCH)]
     zoned = step(state, calls, random.Random(0)).state
@@ -87,9 +96,20 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
     assert labels == ["man", "2-3 zone (current)", "pack the paint", "normal pressure",
                       "press shooters (current)", "drop screens", "hedge screens",
                       "switch screens (current)", "break: normal transition (current)",
-                      "break: get back", "break: full-court press"]
+                      "break: get back", "break: full-court press", "help: normal help (cycle)"]
     assert command_label(SetPressure(Team.HOME, Pressure.PACK)) == "pressure: pack the paint"
     assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"
+
+
+def test_the_help_key_cycles_the_help_call():
+    state = five_out_vs_man(Team.AWAY)
+    seen = []
+    for _ in range(3):
+        cmd = action_to_command(state, CycleHelp(), Team.HOME)
+        state = step(state, [cmd], random.Random(0)).state
+        seen.append(state.calls.help(Team.HOME))
+    assert seen == [Help.LOAD, Help.STAY_HOME, Help.NORMAL]
+    assert command_label(SetHelp(Team.HOME, Help.LOAD)) == "help: load up"
 
 
 def test_play_panel_on_offense_marks_the_running_play():

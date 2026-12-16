@@ -17,6 +17,8 @@ from rogue_ball.sim.events import (
     Event,
     FiveSeconds,
     GlassSet,
+    Helped,
+    HelpSet,
     Inbounded,
     InbounderSet,
     LaneJumped,
@@ -28,6 +30,8 @@ from rogue_ball.sim.events import (
     PressureSet,
     PullBackStarted,
     Rebound,
+    Rotated,
+    Scrambled,
     Screened,
     ScreenSet,
     ShotMade,
@@ -109,6 +113,14 @@ def describe(event: Event) -> str | None:
             text = f"{event.team} inbounder: {slot}"
         case CoverageSet():
             text = f"{event.team} defense: {event.coverage} screens"
+        case HelpSet():
+            text = f"{event.team} defense: {event.help}"
+        case Helped():
+            text = f"{who(event.defender)} helps on {event.holder.split('-')[1]}"
+        case Rotated():
+            text = f"{who(event.defender)} rotates to {event.man.split('-')[1]}"
+        case Scrambled():
+            text = f"{who(event.defender)} and {event.other.split('-')[1]} stay switched"
         case PlayCalled():
             text = f"{event.team} runs {event.play}"
         case ScreenSet():
