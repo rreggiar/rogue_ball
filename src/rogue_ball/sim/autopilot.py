@@ -64,6 +64,7 @@ from rogue_ball.sim.commands import (
 )
 from rogue_ball.sim.driving import DRIVE_STOP, drive_target
 from rogue_ball.sim.handlers import primary, secondary
+from rogue_ball.sim.help import reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
@@ -83,6 +84,7 @@ from rogue_ball.sim.state import (
     GameState,
     Glass,
     Help,
+    Helping,
     Pace,
     Player,
     Pressure,
@@ -113,7 +115,9 @@ PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61
 
 
 def run_offense(state: GameState, rng: random.Random, team: Team,
-                every: int = DECISION_EVERY) -> list[Command]:
+                every: int = DECISION_EVERY, moment: bool = False) -> list[Command]:
+    """The on-ball play for `team`. The holder decides on the cadence (`every`), or at once
+    on a `moment` (`Reader`), when he may also hold to survey."""
     if state.offense is not team:
         return []
     if isinstance(state.ball, BallOut):
@@ -130,10 +134,11 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     if _hurried(state) and in_frontcourt(state, holder):
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = state.ball.picked_up or trap_pair(state) is not None
-    if state.tick % (NUMBERS_EVERY if pressed else every) != 0:
+    if not moment and state.tick % (NUMBERS_EVERY if pressed else every) != 0:
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     if not pressed:
-        choice = choose(holder_options(state, holder, rng), holder.profile.awareness, rng)
+        options = holder_options(state, holder, rng, surveying=moment)
+        choice = choose(options, holder.profile.awareness, rng)
         return [] if choice is None else [choice]
     teammates = [p.id for p in state.team(team) if p.id != holder.id]
     safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
@@ -156,15 +161,17 @@ def rest_value(state: GameState) -> float:
     return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / SHOT_CLOCK_SECONDS)
 
 
-def holder_options(state: GameState, holder: Player,
-                   rng: random.Random) -> dict[Command | None, float]:
+def holder_options(state: GameState, holder: Player, rng: random.Random,
+                   surveying: bool = False) -> dict[Command | None, float]:
     """What each thing the holder could do is worth, in expected points, as the user's
     commands (None: hold it, the play running on). Within the handlers call: a handler
     creates, so he may hold and may always drive; anyone else plays off the catch: he
     shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
 
     - shoot (frontcourt): `shot_value`.
-    - hold (a handler): `rest_value`.
+    - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
+      only on an advantage: a pass is worth only the receiver's look, the reset waiting
+      for his next read.
     - pass: the receiver's squared-up look, or the possession going on: `rest_value` for a
       handler, less RESET_COST for anyone else (he would have to give it back). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
@@ -178,7 +185,7 @@ def holder_options(state: GameState, holder: Player,
     front = in_frontcourt(state, holder)
     outlet = wants_outlet(state)
     values: dict[Command | None, float] = {}
-    if handling or outlet:
+    if handling or outlet or surveying:
         values[None] = rest
     if front:
         values[Shoot(holder.id)] = shot_value(state, holder.id)
@@ -189,8 +196,8 @@ def holder_options(state: GameState, holder: Player,
         if mate.id == holder.id:
             continue
         going_on = rest if mate.id in handlers else rest - RESET_COST
-        if outlet and mate.id != handlers[0]:
-            going_on = 0.0  # the ball goes to the outlet man, or ahead only for a look
+        if surveying or (outlet and mate.id != handlers[0]):
+            going_on = 0.0  # only for a look: surveying, or the outlet is on and he is ahead
         if not misread and lane_risk(state, holder.id, mate.id, TICK_HZ) is not None:
             continue
         values[Pass(holder.id, mate.id)] = max(shot_value(state, mate.id, squared=True), going_on)
@@ -1033,6 +1040,43 @@ STYLE_FAMILIES = (ALIGNMENT, PACE)
 
 
 @dataclass
+class Reader:
+    """What the holder's eyes catch between decisions: a change worth acting on at once
+    rather than on the cadence. It remembers what it saw on the last tick, as the user
+    sees the screen. A moment: the ball has a new holder (the catch, the board), the
+    holder has beaten his man (help is needed), or a teammate has come open, his nearest
+    defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut). He acts on
+    it after his reaction time (`help.reaction_ticks`, the defenders' rule)."""
+
+    holder: str | None = None
+    helping: Helping | None = None
+    open_men: frozenset[str] = frozenset()
+    seen: int | None = None  # tick of the change not yet acted on
+
+    def moment(self, state: GameState) -> bool:
+        holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
+        helping, before = state.helping, self.helping
+        open_men = frozenset() if holder is None else frozenset(
+            p.id for p in state.team(state.player(holder).team)
+            if p.id != holder and _closing_out(state, p))
+        caught = holder is not None and holder != self.holder
+        beaten = helping is not None and (before is None or helping.since != before.since)
+        opened = not caught and bool(open_men - self.open_men)
+        self.holder, self.helping, self.open_men = holder, helping, open_men
+        if caught or beaten or opened:
+            log.debug("tick %d change: caught=%s beaten=%s opened=%s",
+                      state.tick, caught, beaten, opened)
+            self.seen = state.tick if caught or self.seen is None else self.seen
+        if holder is None:
+            self.seen = None
+        if self.seen is None or state.tick - self.seen < reaction_ticks(
+                state.player(holder), TICK_HZ):
+            return False
+        self.seen = None
+        return True
+
+
+@dataclass
 class Computer:
     """Every decision for `team`, as commands: its defensive coach, its style coach, its
     offensive coach and the on-ball play, in that order. One `scout` watches the game for
@@ -1043,6 +1087,7 @@ class Computer:
     style: StyleCoach | None = None
     offense: OffensiveCoach | None = None
     scout: Scout | None = None
+    reader: Reader = field(default_factory=Reader)
 
     def __post_init__(self) -> None:
         self.scout = self.scout or Scout(self.team)
@@ -1053,4 +1098,5 @@ class Computer:
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
         self.scout.watch(state)
         return (self.defense.call(state, rng) + self.style.call(state, rng)
-                + self.offense.call(state, rng) + run_offense(state, rng, self.team))
+                + self.offense.call(state, rng)
+                + run_offense(state, rng, self.team, moment=self.reader.moment(state)))
