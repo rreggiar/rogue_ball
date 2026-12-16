@@ -22,6 +22,7 @@ from rogue_ball.input import (
     PullOut,
     Quit,
     SearchAlignments,
+    SearchDefense,
     SearchPlays,
     SendCut,
     TakeShot,
@@ -41,6 +42,7 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDouble,
     SetGlass,
     SetHelp,
     SetInbounder,
@@ -204,7 +206,8 @@ def glass_options(state: GameState, keymap: dict[str, Action], user_team: Team) 
 
 def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
     """The defensive calls (scheme, pressure, screen coverage, break defense, help), while the
-    user's team is on defense; the current ones are marked."""
+    user's team is on defense; the current ones are marked. Last, the defense menu's key,
+    with the double named (it is called only from the menu)."""
     if state.offense is user_team:
         return []
     calls = state.calls
@@ -218,6 +221,10 @@ def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team
     key = key_for(keymap, CycleHelp())
     if key is not None:
         options.append(Option(key, f"help: {calls.help(user_team)} (cycle)"))
+    key = key_for(keymap, SearchDefense())
+    if key is not None:
+        slot = calls.double(user_team)
+        options.append(Option(key, f"defense menu (double: {'none' if slot is None else slot})"))
     return options
 
 
@@ -255,6 +262,8 @@ def command_label(cmd: Command) -> str:
             return f"alignment: {cmd.name}"
         case SetCoverage():
             return f"coverage: {cmd.coverage}"
+        case SetDouble():
+            return f"double: {'none' if cmd.slot is None else cmd.slot}"
         case SetHelp():
             return f"help: {cmd.help}"
         case SetInbounder():

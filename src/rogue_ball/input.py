@@ -1,11 +1,13 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`) become sim commands via
-`action_to_command`; app actions (`SearchPlays`, `SearchAlignments`, `TogglePause`, `ToggleCallouts`, `Quit`)
+`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`,
+`CallHelp`, `CallDouble`) become sim commands via
+`action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `TogglePause`, `ToggleCallouts`, `Quit`)
 are handled by the app itself.
 
-Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), so a keymap
+Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except ":",
+named by the character it types (a shifted key on most layouts), so a keymap
 can later be loaded from a settings file without touching this module.
 """
 
@@ -24,6 +26,7 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDouble,
     SetGlass,
     SetHelp,
     SetInbounder,
@@ -147,6 +150,25 @@ class CycleHelp:
 
 
 @dataclass(frozen=True)
+class CallHelp:
+    """Input action: set the user's help call (from the defense menu)."""
+
+    help: Help
+
+
+@dataclass(frozen=True)
+class CallDouble:
+    """Input action: double the opponent in `slot` when he has the ball (None: no double)."""
+
+    slot: int | None
+
+
+@dataclass(frozen=True)
+class SearchDefense:
+    """App action: open the defense menu (see `defense_search`)."""
+
+
+@dataclass(frozen=True)
 class SearchAlignments:
     """App action: open the alignment search (see `alignment_search`)."""
 
@@ -173,8 +195,8 @@ class Quit:
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CycleInbounder | CycleHelp)
-AppAction = SearchPlays | SearchAlignments | TogglePause | ToggleCallouts | Quit
+             | CycleInbounder | CycleHelp | CallHelp | CallDouble)
+AppAction = SearchPlays | SearchDefense | SearchAlignments | TogglePause | ToggleCallouts | Quit
 Action = SimAction | AppAction
 
 def next_inbounder(slot: int | None) -> int | None:
@@ -235,6 +257,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "v": CallGlass(Glass.BALANCE),
     "g": CallGlass(Glass.BACK),
     "/": SearchPlays(),
+    ":": SearchDefense(),
     "a": SearchAlignments(),
     "f": TogglePace(),
     "i": CycleInbounder(),
@@ -271,6 +294,10 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if isinstance(action, TogglePace):
         pace = Pace.PULL if state.pace[user_team] is Pace.PUSH else Pace.PUSH
         return SetPace(user_team, pace)
+    if isinstance(action, CallHelp):
+        return SetHelp(user_team, action.help)
+    if isinstance(action, CallDouble):
+        return SetDouble(user_team, action.slot)
     if isinstance(action, CycleHelp):
         return SetHelp(user_team, next_help(state.calls.help(user_team)))
     if isinstance(action, CycleInbounder):
