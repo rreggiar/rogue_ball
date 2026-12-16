@@ -119,17 +119,23 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     pressed = state.ball.picked_up or trap_pair(state) is not None
     if state.tick % (NUMBERS_EVERY if pressed else every) != 0:
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
-    if in_frontcourt(state, holder):
+    teammates = [p.id for p in state.team(team) if p.id != holder.id]
+    safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
+    looks = [shot_value(state, t, squared=True) for t in safe]
+    weights = [v ** PASS_K for v in looks]
+    if pressed:
+        # deciding this often, he shoots only if his look beats the best safe pass
+        if in_frontcourt(state, holder) and \
+                shot_value(state, holder.id) >= max(looks):
+            return [Shoot(holder.id)]
+    elif in_frontcourt(state, holder):
         chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
         if rng.random() < chance:
             return [Shoot(holder.id)]
         if _can_drive(state, holder) and rng.random() < drive_chance(state, holder):
             return [Drive(holder.id)]
-    teammates = [p.id for p in state.team(team) if p.id != holder.id]
     if rng.random() < MISREAD_CHANCE:
         return [Pass(holder.id, rng.choice(teammates))]
-    safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
-    weights = [shot_value(state, t, squared=True) ** PASS_K for t in safe]
     return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
 
 

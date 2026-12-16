@@ -16,6 +16,7 @@ from rogue_ball.sim.autopilot import (
 from rogue_ball.sim.commands import (
     CallPlay,
     Drive,
+    Pass,
     SetAlignment,
     SetCoverage,
     SetDefense,
@@ -676,6 +677,21 @@ def test_a_trapped_handler_moves_it_on_quickly():
     decided = [t for t in range(1, 31)
                if run_offense(replace(state, tick=t), random.Random(t), Team.HOME)]
     assert decided and max(b - a for a, b in itertools.pairwise([0, *decided])) <= 4
+
+
+def test_a_trapped_handler_passes_out_rather_than_heave_it():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.state import Trapping
+
+    state = five_out_vs_man()
+    on = state.player("home-1").position
+    near = {"away-1": Point(on.x - 2.0, on.y), "away-5": Point(on.x, on.y + 2.0)}
+    state = replace(state, trapping=Trapping("home-1", 0, "away-5", 0),
+                    players=tuple(replace(p, position=near[p.id]) if p.id in near else p
+                                  for p in state.players))
+    for seed in range(200):
+        cmds = run_offense(replace(state, tick=40), random.Random(seed), Team.HOME)
+        assert cmds and isinstance(cmds[0], Pass)
 
 
 def test_with_his_dribble_picked_up_the_handler_moves_it_on_quickly_and_never_drives():
