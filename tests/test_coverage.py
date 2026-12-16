@@ -1,9 +1,17 @@
 import random
+from dataclasses import replace
 
 import pytest
 
+from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, SetCoverage
-from rogue_ball.sim.defense import DROP_DEPTH, GUARD_DISTANCE
+from rogue_ball.sim.defense import (
+    DROP_DEPTH,
+    GUARD_DISTANCE,
+    SWITCH_SHOW,
+    goal_side,
+    screen_coverage_target,
+)
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Coverage, Team
@@ -59,6 +67,23 @@ def test_drop_and_hedge_keep_men(coverage):
     *_, (state, events) = _screen_window(coverage)
     assert state.player("away-1").assignment == "home-1"
     assert any(e.kind == "Screened" and e.defender == "away-1" for e in events)
+
+
+def test_switch_shows_where_the_ball_comes_off_the_screen():
+    """A screen set beside the handler: the screener's defender steps past the screener on
+    the far side from the ball (the handler's route runs over the screener's spot), not to
+    the screener's goal side, where the screener walls him off once they swap."""
+    state = step(five_out_vs_man(), [SetCoverage(Team.AWAY, Coverage.SWITCH)],
+                 random.Random(0)).state
+    ball, at = Point(30.0, 25.0), Point(30.0, 30.0)
+    moved = {"home-1": replace(state.player("home-1"), position=ball),
+             "home-5": replace(state.player("home-5"), position=at, screen_for="home-1",
+                               screen_set=True)}
+    state = replace(state, players=tuple(moved.get(p.id, p) for p in state.players))
+    target = screen_coverage_target(state, state.player("home-5"))
+    exit_spot = Point(at.x, at.y + SWITCH_SHOW)
+    guard_spot = goal_side(at, state.basket, GUARD_DISTANCE)  # where he stood before
+    assert target.distance_to(exit_spot) < 2.0 < target.distance_to(guard_spot)
 
 
 def test_coverage_call_event_and_default():

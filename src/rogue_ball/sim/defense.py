@@ -38,6 +38,7 @@ DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
 # Screen coverage, for the defender of a screener whose screen is set. Placeholders.
 DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened for
 COVERAGE_FROM = 8.0  # feet: the coverage starts once the screener is this close to his man
+SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
 
 
 def no_deeper(target: Point, rim: Point, depth: float) -> Point:
@@ -110,7 +111,14 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
             else None
     if coverage is Coverage.HEDGE:
         return goal_side(screened, state.basket, GUARD_DISTANCE)
-    return None  # switch: handled by switch_on_screens
+    # switch: beside the screener where the ball will come off (its route runs over the
+    # screener's spot), so when the assignments swap at the set (switch_on_screens) he is
+    # already in front of the ball, not walled off behind the screener's body
+    apart = screener.position.distance_to(screened)
+    if apart == 0.0:
+        return None
+    exit_side = _toward(screener.position, screened, -SWITCH_SHOW / apart)
+    return goal_side(exit_side, state.basket, TIGHTEST)
 
 
 def contain_roll(defender: Player, roller: Point, rim: Point) -> Point:
@@ -131,7 +139,9 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if man.rolling:
             targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
             continue
-        targets[d.id] = screen_coverage_target(state, man) or man_target(
+        switched = d.screened_by is not None and d.screened_by == man.id  # took the screener
+        coverage = None if switched else screen_coverage_target(state, man)
+        targets[d.id] = coverage or man_target(
             read_man(state, d, man), ball, state.basket, defender_pressure(state, d))
     return targets
 
