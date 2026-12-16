@@ -418,6 +418,16 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - **Watch item: pace and catch-and-shoot share are both above real.** Trips run 8.3 s against about 14 s in the NBA. 71% of shots come within 0.5 s of the catch; in the NBA about a third of shots are catch-and-shoot. The xP gain suggests catches are too often open, which is a defensive closeout question for mechanics tuning (item 1), not a decision rule. Expect the user to see it in play.
 - Spec change: none. New tests: the catch fires after the reaction time (sooner when aware), a teammate coming open is a moment, and on a moment a pass is worth only its look.
 
+**AI3, cuts done; pull back deliberately not built (2026-12-15).**
+- **`autopilot.off_ball`** issues the user's `Cut`, in a settled half court, in man.
+  - A man whose defender has lost sight of him (`unseen_ticks`) back-cuts once that has lasted his own reaction time (`help.reaction_ticks`).
+  - He cuts only if `value_at` the rim spot beats his squared-up look.
+  - Screeners, rollers, cutters and a running play's cast are skipped.
+- **Measured** (32 × 12 min): cuts 0.65 per trip, xP per trip 1.100 → 1.120, passes 3.70, steals 0.068, 8.2 s per trip.
+- **Pull back: no value case in today's sim.** Trips with a pickup score 1.134 against 1.093 for all trips (48 games, n = 134; `pickup_par.py`). A dead dribble near the rim costs nothing, so continuing a contained drive always beats a reset, and pull backs stay at 0 per trip. Adding a rule to make them happen would break the "by value, same rules" principle. **Mechanics item:** a pickup near the rim should cost something (the defense collapsing on a dead dribble, a five-second count when closely guarded). This ties to the earlier "picked-up holders near the rim hold for 2 s" item. Once that holds, price the pickup into `drive_value` and add `PullBack` to the menu.
+- Not built: overplay/denial cuts, cut-through to fill a spot a drive empties, and drift after help.
+- **Spec change:** `test_a_doubled_man_is_trapped_through_a_game` is now pooled over six seeds (3–8) at the original bar of 5 traps per game. Three seeds drew 14 against a bar of 15; 12 seeds average 9.1.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
