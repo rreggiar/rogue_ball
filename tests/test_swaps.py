@@ -1,0 +1,61 @@
+import random
+from dataclasses import replace
+
+from rogue_ball.sim.events import SwappedBack
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, Scheme
+from rogue_ball.sim.swaps import SWAP_MIN, saving, swap_back
+
+HZ = 20
+
+
+def crossed(awareness=0.5, **changes):
+    """Home has the ball with the 1; away's 2 and 5 have traded men: the guard is on the
+    big and the big on the guard."""
+    state = five_out_vs_man()
+    men = {"away-2": "home-5", "away-5": "home-2"}
+    players = tuple(replace(p, assignment=men.get(p.id, p.assignment),
+                            profile=replace(p.profile, awareness=awareness))
+                    for p in state.players)
+    return replace(state, players=players, **changes)
+
+
+def ticks_to_swap(state, seed, limit=40 * HZ):
+    rng = random.Random(seed)
+    for t in range(limit):
+        state, events = swap_back(state, rng, HZ)
+        if events:
+            return t, state, events
+    return limit, state, []
+
+
+def test_a_crossed_pair_off_the_ball_trades_back():
+    state = crossed()
+    assert saving(state, state.player("away-2"), state.player("away-5")) >= SWAP_MIN
+    _, after, events = ticks_to_swap(state, 0)
+    assert events == [SwappedBack(state.tick, "away-2", "away-5")]
+    assert after.player("away-2").assignment == "home-2"
+    assert after.player("away-5").assignment == "home-5"
+
+
+def test_a_natural_matchup_does_not_trade():
+    _, _, events = ticks_to_swap(five_out_vs_man(), 0)
+    assert events == []
+
+
+def test_no_trade_while_one_of_the_men_has_the_ball():
+    _, _, events = ticks_to_swap(crossed(ball=BallHeld("home-5")), 0)
+    assert events == []
+
+
+def test_no_trade_in_transition_or_a_zone():
+    state = crossed()
+    assert ticks_to_swap(replace(state, transition=True), 0)[2] == []
+    zone = replace(state, calls=state.calls.set(state.offense.opponent, Scheme.ZONE_2_3))
+    assert ticks_to_swap(zone, 0)[2] == []
+
+
+def test_an_aware_pair_trades_back_sooner():
+    sharp = sum(ticks_to_swap(crossed(awareness=1.0), s)[0] for s in range(40))
+    lost = sum(ticks_to_swap(crossed(awareness=0.0), s)[0] for s in range(40))
+    assert sharp < lost

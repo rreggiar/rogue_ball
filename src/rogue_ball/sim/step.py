@@ -47,6 +47,7 @@ from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import launch_shot, resolve_shot
 from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
+from rogue_ball.sim.swaps import swap_back
 from rogue_ball.sim.transition import apply_break_call, get_back, press_break
 from rogue_ball.sim.vision import update_memory
 
@@ -133,6 +134,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     for phase in (set_screens, switch_on_screens, catch_on_screens):
         state, phase_events = phase(state)
         events.extend(phase_events)
+    state, swap_events = swap_back(state, rng, TICK_HZ)
+    events.extend(swap_events)
     state = update_defense_targets(state)
     state = get_back(state)
     state = press_break(state)

@@ -97,6 +97,12 @@ class Switched(Event):
 
 
 @dataclass(frozen=True)
+class SwappedBack(Event):
+    defender: str
+    other: str  # the two traded men
+
+
+@dataclass(frozen=True)
 class PlayCalled(Event):
     team: str
     play: str
