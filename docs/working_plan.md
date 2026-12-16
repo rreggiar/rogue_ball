@@ -66,8 +66,10 @@ src/rogue_ball/
     effects.py    render-side animation memory (stride phases, clock start, last basket, ball carrier since when) + timelines driven by ball states and the interpolated tick; never in GameState
     passes.py     passes drawn hand to hand: ball shown at visual time, chest-to-chest homing flight (pure)
     clock_hud.py  the HUD shot clock: drains smoothly, tenths and red pulse under 5 s, white flash on a (re)start
+    ratings.py    draws the pause screen's ratings overview: graded numbers over bars, team colours
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
+  ratings.py      pause-screen ratings overview: every profile rating (0-99) and body measure for all 10 players, grouped by what they drive, graded against the league; layout (pure)
   shot_clock.py   24 s shot clock (`GameState.shot_clock_ends`); on the first hold of a live ball, 14 s after an OREB; off while loose or dead; `ShotClockViolation` -> dead ball where held, the other team takes it out
   intent.py       debug callouts: each player's current intent in a word, the coach-calls panel (pure)
   play_search.py  `/` play search: type to narrow, digits name screeners (pure)
