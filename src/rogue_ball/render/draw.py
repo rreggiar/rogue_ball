@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 
 import pygame
@@ -11,7 +11,15 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.options import Option
 from rogue_ball.render.clock_hud import draw_shot_clock
-from rogue_ball.render.effects import Effects
+from rogue_ball.render.effects import (
+    POP_RISE_FT,
+    POP_SECONDS,
+    Effects,
+    clank,
+    clank_flash,
+    fade,
+    make_flash,
+)
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
 from rogue_ball.render.figure import Arms, Figure, dribble_height, figure, stride_amount
 from rogue_ball.render.iso import IsoProjection
@@ -49,6 +57,10 @@ CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him
 CONTEST_DELAY = 0.08  # seconds he leaves the floor after the shooter
 STANCE_BELOW = 0.3  # stride amount under which a defender holds his arms out
 BALL_SPIN = 9.0  # radians per second the seam turns
+TRAIL_DOTS = 5  # a shot's trail: this many dots behind the ball ...
+TRAIL_GAP_TICKS = 0.6  # ... this far apart in time
+POP_SIZE = 40  # font size of a basket's "+2"
+POP_ABOVE_FT = 2.0  # it starts this far over the rim and rises effects.POP_RISE_FT
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
@@ -66,6 +78,11 @@ ARM_HEIGHT = 12.5
 NET_DROP = 1.5
 NET_PULL = 0.6  # extra drop of the net, as a share of NET_DROP, at full stretch
 NET_SQUEEZE = 0.25  # the net's bottom narrows by this share of the rim radius
+NET_LAG = 0.4  # on a shaken rim the net's bottom moves this share as far
+GLOW = (255, 225, 120)  # a make lights the rim
+HALO_GROWTH = 1.5  # the make's halo spreads to this many rim radii beyond the rim
+SPARK_FT = 1.2  # a miss's rays reach this far
+SPARK_RAYS = 7
 
 LINE_HEIGHT = 20
 OPTIONS_LEFT = 12
@@ -138,9 +155,12 @@ def _hoop_base(rim: Point) -> Point:
     return Point(rim.x - (court.RIM_FROM_BASELINE + STANCHION_BEHIND) * _toward(rim), rim.y)
 
 
-def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0) -> None:
+def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0,
+               shake: float = 0.0, glow: float = 0.0, spark: float = 0.0) -> None:
     """Stanchion, backboard, rim and net, raised to their real heights. `stretch` (0..1)
-    pulls the net down and in as a make drops through it."""
+    pulls the net down and in as a make drops through it, and `glow` (0..1) lights the rim
+    for it; `shake` (feet) knocks the rim and net sideways off a miss, and `spark` (0..1)
+    flashes where it hit."""
     toward = _toward(rim)
     board_x = rim.x - BOARD_BEHIND_RIM * toward
     base = _hoop_base(rim)
@@ -163,13 +183,33 @@ def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0) -
     pygame.draw.polygon(surface, LINE, board_quad(1.0, RIM_HEIGHT, RIM_HEIGHT + 1.5), 2)
     pygame.draw.line(surface, RIM, proj.to_screen(Point(board_x, rim.y), RIM_HEIGHT),
                      proj.to_screen(Point(rim.x - RIM_RADIUS * toward, rim.y), RIM_HEIGHT), 2)
-    ring = _arc(rim, RIM_RADIUS, 0, 2 * math.pi, 16)
-    bottom = _arc(rim, RIM_RADIUS * (0.6 - NET_SQUEEZE * stretch), 0, 2 * math.pi, 16)
+    centre = Point(rim.x, rim.y + shake)
+    ring = _arc(centre, RIM_RADIUS, 0, 2 * math.pi, 16)
+    swing = Point(rim.x, rim.y + shake * NET_LAG)  # the net's bottom trails the rim
+    bottom = _arc(swing, RIM_RADIUS * (0.6 - NET_SQUEEZE * stretch), 0, 2 * math.pi, 16)
     drop = NET_DROP * (1.0 + NET_PULL * stretch)
     for top_p, low_p in zip(ring[::2], bottom[::2], strict=True):
         pygame.draw.line(surface, LINE, proj.to_screen(top_p, RIM_HEIGHT),
                          proj.to_screen(low_p, RIM_HEIGHT - drop), 1)
-    pygame.draw.lines(surface, RIM, True, [proj.to_screen(p, RIM_HEIGHT) for p in ring], 3)
+    on_screen = [proj.to_screen(p, RIM_HEIGHT) for p in ring]
+    if glow > 0.0:
+        halo = _arc(centre, RIM_RADIUS * (1.0 + HALO_GROWTH * (1.0 - glow)), 0, 2 * math.pi, 16)
+        pygame.draw.lines(surface, GLOW, True, [proj.to_screen(p, RIM_HEIGHT) for p in halo], 2)
+        pygame.draw.lines(surface, GLOW, True, on_screen, 3 + round(4 * glow))
+    pygame.draw.lines(surface, RIM, True, on_screen, 3)
+    if spark > 0.0:
+        _draw_spark(surface, proj, Point(rim.x + RIM_RADIUS * toward, rim.y + shake), spark)
+
+
+def _draw_spark(surface, proj: IsoProjection, at: Point, left: float) -> None:
+    """Short white rays bursting from the front of the rim, growing as they fade."""
+    x, y = proj.to_screen(at, RIM_HEIGHT)
+    inner, outer = (SPARK_FT * (1.0 - left) * proj.scale, SPARK_FT * (1.4 - left) * proj.scale)
+    for i in range(SPARK_RAYS):
+        a = 2 * math.pi * i / SPARK_RAYS
+        c, s = math.cos(a), math.sin(a)
+        pygame.draw.line(surface, LINE, (x + inner * c, y + inner * s), (x + outer * c, y + outer * s),
+                         2)
 
 
 def _draw_shadow(surface, proj: IsoProjection, floor: Point) -> None:
@@ -330,6 +370,44 @@ def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, now: float) -> None:
     _draw_ball(surface, proj, floor, height, now)
 
 
+def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: float,
+                     now: float) -> None:
+    """A ball out of anyone's hands; a shot leaves a fading trail along its arc."""
+    ball = state.ball
+    if isinstance(ball, BallShot):
+        for k in range(TRAIL_DOTS, 0, -1):
+            then = replace(state, tick=now - k * TRAIL_GAP_TICKS)
+            if then.tick < ball.launch_tick:
+                continue
+            x, y = proj.to_screen(ball_position(then), ball_height(then))
+            share = 1.0 - k / (TRAIL_DOTS + 1)
+            pygame.draw.circle(surface, _mix(FLOOR, BALL, share), (x, y),
+                               max(1.0, BALL_RADIUS_FT * proj.scale * share * 0.8))
+    _draw_ball(surface, proj, floor, height, now)
+
+
+def _draw_basket_pop(surface, proj: IsoProjection, fx: Effects) -> None:
+    """The points of the last basket rising over its rim and fading."""
+    basket = fx.basket
+    age = fx.since(basket.tick) if basket else math.inf
+    if basket is None or basket.rim is None or age >= POP_SECONDS:
+        return
+    x, y = proj.to_screen(basket.rim, RIM_HEIGHT + POP_ABOVE_FT + POP_RISE_FT * age / POP_SECONDS)
+    font = pygame.font.Font(None, POP_SIZE)
+    text = f"+{basket.points}"
+    shadow = font.render(text, True, OUTLINE)
+    words = font.render(text, True, _mix(TEAM_COLOURS[basket.team], LINE, 0.35))
+    fading = fade(age, POP_SECONDS) ** 0.5  # hold, then go quickly
+    for surf in (shadow, words):
+        surf.set_alpha(round(255 * fading))
+    surface.blit(shadow, shadow.get_rect(center=(x + 2, y + 2)))
+    surface.blit(words, words.get_rect(center=(x, y)))
+
+
+def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))
+
+
 def _draw_label(surface, proj, font, fig: Figure, prev: Player, cur: Player, alpha: float,
                 callout: str | None = None):
     pos = _player_pos(prev, cur, alpha)
@@ -402,7 +480,9 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
                       partial(_draw_held_ball, surface, proj, figures[holder], arms, fx.now)))
     items += [(proj.to_screen(_hoop_base(rim))[1],
-               partial(_draw_hoop, surface, proj, rim, net_stretch(cur, rim)))
+               partial(_draw_hoop, surface, proj, rim, net_stretch(cur, rim),
+                       clank(cur, rim, fx.now), make_flash(cur, rim, fx.now),
+                       clank_flash(cur, rim, fx.now)))
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
     if holder is None:
         floor = _lerp(ball_position(prev), ball_position(cur), alpha)
@@ -410,17 +490,19 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         _draw_shadow(surface, proj, floor)
         by = proj.to_screen(floor)[1]
         items.append((_ball_depth(proj, floor, by),
-                      partial(_draw_ball, surface, proj, floor, height, fx.now)))
+                      partial(_draw_loose_ball, surface, proj, cur, floor, height, fx.now)))
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
         _draw_label(surface, proj, font, figures[c.id], p, c, alpha, hud.callouts.get(c.id))
+    _draw_basket_pop(surface, proj, fx)
     hint = font.render(hud.hint, True, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
     _draw_options(surface, font, hud)
     _draw_feed(surface, font, hud)
+    just_scored = fx.basket is not None and fx.since(fx.basket.tick) < POP_SECONDS
     score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
-                        f"possession {cur.possession}", True, TEXT)
+                        f"possession {cur.possession}", True, KEY_TEXT if just_scored else TEXT)
     surface.blit(score, (12, 10))
     for i, line in enumerate(hud.coach):
         colour = TEXT if i == 0 else DIM_TEXT

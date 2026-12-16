@@ -75,3 +75,25 @@ def test_a_long_options_panel_ends_above_the_hint_and_stays_on_screen(font):
     hint_top = height - 10 - app_font.size(hud.hint)[1]  # drawn bottom-left, 10 px up
     assert top > 0
     assert last_line_bottom <= hint_top
+
+
+def _colours_near(surface, x, y, reach=6):
+    return {surface.get_at((round(x) + dx, round(y) + dy))[:3]
+            for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1)}
+
+
+def test_a_make_lights_the_rim_and_a_miss_knocks_it_aside(font):
+    from rogue_ball.render.draw import GLOW, _draw_hoop
+
+    proj = IsoProjection.centred_on(court.LEFT_RIM, 12.0, 1280, 720)
+    front = court.Point(court.LEFT_RIM.x + 0.75, court.LEFT_RIM.y)
+    lit = pygame.Surface((1280, 720))
+    _draw_hoop(lit, proj, court.LEFT_RIM, glow=1.0)
+    assert GLOW in _colours_near(lit, *proj.to_screen(front, RIM_HEIGHT))
+    rest, shaken = pygame.Surface((1280, 720)), pygame.Surface((1280, 720))
+    _draw_hoop(rest, proj, court.LEFT_RIM)
+    _draw_hoop(shaken, proj, court.LEFT_RIM, shake=0.35)
+    side = court.Point(court.LEFT_RIM.x, court.LEFT_RIM.y + 0.75)
+    sx, sy = proj.to_screen(side, RIM_HEIGHT)
+    assert RIM in _colours_near(rest, sx, sy, 1)
+    assert RIM not in _colours_near(shaken, sx, sy, 1)
