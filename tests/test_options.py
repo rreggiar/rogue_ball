@@ -86,7 +86,8 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
     assert labels == [("m", "man (current)"), ("z", "2-3 zone"), ("l", "pack the paint"),
                       ("n", "normal pressure (current)"), ("p", "press shooters"),
                       ("b", "drop screens (current)"), ("h", "hedge screens"),
-                      ("x", "switch screens"), ("u", "break: normal transition (current)"),
+                      ("x", "switch screens"), ("d", "blitz screens"),
+                      ("u", "break: normal transition (current)"),
                       ("y", "break: get back"), ("o", "break: full-court press"),
                       (".", "help: normal help (cycle)")]
     calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
@@ -95,7 +96,8 @@ def test_defense_panel_only_on_defense_and_marks_the_call():
     labels = [o.label for o in defense_options(zoned, DEFAULT_KEYMAP, Team.HOME)]
     assert labels == ["man", "2-3 zone (current)", "pack the paint", "normal pressure",
                       "press shooters (current)", "drop screens", "hedge screens",
-                      "switch screens (current)", "break: normal transition (current)",
+                      "switch screens (current)", "blitz screens",
+                      "break: normal transition (current)",
                       "break: get back", "break: full-court press", "help: normal help (cycle)"]
     assert command_label(SetPressure(Team.HOME, Pressure.PACK)) == "pressure: pack the paint"
     assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"

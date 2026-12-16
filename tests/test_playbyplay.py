@@ -27,6 +27,7 @@ from rogue_ball.sim.events import (
     ShotTaken,
     StealMissed,
     Switched,
+    Trapped,
 )
 
 
@@ -45,6 +46,7 @@ def test_game_clock():
     (PassStolen(20, "away-2", "home-1"), "00:01  away 2 steals it from home 1"),
     (StealMissed(20, "away-2"), "00:01  away 2 can't get a hand on it"),
     (PickedUp(20, "home-1", "away-5"), "00:01  away 5 makes home 1 pick up his dribble"),
+    (Trapped(20, "away-5", "home-1"), "00:01  away 5 traps 1"),
     (ShotClockViolation(20, "home", "home-1"), "00:01  shot clock violation on home: turnover"),
     (ShotMade(20, "away-2", 3, 3, 5), "00:01  away 2 scores 3: home 3, away 5"),
     (ShotMissed(20, "home-4"), "00:01  home 4 misses"),

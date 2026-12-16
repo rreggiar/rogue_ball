@@ -5,7 +5,7 @@ from rogue_ball.intent import coach_lines, intent
 from rogue_ball.sim.commands import CallPlay, Drive, SetAlignment, SetCoverage, SetDefense
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
-from rogue_ball.sim.state import BallHeld, Coverage, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Scheme, Team, Trapping
 from rogue_ball.sim.step import step
 
 
@@ -76,3 +76,16 @@ def test_the_coach_panel_lists_the_calls_on():
 def test_a_handler_who_has_picked_up_says_so():
     state = replace(app_roster(), ball=BallHeld("home-1", picked_up=True))
     assert intent(state, state.player("home-1")) == "picked up"
+
+
+def test_a_trap_says_trapped_trap_and_tag():
+    from rogue_ball.court import Point
+    state = app_roster()
+    on = state.player("home-1").position
+    near = {"away-1": Point(on.x - 2.0, on.y), "away-5": Point(on.x, on.y + 2.0)}
+    state = replace(state, trapping=Trapping("home-1", 0, "away-5", 0, rotator="away-4"),
+                    players=tuple(replace(p, position=near[p.id]) if p.id in near else p
+                                  for p in state.players))
+    assert intent(state, state.player("home-1")) == "trapped"
+    assert intent(state, state.player("away-5")) == "trap"
+    assert intent(state, state.player("away-4")) == "tag 5"

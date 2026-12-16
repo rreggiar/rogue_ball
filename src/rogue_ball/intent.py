@@ -6,14 +6,14 @@ The words name the sim's own decisions, the first that applies, so what you see 
 the code is doing, not a guess at it:
 
 - defense: caught (held on a screen), beaten (frozen by a lost duel), help / rotate (the
-  help episode, sim/help.py), on ball (the duel's defender, `contain` while holding the
+  help episode, sim/help.py), trap / tag (the trap, sim/trap.py), on ball (the duel's defender, `contain` while holding the
   handler in), zone, back (no assignment: transition), the screen coverage he is playing
   (drop / hedge / show: switch), on roll (his man is rolling), else guard N.
-- offense: drive / ball (contained, picked up) for the handler, screen N / set, roll, else space.
+- offense: drive / ball (picked up, trapped, contained) for the handler, screen N / set, roll, else space.
 """
 
 from rogue_ball.sim.defense import screen_coverage_target
-from rogue_ball.sim.onball import ball_defender
+from rogue_ball.sim.onball import ball_defender, trap_pair
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Team
 from rogue_ball.sim.transition import driving_at_rim
 
@@ -35,6 +35,8 @@ def _offense(state: GameState, p: Player) -> str:
     if isinstance(state.ball, BallHeld) and state.ball.holder == p.id:
         if state.ball.picked_up:
             return "picked up"
+        if trap_pair(state) is not None:
+            return "trapped"
         if p.contained_until > state.tick:
             return "contained"
         return "drive" if driving_at_rim(state) else "ball"
@@ -54,6 +56,12 @@ def _defense(state: GameState, d: Player) -> str:
     if h is not None and d.id == h.rotator:
         left = state.player(h.helper).assignment
         return f"rotate {slot(left)}" if left else "rotate"
+    t = state.trapping
+    if t is not None and d.id == t.trapper:
+        return "trap"
+    if t is not None and d.id == t.rotator:
+        left = state.player(t.trapper).assignment
+        return f"tag {slot(left)}" if left else "tag"
     on_ball = ball_defender(state)
     if on_ball is not None and on_ball.id == d.id:
         holder = state.player(state.ball.holder)

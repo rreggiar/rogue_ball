@@ -663,6 +663,21 @@ def test_with_the_shot_clock_running_out_the_handler_shoots():
         assert run_offense(state, random.Random(seed), Team.HOME) == [Shoot("home-1")]
 
 
+def test_a_trapped_handler_moves_it_on_quickly():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.state import Trapping
+
+    state = five_out_vs_man()
+    on = state.player("home-1").position
+    near = {"away-1": Point(on.x - 2.0, on.y), "away-5": Point(on.x, on.y + 2.0)}
+    state = replace(state, trapping=Trapping("home-1", 0, "away-5", 0),
+                    players=tuple(replace(p, position=near[p.id]) if p.id in near else p
+                                  for p in state.players))
+    decided = [t for t in range(1, 31)
+               if run_offense(replace(state, tick=t), random.Random(t), Team.HOME)]
+    assert decided and max(b - a for a, b in itertools.pairwise([0, *decided])) <= 4
+
+
 def test_with_his_dribble_picked_up_the_handler_moves_it_on_quickly_and_never_drives():
     state = five_out_vs_man()
     dead = replace(state, ball=BallHeld("home-1", picked_up=True))

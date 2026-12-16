@@ -57,7 +57,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.driving import DRIVE_STOP, drive_target
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
-from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post
+from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
@@ -116,8 +116,9 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
     if _hurried(state) and in_frontcourt(state, holder):
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
-    if state.tick % (NUMBERS_EVERY if state.ball.picked_up else every) != 0:
-        return []  # a dead dribble has to be moved on quickly
+    pressed = state.ball.picked_up or trap_pair(state) is not None
+    if state.tick % (NUMBERS_EVERY if pressed else every) != 0:
+        return []  # a dead dribble, or a trapped one, has to be moved on quickly
     if in_frontcourt(state, holder):
         chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
         if rng.random() < chance:

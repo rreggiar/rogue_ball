@@ -88,7 +88,7 @@ def test_j_pulls_back_only_with_our_ball():
 def test_k_drives_only_with_our_ball():
     state = five_out_vs_man()
     assert action_to_command(state, DEFAULT_KEYMAP["k"], Team.HOME) == Drive("home-1")
-    assert "d" not in DEFAULT_KEYMAP
+    assert not isinstance(action_to_command(state, DEFAULT_KEYMAP["d"], Team.HOME), Drive)
     away_ball = replace(state, ball=BallHeld("away-1"))
     assert action_to_command(away_ball, AttackRim(), Team.HOME) is None
 
@@ -117,6 +117,8 @@ def test_play_and_coverage_keys():
     assert DEFAULT_KEYMAP["h"] == CallCoverage(Coverage.HEDGE)
     assert action_to_command(defense, DEFAULT_KEYMAP["x"], Team.HOME) == \
         SetCoverage(Team.HOME, Coverage.SWITCH)
+    assert action_to_command(defense, DEFAULT_KEYMAP["d"], Team.HOME) == \
+        SetCoverage(Team.HOME, Coverage.BLITZ)
 
 
 def test_number_keys_throw_it_in_when_we_inbound():

@@ -227,6 +227,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "b": CallCoverage(Coverage.DROP),
     "h": CallCoverage(Coverage.HEDGE),
     "x": CallCoverage(Coverage.SWITCH),
+    "d": CallCoverage(Coverage.BLITZ),
     "u": CallBreakDefense(BreakDefense.NORMAL),
     "y": CallBreakDefense(BreakDefense.GET_BACK),
     "o": CallBreakDefense(BreakDefense.PRESS),
