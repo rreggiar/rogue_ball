@@ -53,6 +53,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetDouble,
     SetGlass,
+    SetHandlers,
     SetHelp,
     SetPace,
     SetPressure,
@@ -878,9 +879,21 @@ def _slot_order(state: GameState, team: Team) -> list[Player]:
     return sorted(state.team(team), key=lambda p: int(p.id.split("-")[1]))
 
 
+HANDLER_RATINGS = ("handle", "passing", "awareness")  # placeholder: summed, equal weights
+
+
+def best_handlers(players: list[Player]) -> tuple[int, int]:
+    """The two slots whose players rate best as handlers (`HANDLER_RATINGS` summed),
+    primary first; ties go to the lower slot, so an even roster keeps 1 and 2."""
+    ranked = sorted(players, key=lambda p: -sum(getattr(p.profile, r) for r in HANDLER_RATINGS))
+    first, second = (int(p.id.split("-")[1]) for p in ranked[:2])
+    return first, second
+
+
 @dataclass
 class StyleCoach:
-    """Picks `team`'s alignment and pace at its first own possession, weighted by the
+    """Calls `team`'s handlers at its first own possession (`best_handlers`, kept all
+    game), and picks its alignment and pace then too, weighted by the
     roster (`alignment_weights`, `pace_weights`) and, with a `scout`, by what each has
     yielded in this game (`Scout.lean`; a set and its left twin share one record), and
     keeps them until they fail: when the own possessions since the last change sit under
@@ -902,13 +915,17 @@ class StyleCoach:
         options = {ALIGNMENT: (alignment_weights(players), state.alignment[self.team],
                                alignment_set),
                    PACE: (pace_weights(players), state.pace[self.team], lambda o: o)}
+        opening: list[Command] = []
         if not self.opened:
             self.opened = True
             picks = {family: _pick(_lean(self.scout, family, weights, key), rng)
                      for family, (weights, _, key) in options.items()}
+            handlers = best_handlers(players)
+            if handlers != state.handlers[self.team]:
+                opening.append(SetHandlers(self.team, *handlers))
         else:
             picks = self.change(options)
-        return [command for family, pick in picks.items()
+        return opening + [command for family, pick in picks.items()
                 if pick != options[family][1]
                 for command in [(SetAlignment if family == ALIGNMENT else SetPace)(
                     self.team, pick)]]

@@ -201,6 +201,25 @@ def test_style_coach_decides_once_then_holds_while_nothing_fails():
         assert decided == [True, False, False, False, False]
 
 
+def test_the_style_coach_opens_by_calling_its_best_handlers():
+    """A roster whose 3 out-handles its 1 and whose 1 out-handles the rest is called with
+    the 3 first, then the 1; an even roster keeps the default, so no command."""
+    from dataclasses import replace
+
+    from rogue_ball.sim.autopilot import StyleCoach
+    from rogue_ball.sim.commands import SetHandlers
+    from rogue_ball.sim.profile import Profile
+
+    state = five_out_vs_man()
+    even = StyleCoach(Team.HOME).call(state, random.Random(0))
+    assert not any(isinstance(c, SetHandlers) for c in even)
+    ratings = {"home-3": Profile(handle=0.8, passing=0.7), "home-1": Profile(handle=0.7)}
+    state = replace(state, players=tuple(replace(p, profile=ratings.get(p.id, p.profile))
+                                         for p in state.players))
+    calls = StyleCoach(Team.HOME).call(state, random.Random(0))
+    assert SetHandlers(Team.HOME, 3, 1) in calls
+
+
 def _style_failing(**ratings):
     """A style coach past its opening, its scout's last four own trips scoreless."""
     from rogue_ball.sim.autopilot import Scout, StyleCoach
