@@ -380,11 +380,11 @@ def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
     assert not running_back(ahead, ahead.player(d.id))  # goal side of both
 
 
-def test_a_defender_beaten_by_his_man_gives_him_up_and_one_back_stays_home():
+def test_a_defender_beaten_by_his_man_chases_him_and_one_back_stays_home():
     """A wing running his lane past his defender: the defender is beaten (behind his man by
-    more than a step), so he sprints to the rim without him, and while he runs one of those
-    back stays home at the rim (the low man) for the cutter."""
-    from rogue_ball.sim.transition import get_back, protect_spot
+    more than a step), so he keeps him and chases him goal side, sprinting; while he is
+    behind, one of those back stays home at the rim (the low man) for the cutter."""
+    from rogue_ball.sim.transition import get_back, protect_spot, running_back
 
     state = run(breaking(BreakDefense.NORMAL), 20)
     rim, ball = state.basket, ball_position(state)
@@ -406,6 +406,9 @@ def test_a_defender_beaten_by_his_man_gives_him_up_and_one_back_stays_home():
     d = state.player(d)
     after = get_back(state)
     beaten = after.player(d.id)
-    assert beaten.assignment is None and beaten.target == protect_spot(rim, ball_position(after))
-    home = [p for p in after.team(Team.HOME) if p.id != d.id and p.assignment is None]
-    assert len(home) == 1 and home[0].target == protect_spot(rim, ball_position(after))
+    man = after.player(matched[d.id])
+    assert beaten.assignment == man.id and running_back(after, beaten)
+    assert beaten.target.distance_to(rim) < man.position.distance_to(rim)  # goal side of him
+    home = [p for p in after.team(Team.HOME)
+            if p.id != d.id and p.target == protect_spot(rim, ball_position(after))]
+    assert len(home) == 1

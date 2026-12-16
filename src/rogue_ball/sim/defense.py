@@ -8,6 +8,7 @@ import math
 from collections.abc import Callable
 from dataclasses import replace
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
@@ -25,6 +26,7 @@ from rogue_ball.sim.state import (
 
 GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
 READ_AHEAD = 0.25  # seconds: the on-ball defender guards where the ball handler is going
+LANE_READ_AHEAD = 1.0  # seconds: in the break, an off-ball defender guards where his man runs
 # Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
 # line, reaching MAX_SAG (fraction of the way) at SAG_START + SAG_SPAN feet. Placeholder.
 SAG_START = 12.0
@@ -157,12 +159,15 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
 def read_man(state: GameState, defender: Player, man: Player) -> Point:
     """Where the defender guards his man from. On the ball, READ_AHEAD seconds along the
     handler's run while he sees him: he reads the hips and keeps pace instead of chasing.
-    Off the ball, where he last saw him: ball-watching is what lets a back-cut beat him."""
+    Off the ball in the break, LANE_READ_AHEAD along the lane he sees him run: he beats
+    him to the corner instead of trailing him into it. Otherwise off the ball, where he
+    last saw him: ball-watching is what lets a back-cut beat him."""
     on_ball = isinstance(state.ball, BallHeld) and state.ball.holder == man.id
-    if not on_ball or defender.man_seen is None or defender.unseen_ticks > 0:
+    if defender.man_seen is None or defender.unseen_ticks > 0:
         return defender.man_seen or man.position
-    return Point(man.position.x + man.velocity.x * READ_AHEAD,
-                 man.position.y + man.velocity.y * READ_AHEAD)
+    ahead = READ_AHEAD if on_ball else LANE_READ_AHEAD if state.transition else 0.0
+    return Point(min(max(man.position.x + man.velocity.x * ahead, 0.0), court.LENGTH),
+                 min(max(man.position.y + man.velocity.y * ahead, 0.0), court.WIDTH))
 
 
 def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:

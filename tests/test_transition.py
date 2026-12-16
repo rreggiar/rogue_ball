@@ -32,12 +32,20 @@ def turned_over(at: dict[str, Point]):
 
 
 def test_the_first_defender_back_protects_the_rim_and_the_rest_sprint_to_it():
+    """The rest sprint to the rim unless a man is still in front of them to pick up (a
+    trailer behind the play): those they take and keep."""
     state = get_back(turned_over({"home-3": Point(80.0, 25.0)}))
     home = protect_spot(RIM, BALL)
     assert state.player("home-3").target == home
     assert state.player("home-3").assignment is None
     for i in (1, 2, 4, 5):
-        assert state.player(f"home-{i}").target == home
+        d = state.player(f"home-{i}")
+        if d.assignment is None:
+            assert d.target == home
+        else:
+            man = state.player(d.assignment)
+            assert man.position.distance_to(RIM) > d.position.distance_to(RIM)
+    assert sum(state.player(f"home-{i}").assignment is None for i in (1, 2, 4, 5)) >= 3
 
 
 def test_the_next_defender_back_stops_the_ball():
@@ -183,4 +191,4 @@ def test_a_denied_man_running_ahead_is_picked_up_not_left_for_the_rim():
     (shadow,) = [d for d in denied.team(Team.HOME) if d.assignment == "away-2"]
     assert shadow.target.distance_to(corner) < 5.0
     assert all(d.target == protect_spot(RIM, BALL) for d in denied.team(Team.HOME)
-               if d.id != shadow.id)
+               if d.id != shadow.id and d.assignment is None)

@@ -2,12 +2,12 @@
 and the rotation that covers the man left open.
 
 A drive is loose when its handler is driving at the rim (`transition.driving_at_rim`), is
-nearer the rim than his assigned defender (`beaten`), and nobody is in front of him
-(`onball.ball_defender`). A drop big or a man sagging in the paint is not help by standing
-there: he keeps guarding his own man and drifts out of the path. He is the cheapest
-helper (little run), so he is usually the one sent, and steered, into the path. With
-nobody on the ball yet, early in a break, the transition stopper and protector are the
-help (sim/transition.py), so this does not fire.
+nearer the rim than his assigned defender, or has none (`beaten`: early in a break,
+nobody has picked him up), and nobody is in front of him (`onball.ball_defender`). A drop
+big or a man sagging in the paint is not help by standing there: he keeps guarding his own
+man and drifts out of the path. He is the cheapest helper (little run), so he is usually
+the one sent, and steered, into the path. What a helper leaves is priced the same way in
+the break, where a stopper leaves his man for the ball (`leaving.leave_cost`).
 The episode (`state.helping`) lasts while the same handler is still driving past his man.
 
 Help. Each off-ball defender notices the loose drive after his reaction time (REACT_TIME,

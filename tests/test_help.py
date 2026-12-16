@@ -177,12 +177,13 @@ def test_a_defender_already_in_the_drivers_path_is_the_one_who_helps():
     assert in_lane(after.player("away-5").target, DRIVER, after.basket)
 
 
-def test_no_help_for_a_ball_nobody_has_picked_up_yet():
-    """Early in a break nobody guards the ball: the stopper and protector are the help."""
+def test_a_drive_nobody_has_picked_up_yet_draws_help():
+    """Early in a break nobody may guard the ball: a drive at the rim past nobody is
+    beaten all the same, and draws help."""
     state = drive()
     loose = replace(state, players=tuple(replace(p, assignment=None) if p.id == "away-1" else p
                                          for p in state.players))
-    assert run(loose)[0].helping is None
+    assert run(loose)[0].helping is not None
 
 
 def test_no_swap_backs_while_help_is_on():

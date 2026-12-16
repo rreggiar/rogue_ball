@@ -6,17 +6,22 @@ then match up. (Not "every defender nearer the rim than the ball": in the half c
 ball goes to the corner, the post and the rim, and the break would never end.) A handler
 still driving at the rim has not settled: a rush is the break until it stops.
 
-Within the break, a defender is back once he is as close to his rim as the ball is and
-not beaten by his man (farther from the rim than him by more than a step: a wing who ran
-his lane past him, a cutter behind him). A defender who is not back sprints to the rim and
-gives up his man. While anyone is still running, one of those back
-stays home at the rim: the one who leaves the least (no man, else the least threatening
-one). The rest keep the man they took; the ball keeps its defender unless he is beaten (not
-back) or the ball is driving at the rim, when the cheapest defender back leaves his own man
-to stop it; defenders back without a man take the unguarded men nearest the rim. (Re-dealing
-every matchup every tick handed shooters from one defender to another mid-pass.) A matched defender does not run out to meet his man: he
+Within the break, a defender is back once he is as close to his rim as the ball is; he is
+behind the play if not, or if his man has beaten him (is nearer the rim than him by more
+than a step: a wing who ran his lane past him). Each defender keeps the man he took: a
+beaten one chases him goal side, sprinting (`running_back`), rather than handing him to the
+rim (giving men up and re-dealing them was most of the break's churn, and the open kick
+went to the man just handed over). Only the ball is given up: its defender, once the ball
+is past him, leaves it to the cheapest stopper, priced by how late he is to it (BALL_LATE
+times), the mismatch and what he leaves (`leaving.leave_cost`, as help is). While any
+defender is behind the play the defense is outnumbered, and one of those back plays his man
+from the paint (the low man, `_protector`: cheapest by his run to the rim plus what he
+leaves); once nobody is behind, he goes back to his man. Defenders with nobody yet take the
+unguarded men still in front of them; with none, they sprint to the rim. A matched
+defender guards his man as in the half court, reading the lane he runs
+(`defense.read_man`) so he beats him to the corner, but does not run out to meet him: he
 waits for him at most PICKUP_DEPTH from the rim (the ball's defender at BALL_PICKUP_DEPTH,
-about half court). Once all five are back nobody stays home and everyone has a man.
+about half court).
 
 A man the defense denies (its deny call, in man) is out of all that while he is off the
 ball: whoever guards him keeps him, back or not, and without one the cheapest matchup
@@ -28,11 +33,12 @@ the defender would reach his man's pickup spot than the man does (the ball's lat
 counting BALL_LATE times), plus the mismatch, the inches and speed the man has on him.
 Time is the budget: a defense that got back early can afford its natural matchups, and a
 late one takes whoever is nearest, so cross-matches come from being scrambled, not from a
-rule; crossed pairs may trade back once in the half court (sim/swaps.py). When the offense settles, anyone still without a man
-takes an unguarded one, and the matchups made in transition are kept into the half
-court; a zone keeps its spots and only uses the sprint back.
+rule; crossed pairs may trade back once in the half court (sim/swaps.py). When the offense
+settles, anyone still without a man takes an unguarded one, and the matchups made in
+transition are kept into the half court; a zone keeps its spots, and a zone defender behind
+the play sprints to the rim first.
 
-Under every call a defender who is not back sprints (`sprint_multiple`, as a pushing
+Under every call a defender behind the play sprints (`sprint_multiple`, as a pushing
 offense does): effort is the player's motor and the race he sees, not the call
 (`running_back`).
 
@@ -92,11 +98,11 @@ def is_back(defender: Player, ball: Point, rim: Point) -> bool:
 
 
 def gives_up(state: GameState, defender: Player) -> bool:
-    """`defender`'s man is past him (`passed`): he cannot guard him from behind. Behind
-    the ball with his man still in front of him, he keeps him: the rim is the
-    protector's, not everyone's."""
-    return defender.assignment is not None \
-        and passed(state, defender, state.player(defender.assignment))
+    """`defender` guards the ball and it is past him (`passed`): he cannot stop it from
+    behind, so it goes to a stopper. A man past him off the ball he keeps, and chases."""
+    first = ball_man(state)
+    return first is not None and defender.assignment == first \
+        and passed(state, defender, state.player(first))
 
 
 def behind_the_play(state: GameState, defender: Player) -> bool:
@@ -180,42 +186,41 @@ def get_back(state: GameState) -> GameState:
             and all(in_frontcourt(state, d) for d in state.team(state.offense.opponent)):
         return replace(pick_up_the_rest(state), transition=False)
     shadow = _shadow(state)
-    defenders = [d for d in state.team(state.offense.opponent)
-                 if shadow is None or d.id != shadow.id]
-    back = sorted((d for d in defenders if not gives_up(state, d)),
-                  key=lambda d: d.position.distance_to(rim))
+    defenders = sorted((d for d in state.team(state.offense.opponent)
+                        if shadow is None or d.id != shadow.id),
+                       key=lambda d: d.position.distance_to(rim))
     home = protect_spot(rim, ball)
-    targets = {d.id: home for d in defenders if d not in back}
     if state.calls[state.offense.opponent] is not Scheme.MAN:
-        return _retarget(state, targets, {})
-    # a back defender keeps the man he took; one plays his from the paint; if the ball's
-    # man is beaten (or there is none yet), the cheapest defender back stops it
+        return _retarget(state, {d.id: home for d in defenders if behind_the_play(state, d)}, {})
+    # everyone keeps the man he took, a beaten one chasing him goal side; the ball's beaten
+    # defender gives it up to the cheapest stopper; while outnumbered one plays from the paint
     first = ball_man(state)
     threats = [m for m in _threat_order(state) if shadow is None or m.id != shadow.assignment]
-    assignments: dict[str, str | None] = {d.id: None for d in defenders if d not in back}
+    assignments: dict[str, str | None] = {d.id: None for d in defenders if gives_up(state, d)}
     if shadow is not None:
         assignments[shadow.id] = shadow.assignment
-    on_ball = [d for d in back if d.assignment == first]
+    playing = [d for d in defenders if d.id not in assignments]
     outnumbered = any(behind_the_play(state, d) for d in defenders)
-    protector = _protector(state, [d for d in back if d not in on_ball], home) \
-        if outnumbered else None
+    protector = _protector(state, [d for d in playing if d.assignment != first
+                                   and is_back(d, ball, rim)], home) if outnumbered else None
+    targets: dict[str, Point] = {}
     if protector is not None:  # the low man: he plays his man from the paint
-        back = [d for d in back if d is not protector]
+        playing.remove(protector)
         targets[protector.id] = home
-    kept = {d.id: d.assignment for d in back if d.assignment is not None}
+    kept = {d.id: d.assignment for d in playing if d.assignment is not None}
     if first not in kept.values():
-        stopper = _stopper(state, back, state.player(first))
+        stopper = _stopper(state, playing, state.player(first))
         if stopper is not None:
             kept[stopper.id] = first  # he leaves his own man to stop the ball
     assignments.update(kept)
-    free = [d for d in back if d.id not in kept]
+    free = [d for d in defenders if d.id not in kept and d is not protector]
     taken = set(kept.values()) | {protector.assignment if protector else None}
     assignments.update(match_up(state, free, [m for m in threats if m.id not in taken],
                                 in_the_break=True))
     state = _retarget(state, {}, assignments)
-    targets.update({d.id: home for d in back if not assignments.get(d.id)})  # nobody left for him
-    matched = tuple(state.player(d.id) for d in back if assignments.get(d.id))
-    first = ball_man(state)
+    targets.update({d.id: home for d in free if not assignments.get(d.id)})  # nobody for him
+    matched = tuple(state.player(d.id) for d in defenders
+                    if d is not protector and assignments.get(d.id))
     for d_id, spot in man_targets(state, matched).items():
         depth = BALL_PICKUP_DEPTH if assignments[d_id] == first else PICKUP_DEPTH
         targets[d_id] = no_deeper(spot, rim, depth)
