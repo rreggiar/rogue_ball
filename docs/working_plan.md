@@ -319,6 +319,33 @@ containment effect was a flat rule. The user's rules:
 | P4 | Press re-measured against push: time to cross, numbers at the crossing, strips | CLI evidence |
 | P5+ | Wire the other rows of the mechanic map, one mechanic per commit (lanes, screens, vision, shots, rebounds, get back) | each: a mismatch moves the odds the expected way over many seeds |
 
+### Order from here (user's direction, 2026-12-15, second)
+
+1. **The computer's play (AI)** on the ball and off it (detailed below).
+2. **The player model** (item 7).
+3. Then back to fine-tuning mechanics and fundamentals.
+
+#### The computer's play in detail (`feature/computer-on-ball`)
+
+**Baseline** (computer vs computer, 16×12 min, `ai_base.py`), per trip:
+- 3.3 passes, 0.91 shots, 1.02 drives;
+- **0 pull backs and 0 cuts**. The user has both.
+- Shot mix: three 0.31, short 0.23, rim 0.21, mid 0.18, corner three 0.07. Expected points 0.98 per trip.
+
+**How the holder decides today:** dice. A shoot chance from SHOOT_CHANCE scaled by the shot's value, a drive chance from the duel favour, then a pass weighted by the receivers' squared-up shot values, every DECISION_EVERY (1.5 s). Only the numbers break (`attack`) compares options by value.
+
+**Principle:** the computer uses the user's commands only (Pass, Shoot, Drive, PullBack, Cut, CallPlay) and decides by comparing what each option is worth, as its profile lets it see. Decisions live in autopilot, never in `step` (memory: verify-user-can-do-it).
+
+| step | what | test |
+|---|---|---|
+| AI1 | **Holder by value.** Every option gets a worth in expected points: shoot (`shot_value`); pass to each teammate (his squared-up look, minus the lane's steal odds × a turnover's cost); drive (the look at the drive's end, by `value_at`, weighted by duel odds: beaten, contained, stripped); pull back (the reset: the team's par, less the shot clock spent); hold (the play running: par, while the play has steps left). He takes the best, chosen by softmax with a temperature set by awareness, so a sharp reader takes the best more often. The misread chance comes from awareness too. `attack` becomes the same chooser, with the break's options. | the open man is found more often by a sharp reader than a careless one; a wide-open shot is taken over a contested one; a stripping defender lowers drives; computer vs computer xP does not drop |
+| AI2 | **Read moments.** Besides the cadence, the holder decides at once when something changes: the catch (catch and shoot), his man beaten, help committed (the kick-out), a screen set, his dribble picked up. | after a help commits, the kick-out comes within 0.3 s more often than on the cadence; catch-and-shoot share rises for open catches |
+| AI3 | **Off the ball.** A teammate cuts (Cut) when his defender has lost sight of him or overplays (the back cut the vision model already pays), cuts through to fill a spot vacated by a drive, and drifts after help (relocation). A beaten or crowded handler pulls back (PullBack) when the drive's worth falls below the reset. | the computer back-cuts a defender facing the ball; pull backs and cuts per trip are above 0; the reset beats forcing a contained drive over many seeds |
+| AI4 | **Reads against pick-and-roll coverages,** measured more than built: the computer's high pick-and-roll against each coverage should find that coverage's soft spot (drop: the pull-up; hedge: the roller; blitz: the 4-on-3 pass; switch: the mismatch). Build only what AI1–AI3 do not already produce. | per coverage, the shot mix moves toward the soft spot, and the coverage the user found worst is also worst against the computer |
+| AI5 | **Measure and play.** Computer vs computer xP and the shot mix against the baseline; the user plays defense against it. | CLI evidence + a user game log |
+
+Placeholders are stated as such. The tracer bullet is AI1 end to end before AI2–AI4.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
