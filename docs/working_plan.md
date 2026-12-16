@@ -350,6 +350,15 @@ containment effect was a flat rule. The user's rules:
 
 Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before AI2–AI4.
 
+**H1 done (2026-12-15).**
+- `HandlerCalls` lives on `GameState`, with the rules in `sim/handlers.py`. The primary is the outlet man and receives every throw-in: after a make, a five-second count or a shot-clock violation. The secondary receives when the primary takes it out.
+- The user calls it from the `,` menu (`handler_search.py`).
+- The computer's `StyleCoach` opens with `best_handlers`: the top two by handle + passing + awareness (a placeholder with equal weights). Ties go to the lower slot, so an even roster keeps 1, 2. It keeps the call all game.
+- "Who brings it up" needed no extra code. The bringer is whoever catches the outlet or throw-in, and that is now the primary.
+- Measured over 48 sampled games computer vs computer: 84 of 96 teams called a pair other than (1, 2). The primary caught 95% of throw-ins; the rest were reads. A 5 was primary on 8 teams. That is because awareness loads on no size factor, so its noise can outweigh handle's guard lean. It is a placeholder for the user to judge.
+- Points per trip over 144 games: main 1.007, branch 0.992, which is within noise (about 12k trips each).
+- Spec change: none. Every default is (1, 2), so the old tests hold.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
