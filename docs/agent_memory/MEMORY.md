@@ -1,0 +1,8 @@
+- [Keyboard input over mouse](keyboard-input-over-mouse.md) — rogue_ball controls: rebindable keymap, number keys to pass, no click-to-pass
+- [Claude handles merges](claude-handles-merges.md) — rogue_ball: merge finished branches into main, branch next from main
+- [Calls set incidence, profiles set success](calls-incidence-profiles-success.md) — rogue_ball: press etc. change how often a contest fires; player/coach ratings set odds
+- [Verify the user can do it](verify-user-can-do-it.md) — rogue_ball: check user actions in the app path; decisions live in autopilot, not step()
+- [Glass value depends on personnel](glass-value-depends-on-personnel.md) — crash pays only for rosters that can secure OREBs; judge by rebounding strength
+- [Mismatches wash out in ratings](mismatches-wash-out-in-ratings.md) — rogue_ball: fix call mechanics, don't tune a coverage to win a profile mismatch
+- [App runs overwrite the game log](app-runs-overwrite-game-log.md) — rogue_ball: run the app with --log in the scratchpad, never the default
+- [Layered sim, same rules](layered-sim-same-rules.md) — rogue_ball AI: coach calls constrain player decisions; computer uses only user levers
