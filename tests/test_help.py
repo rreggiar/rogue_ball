@@ -62,6 +62,17 @@ def test_a_loose_drive_draws_one_helper_into_his_path_who_keeps_his_man():
     assert in_lane(d.target, DRIVER, state.basket)
 
 
+def test_a_helper_beaten_too_hands_the_drive_to_the_next_defender():
+    state, events = run(drive())
+    (first,) = kinds(events, "Helped")
+    beaten = replace(state.player(first.defender), held_until=10_000)
+    state = replace(state, players=tuple(beaten if p.id == beaten.id else p for p in state.players))
+    after, events = run(state)
+    (second,) = kinds(events, "Helped")
+    assert second.defender not in (first.defender, "away-1")
+    assert after.helping.helper == second.defender
+
+
 def test_the_helper_meets_the_driver_where_he_gets_there_first():
     """A helper beside the lane steps up into it; one farther off meets him deeper."""
     state = drive()

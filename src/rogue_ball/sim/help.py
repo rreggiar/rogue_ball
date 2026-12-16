@@ -202,12 +202,20 @@ def steer(state: GameState, holder: Player) -> GameState:
                                         for p in state.players))
 
 
+def frozen(state: GameState, helper: str | None) -> bool:
+    """The helper is held (beaten by the driver too, or caught on a screen): he is out of
+    the play, and the drive is loose again for the next defender to stop."""
+    return helper is not None and state.player(helper).held_until > state.tick
+
+
 def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
     """Start, advance or end the help episode, and steer the helper and the rotator. Runs
     after the scheme and transition targets and overrides them."""
     holder, events = driver(state), []
     if state.helping is not None and (holder is None or holder.id != state.helping.holder):
         state, events = end_help(state)
+    if state.helping is not None and frozen(state, state.helping.helper):
+        state = replace(state, helping=Helping(state.helping.holder, state.tick))
     if holder is None:
         return state, events
     h = state.helping
