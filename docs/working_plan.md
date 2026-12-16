@@ -650,7 +650,7 @@ price the stop as half-court help does (`help.py`: run + LEAVE_COST × what he l
 scaled by the help call, with the rim as what the low man leaves), and send the stopper to
 his meet spot on the ball's path rather than up to its level.
 
-### D2b in progress (`bug/transition-collapse`, not merged): the break, after playtest 3
+### D2b: the break, after playtest 3 (`bug/transition-collapse` + `refactor/break-commitments`)
 
 Playtest: "the computer offense packs the paint and shoots when there are 2-3 defenders
 there. Semi and real transition are still a mess; there is never a low man, can often just
@@ -693,14 +693,46 @@ the low man to the most dangerous unguarded man as the numbers even.
 
 Crowded rim: rim/short odds fall only .66 → .61 from one to three defenders within 8 ft
 (semi). `OPEN_AT` is 6 ft, so a defender 6–8 ft off does not alter the shot. Whether a
-crowded paint should cost more is a calibration call for the user.
+crowded paint should cost more is a calibration call for the **Structural diagnosis** (after the user asked whether this was representation, geometry
+or logic). Off-ball defender's gap to his man split into logic (his target to the man)
+and execution (him to his target), 64–128 games:
 
-Failing tests on the branch, all encoding the old break rule (to decide with the design):
-`test_help::test_no_help_for_a_ball_nobody_has_picked_up_yet`,
-`test_breaks::test_a_defender_beaten_by_his_man_gives_him_up_and_one_back_stays_home`,
-`test_transition::{test_the_first_defender_back_protects_the_rim_and_the_rest_sprint_to_it,
-test_a_zone_sprints_back_and_keeps_its_spots,
-test_a_denied_man_running_ahead_is_picked_up_not_left_for_the_rim}`.
+| | gap | logic | lag | vision error | assignment held |
+|---|---|---|---|---|---|
+| break, all ticks | 10.4 | 15.9 | 3.5 | 0.7 | 2.2 s |
+| break, tick before a wide-open c&s three | 18.9 | 3.2 | 13.7 | 0.4 | 0.9 s |
+| break, tick before a guarded c&s three | 4.8 | 3.1 | 3.1 | 0.0 | 4.2 s |
+
+Vision is not it. Assignment changes in the break were 1.0/s, nearly all a defender
+giving up a man who passed him (0.33/s) and a pickup later; men almost never swapped.
+Tracing the 2 s before each wide-open catch: the shooter's defender's *target* was
+15–18 ft off him (the waiting spot, the low man's home spot), then the pass flight (~0.5 s)
+is the closeout. So: logic. Pursuit steering (running with the spot's velocity, with a
+reaction lag) was tried and reverted: open-catch lag unchanged, pts/shot up, and it killed
+the half-court back cut (a separate representation gap: speed does not depend on facing,
+so a defender facing the ball runs backward as fast as forward).
+
+**Fix (c13a444):** a defender beaten by his man keeps him and chases goal side (sprinting);
+only the ball is given up, to a priced stopper; the low man plays from the paint only
+while outnumbered; off the ball in the break a defender reads LANE_READ_AHEAD (1 s) along
+his man's run (`defense.read_man`). 128 games, against the WIP head:
+
+| | main | WIP | fix |
+|---|---|---|---|
+| pts/trip | 1.157 | 1.157 | 1.138 |
+| transition rim/short shots | 691 | 805 | 594 |
+| transition wide-open c&s threes | .23 | .21 | .12 |
+| semi wide-open c&s threes (corner share) | .28 | .13 (.65) | .14 (.42) |
+| pts/shot trans / semi / half | 1.032 / 1.163 / 1.114 | 1.038 / 1.165 / 1.093 | 1.038 / 1.136 / 1.092 |
+| break assignment changes per s | | 1.01 | 0.46 |
+
+What is left of the semi open three: a weak-side defender helping in the paint while the
+ball is at half court, closing out during the pass (realistic). Spec changes in tests:
+a beaten defender chases his man (`test_breaks`); defenders behind the play pick up a
+trailer still in front of them instead of all sprinting home (`test_transition`, two
+tests); a drive nobody has picked up draws help (`test_help`).
+
+im}`.
 
 Also fixed (own commit c9309d7 on this branch): the scout priced a shot at the tick before
 the step took it, so a screen hold ending on that tick changed its block odds.
