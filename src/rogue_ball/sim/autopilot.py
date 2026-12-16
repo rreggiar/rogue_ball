@@ -551,7 +551,8 @@ class Scout:
         shot = shot_launched(ball, state.tick)
         if shot is not None:
             shooter, points = shot
-            look = shot_odds(before, shooter).probability * points
+            # the step takes the shot on its own tick (a screen's hold may end on it)
+            look = shot_odds(replace(before, tick=state.tick), shooter).probability * points
             self.expected += look
             if state.offense is not self.team and look >= GOOD_LOOK and self.damage is None:
                 self.damage = (self._damage(before, shooter, points), shooter)
