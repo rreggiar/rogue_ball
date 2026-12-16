@@ -378,3 +378,34 @@ def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
     behind, ahead = placed(out - 5.0, out - 15.0), placed(out - 15.0, out - 5.0)
     assert running_back(behind, behind.player(d.id))  # back of the ball, behind his man
     assert not running_back(ahead, ahead.player(d.id))  # goal side of both
+
+
+def test_a_defender_beaten_by_his_man_gives_him_up_and_one_back_stays_home():
+    """A wing running his lane past his defender: the defender is beaten (behind his man by
+    more than a step), so he sprints to the rim without him, and while he runs one of those
+    back stays home at the rim (the low man) for the cutter."""
+    from rogue_ball.sim.transition import get_back, protect_spot
+
+    state = run(breaking(BreakDefense.NORMAL), 20)
+    rim, ball = state.basket, ball_position(state)
+    toward = 1.0 if rim.x > ball.x else -1.0
+    out = abs(ball.x - rim.x)
+    holder = state.ball.holder
+    others = [m.id for m in state.team(Team.AWAY) if m.id != holder]
+    matched = {f"home-{i}": man for i, man in enumerate([holder, *others], start=1)}
+    at = {f"home-{i}": court.Point(rim.x - toward * (out - 6.0), rim.y + 8.0 * i - 24.0)
+          for i in range(1, 6)}  # all five back of the ball, each on a man
+    at.update({man: court.Point(rim.x - toward * out, rim.y + 8.0 * i - 24.0)
+               for i, man in enumerate(others, start=2)})  # their men level with the ball
+    d = "home-3"
+    at[d] = court.Point(rim.x - toward * (out - 8.0), rim.y)
+    at[matched[d]] = court.Point(rim.x - toward * 8.0, rim.y + 4.0)  # his man, deep
+    state = replace(state, players=tuple(
+        replace(p, position=at.get(p.id, p.position), assignment=matched.get(p.id, p.assignment))
+        for p in state.players))
+    d = state.player(d)
+    after = get_back(state)
+    beaten = after.player(d.id)
+    assert beaten.assignment is None and beaten.target == protect_spot(rim, ball_position(after))
+    home = [p for p in after.team(Team.HOME) if p.id != d.id and p.assignment is None]
+    assert len(home) == 1 and home[0].target == protect_spot(rim, ball_position(after))

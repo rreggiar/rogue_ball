@@ -6,8 +6,10 @@ then match up. (Not "every defender nearer the rim than the ball": in the half c
 ball goes to the corner, the post and the rim, and the break would never end.) A handler
 still driving at the rim has not settled: a rush is the break until it stops.
 
-Within the break, a defender is back once he is as close to his rim as the ball is. A defender who is not
-back sprints to the rim and gives up his man. While anyone is still running, one of those back
+Within the break, a defender is back once he is as close to his rim as the ball is and
+not beaten by his man (farther from the rim than him by more than a step: a wing who ran
+his lane past him, a cutter behind him). A defender who is not back sprints to the rim and
+gives up his man. While anyone is still running, one of those back
 stays home at the rim: the one who leaves the least (no man, else the least threatening
 one). The rest keep the man they took; the ball keeps its defender unless he is beaten (not
 back) or the ball is driving at the rim, when the cheapest defender back leaves his own man
@@ -30,9 +32,9 @@ rule; crossed pairs may trade back once in the half court (sim/swaps.py). When t
 takes an unguarded one, and the matchups made in transition are kept into the half
 court; a zone keeps its spots and only uses the sprint back.
 
-Under every call a defender behind the play sprints (`sprint_multiple`, as a pushing
-offense does): not back of the ball, or back of it but farther from the rim than his man.
-Effort is the player's motor and the race he sees, not the call (`running_back`).
+Under every call a defender who is not back sprints (`sprint_multiple`, as a pushing
+offense does): effort is the player's motor and the race he sees, not the call
+(`running_back`).
 
 The break defense call (`SetBreakDefense`) changes that. Normal is the above. Get back:
 the whole defense sprints while in transition, those already back too. Full-court
@@ -51,7 +53,7 @@ from itertools import permutations
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
-from rogue_ball.sim.defense import denied, man_targets, no_deeper
+from rogue_ball.sim.defense import GUARD_DISTANCE, denied, man_targets, no_deeper
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.possession import in_frontcourt, settled
@@ -88,6 +90,23 @@ def is_back(defender: Player, ball: Point, rim: Point) -> bool:
     return defender.position.distance_to(rim) <= ball.distance_to(rim)
 
 
+def behind_the_play(state: GameState, defender: Player) -> bool:
+    """Not back of the ball, or beaten by his man: farther from the rim than him by more
+    than a step (GUARD_DISTANCE)."""
+    rim = state.basket
+    if not is_back(defender, ball_position(state), rim):
+        return True
+    if defender.assignment is None:
+        return False
+    return passed(state, defender, state.player(defender.assignment))
+
+
+def passed(state: GameState, defender: Player, man: Player) -> bool:
+    """`man` is past `defender`: nearer the rim than him by more than a step."""
+    rim = state.basket
+    return defender.position.distance_to(rim) > man.position.distance_to(rim) + GUARD_DISTANCE
+
+
 def ball_man(state: GameState) -> str | None:
     """The player the ball is with or headed to (after a make: the inbound receiver)."""
     ball = state.ball
@@ -105,20 +124,22 @@ def _threat_order(state: GameState) -> list[Player]:
                   key=lambda p: (p.id != first, p.position.distance_to(state.basket)))
 
 
-def match_up(state: GameState, free: list[Player],
-             men: list[Player] | None = None) -> dict[str, str]:
+def match_up(state: GameState, free: list[Player], men: list[Player] | None = None,
+             in_the_break: bool = False) -> dict[str, str]:
     """Defender id -> man id: the cheapest assignment (`matchup_cost`) of `free` to the
     most threatening of `men` (default: the whole offense, by threat order); a defender's
-    current man costs STICKY less so matchups do not flicker between ticks."""
+    current man costs STICKY less so matchups do not flicker between ticks. In the break a
+    defender does not pick up a man already past him (`passed`): that one is the rim's."""
     men = (_threat_order(state) if men is None else men)[:len(free)]
     first = ball_man(state)
 
-    cost = {(d.id, m.id): matchup_cost(state, d, m, BALL_LATE if m.id == first else 1.0)
+    cost = {(d.id, m.id): math.inf if in_the_break and passed(state, d, m) else
+            matchup_cost(state, d, m, BALL_LATE if m.id == first else 1.0)
             - (STICKY if d.assignment == m.id else 0.0) for d in free for m in men}
     best = min(permutations(free, len(men)),
                key=lambda ds: sum(cost[d.id, m.id] for d, m in zip(ds, men, strict=True)),
                default=())
-    return {d.id: m.id for d, m in zip(best, men, strict=False)}
+    return {d.id: m.id for d, m in zip(best, men, strict=False) if cost[d.id, m.id] < math.inf}
 
 
 def matchup_cost(state: GameState, defender: Player, man: Player, late: float = 1.0) -> float:
@@ -152,7 +173,7 @@ def get_back(state: GameState) -> GameState:
     shadow = _shadow(state)
     defenders = [d for d in state.team(state.offense.opponent)
                  if shadow is None or d.id != shadow.id]
-    back = sorted((d for d in defenders if is_back(d, ball, rim)),
+    back = sorted((d for d in defenders if not behind_the_play(state, d)),
                   key=lambda d: d.position.distance_to(rim))
     home = protect_spot(rim, ball)
     targets = {d.id: home for d in defenders if d not in back}
@@ -178,8 +199,8 @@ def get_back(state: GameState) -> GameState:
             kept[d_id] = m_id  # he leaves his own man to stop the ball
     assignments.update(kept)
     free = [d for d in back if d.id not in kept]
-    assignments.update(match_up(state, free, [m for m in threats
-                                              if m.id not in kept.values()]))
+    assignments.update(match_up(state, free, [m for m in threats if m.id not in kept.values()],
+                                in_the_break=True))
     state = _retarget(state, {}, assignments)
     matched = tuple(state.player(d.id) for d in back if assignments.get(d.id))
     first = ball_man(state)
@@ -240,16 +261,8 @@ def getting_back(state: GameState) -> bool:
 
 
 def running_back(state: GameState, p: Player) -> bool:
-    """`p` sprints back: a defender in transition behind the play, whatever the call: not
-    back of the ball, or farther from the rim than his man (a wing running his lane ahead
-    of the ball wins that race against a jog)."""
-    if not state.transition or p.team is not state.offense.opponent:
-        return False
-    rim = state.basket
-    if not is_back(p, ball_position(state), rim):
-        return True
-    return p.assignment is not None \
-        and state.player(p.assignment).position.distance_to(rim) < p.position.distance_to(rim)
+    """`p` sprints back: a defender in transition behind the play, whatever the call."""
+    return state.transition and p.team is state.offense.opponent and behind_the_play(state, p)
 
 
 def _toward(start: Point, end: Point, gap: float) -> Point:
