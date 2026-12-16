@@ -1104,10 +1104,10 @@ def test_a_reset_is_worth_more_to_a_handler():
 def test_a_sharp_reader_takes_the_better_option_more_often():
     """A wide-open look worth more than the possession going on: a sharp reader takes it
     more often than an average one, a careless one less."""
-    from rogue_ball.sim.autopilot import choose
+    from rogue_ball.sim.autopilot import READ_TEMP, choose
     from rogue_ball.sim.commands import Shoot
 
-    values = {Shoot("home-1"): 1.2, None: 1.0}
+    values = {Shoot("home-1"): 1.0 + 2 * READ_TEMP, None: 1.0}  # two temperatures better
     share = {a: sum(choose(values, a, random.Random(s)) is not None for s in range(1000)) / 1000
              for a in (0.2, 0.5, 0.8)}
     assert 0.5 < share[0.2] < share[0.5] < share[0.8]
