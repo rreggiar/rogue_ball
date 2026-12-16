@@ -68,6 +68,13 @@ def test_the_other_coverages_do_not_trap(coverage):
     assert state.trapping is None and not events
 
 
+def test_no_blitz_in_transition():
+    """In transition `get_back` deals out the matchups (and may take the trapper's man
+    away), so the blitz waits for the half court, as the double does."""
+    state, events = run(replace(screen_for_the_ball(), transition=True), ticks=5)
+    assert state.trapping is None and not events
+
+
 def test_a_blitz_does_not_trap_off_the_ball():
     state, _ = run(screen_for_the_ball(screen_for="home-2"), ticks=5)
     assert state.trapping is None

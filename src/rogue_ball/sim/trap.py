@@ -2,7 +2,7 @@
 
 A trap starts by a call, in man (zone traps are not modelled):
 
-- blitz (`Coverage.BLITZ`, man scheme): once a screen for the handler comes within
+- blitz (`Coverage.BLITZ`, man scheme, not in transition): once a screen for the handler comes within
   COVERAGE_FROM (sim/defense.py), the screener's defender leaves the screener and traps.
   He reads it early, as every coverage does, so he is the trapper from the start. It is
   a ball-screen coverage out on the floor: a handler inside BLITZ_FROM of the rim (a
@@ -43,9 +43,10 @@ BLITZ_FROM = 18.0  # feet from the rim: a blitz traps only a handler at least th
 
 
 def blitz_trapper(state: GameState, holder: Player) -> Player | None:
-    """Under a blitz, the defender of a screener coming to (or set for) the handler."""
+    """Under a blitz, the defender of a screener coming to (or set for) the handler, once
+    the defense is out of transition (until then `get_back` deals out the matchups)."""
     defending = state.offense.opponent
-    if state.calls[defending] is not Scheme.MAN or \
+    if state.transition or state.calls[defending] is not Scheme.MAN or \
             state.calls.coverage(defending) is not Coverage.BLITZ:
         return None
     if holder.position.distance_to(state.basket) < BLITZ_FROM:
