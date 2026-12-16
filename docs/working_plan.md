@@ -495,6 +495,22 @@ Placeholders are stated as such. Tracer bullet: H1, then AI1 end to end, before 
 - **After** (computer vs computer): 2.41 passes per trip (was 3.38); median hold after a catch 1.35 s (was 0.70); 47% of catches released in under 1 s (was 62%); steals 0.038 per trip (was 0.076); xP per trip 1.097 (was 1.077); 8.3 s per trip (was 9.0). On catch reads the best pass beats holding 35% of the time (was 63%).
 - **Open:** trips are shorter (8.3 s). Watch whether the computer now shoots too early. The user said it "shoots quite often".
 
+**Deny a man (feature/deny-a-man, 2026-12-16).** The user's log (`runs/closeout.jsonl`): the computer's corner shooter took 13 of 20 shots, and 3 were wide open right after a change of possession, left behind by the get-back rule. The user asked for a defensive counter (stay home, deny the ball). The offense's counter is the back-cut.
+- **Call:** `SetDeny(team, slot)` (None clears it), in `DefenseCalls.deny`, from the defense menu (`:` → deny → whom 1–5). It also appears on the coach panel and in the play-by-play.
+- **What it does, in man only:**
+  - His defender plays full pressure (`defender_pressure` returns 1.0), so he stands in the passing lane, 3 ft off his man.
+  - He never helps or rotates (`help.noticed` excludes the denied man).
+  - In transition he is the shadow (`transition._shadow`): kept on his man, or the cheapest defender is assigned to him. He is out of the protector and free match-up, so a man leaking out ahead is chased, not left for the rim.
+- **Measured** (computer vs computer, 24 games, home in man, deny on the best non-handler shooter):
+  - Catches per trip 0.59 → 0.53, shots per trip 0.24 → 0.20. Away xP per trip unchanged (1.050 → 1.055).
+  - In the half court his defender holds a median 3.1 ft off. The lane to him reads covered 53% of the time (43% without the deny).
+  - Most of his touches come in transition (0.39 of 0.53 per trip). The shadow is assigned, and its target is beside him. The gap there is a footrace: he leaks out 15–20 ft ahead at about the same top speed.
+  - Back-cuts by the denied man: 0.01 → 0.02 per trip. The offense does not yet answer a deny.
+- **Open (user decisions):**
+  - Under zone the deny does nothing. The defense design names box-and-1, which is a zone with one man denying: build it as zone + deny?
+  - The offense's counter (back-cut a denier) is not built.
+  - The computer coach does not call a deny yet.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
