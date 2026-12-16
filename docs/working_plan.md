@@ -938,3 +938,13 @@ containment effect was a flat rule. The user's rules:
   - **Spec change (deliberate)**: a defender in the path is no longer help by standing there. The `lane_covered` gate is removed, so he is the cheapest helper (little run) and is steered in front, paying his leave cost under the help call like anyone else. The test `test_no_help_when_a_defender_already_stands_in_the_drivers_path` became `test_a_defender_already_in_the_drivers_path_is_the_one_who_helps`.
   - **Measured** (`spain/user.py`, app roster, the user's timing, 16 × 12 min). Help on trips: drop 0.16 → 0.47, switch 0.04 → 0.15, hedge 0.01 → 0.11. The 1's median shot contest under drop: 6.8 → 3.7 ft; xP 1.341 → 1.287. Computer vs computer (`spain/probe.py`): unchanged within noise. The offense kicks to the man left open, which is the intended trade.
   - **Still open**: a contained driver is only slowed, so a helper in front still lets the 1 reach about 3 ft. Hedge rarely draws help (0.11): not yet traced.
+- **2026-12-15 — user game log 3: help fires but does not arrive (`bug/helper-freezes`).**
+  - **Log**: Helped at ticks 539 and 1903, yet the 1's shots were contested from 10.3 and 14.2 ft. Five more drives drew no help at all.
+  - **Bug 1** (`spain/htrace.py`, drop): `steer` sent the helper to `meet_spot(...) or helper.position`. He is sent with no time to spare; one tick later, still accelerating, he has lost the margin, `meet_spot` is None, and he stands still at 10.5 ft while the driver goes by. **Fix**: `chase_spot`, which tries in order:
+    1. the meet spot;
+    2. else the farthest point he reaches no later than the driver;
+    3. else the deepest help spot (HELP_FLOOR);
+    4. inside that, at the driver.
+  - **Bug 2**: once in front, the helper was the ball's defender for 4 ticks, all between duel ticks (`tick % DUEL_TICKS`), so he never dueled and the driver detoured around him. **Fix**: a defender new to the ball (`Player.dueled_by`, the handler's last duel opponent) duels when he meets it; the same defender then waits for the schedule. The call still sets the rate of repeat duels.
+  - **Measured**, computer vs computer (`spain/probe.py`, 32 × 12 min), Spain against man: drop 1.166 → 1.075, hedge 1.170 → 1.126, switch 1.184 → 1.156. The user's pattern under drop: xP 1.287 → 1.217.
+  - **Open (user decision)**: under hedge against one four high, nobody is deep on the ball side. The weak-side big cannot reach the path HELP_LEAD before the driver, so no help comes. Should a helper who can only arrive late still rotate to contest at the rim?
