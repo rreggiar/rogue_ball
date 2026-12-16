@@ -75,6 +75,7 @@ src/rogue_ball/
   playbyplay.py   event → one play-by-play line (pure)
   app.py          pygame window, input → commands, main loop
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
+  harness.py      PnR harness: computer games with both offenses forced to ball screens, one alignment held, sampled rosters or shooting bigs; tables + pickled shot/trip rows
 tests/
 ```
 
@@ -1658,3 +1659,23 @@ ball position, state and player; each player's position, target and assignment. 
 #### Spec changes on merging the offense refit
 - `test_cli::test_game_mixes_defensive_schemes`: seeds (3, 4) → (0, 1). The coaches go zone in 27 of 32 ten-minute games after the refit (26 of 32 before); seeds 3 and 4 are among the five that don't.
 - `_scouted_game`: at least 12 home trips in six minutes, down from 15. Possessions run about 11.1 s instead of 9.3 s, so six minutes now gives about 14.
+
+- **2026-12-16 — PnR harness (`feature/pnr-harness`).** Measurement only; no mechanic or decision changed.
+  - **Why:** the user plays pick-and-roll heavy, often five out with shooting bigs. Ordinary computer games under-sample that, so defense and coach changes are measured against it here.
+  - **What** (`src/rogue_ball/harness.py`):
+    - Both offenses are the normal computer, except the offensive coach draws only high pick and roll, Spain and pick and pop (`PNR_PLAYS`; drag is a transition play, which the coach never draws) on PLAY_RATE 0.9 of half-court trips.
+    - One alignment is held all game by dropping the style coach's `SetAlignment` commands. No seam was needed.
+    - Rosters: `with_sampled_profiles(five_out_vs_man(), Random(1000 + seed))` ("sampled"), and the same rosters with slots 4 and 5 shooting threes at BIG_THREE 0.75 or better ("shooting bigs").
+    - Each defense is the normal computer coach.
+  - **Run:** `uv run rogue-ball-pnr --games 64 --out runs/pnr.pkl`. Flags: `--alignments five out` (or `spaced`), `--rosters`, `--minutes`, `--play-rate`, `--workers`. It prints three tables:
+    1. per (alignment, roster, scheme, coverage at the trip's end): trips, points and xP per trip, damage share, shots by zone, open share (contest ≥ 8 ft), and mean defenders within 6 ft of inside shooters;
+    2. per (alignment, roster): the defensive coaches' scheme, coverage and help calls;
+    3. inside shots by crowd.
+  - **Pickle:** `harness.load(path)` returns a `Run`. `.trips` gives `TripRow`s: the scout's `Defended` xP and damage, the calls in force, and `looks`, every shot's (xp, kind) in order. Relabelling at a new GOOD_LOOK is "the first look ≥ T". `.shots` gives `ShotRow`s.
+  - **Measured** (64 seeds × 13 sets × 2 rosters, 12 min; 106,971 trips, 13 min on 32 cores):
+    - PnR is strongest five out with shooting bigs: 1.37 pts / 1.34 xP per trip, against 1.19–1.29 for every other set and roster. Five-out sampled gives 1.28 / 1.29.
+    - Coverages barely separate. Within man, drop, hedge and switch sit within about 0.05 xP of each other in every set. Blitz is never called.
+    - Against five out, the 2-3 zone gives up corner threes (25–44% of shots, 35–39% open) for xP no better than man (1.26 against 1.28–1.32 sampled). With shooting bigs it is worse (1.43 pts on 546 trips), and the coach leaves it.
+    - **Coverage churn:** 13.2 coverage calls per team-game (about 32 trips). Forced PnR every trip drives `read_play`. With GOOD_LOOK 1.1, 76% of trips are damage, so a coverage is burned almost every time it's read.
+    - GOOD_LOOK share of trips with a look ≥ T: 1.1 → 0.76, 1.2 → 0.59, 1.3 → 0.38, 1.36 → 0.27, 1.45 → 0.16.
+    - Inside shots by defenders within 6 ft: 0 → FG .771 / xP 1.53; 1 → .668 / 1.35; 2 → .636 / 1.29; 3+ → .581 / 1.14. A second and third defender in the paint cost little, which is the user's point 3.
