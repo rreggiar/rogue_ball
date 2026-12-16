@@ -62,6 +62,19 @@ def test_sag_is_capped():
     assert far.distance_to(base) <= 0.4 * base.distance_to(ball) + 1e-9
 
 
+def test_sagging_never_gives_up_goal_side():
+    """A man deeper than the ball (a wing running his lane ahead of it, a dunker): help
+    pulls his defender over, never out past where guarding him straight up would stand."""
+    s = five_out_vs_man()
+    rim = s.basket
+    toward_half = 1.0 if rim.x < 47 else -1.0
+    man = Point(rim.x + 6.0 * toward_half, rim.y + 8.0)
+    ball = Point(rim.x + 40.0 * toward_half, rim.y - 10.0)
+    spot = man_target(man, ball, rim, pressure=0.0)
+    assert spot.distance_to(rim) <= goal_side(man, rim, GUARD_DISTANCE).distance_to(rim) + 1e-9
+    assert spot.distance_to(ball) < goal_side(man, rim, GUARD_DISTANCE).distance_to(ball)  # still helps
+
+
 def test_both_teams_start_in_man():
     state = five_out_vs_man()
     assert state.calls[Team.HOME] is Scheme.MAN

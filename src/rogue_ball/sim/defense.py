@@ -65,7 +65,8 @@ def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRE
     """Where a man defender stands, given how hard he is guarding (`pressure`, 0..1).
 
     Low pressure: looser, and pulled farther toward the help line (the midpoint of ball and
-    rim, so he stands off the ball-man line and can keep both in view). High pressure:
+    rim, so he stands off the ball-man line and can keep both in view), but never farther
+    from the rim than straight up: helping does not give up goal side. High pressure:
     tighter, little sag, and off the ball he slides into the passing lane (deny).
     That is the trade: pressure contests the catch but leaves the paint empty and puts
     the defender's back to a back-cut.
@@ -74,7 +75,9 @@ def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRE
     base = goal_side(man, rim, guard)
     max_sag = MAX_SAG * (1.0 - pressure) / (1.0 - NORMAL_PRESSURE)
     sag = min(max((man.distance_to(ball) - SAG_START) / SAG_SPAN, 0.0), max_sag)
-    spot = _toward(base, _toward(ball, rim, 0.5), sag)
+    # help is over toward the ball, never out: a man deeper than the help line (a wing
+    # ahead of the ball, a dunker) keeps his defender at least as deep as straight up
+    spot = no_deeper(_toward(base, _toward(ball, rim, 0.5), sag), rim, base.distance_to(rim))
     from_ball = man.distance_to(ball)
     if pressure > DENY_FROM and from_ball > DENY_DISTANCE:
         deny = _toward(man, ball, DENY_DISTANCE / from_ball)
