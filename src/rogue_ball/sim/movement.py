@@ -97,10 +97,27 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
                  if p.screen_for is None or o.assignment != p.screen_for)
 
 
+def hold_ground(start: Point, vel: Point, rim: Point, pace: float, dt: float) -> tuple[Point, Point]:
+    """A contained handler's step from `start`: his velocity toward `rim` cut to `pace`,
+    the ground his defender gives; across the floor or away from the rim he is free."""
+    to_rim = rim.distance_to(start)
+    if to_rim == 0.0:
+        return start, Point(0.0, 0.0)
+    ux, uy = (rim.x - start.x) / to_rim, (rim.y - start.y) / to_rim
+    excess = vel.x * ux + vel.y * uy - pace
+    if excess > 0.0:
+        vel = Point(vel.x - excess * ux, vel.y - excess * uy)
+    pos = Point(min(max(start.x + vel.x * dt, -court.BASELINE_APRON),
+                    court.LENGTH + court.BASELINE_APRON),
+                min(max(start.y + vel.y * dt, 0.0), court.WIDTH))
+    return pos, vel
+
+
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen (or beaten on the ball) does not move; a pushing offense and
-    a defense getting back sprint (harder with more motor); a contained handler slows (`onball`)."""
+    a defense getting back sprint (harder with more motor); a contained handler gains ground
+    toward the rim only as fast as his defender gives it (`hold_ground`, `onball`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
     players = []
@@ -109,10 +126,10 @@ def update_movement(state: GameState, dt: float) -> GameState:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
         top = p.max_speed * (sprint_multiple(p) if p.team in sprint else 1.0)
-        if p.contained_until > state.tick:
-            top = min(top, p.contain_pace)
         mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)))
+        if p.contained_until > state.tick:
+            pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace, dt)
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos.distance_to(p.target) <= PASS_THROUGH:
             p = replace(p, target=p.route[0], route=p.route[1:])

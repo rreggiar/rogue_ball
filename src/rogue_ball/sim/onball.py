@@ -7,7 +7,9 @@ outcomes, the risk / reward / miss of guarding the ball:
 - strip (reward): the defender takes the ball; the possession changes.
 - beaten (miss): the defender is frozen for a moment and the handler goes by.
 - contained (the rest): the defender stays in front; until the next duel the handler
-  can go no faster than the defender gives ground (`contain_pace`).
+  gains ground toward the rim no faster than the defender gives it (`contain_pace`). He
+  is free across the floor and away from it: he can probe, pull up or kick, and the next
+  duel can still beat the defender.
 
 Calls set how often a duel happens; the players' profiles set who wins it and by how much
 (sim/profile.py):
@@ -24,8 +26,8 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   weight and finishing take the place of burst and handle: size and touch win there.
 - retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
   giving the ground himself, so he is neither contained nor blowing by anyone.
-- containment: the handler is held to CONTAIN_PACE of the defender's top speed, less for a
-  better on-ball defender; a beaten defender is frozen longer if he is slow to react
+- containment: the handler gains ground toward the rim at CONTAIN_PACE of the defender's
+  top speed, less for a better on-ball defender; a beaten defender is frozen longer if he is slow to react
   (awareness).
 """
 
@@ -46,7 +48,7 @@ DUEL_TICKS = 10  # 0.5 s at 20 Hz between duels
 PRESS_DUEL_TICKS = 4  # 0.2 s: a press attacks the ball more often
 REACH = 4.0  # feet: a defender this close, goal side, is guarding the ball
 ON_THE_MOVE = 2.0  # feet per second: a handler slower than this is not attacking anyone
-CONTAIN_PACE = 0.8  # share of the defender's top speed a contained handler is held to
+CONTAIN_PACE = 0.25  # share of the defender's top speed he gives up toward the rim while containing
 BEATEN_TICKS = 10  # 0.5 s a beaten average defender stands frozen
 
 # Placeholder odds for two average players, and how hard each profile input moves them
@@ -134,7 +136,7 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
 
 
 def contain_pace(defender: Player) -> float:
-    """Feet per second a handler is held to while this defender contains him."""
+    """Feet per second of ground toward the rim this defender gives while containing."""
     return defender.max_speed * CONTAIN_PACE / tilt(defender.profile.on_ball_d, CONTAIN_K)
 
 

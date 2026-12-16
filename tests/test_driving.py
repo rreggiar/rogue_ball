@@ -26,7 +26,9 @@ def drive(seconds: float = 3.0, driver: str = "home-1"):
 
 
 def test_driver_reaches_the_rim_zone():
-    state, (event,) = drive()
+    """Even against an average defender who contains him all the way (he gives ground at
+    the contain pace, sim/onball.py), the driver gets there; it just takes longer."""
+    state, (event,) = drive(seconds=8.0)
     assert event.kind == "DriveStarted"
     driver = state.player("home-1")
     assert driver.position.distance_to(state.basket) <= DRIVE_STOP + 0.2
@@ -108,7 +110,7 @@ def test_pulling_back_opens_a_gap_while_the_defender_reacts():
 
 
 def test_a_stalled_driver_pulls_back_out_of_the_paint():
-    state, _ = drive()
+    state, _ = drive(seconds=8.0)
     assert shot_odds(state, "home-1").zone == "rim"
     state, _ = _pull_back(state, seconds=2.0)
     assert state.player("home-1").position.distance_to(state.basket) > DRIVE_STOP + PULL_BACK - 1
