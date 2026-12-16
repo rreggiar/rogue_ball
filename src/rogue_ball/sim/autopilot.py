@@ -114,8 +114,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
     if _hurried(state) and in_frontcourt(state, holder):
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
-    if state.tick % every != 0:
-        return []
+    if state.tick % (NUMBERS_EVERY if state.ball.picked_up else every) != 0:
+        return []  # a dead dribble has to be moved on quickly
     if in_frontcourt(state, holder):
         chance = shoot_chance * (shot_value(state, holder.id) / SHOT_PAR) ** SHOT_K
         if rng.random() < chance:
@@ -190,9 +190,9 @@ def shot_value(state: GameState, player_id: str, squared: bool = False) -> float
 
 
 def _can_drive(state: GameState, holder: Player) -> bool:
-    """Far enough out to attack, and not already driving."""
+    """Far enough out to attack, not already driving, and with his dribble alive."""
     rim = state.basket
-    return (holder.position.distance_to(rim) > DRIVE_FROM
+    return (not state.ball.picked_up and holder.position.distance_to(rim) > DRIVE_FROM
             and holder.target.distance_to(rim) > DRIVE_STOP + 0.5)
 
 

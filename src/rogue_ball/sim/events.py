@@ -37,6 +37,14 @@ class FiveSeconds(Event):
 
 
 @dataclass(frozen=True)
+class PickedUp(Event):
+    """`defender` stayed in front of `holder` until he picked up his dribble."""
+
+    holder: str
+    defender: str
+
+
+@dataclass(frozen=True)
 class ShotClockViolation(Event):
     """`team` did not get a shot up in time: a turnover; `holder` had the ball."""
 

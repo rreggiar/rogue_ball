@@ -9,7 +9,7 @@ the code is doing, not a guess at it:
   help episode, sim/help.py), on ball (the duel's defender, `contain` while holding the
   handler in), zone, back (no assignment: transition), the screen coverage he is playing
   (drop / hedge / show: switch), on roll (his man is rolling), else guard N.
-- offense: drive / ball (contained) for the handler, screen N / set, roll, else space.
+- offense: drive / ball (contained, picked up) for the handler, screen N / set, roll, else space.
 """
 
 from rogue_ball.sim.defense import screen_coverage_target
@@ -33,6 +33,8 @@ def intent(state: GameState, player: Player) -> str:
 
 def _offense(state: GameState, p: Player) -> str:
     if isinstance(state.ball, BallHeld) and state.ball.holder == p.id:
+        if state.ball.picked_up:
+            return "picked up"
         if p.contained_until > state.tick:
             return "contained"
         return "drive" if driving_at_rim(state) else "ball"

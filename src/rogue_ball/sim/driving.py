@@ -41,6 +41,8 @@ def drive_target(start: Point, rim: Point, stop: float = DRIVE_STOP) -> Point:
 def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.player):
         return state, CommandRejected(state.tick, repr(cmd), "driver does not hold the ball")
+    if state.ball.picked_up:
+        return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     driver = state.player(cmd.player)
     target = drive_target(driver.position, state.basket)
     players = tuple(replace(p, target=target) if p.id == driver.id else p for p in state.players)
@@ -64,6 +66,8 @@ def pull_back_target(start: Point, rim: Point, feet: float = PULL_BACK) -> Point
 def launch_pull_back(state: GameState, cmd: PullBack) -> tuple[GameState, Event]:
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.player):
         return state, CommandRejected(state.tick, repr(cmd), "only the ball-handler pulls back")
+    if state.ball.picked_up:
+        return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     handler = state.player(cmd.player)
     target = pull_back_target(handler.position, state.basket)
     players = tuple(replace(p, target=target, route=()) if p.id == handler.id else p

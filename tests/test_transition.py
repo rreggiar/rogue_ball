@@ -116,8 +116,9 @@ def test_a_zone_sprints_back_and_keeps_its_spots():
 
 
 def _rush_contests(seed: int) -> list[float]:
-    """Home's holder drives the length of the floor on every possession (the exploit):
-    the contest on each of home's shots over five minutes."""
+    """Home's holder drives the length of the floor on every possession (the exploit),
+    pulling up if he is made to pick up his dribble: the contest on each of home's shots
+    over five minutes."""
     contests = []
     rng, state = random.Random(seed), five_out_vs_man()
     coaches = [DefensiveCoach(Team.AWAY), OffensiveCoach(Team.AWAY), DefensiveCoach(Team.HOME)]
@@ -130,8 +131,8 @@ def _rush_contests(seed: int) -> list[float]:
             cmds += [throw] if throw else []
         if state.offense is Team.HOME and isinstance(state.ball, BallHeld):
             holder = state.player(state.ball.holder)
-            if holder.position.distance_to(state.basket) < 5:
-                cmds.append(Shoot(holder.id))
+            if holder.position.distance_to(state.basket) < 5 or state.ball.picked_up:
+                cmds.append(Shoot(holder.id))  # at the rim, or pulling up off a dead dribble
             elif driving != holder.id:
                 cmds.append(Drive(holder.id))
                 driving = holder.id

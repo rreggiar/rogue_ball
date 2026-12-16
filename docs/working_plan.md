@@ -976,3 +976,22 @@ containment effect was a flat rule. The user's rules:
   - **Measured**:
     - computer vs computer, 16 × 12 min, sampled rosters: 0 violations; 0.985 points a possession either way; 86.7 possessions a game vs 86.5 on main.
     - The user's Spain pattern against drop (APP=1): xP 1.261 vs 1.247 on main (noise), and the 1 still reaches 6 ft on 90% of trips. The drive takes about 3 s, so the clock is not what stops it. It is the deadline that makes a forced pickup (next) cost something.
+- **2026-12-15 — forced pickup (`feature/pickup`).**
+  - **Added**: a fourth on-ball duel outcome, after strip and beaten. A contained drive within PICKUP_WITHIN (20 ft) of the rim can end with the handler picking up his dribble.
+    - Odds: BASE_PICKUP 0.05 for two average players, scaled by `edge(on-ball D, handle)` and the handler's composure. These are placeholder values.
+    - Farther out he just resets and is contained. **Default stated**: without this gate, half of all full-court rushes ended in a pickup, with pull-ups from 29 ft.
+  - `BallHeld.picked_up`: the handler stands still and can only pass or shoot. Drive and pull back are rejected ("he has picked up his dribble"). A catch is a fresh dribble. Event `PickedUp`; play-by-play "away 5 makes home 1 pick up his dribble"; callout "picked up".
+  - **Autopilot**: a dead dribble is moved on every NUMBERS_EVERY (0.2 s) instead of every 1.5 s, and never with a drive.
+  - **Play runner fix**: `screen_used` also fires once the screened-for handler has picked up. Before, the play waited forever. The two Spain screens then stayed set and re-caught the same defender every tick: `Screened` ping-pong, because `screened_by` remembers only the last screen. The screener now becomes the outlet.
+  - **Spec change**: `test_a_rush_after_a_change_of_possession_meets_a_contest`. The scripted rusher now pulls up when made to pick up; otherwise he stood until the shot clock ran out. Measured over 48 seeds: mean contest 3.49 on main vs 3.76 here. The pickup takes contained, contested escorts out of the layup pool, so the layups that remain are the beats.
+  - **Measured**, the user's Spain pattern (APP=1, 16 × 12 min; the harness hands a dead dribble to the autopilot), xP per trip before → after:
+
+    | coverage | before | after | picked up |
+    |---|---|---|---|
+    | drop | 1.261 | 1.171 | 24% of trips |
+    | zone | 1.187 | 1.161 | 22% of trips |
+    | switch | 1.326 | 1.285 | 17% of trips |
+    | hedge | 1.478 | 1.416 | 7% of trips |
+
+    The 1 reaches 6 ft on 76% of trips against drop (was 90%), and his rim shots fall from 88% to 65%. Drop now beats hedge against Spain by about 0.25 (SE ~0.07): a real edge for the coach to find. Computer vs computer: 0.973 points a possession (was 0.985), 0 shot clock violations.
+  - **Next**: the coach reads the play (user: "the fundamental aspect").

@@ -1,10 +1,11 @@
 import random
+from dataclasses import replace
 
 from rogue_ball.intent import coach_lines, intent
 from rogue_ball.sim.commands import CallPlay, Drive, SetAlignment, SetCoverage, SetDefense
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
-from rogue_ball.sim.state import Coverage, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -70,3 +71,8 @@ def test_the_coach_panel_lists_the_calls_on():
     lines = coach_lines(state, Team.AWAY)
     assert lines[0] == "AWAY coach"
     assert any("man" in line and "switch" in line for line in lines)
+
+
+def test_a_handler_who_has_picked_up_says_so():
+    state = replace(app_roster(), ball=BallHeld("home-1", picked_up=True))
+    assert intent(state, state.player("home-1")) == "picked up"

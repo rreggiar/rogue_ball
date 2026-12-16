@@ -17,7 +17,7 @@ from dataclasses import replace
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import pushing, sprint_multiple
-from rogue_ball.sim.state import GameState, Player
+from rogue_ball.sim.state import BallHeld, GameState, Player
 from rogue_ball.sim.transition import getting_back
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
@@ -115,14 +115,17 @@ def hold_ground(start: Point, vel: Point, rim: Point, pace: float, dt: float) ->
 
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
-    A player held on a screen (or beaten on the ball) does not move; a pushing offense and
+    A player held on a screen (or beaten on the ball), or a handler who has picked up his
+    dribble, does not move; a pushing offense and
     a defense getting back sprint (harder with more motor); a contained handler gains ground
     toward the rim only as fast as his defender gives it (`hold_ground`, `onball`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
+    ball = state.ball
+    stopped = ball.holder if isinstance(ball, BallHeld) and ball.picked_up else None
     players = []
     for p in state.players:
-        if p.held_until > state.tick:
+        if p.held_until > state.tick or p.id == stopped:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
         top = p.max_speed * (sprint_multiple(p) if p.team in sprint else 1.0)

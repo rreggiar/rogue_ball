@@ -2,10 +2,15 @@
 
 While the ball is held by a handler on the move (faster than ON_THE_MOVE) and an opponent is
 goal side of him within REACH, that defender duels him every so often. One roll, three
-outcomes, the risk / reward / miss of guarding the ball:
+outcomes, the risk / reward / miss of guarding the ball, and a fourth that comes of staying
+in front:
 
 - strip (reward): the defender takes the ball; the possession changes.
 - beaten (miss): the defender is frozen for a moment and the handler goes by.
+- picked up: a drive stopped within PICKUP_WITHIN of the rim, where he has committed to
+  it, ends with the handler stopping his dribble (farther out he just resets). He stands
+  (pivoting) and can only pass or shoot (`BallHeld.picked_up`), with the shot clock
+  running; a catch is a new dribble.
 - contained (the rest): the defender stays in front; until the next duel the handler
   gains ground toward the rim no faster than the defender gives it (`contain_pace`). He
   is free across the floor and away from it: he can probe, pull up or kick, and the next
@@ -20,6 +25,8 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   front of a drive) duels when he meets it, off the schedule.
 - strip odds: the defender's hands and length against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more.
+- pickup odds: on-ball defense against the handler's handle; a composed handler keeps
+  his dribble alive more.
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
   gambler gets beaten more, and so does a defender not set (sim/readiness.py), up to
   1 + UNSET_BEATEN times as often. In the post (a handler inside the short zone, backing down),
@@ -35,7 +42,8 @@ import logging
 import random
 from dataclasses import dataclass, replace
 
-from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PossessionStarted
+from rogue_ball.court import Point
+from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PickedUp, PossessionStarted
 from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
@@ -55,6 +63,8 @@ BEATEN_TICKS = 10  # 0.5 s a beaten average defender stands frozen
 # (`edge` / `tilt` exponents: at the extremes a factor of e**k).
 BASE_STRIP = 0.02
 BASE_BEATEN = 0.10
+BASE_PICKUP = 0.05
+PICKUP_WITHIN = 20.0  # feet from the rim: a drive stopped inside this can end in a pickup
 SKILL_K = 2.0  # hands vs handle, handle vs on-ball D
 COMPOSURE_K = 1.0
 GAMBLE_K = 1.0  # discipline: a gambler strips and gets beaten more
@@ -68,6 +78,7 @@ UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times
 class DuelOdds:
     strip: float
     beaten: float
+    pickup: float
 
 
 def _speed(p: Player) -> float:
@@ -116,8 +127,8 @@ def in_post(state: GameState, holder: Player) -> bool:
 
 
 def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
-    """Who wins a duel, from the two profiles; BASE_STRIP / BASE_BEATEN when both are
-    average and built alike. `post`: the handler is backing down (see the module docstring)."""
+    """Who wins a duel, from the two profiles; BASE_STRIP / BASE_BEATEN / BASE_PICKUP when
+    both are average and built alike. `post`: the handler is backing down (see the module docstring)."""
     d, h = defender.profile, holder.profile
     gamble = tilt(d.discipline, -GAMBLE_K)
     length = (defender.body.wingspan_in / holder.body.wingspan_in) ** 2
@@ -131,8 +142,10 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
         skill = edge(h.handle, d.on_ball_d, SKILL_K)
     unset = 1.0 + UNSET_BEATEN * (1.0 - readiness(defender, holder))
     beaten = BASE_BEATEN * advantage * skill * gamble * unset
+    pickup = BASE_PICKUP * edge(d.on_ball_d, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K)
     strip = min(strip, 1.0)
-    return DuelOdds(strip=strip, beaten=min(beaten, 1.0 - strip))
+    beaten = min(beaten, 1.0 - strip)
+    return DuelOdds(strip=strip, beaten=beaten, pickup=min(pickup, 1.0 - strip - beaten))
 
 
 def contain_pace(defender: Player) -> float:
@@ -167,6 +180,11 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if roll < odds.strip + odds.beaten:
         frozen = replace(defender, held_until=state.tick + beaten_ticks(defender))
         return _update(state, frozen), [BeatenOnBall(state.tick, holder.id, defender.id)]
+    committed = holder.position.distance_to(state.basket) <= PICKUP_WITHIN
+    if committed and roll < odds.strip + odds.beaten + odds.pickup:
+        stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
+        state = replace(_update(state, stopped), ball=BallHeld(holder.id, picked_up=True))
+        return state, [PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
     held = replace(holder, contained_until=state.tick + every, contain_pace=contain_pace(defender))
     return _update(state, held), []

@@ -4,13 +4,16 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import SetBreakDefense
+from rogue_ball.sim.commands import Drive, Pass, PullBack, SetBreakDefense
+from rogue_ball.sim.events import CommandRejected, PickedUp
 from rogue_ball.sim.onball import (
     BASE_BEATEN,
+    BASE_PICKUP,
     BASE_STRIP,
     BEATEN_TICKS,
     CONTAIN_PACE,
     DUEL_TICKS,
+    PICKUP_WITHIN,
     PRESS_DUEL_TICKS,
     beaten_ticks,
     contain_pace,
@@ -20,7 +23,7 @@ from rogue_ball.sim.onball import (
     in_post,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BreakDefense, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, BreakDefense, Team
 from rogue_ball.sim.step import step
 
 
@@ -40,6 +43,7 @@ def test_two_average_players_built_alike_duel_at_the_base_odds(pair):
     odds = duel_odds(defender, holder)
     assert odds.strip == pytest.approx(BASE_STRIP)
     assert odds.beaten == pytest.approx(BASE_BEATEN)
+    assert odds.pickup == pytest.approx(BASE_PICKUP)
     assert duel_every(state, holder, defender) == DUEL_TICKS
     assert contain_pace(defender) == pytest.approx(CONTAIN_PACE * defender.max_speed)
     assert beaten_ticks(defender) == BEATEN_TICKS
@@ -103,7 +107,7 @@ def test_a_contained_handler_moves_no_faster_than_his_defender_gives_ground(pair
     defender = replace(defender, position=near)
     state = replace(state, tick=DUEL_TICKS * 3, players=tuple(
         {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
-    assert random.Random(0).random() > BASE_STRIP + BASE_BEATEN  # seed 0 rolls a contain
+    assert random.Random(0).random() > BASE_STRIP + BASE_BEATEN + BASE_PICKUP  # a contain
     state, events = duel(state, random.Random(0))
     assert events == []
     held = state.player(holder.id)
@@ -165,3 +169,68 @@ def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):
         kinds |= {e.kind for e in events}
         assert after.player(holder.id).contained_until == 0
     assert kinds == {"BallStripped", "PossessionStarted"}
+
+
+def test_a_stopper_forces_more_pickups_and_a_composed_handler_keeps_his_dribble(pair):
+    _, defender, holder = pair
+    base = duel_odds(defender, holder).pickup
+    assert duel_odds(rated(defender, on_ball_d=0.9), holder).pickup > base
+    assert duel_odds(defender, rated(holder, handle=0.9)).pickup < base
+    assert duel_odds(defender, rated(holder, composure=0.9)).pickup < base
+
+
+def driving_into(pair, from_rim=15.0):
+    """home-1 driving at away-1, who is set 3 ft in front of him, on a duel tick."""
+    state, defender, holder = pair
+    toward = -1.0 if state.basket.x < holder.position.x else 1.0
+    holder = replace(holder, velocity=Point(10.0 * toward, 0.0),
+                     position=Point(state.basket.x - toward * from_rim, 25.0))
+    defender = replace(defender, position=Point(holder.position.x + 3.0 * toward, 25.0))
+    return replace(state, tick=DUEL_TICKS * 3, players=tuple(
+        {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
+
+
+def pickup_seed(state):
+    """A seed whose first roll lands in the pickup band of this duel."""
+    odds = duel_odds(state.player("away-1"), state.player("home-1"))
+    low = odds.strip + odds.beaten
+    return next(s for s in range(1000) if low <= random.Random(s).random() < low + odds.pickup)
+
+
+def picking_up(pair):
+    """The state a pickup leaves."""
+    state = driving_into(pair)
+    return duel(state, random.Random(pickup_seed(state)))
+
+
+def test_stopped_farther_out_he_keeps_his_dribble_and_is_contained(pair):
+    state = driving_into(pair, from_rim=PICKUP_WITHIN + 5.0)
+    state, events = duel(state, random.Random(pickup_seed(state)))
+    assert events == [] and state.ball == BallHeld("home-1")
+    assert state.player("home-1").contained_until > state.tick
+
+
+def test_a_forced_pickup_kills_the_dribble_and_stops_him(pair):
+    state, events = picking_up(pair)
+    assert events == [PickedUp(state.tick, "home-1", "away-1")]
+    assert state.ball == BallHeld("home-1", picked_up=True)
+    after = step(state, [], random.Random(0)).state
+    assert after.player("home-1").position == state.player("home-1").position
+
+
+def test_with_his_dribble_picked_up_he_can_only_pass_or_shoot(pair):
+    state, _ = picking_up(pair)
+    result = step(state, [Drive("home-1"), PullBack("home-1")], random.Random(0))
+    rejected = [e for e in result.events if isinstance(e, CommandRejected)]
+    assert len(rejected) == 2
+    passed = step(state, [Pass("home-1", "home-2")], random.Random(0)).state
+    assert isinstance(passed.ball, BallInFlight)
+
+
+def test_a_catch_is_a_fresh_dribble(pair):
+    state, _ = picking_up(pair)
+    rng = random.Random(0)
+    state = step(state, [Pass("home-1", "home-2")], rng).state
+    while not isinstance(state.ball, BallHeld):
+        state = step(state, [], rng).state
+    assert state.ball == BallHeld("home-2")

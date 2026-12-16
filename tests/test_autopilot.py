@@ -13,6 +13,7 @@ from rogue_ball.sim.autopilot import (
 )
 from rogue_ball.sim.commands import (
     CallPlay,
+    Drive,
     SetAlignment,
     SetCoverage,
     SetDefense,
@@ -23,7 +24,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Pressure, Team
+from rogue_ball.sim.state import BallHeld, BreakDefense, Coverage, Glass, Pressure, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -588,3 +589,14 @@ def test_with_the_shot_clock_running_out_the_handler_shoots():
     state = replace(state, tick=40, shot_clock_ends=40 + int(HURRY_SECONDS * TICK_HZ) - 1)
     for seed in range(20):
         assert run_offense(state, random.Random(seed), Team.HOME) == [Shoot("home-1")]
+
+
+def test_with_his_dribble_picked_up_the_handler_moves_it_on_quickly_and_never_drives():
+    state = five_out_vs_man()
+    dead = replace(state, ball=BallHeld("home-1", picked_up=True))
+    decided = [t for t in range(1, 31)
+               if run_offense(replace(dead, tick=t), random.Random(t), Team.HOME)]
+    assert decided and max(b - a for a, b in itertools.pairwise([0, *decided])) <= 4
+    for seed in range(50):
+        cmds = run_offense(replace(dead, tick=40), random.Random(seed), Team.HOME)
+        assert cmds and not isinstance(cmds[0], Drive)

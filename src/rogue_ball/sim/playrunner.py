@@ -8,7 +8,8 @@ the play ends.
 
 A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
 is set, `screen_used` once the player he screens for has come level with him (no farther
-from the rim), `after` once enough seconds have passed since the step before. A step whose
+from the rim) or has picked up his dribble short of it (the screen is spent: the play
+moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before. A step whose
 trigger never holds leaves the play waiting. The play only moves players; every other
 command stays available while it runs. It ends after its last step,
 when another play is called, or with the possession (a new possession starts with none).
@@ -133,9 +134,13 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
 
 
 def _screen_used(state: GameState, screener: Player) -> bool:
-    """The player he screens for has come level with him: no farther from the rim."""
+    """The player he screens for has come level with him (no farther from the rim), or
+    holds the ball with his dribble picked up and so can't come any farther."""
     if not screener.screen_set:
         return False
+    ball = state.ball
+    if isinstance(ball, BallHeld) and ball.picked_up and ball.holder == screener.screen_for:
+        return True
     rim = state.basket
     return state.player(screener.screen_for).position.distance_to(rim) \
         <= screener.position.distance_to(rim)

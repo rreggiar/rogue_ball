@@ -75,6 +75,7 @@ class Player:
 @dataclass(frozen=True)
 class BallHeld:
     holder: str
+    picked_up: bool = False  # he has stopped his dribble: he can pass or shoot, not move
 
 
 @dataclass(frozen=True)

@@ -25,6 +25,7 @@ from rogue_ball.sim.events import (
     PaceSet,
     PassStarted,
     PassStolen,
+    PickedUp,
     PlayCalled,
     PossessionStarted,
     PressureSet,
@@ -79,6 +80,8 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.defender)} strips {who(event.holder)}"
         case BeatenOnBall():
             text = f"{who(event.holder)} beats {who(event.defender)} off the dribble"
+        case PickedUp():
+            text = f"{who(event.defender)} makes {who(event.holder)} pick up his dribble"
         case BallStripped():
             text = f"{who(event.defender)} strips {who(event.holder)}"
         case BeatenOnBall():
