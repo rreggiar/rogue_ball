@@ -13,7 +13,9 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 (sim/profile.py):
 
 - incidence: every DUEL_TICKS, or PRESS_DUEL_TICKS while a full-court press is on the ball
-  in the offense's backcourt; a defender with more motor attacks the ball more often.
+  in the offense's backcourt; a defender with more motor attacks the ball more often. A
+  defender new to the ball (one the handler has not just dueled, such as help arriving in
+  front of a drive) duels when he meets it, off the schedule.
 - strip odds: the defender's hands and length against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more.
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
@@ -147,8 +149,10 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
         return state, []
     holder = state.player(state.ball.holder)
     every = duel_every(state, holder, defender)
-    if state.tick % every:
+    if state.tick % every and holder.dueled_by == defender.id:
         return state, []
+    holder = replace(holder, dueled_by=defender.id)
+    state = _update(state, holder)
     odds = duel_odds(defender, holder, in_post(state, holder))
     roll = rng.random()
     if roll >= odds.strip and retreating(state, holder):

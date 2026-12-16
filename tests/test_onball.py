@@ -111,6 +111,26 @@ def test_a_contained_handler_moves_no_faster_than_his_defender_gives_ground(pair
     assert held.contain_pace == pytest.approx(contain_pace(defender))
 
 
+def test_a_defender_new_to_the_ball_duels_when_he_meets_it(pair):
+    """Help arriving in front of a driver is a fresh contest: it does not wait for the duel
+    schedule. The same defender again waits for it."""
+    state, defender, holder = pair
+    toward = state.basket
+    holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
+    near = Point(holder.position.x + (-3.0 if toward.x < holder.position.x else 3.0), 25.0)
+    defender = replace(defender, position=near)
+    off_schedule = DUEL_TICKS * 3 + 3
+    state = replace(state, tick=off_schedule, players=tuple(
+        {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
+    met, _ = duel(state, random.Random(0))
+    assert met.player(holder.id).contained_until > 0
+    assert met.player(holder.id).dueled_by == defender.id
+    again = replace(met, tick=off_schedule + 1, players=tuple(
+        replace(p, contained_until=0) if p.id == holder.id else p for p in met.players))
+    after, events = duel(again, random.Random(0))
+    assert events == [] and after.player(holder.id).contained_until == 0
+
+
 def test_in_the_post_size_and_finishing_win_the_duel_not_quickness_or_handle(pair):
     state, guard, holder = pair
     big = state.player("home-5")  # heavier and slower than the guard defending him
