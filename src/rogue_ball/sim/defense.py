@@ -194,16 +194,18 @@ def zone_spot(rim: Point, out: float, across: float) -> Point:
 
 
 def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
-    """Shift every spot toward the ball; the defender nearest the ball steps out onto it.
-    A ball beyond ZONE_PICKUP_DEPTH counts as being there: the zone waits for it rather
-    than picking it up full court (only a press does that, sim/transition.py)."""
+    """Shift every spot toward the ball; the defender nearest the ball steps out onto it,
+    unless he is held on a screen: then the next nearest does, so a screened zone still
+    meets the ball. A ball beyond ZONE_PICKUP_DEPTH counts as being there: the zone waits
+    for it rather than picking it up full court (only a press does that, sim/transition.py)."""
     ball = no_deeper(ball_position(state), state.basket, ZONE_PICKUP_DEPTH)
     targets = {}
     for d in defenders:
         home = zone_spot(state.basket, *ZONE_2_3_SPOTS[int(d.id.split("-")[1])])
         targets[d.id] = Point(home.x + (ball.x - home.x) * ZONE_SHIFT,
                               home.y + (ball.y - home.y) * ZONE_SHIFT)
-    on_ball = min(targets, key=lambda pid: targets[pid].distance_to(ball))
+    free = [d.id for d in defenders if d.held_until <= state.tick] or list(targets)
+    on_ball = min(free, key=lambda pid: targets[pid].distance_to(ball))
     targets[on_ball] = goal_side(ball, state.basket, GUARD_DISTANCE)
     return targets
 

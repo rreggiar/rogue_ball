@@ -104,6 +104,22 @@ def test_zone_waits_for_a_ball_still_in_the_backcourt():
     assert all(t.distance_to(far.basket) <= ZONE_PICKUP_DEPTH for t in targets.values())
 
 
+def test_a_zone_defender_held_on_a_screen_does_not_take_the_ball():
+    """The ball 9 ft out in the middle is the centre's to meet; with the centre held on a
+    screen (Spain's back screen), the next nearest steps up instead of nobody."""
+    state = five_out_vs_man()
+    ball = Point(state.basket.x + 9.0, state.basket.y)
+    moved = {"home-1": replace(state.player("home-1"), position=ball)}
+    state = replace(state, players=tuple(moved.get(p.id, p) for p in state.players))
+    meet = goal_side(ball, state.basket, GUARD_DISTANCE)
+    assert zone_2_3_targets(state, state.team(Team.AWAY))["away-5"] == meet
+    held = replace(state.player("away-5"), held_until=state.tick + 16)
+    state = replace(state, players=tuple(held if p.id == "away-5" else p for p in state.players))
+    targets = zone_2_3_targets(state, state.team(Team.AWAY))
+    assert targets["away-5"] != meet
+    assert meet in targets.values()
+
+
 def test_zone_closes_out_to_the_corner():
     state = zone_settled([Pass("home-1", "home-2")])
     state = settle(state, [Pass("home-2", "home-4")])
