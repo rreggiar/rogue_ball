@@ -537,6 +537,22 @@ The deny follow-ups wait. **No new schemes:** the existing calls (man/zone, pack
 | D4 | **Calibrate the make rates by distance** to the targets, after D2–D3. | zone FG within the target bands |
 | D5 | Pace and transition share. | seconds per trip toward 14; transition share up |
 
+**D0 done (2026-12-16, `bug/strip-rate`).**
+- A defender meeting the ball off the schedule duels without a strip roll (it can still beat, contain or pick up).
+- BASE_STRIP 0.02 → 0.004 per scheduled duel (placeholder, from an estimate of about 0.04 live-ball steals per NBA trip over about 6 guarded seconds).
+- **Measured** (32 games, strips per guarded second):
+
+  | | before | meeting fix | + BASE_STRIP |
+  |---|---|---|---|
+  | driving, frontcourt | 0.061 | 0.035 | 0.009 |
+  | not driving, frontcourt | 0.073 | 0.041 | 0.003 |
+  | not driving, backcourt | 0.094 | 0.033 | 0.007 |
+
+  - Strips per trip 0.095 → about 0.011.
+  - Man, pinned (`open_looks.py`): points per trip 1.125 → 1.215, 9.3 s per trip. Fewer turnovers leave more shots, at the same xP per shot (1.21). D2–D4 have to bring shot value down.
+- **Spec change:** the drive option shows strip odds to a tenth of a percent (`strip 0.4%`); at whole percents it read 0%.
+- Not touched: the trap duel sums both defenders' strip odds, so it falls by the same factor.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
