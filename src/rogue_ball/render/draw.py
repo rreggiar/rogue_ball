@@ -15,19 +15,30 @@ from rogue_ball.render.effects import (
     POP_RISE_FT,
     POP_SECONDS,
     Effects,
+    ball_carrier,
     clank,
     clank_flash,
     fade,
     make_flash,
 )
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
-from rogue_ball.render.figure import Arms, Figure, dribble_height, figure, stride_amount
+from rogue_ball.render.figure import (
+    DRIBBLE_SECONDS,
+    Arms,
+    Figure,
+    Joint,
+    dribble_height,
+    figure,
+    stride_amount,
+)
 from rogue_ball.render.iso import IsoProjection
+from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import (
+    Ball,
     BallHeld,
-    BallOut,
+    BallInFlight,
     BallShot,
     GameState,
     Player,
@@ -56,6 +67,8 @@ JUMP_SECONDS = 0.55  # from the release to landing
 CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him
 CONTEST_DELAY = 0.08  # seconds he leaves the floor after the shooter
 STANCE_BELOW = 0.3  # stride amount under which a defender holds his arms out
+GATHER_SECONDS = 0.2  # a catch is held at the chest this long before the dribble
+RECEIVER_READY = 0.5  # share of a pass's flight after which the receiver shows his hands
 BALL_SPIN = 9.0  # radians per second the seam turns
 TRAIL_DOTS = 5  # a shot's trail: this many dots behind the ball ...
 TRAIL_GAP_TICKS = 0.6  # ... this far apart in time
@@ -278,31 +291,37 @@ def _contester(state: GameState) -> str | None:
     return near.id if near.position.distance_to(shooter.position) <= CONTEST_FT else None
 
 
-def _pose(state: GameState, p: Player, speed: float, now: float) -> tuple[float, Arms]:
-    """How far `p` is off the floor and what his arms do, read from the state."""
-    ball = state.ball
+def _pose(state: GameState, shown: Ball, p: Player, speed: float,
+          fx: Effects) -> tuple[float, Arms]:
+    """How far `p` is off the floor and what his arms do, read from the state (`shown` is
+    the ball on screen, see render/passes.py)."""
+    ball, now = state.ball, fx.now
     if isinstance(ball, BallShot) and p.id in (ball.shooter, _contester(state)):
         delay = 0.0 if p.id == ball.shooter else CONTEST_DELAY
         lift = _jump((now - ball.launch_tick) / TICK_HZ - delay)
         if lift > 0.0:
             return lift, Arms.UP
-    if isinstance(ball, BallHeld) and ball.holder == p.id:
-        return 0.0, Arms.CHEST if ball.picked_up else Arms.DRIBBLE
-    if isinstance(ball, BallOut) and ball.inbounder == p.id:
-        return 0.0, Arms.CHEST
+    if ball_carrier(shown) == p.id:
+        throwing = shown is not ball  # the pass leaves his hands at the end of this tick
+        gathering = fx.since(fx.carried_since) < GATHER_SECONDS
+        held = isinstance(shown, BallHeld) and not shown.picked_up
+        return 0.0, Arms.DRIBBLE if held and not (throwing or gathering) else Arms.CHEST
+    if (isinstance(shown, BallInFlight) and shown.receiver == p.id
+            and pass_progress(shown, now) >= RECEIVER_READY):
+        return 0.0, Arms.CHEST  # hands up for the catch
     if p.team is not state.offense and stride_amount(speed) < STANCE_BELOW:
         return 0.0, Arms.WIDE
     return 0.0, Arms.SWING
 
 
-def _figure_for(state: GameState, prev: Player, cur: Player,
+def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
                 alpha: float, fx: Effects) -> Figure:
     pos = _player_pos(prev, cur, alpha)
     heading = prev.heading + wrap_angle(cur.heading - prev.heading) * alpha
     v = _lerp(prev.velocity, cur.velocity, alpha)
     speed = math.hypot(v.x, v.y)
     move = math.atan2(v.y, v.x) if speed > 0.5 else heading
-    lift, arms = _pose(state, cur, speed, fx.now)
+    lift, arms = _pose(state, shown, cur, speed, fx)
     return figure(pos, heading, move, cur.body.height_in / 12.0, fx.strides.get(cur.id, 0.0),
                   stride_amount(speed), lift, arms)
 
@@ -357,17 +376,35 @@ def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: f
     _draw_figure(surface, proj, fig, colour)
 
 
-def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, now: float) -> None:
-    """The holder's ball: bouncing off the floor beside him on a dribble, else in his hands."""
+def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects) -> None:
+    """The carrier's ball: at his chest, or on a dribble bouncing off the floor beside him.
+    The dribble starts from the chest (where a catch arrives) and is pushed out to the side
+    on its first way down."""
+    floor, height = fig.ball.at, fig.ball.z
     if arms is Arms.DRIBBLE:
         hand = fig.hands[1]
-        floor = hand.at
-        height = BALL_RADIUS_FT + dribble_height(now / TICK_HZ, hand.z - BALL_RADIUS_FT)
+        seconds = max(0.0, fx.since(fx.carried_since) - GATHER_SECONDS)
+        bounce = BALL_RADIUS_FT + dribble_height(seconds, hand.z - BALL_RADIUS_FT)
+        out = min(1.0, seconds / (DRIBBLE_SECONDS / 2))
+        floor = _lerp(fig.ball.at, hand.at, out)
+        height = fig.ball.z + (bounce - fig.ball.z) * out
         _draw_shadow(surface, proj, floor)
-    else:
-        a, b = fig.hands
-        floor, height = _lerp(a.at, b.at, 0.5), (a.z + b.z) / 2 + BALL_RADIUS_FT * 0.5
-    _draw_ball(surface, proj, floor, height, now)
+    _draw_ball(surface, proj, floor, height, fx.now)
+
+
+def _draw_pass(surface, proj, ball: Joint, now: float) -> None:
+    _draw_ball(surface, proj, ball.at, ball.z, now)
+
+
+def _pass_ball(ball: BallInFlight, cur: GameState, prev_tick: int, alpha: float, now: float,
+               figures: Mapping[str, Figure]) -> Joint:
+    """Where a pass is on screen: from the passer's chest toward the receiver's. On the
+    tick it is caught (or stolen) it finishes in the catcher's hands as the tick ends."""
+    src = figures[ball.passer].ball
+    if isinstance(cur.ball, BallHeld):  # caught or stolen at cur.tick
+        f0 = pass_progress(ball, prev_tick)
+        return pass_point(src, figures[cur.ball.holder].ball, f0 + (1.0 - f0) * alpha)
+    return pass_point(src, figures[ball.receiver].ball, pass_progress(ball, now))
 
 
 def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: float,
@@ -467,24 +504,29 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         fx.observe(prev, cur, alpha)
     surface.fill(BACKGROUND)
     draw_court(surface, proj)
-    holder = cur.ball.holder if isinstance(cur.ball, BallHeld) else None
+    shown = shown_ball(prev, cur)
+    holder = ball_carrier(shown)
     pairs = list(zip(prev.players, cur.players, strict=True))
-    figures = {c.id: _figure_for(cur, p, c, alpha, fx) for p, c in pairs}
+    figures = {c.id: _figure_for(cur, shown, p, c, alpha, fx) for p, c in pairs}
     # (depth, draw): farther things (smaller screen y of their floor point) first
     items = [(proj.to_screen(_player_pos(p, c, alpha))[1],
               partial(_draw_player, surface, proj, figures[c.id], p, c, alpha, c.id == holder))
              for p, c in pairs]
-    if holder is not None:
-        p, c = next((p, c) for p, c in pairs if c.id == holder)
-        _, arms = _pose(cur, c, 0.0, fx.now)
-        items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
-                      partial(_draw_held_ball, surface, proj, figures[holder], arms, fx.now)))
     items += [(proj.to_screen(_hoop_base(rim))[1],
                partial(_draw_hoop, surface, proj, rim, net_stretch(cur, rim),
                        clank(cur, rim, fx.now), make_flash(cur, rim, fx.now),
                        clank_flash(cur, rim, fx.now)))
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
-    if holder is None:
+    if holder is not None:
+        p, c = next((p, c) for p, c in pairs if c.id == holder)
+        _, arms = _pose(cur, shown, c, 0.0, fx)
+        items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
+                      partial(_draw_held_ball, surface, proj, figures[holder], arms, fx)))
+    elif isinstance(shown, BallInFlight):
+        ball = _pass_ball(shown, cur, prev.tick, alpha, fx.now, figures)
+        _draw_shadow(surface, proj, ball.at)
+        items.append((proj.to_screen(ball.at)[1], partial(_draw_pass, surface, proj, ball, fx.now)))
+    else:
         floor = _lerp(ball_position(prev), ball_position(cur), alpha)
         height = ball_height(prev) + (ball_height(cur) - ball_height(prev)) * alpha
         _draw_shadow(surface, proj, floor)

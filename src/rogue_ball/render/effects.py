@@ -7,7 +7,8 @@ frame's alpha (`visual_tick`), so animations freeze with the game when it is pau
 
 A few things need memory from frame to frame, kept here in `Effects` (one per window):
 each player's stride phase (advanced by the distance he covers, so the legs never slip),
-when the shot clock last started (to flash it), and the last basket (to pop its points
+when the shot clock last started (to flash it), who has had the ball since when (he
+gathers a catch before he dribbles), and the last basket (to pop its points
 over the rim; the dead ball after a make does not carry them, the score does).
 """
 
@@ -16,7 +17,17 @@ from dataclasses import dataclass, field
 
 from rogue_ball.court import Point
 from rogue_ball.render.figure import phase_step
-from rogue_ball.sim.state import BallDead, BallLoose, GameState, Score, Team
+from rogue_ball.render.passes import shown_ball
+from rogue_ball.sim.state import (
+    Ball,
+    BallDead,
+    BallHeld,
+    BallLoose,
+    BallOut,
+    GameState,
+    Score,
+    Team,
+)
 from rogue_ball.sim.step import TICK_HZ
 
 CLANK_SECONDS = 0.45  # the rim shakes this long after a miss comes off it
@@ -82,6 +93,8 @@ class Effects:
     clock_ends: int | None = None
     clock_started: float | None = None  # visual tick the shot clock last started
     basket: Basket | None = None
+    carrier: str | None = None  # who has the ball on screen
+    carried_since: float | None = None  # visual tick he got it
     now: float = 0.0
     _seen: bool = False
 
@@ -99,11 +112,23 @@ class Effects:
             self.clock_started = self.now
         if self._seen and cur.score != self.score:
             self.basket = _basket(self.score, cur, self.now)
+        carrier = ball_carrier(shown_ball(prev, cur))
+        if carrier != self.carrier:
+            self.carrier, self.carried_since = carrier, self.now
         self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
 
     def since(self, tick: float | None) -> float:
         """Seconds on screen since `tick` (infinity if never)."""
         return math.inf if tick is None else (self.now - tick) / TICK_HZ
+
+
+def ball_carrier(ball: Ball) -> str | None:
+    """Who has `ball` in his hands: the holder, or the inbounder out of bounds."""
+    if isinstance(ball, BallHeld):
+        return ball.holder
+    if isinstance(ball, BallOut):
+        return ball.inbounder
+    return None
 
 
 def _basket(before: Score, cur: GameState, now: float) -> Basket:

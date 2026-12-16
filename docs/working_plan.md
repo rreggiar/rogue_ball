@@ -63,7 +63,8 @@ src/rogue_ball/
     elevation.py  draw-only heights: rim 10 ft, shot arc, carom off the rim, pass at chest height (pure)
     draw.py       pygame drawing: court, raised hoops, stick figures over a team disc + facing wedge, ball + shadow + shot trail, make glow / miss shake, "+N" pop; depth-sorted
     figure.py     stick-figure joints scaled by body height: run cycle along the velocity, head/shoulders to the heading, jump / dribble / chest / stance arms (pure)
-    effects.py    render-side animation memory (stride phases, clock start, last basket) + timelines driven by ball states and the interpolated tick; never in GameState
+    effects.py    render-side animation memory (stride phases, clock start, last basket, ball carrier since when) + timelines driven by ball states and the interpolated tick; never in GameState
+    passes.py     passes drawn hand to hand: ball shown at visual time, chest-to-chest homing flight (pure)
     clock_hud.py  the HUD shot clock: drains smoothly, tenths and red pulse under 5 s, white flash on a (re)start
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
