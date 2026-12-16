@@ -43,6 +43,7 @@ from rogue_ball.play_search import PlaySearch, handler_slot, press, search_panel
 from rogue_ball.playbyplay import describe
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
+from rogue_ball.render.effects import Effects
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import Command
@@ -90,6 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
                                        roster_rng)
     camera = Camera(look_at(state))
+    effects = Effects()  # the renderer's animation memory (strides, flashes)
     pending: list[Command] = []
     search: PlaySearch | AlignmentSearch | DefenseSearch | HandlerSearch | None = None
     keymap = DEFAULT_KEYMAP
@@ -206,8 +208,9 @@ def main(argv: list[str] | None = None) -> None:
                                 if show_callouts else {}),
                       coach=coach_lines(state, USER_TEAM.opponent))
             camera = camera.follow(look_at(state), elapsed)
+            effects.observe(prev, state, sim_clock.alpha)
             draw_frame(screen, camera.projection(*WINDOW), font, prev, state, sim_clock.alpha,
-                       sim_clock.paused, hud)
+                       sim_clock.paused, hud, effects)
             pygame.display.flip()
 
             frames += 1
