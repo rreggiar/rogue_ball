@@ -35,6 +35,7 @@ from rogue_ball.sim.driving import launch_cut, launch_drive, launch_pull_back
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
+from rogue_ball.sim.help import help_the_ball
 from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.movement import update_movement
@@ -139,6 +140,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = update_defense_targets(state)
     state = get_back(state)
     state = press_break(state)
+    state = help_the_ball(state)
     state = inbound_targets(state)
     state = outlet_targets(state)
     state = fill_lanes(state)
