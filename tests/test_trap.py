@@ -205,6 +205,7 @@ def test_a_doubled_man_is_trapped_through_a_game():
     rng, state = random.Random(3), five_out_vs_man()
     home, away = Computer(Team.HOME), Computer(Team.AWAY)
     away.defense.zone_rate = 0.0
+    away.defense.patience = 10**6  # no reads: the double stays for the whole game
     state = step(state, [SetDouble(Team.AWAY, 1)], rng).state
     seen = Counter()
     for _ in range(6 * 60 * HZ):

@@ -5,7 +5,9 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import (
+    ALIGNMENT,
     HURRY_SECONDS,
     MEMORY,
     MISREAD_CHANCE,
@@ -25,13 +27,23 @@ from rogue_ball.sim.commands import (
     SetDouble,
     SetGlass,
     SetHelp,
+    SetPace,
     SetPressure,
     Shoot,
 )
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BreakDefense, Coverage, Glass, Help, Pressure, Team
+from rogue_ball.sim.state import (
+    BallHeld,
+    BreakDefense,
+    Coverage,
+    Glass,
+    Help,
+    Pace,
+    Pressure,
+    Team,
+)
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -164,25 +176,97 @@ def test_shooters_spread_the_floor_and_bigs_go_inside():
     assert len(average) == len(ALIGNMENTS)  # nothing to lean on: every look gets used
 
 
-def test_style_coach_decides_once_per_stretch_of_own_possessions():
-    """It draws (decides) on own possessions 1, 3, 5 with a stretch of 2, never on defense."""
-    from rogue_ball.sim.autopilot import StyleCoach
+def test_style_coach_decides_once_then_holds_while_nothing_fails():
+    """It draws (decides) on its first own possession only, never on defense; with no
+    scout, or a scout whose record is at par, it keeps the calls."""
+    from rogue_ball.sim.autopilot import Scout, StyleCoach
 
     state = _with_profiles(five_out_vs_man(), Team.HOME, three=0.3, finishing=0.9,
                            rebounding=0.9)
-    coach, rng = StyleCoach(Team.HOME, stretch=2), random.Random(0)
-    decided = []
-    for _ in range(5):
-        before = rng.getstate()
-        calls = coach.call(state, rng)
-        decided.append(rng.getstate() != before)
-        if decided[-1] and len(decided) == 1:
-            assert SetAlignment(Team.HOME, "double stack") in calls
-        assert coach.call(state, rng) == []  # same possession
-        state = change_possession(state, Team.AWAY, "away-1")
-        assert coach.call(state, rng) == []  # on defense
-        state = change_possession(state, Team.HOME, "home-1")
-    assert decided == [True, False, True, False, True]
+    for scout in (None, Scout(Team.HOME, own=[1.0] * 20)):
+        coach, rng = StyleCoach(Team.HOME, scout=scout), random.Random(0)
+        decided = []
+        for _ in range(5):
+            before = rng.getstate()
+            calls = coach.call(state, rng)
+            decided.append(rng.getstate() != before)
+            if len(decided) == 1:
+                assert SetAlignment(Team.HOME, "double stack") in calls
+            else:
+                assert calls == []
+            assert coach.call(state, rng) == []  # same possession
+            state = change_possession(state, Team.AWAY, "away-1")
+            assert coach.call(state, rng) == []  # on defense
+            state = change_possession(state, Team.HOME, "home-1")
+        assert decided == [True, False, False, False, False]
+
+
+def _style_failing(**ratings):
+    """A style coach past its opening, its scout's last four own trips scoreless."""
+    from rogue_ball.sim.autopilot import Scout, StyleCoach
+
+    state = _with_profiles(five_out_vs_man(), Team.HOME, **ratings)
+    coach = StyleCoach(Team.HOME, scout=Scout(Team.HOME), opened=True)
+    coach.scout.own = [0.0] * 4
+    return state, coach
+
+
+def test_a_failing_stretch_changes_the_alignment_then_the_pace():
+    from rogue_ball.sim.autopilot import ALIGNMENT
+
+    state, coach = _style_failing(three=0.3, finishing=0.9, rebounding=0.9)
+    (call,) = coach.call(state, random.Random(0))
+    assert call == SetAlignment(Team.HOME, "double stack")  # the roster's best fit
+    assert coach.call(state, random.Random(0)) == []  # same possession
+    state = change_possession(change_possession(state, Team.AWAY, "away-1"),
+                              Team.HOME, "home-1")
+    state = replace(state, alignment=state.alignment.set(Team.HOME, "double stack"))
+    coach.scout.tallies[ALIGNMENT].add("double stack", 0.0)
+    assert coach.call(state, random.Random(0)) == []  # counting afresh: 0 trips
+    coach.scout.own += [0.0] * 4
+    state = change_possession(change_possession(state, Team.AWAY, "away-1"),
+                              Team.HOME, "home-1")
+    (call,) = coach.call(state, random.Random(0))
+    assert isinstance(call, SetPace) and call.pace is not state.pace[Team.HOME]
+
+
+def test_a_failing_call_is_not_changed_to_one_the_record_says_is_worse():
+    from rogue_ball.sim.autopilot import PACE, failing
+
+    assert not failing([0.0] * 3, 1.02, 0.49)  # too few to judge
+    assert not failing([1.0, 0.0, 2.0, 1.0], 1.02, 0.49)  # at par
+    state, coach = _style_failing()
+    for name in ALIGNMENTS:
+        coach.scout.tallies[ALIGNMENT].add(name, 1.5 if name != "five out" else 0.0)
+    for _ in range(20):
+        coach.scout.tallies[ALIGNMENT].add("five out", 0.0)
+    for pace in Pace:
+        coach.scout.tallies[PACE].add(pace, 1.0 if pace is Pace.PUSH else 0.2)
+    # five out is the worst alignment: change it; push already beats pull: keep it
+    (call,) = coach.call(state, random.Random(0))
+    assert isinstance(call, SetAlignment) and call.name != "five out"
+
+
+def test_the_glass_call_holds_until_its_nets_fail():
+    from rogue_ball.sim.autopilot import Scout
+
+    coach = OffensiveCoach(Team.HOME, play_rate=0.0, glass_weights=dict(GLASS_WEIGHTS_EVEN),
+                           scout=Scout(Team.HOME))
+    state = five_out_vs_man(Team.HOME)
+    coach.call(state, random.Random(0))
+    state = replace(state, glass=state.glass.set(Team.HOME, Glass.CRASH))
+
+    def next_trip(state):
+        return change_possession(change_possession(state, Team.AWAY, "away-1"),
+                                 Team.HOME, "home-1")
+
+    for _ in range(6):
+        state = next_trip(state)
+        assert coach.call(state, random.Random(0)) == []
+    coach.scout.nets += [-1.0] * 4
+    state = next_trip(state)
+    (call,) = coach.call(state, random.Random(0))
+    assert isinstance(call, SetGlass) and call.glass is not Glass.CRASH
 
 
 def test_motor_leans_the_pace_to_push():

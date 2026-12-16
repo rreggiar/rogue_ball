@@ -16,15 +16,17 @@ more than keeping going (his drive, or the ball ahead to a runner), as his aware
 judges it; otherwise the ball goes ahead or he takes it at the rim.
 `OffensiveCoach` calls a random play on a `play_rate` share of possessions, once the ball
 has been brought up; the passing
-and shooting above carry on while it runs. At the same moment it picks the glass call
-(crash or get back) by `glass_weights`, leaned to crash by the team's rebounding and motor.
-Defense: `DefensiveCoach` picks a scheme, a pressure, a screen coverage and a break defense
-once at the start of each defensive possession. The break call leans to the press when its
-defender who would pick up the ball wins the on-ball duel against the man who would
-handle it, and to get back when the other team pushes.
-`StyleCoach` picks the team's alignment and pace from its roster, once per stretch of its
-possessions: each alignment is weighted by how well the players fit its spots (shooters
+and shooting above carry on while it runs. It opens with a glass call (crash or get back)
+by `glass_weights`, leaned to crash by the team's rebounding and motor, and keeps it until
+it fails (`failing`).
+Defense: `DefensiveCoach` opens with a scheme, a pressure, a screen coverage, a break
+defense and help, and keeps them until it has a reason to change one. The break call
+leans to the press when its defender who would pick up the ball wins the on-ball duel
+against the man who would handle it, and to get back when the other team pushes.
+`StyleCoach` opens with the team's alignment and pace from its roster, and keeps them until
+they fail: each alignment is weighted by how well the players fit its spots (shooters
 beyond the arc, finishers and rebounders inside), the push by the team's motor and speed.
+Every coach commits: a call changes only for a reason, never on a fresh draw.
 `Computer` is everything one team decides: both coaches and the on-ball play. The headless
 runner gives one to each team; the app gives one to the user's opponent only.
 """
@@ -344,6 +346,8 @@ class Scout:
     expected: float = 0.0  # expected points so far in the current possession
     trips: dict[str, list[Trip]] = field(default_factory=lambda: defaultdict(list))
     defended: list[Defended] = field(default_factory=list)  # every defensive possession
+    own: list[float] = field(default_factory=list)  # every own possession's expected points
+    nets: list[float] = field(default_factory=list)  # every glass net, in order
     damage: tuple[Damage, str] | None = None  # the current one's first good look
     screeners: set[str] = field(default_factory=set)  # who set a screen in it
     switched: set[str] = field(default_factory=set)  # who was switched onto in it
@@ -398,6 +402,7 @@ class Scout:
         if state.offense is self.team:
             options = {ALIGNMENT: alignment_set(state.alignment[self.team]),
                        PACE: state.pace[self.team], PLAY: self.play}
+            self.own.append(self.expected)
         else:
             calls = state.calls
             options = {SCHEME: calls[self.team], PRESSURE: calls.pressure(self.team),
@@ -424,6 +429,7 @@ class Scout:
         elif self.glass_owed is not None:
             glass, own = self.glass_owed
             self.tallies[GLASS].add(glass, own - self.expected)
+            self.nets.append(own - self.expected)
             log.debug("%s scout: %s netted %.2f", self.team, glass, own - self.expected)
             self.glass_owed = None
 
@@ -443,6 +449,34 @@ def alignment_set(name: str) -> str:
     return name.removesuffix(" left")
 
 
+OWN_PAR = 1.02  # expected points per own possession (computer vs computer, measured)
+GLASS_PAR = 0.18  # a glass net in the same games (measured)
+TRIP_SD = 0.49  # one possession's expected points (see `Scout`)
+GLASS_SD = 0.73  # one glass net (see `glass_tally`)
+FAILING_AFTER = 4  # trips a call is given before it can be judged
+FAILING_Z = 1.5  # placeholder: standard errors under par at which a call is failing
+
+
+def failing(trips: list[float], par: float, sd: float) -> bool:
+    """Whether the `trips` played under a call (since it was made) sit FAILING_Z standard
+    errors under `par`, after at least FAILING_AFTER of them: a reason to change it, where
+    a fresh draw is not. Measured against a par, not the team's record, because a call
+    that alone has been played is all of the team's record."""
+    n = len(trips)
+    return n >= FAILING_AFTER and (sum(trips) / n - par) * math.sqrt(n) / sd < -FAILING_Z
+
+
+def replacement(scout: Scout, family: str, weights: dict, current,
+                key=lambda option: option):
+    """The option to change a failing call to: of the others (by `key`) whose record in
+    this game is no worse than the current's (an untried one is even), the one that leans
+    best by `weights` and record (`Scout.lean`); None if there is none."""
+    record = scout.lean(family, {**{o: 1.0 for o in weights}, current: 1.0}, key)
+    leaned = scout.lean(family, weights, key)
+    others = [o for o in weights if key(o) != key(current) and record[o] >= record[current]]
+    return max(others, key=leaned.get, default=None)
+
+
 PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
 GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # placeholder
 
@@ -452,7 +486,12 @@ class OffensiveCoach:
     """Calls a half-court play (not a transition one) from `playbook`, or none, once per
     `team` possession, when the ball has been brought up. The tendency is a `play_rate`
     share of possessions with a play, spread evenly over the plays; with a `scout` it is
-    leaned by what each choice has yielded in this game (`Scout.lean`)."""
+    leaned by what each choice has yielded in this game (`Scout.lean`).
+
+    The glass call is made at the first such possession, by `glass_weights` leaned by the
+    roster (`glass_lean`) and the record, and kept until its nets since then fail
+    (`failing` against GLASS_PAR); then it goes to the `replacement`. Without a scout it
+    is kept."""
 
     team: Team
     play_rate: float = PLAY_RATE
@@ -460,6 +499,8 @@ class OffensiveCoach:
     glass_weights: dict[Glass, float] = field(default_factory=lambda: dict(GLASS_WEIGHTS))
     scout: "Scout | None" = None
     last_possession: int = 0
+    glass_opened: bool = False
+    glass_since: int = 0  # the scout's glass nets before the call in force
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is not self.team or state.possession == self.last_possession:
@@ -468,9 +509,8 @@ class OffensiveCoach:
             return []
         self.last_possession = state.possession
         calls: list[Command] = []
-        glass = _pick(_lean(self.scout, GLASS, glass_lean(self.glass_weights,
-                                                          state.team(self.team))), rng)
-        if glass is not state.glass[self.team]:
+        glass = self.glass(state, rng)
+        if glass is not None and glass is not state.glass[self.team]:
             calls.append(SetGlass(self.team, glass))
         half_court = {p.name: p for p in self.playbook.values() if not p.transition}
         if not half_court:
@@ -482,6 +522,24 @@ class OffensiveCoach:
         if rng.random() < sum(plays.values()) / sum(weights.values()):
             calls.append(CallPlay(self.team, half_court[_pick(plays, rng)]))
         return calls
+
+    def glass(self, state: GameState, rng: random.Random) -> Glass | None:
+        """The opening glass call, or a change for a failing one; None to keep it."""
+        weights = glass_lean(self.glass_weights, state.team(self.team))
+        if not self.glass_opened:
+            self.glass_opened = True
+            return _pick(_lean(self.scout, GLASS, weights), rng)
+        if self.scout is None:
+            return None
+        nets = self.scout.nets[self.glass_since:]
+        if not failing(nets, GLASS_PAR, GLASS_SD):
+            return None
+        self.glass_since = len(self.scout.nets)
+        current = state.glass[self.team]
+        glass = replacement(self.scout, GLASS, weights, current)
+        log.info("%s glass %s failing (%.2f net over %d): %s", self.team, current,
+                 sum(nets) / len(nets), len(nets), glass or "nothing better")
+        return glass
 
 
 GLASS_K = 6.0  # crash weight multiplier e**(k x (team crash rating - average)); back: the inverse
@@ -546,7 +604,7 @@ class DefensiveCoach:
     `break_weights`, `help`: placeholders for the coach model); the break call is leaned by
     `break_lean`, and with a `scout` each but help by the points it has allowed in this
     game (`Scout.lean`). After that he changes a call only for a reason:
-    - the other team changes its pace: the break call is drawn again (`rebreak`);
+    - the other team changes its pace: the break call that leans best (`rebreak`);
     - the same `Damage` hurt him `patience` times in the last MEMORY trips since his last
       change: he answers it (`read_damage`, `counter`);
     - the other team calls a play the scout has seen hurt a coverage (`read_play`).
@@ -576,7 +634,7 @@ class DefensiveCoach:
         if not self.opened:
             self.opened = True
             return self.open(state, rng)
-        return self.rebreak(state, rng) + self.read_damage(state)
+        return self.rebreak(state) + self.read_damage(state)
 
     def open(self, state: GameState, rng: random.Random) -> list[Command]:
         """The opening call: each family drawn from the tendencies, leaned."""
@@ -602,14 +660,15 @@ class DefensiveCoach:
             calls.append(SetHelp(self.team, self.help))
         return calls
 
-    def rebreak(self, state: GameState, rng: random.Random) -> list[Command]:
-        """Draw the break call again if the other team's pace has changed."""
+    def rebreak(self, state: GameState) -> list[Command]:
+        """If the other team's pace has changed, the break call that leans best by his
+        tendency, the matchup and the record: a reason, so not a draw."""
         pace = state.pace[self.team.opponent]
         if pace is self.pace_seen:
             return []
         self.pace_seen = pace
-        call = _pick(_lean(self.scout, BREAK, break_lean(self.break_weights, state, self.team)),
-                     rng)
+        leaned = _lean(self.scout, BREAK, break_lean(self.break_weights, state, self.team))
+        call = max(leaned, key=leaned.get)
         if call is state.calls.break_defense(self.team):
             return []
         return [SetBreakDefense(self.team, call)]
@@ -764,7 +823,6 @@ def _pick(weights: dict, rng: random.Random):
     return rng.choices(options, weights=[weights[o] for o in options])[0]
 
 
-STRETCH = 4  # own possessions between the style coach's alignment and pace calls
 ALIGNMENT_K = 20.0  # weight multiplier e**(k x fit edge): a 0.05 better fit is ~2.7x as likely
 POST_WITHIN = 14.0  # feet from the rim: inside this a spot is a post spot, not a jumper
 PACE_K = 6.0  # push weight multiplier e**(k x (team motor - average))
@@ -806,34 +864,60 @@ def _slot_order(state: GameState, team: Team) -> list[Player]:
 
 @dataclass
 class StyleCoach:
-    """Picks `team`'s alignment and pace at the start of every `stretch`-th own possession,
-    weighted by the roster (`alignment_weights`, `pace_weights`) and, with a `scout`, by
-    what each has yielded in this game (`Scout.lean`; a set and its left twin share one
-    record)."""
+    """Picks `team`'s alignment and pace at its first own possession, weighted by the
+    roster (`alignment_weights`, `pace_weights`) and, with a `scout`, by what each has
+    yielded in this game (`Scout.lean`; a set and its left twin share one record), and
+    keeps them until they fail: when the own possessions since the last change sit under
+    OWN_PAR (`failing`), it changes one of the two, taking turns, to its `replacement`
+    (the other, if that one has none). Without a scout it keeps its opening calls."""
 
     team: Team
-    stretch: int = STRETCH
     scout: "Scout | None" = None
-    own_possessions: int = 0
+    opened: bool = False
+    since: int = 0  # the scout's own possessions before the last change
+    turn: int = 0  # which of STYLE_FAMILIES a failing stretch changes first
     last_possession: int = 0
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is not self.team or state.possession == self.last_possession:
             return []
         self.last_possession = state.possession
-        self.own_possessions += 1
-        if (self.own_possessions - 1) % self.stretch:
-            return []
         players = _slot_order(state, self.team)
-        alignment = _pick(_lean(self.scout, ALIGNMENT, alignment_weights(players),
-                                key=alignment_set), rng)
-        pace = _pick(_lean(self.scout, PACE, pace_weights(players)), rng)
-        calls: list[Command] = []
-        if alignment != state.alignment[self.team]:
-            calls.append(SetAlignment(self.team, alignment))
-        if pace is not state.pace[self.team]:
-            calls.append(SetPace(self.team, pace))
-        return calls
+        options = {ALIGNMENT: (alignment_weights(players), state.alignment[self.team],
+                               alignment_set),
+                   PACE: (pace_weights(players), state.pace[self.team], lambda o: o)}
+        if not self.opened:
+            self.opened = True
+            picks = {family: _pick(_lean(self.scout, family, weights, key), rng)
+                     for family, (weights, _, key) in options.items()}
+        else:
+            picks = self.change(options)
+        return [command for family, pick in picks.items()
+                if pick != options[family][1]
+                for command in [(SetAlignment if family == ALIGNMENT else SetPace)(
+                    self.team, pick)]]
+
+    def change(self, options: dict) -> dict:
+        """{family: new call} for a failing stretch: one family, or none."""
+        if self.scout is None:
+            return {}
+        trips = self.scout.own[self.since:]
+        if not failing(trips, OWN_PAR, TRIP_SD):
+            return {}
+        self.since = len(self.scout.own)
+        for i in range(len(STYLE_FAMILIES)):
+            family = STYLE_FAMILIES[(self.turn + i) % len(STYLE_FAMILIES)]
+            weights, current, key = options[family]
+            pick = replacement(self.scout, family, weights, current, key)
+            if pick is not None:
+                self.turn = (STYLE_FAMILIES.index(family) + 1) % len(STYLE_FAMILIES)
+                log.info("%s style failing (%.2f over %d): %s %s -> %s", self.team,
+                         sum(trips) / len(trips), len(trips), family, current, pick)
+                return {family: pick}
+        return {}
+
+
+STYLE_FAMILIES = (ALIGNMENT, PACE)
 
 
 @dataclass

@@ -1100,3 +1100,24 @@ containment effect was a flat rule. The user's rules:
     - `test_the_computer_commands_only_its_own_team_and_makes_every_kind_of_call` accepts any defensive command in place of SetDefense, because the coach no longer resets every trip.
     - `test_game_runs_plays_and_mixes_coverages` asserts ≥2 coverages, not 3, because a committed coach can sit in two in one game.
   - **Fixed along the way:** `read_play` raised a KeyError when the coverage in force (blitz) was outside the coach's tendencies.
+- **2026-12-15 — the offense commits too (`feature/committed-offense`).**
+  - **From the user's playtest** (high pick-and-roll, then mixed):
+    - drop held the high pick-and-roll to 0.91 per trip, with the 1 pulling it back out for mid-range shots;
+    - in the mixed game the coach held man-drop all game; the user's good looks were never the same kind twice in 3 trips;
+    - but after the user went to pull, the coach's break defense went to get back (the re-pick was a random draw);
+    - the computer's glass call changed 7 times and its alignment 3 times in about 4 minutes.
+  - **Rule:** alignment, pace and glass open with a draw, then change only when `failing`: the trips under the call since it was made sit FAILING_Z=1.5 (placeholder) standard errors under par, after FAILING_AFTER=4 trips.
+    - The pars come from computer games: OWN_PAR 1.02 per own trip, GLASS_PAR 0.18 per glass net.
+    - The change goes to the best-leaned other option whose record is no worse.
+    - Alignment and pace take turns.
+    - Plays are still drawn every trip.
+  - **Defense:** after a pace change, the break call is now the best-leaned one, not a draw.
+  - **Measured** (computer vs computer, 48×12 min, main → branch):
+    - offensive changes per 34 trips: 28.4 → 2.4;
+    - points per trip: 1.020 → 1.021;
+    - the scout's own expected points: 1.029 → 0.998, about 2.5 standard errors. Holding the opening draw may cost a little of what re-leaning every 4 trips found, or it may be noise, given that actual points are unchanged.
+    - 16 games: defensive changes 9.5 → 7.5 per 34 trips, break calls 84 → 24.
+  - **Spec changes:**
+    - `test_style_coach_decides_once_per_stretch_of_own_possessions` became `test_style_coach_decides_once_then_holds_while_nothing_fails`. The stretch is gone.
+    - `test_a_doubled_man_is_trapped_through_a_game` turns off the away coach's reads. Its damage counter called off the double, which the test predates.
+
