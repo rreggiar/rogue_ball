@@ -650,6 +650,61 @@ price the stop as half-court help does (`help.py`: run + LEAVE_COST × what he l
 scaled by the help call, with the rim as what the low man leaves), and send the stopper to
 his meet spot on the ball's path rather than up to its level.
 
+### D2b in progress (`bug/transition-collapse`, not merged): the break, after playtest 3
+
+Playtest: "the computer offense packs the paint and shoots when there are 2-3 defenders
+there. Semi and real transition are still a mess; there is never a low man, can often just
+push > easy basket or push > collapse > kick to shooter. Corners are often also open in semi
+transition for the kick ahead." Baselines below are 128 games (32 proved too noisy: main
+read 1.121 pts/trip at 32 games and 1.157 at 128).
+
+Traced on main: with is_back measured against the ball, a drive nearing the rim made every
+defender "not back", so all five dropped their men for the rim and the kick found shooters
+20+ ft from anyone. Changed so far (uncommitted variants, then this WIP commit):
+
+- `sim/leaving.py`: `leave_cost` moved out of `help.py` (shared by help and the break), and
+  a man's `shot_rating` now falls off deep beyond the arc as his shot does, so a trailer at
+  half court costs nothing to leave.
+- `help.beaten` counts a handler nobody guards (the break), so help fires there too.
+- The break: a defender keeps his man unless the man is past him (`gives_up`); the stopper is
+  priced like help (lateness + mismatch + `leave_cost`); a low man (`_protector`, cheapest by
+  run to the rim + `leave_cost`) stays home only while some defender is behind the play.
+- `movement.recovering`: a defender over RECOVER_FROM (10 ft) from his spot sprints.
+
+| 128 games, computer both sides | main | WIP |
+|---|---|---|
+| transition rim/short shots | 691 | 805 |
+| transition wide-open c&s threes | .23 | .21 |
+| semi wide-open c&s threes | .28 | .13 |
+| pts/shot trans / semi / half | 1.032 / 1.163 / 1.114 | 1.038 / 1.165 / 1.093 |
+
+The defense moves *where* shots come from without lowering their value. Variants tried and
+measured (each 128 or 32 games): low man in every break (transition rim/short 513, but the
+low man's man gets the kick: transition wide-open .34); `threat` from `shot_rating` in
+pressure (no change); recovery sprint alone (semi wide-open .23 → .20). Stopped per the
+two-attempt rule.
+
+Diagnosis of the semi corner: 90% of "semi" wide-open threes are caught on the tick the
+break ends (the catch settles it). The shooter's defender is on him (307/329) but a median
+19 ft off, coming from the paint: the break holds defenders near the rim, and the corner
+man fills his lane ahead of them. Open questions for the next design (not another variant):
+match up from the inside out with assignments that persist through the break, and release
+the low man to the most dangerous unguarded man as the numbers even.
+
+Crowded rim: rim/short odds fall only .66 → .61 from one to three defenders within 8 ft
+(semi). `OPEN_AT` is 6 ft, so a defender 6–8 ft off does not alter the shot. Whether a
+crowded paint should cost more is a calibration call for the user.
+
+Failing tests on the branch, all encoding the old break rule (to decide with the design):
+`test_help::test_no_help_for_a_ball_nobody_has_picked_up_yet`,
+`test_breaks::test_a_defender_beaten_by_his_man_gives_him_up_and_one_back_stays_home`,
+`test_transition::{test_the_first_defender_back_protects_the_rim_and_the_rest_sprint_to_it,
+test_a_zone_sprints_back_and_keeps_its_spots,
+test_a_denied_man_running_ahead_is_picked_up_not_left_for_the_rim}`.
+
+Also fixed (own commit c9309d7 on this branch): the scout priced a shot at the tick before
+the step took it, so a screen hold ending on that tick changed its block odds.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.

@@ -22,9 +22,9 @@ Rotation. Once help has gone, the others notice after their own reaction time (c
 from the help) and the cheapest, by the same budget, leaves his man to pick up the
 helper's: he goes ROTATE_GAP goal side of him.
 
-Leaving a man costs LEAVE_COST × the rating that man shoots with from his spot (three
-beyond the arc, mid inside it, finishing at the rim), scaled by the team's help call:
-stay home makes it dear (help only comes off a poor shooter, and close by), load up cheap.
+Leaving a man costs what he shoots from his spot, scaled by the team's help call
+(sim/leaving.py): stay home makes it dear (help only comes off a poor shooter, and close
+by), load up cheap.
 So the call sets how often help comes; speed, awareness and the duel set how well it does.
 
 Everyone keeps his assignment through the drive: when it ends (a pass, a stop, a shot,
@@ -40,10 +40,10 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetHelp
 from rogue_ball.sim.defense import denied, no_deeper
 from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
+from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.shooting import ZONE_SKILL, zone_of
-from rogue_ball.sim.state import BallHeld, GameState, Help, Helping, Player
+from rogue_ball.sim.state import BallHeld, GameState, Helping, Player
 from rogue_ball.sim.swaps import saving
 from rogue_ball.sim.transition import driving_at_rim
 
@@ -51,8 +51,6 @@ HELP_FLOOR = 4.0  # feet from the rim: no help spot is deeper than this
 HELP_LEAD = 0.25  # seconds the helper must be there before the driver, to be set
 LANE_HALF = 3.0  # feet either side of the driver's line to the rim that count as his path
 STEP = 1.0  # feet between the points of the driver's path tried as meet spots
-LEAVE_COST = 1.0  # seconds per rating point of the man he leaves (average shooter: 0.5 s)
-LEAVE_SCALE = {Help.STAY_HOME: 3.0, Help.NORMAL: 1.0, Help.LOAD: 0.25}
 HELP_BUDGET = 1.5  # seconds: the most a help or rotation may cost (run + leaving his man)
 REACT_TIME = 0.3  # seconds an average defender takes to notice the drive (or the help)
 REACT_K = 2.0  # reaction: x0.55 (0.16 s) for the most aware, x1.8 (0.55 s) for the least
@@ -65,10 +63,11 @@ def apply_help_call(state: GameState, cmd: SetHelp) -> tuple[GameState, Event]:
 
 
 def beaten(state: GameState, holder: Player) -> bool:
-    """The handler has a man and is nearer the rim than he is: he has got past him."""
+    """The handler is nearer the rim than his man, or has none (the break): nobody is
+    guarding him."""
     to_rim = holder.position.distance_to(state.basket)
     men = [d for d in state.team(holder.team.opponent) if d.assignment == holder.id]
-    return bool(men) and all(d.position.distance_to(state.basket) > to_rim for d in men)
+    return all(d.position.distance_to(state.basket) > to_rim for d in men)
 
 
 def driver(state: GameState) -> Player | None:
@@ -136,17 +135,6 @@ def rotate_spot(state: GameState, man: Player) -> Point:
 def reaction_ticks(defender: Player, hz: int) -> int:
     """Ticks `defender` takes to notice: REACT_TIME, shorter the more aware he is."""
     return round(REACT_TIME / tilt(defender.profile.awareness, REACT_K) * hz)
-
-
-def leave_cost(state: GameState, defender: Player) -> float:
-    """Seconds: what leaving his man open costs, by the rating the man shoots with from his
-    spot, scaled by the team's help call."""
-    if defender.assignment is None:
-        return 0.0
-    man = state.player(defender.assignment)
-    zone = zone_of(state, man.id)[0]
-    call = state.calls.help(defender.team)
-    return LEAVE_SCALE[call] * LEAVE_COST * getattr(man.profile, ZONE_SKILL[zone])
 
 
 def cost(state: GameState, defender: Player, spot: Point) -> float:

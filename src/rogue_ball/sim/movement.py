@@ -9,6 +9,10 @@ A route's waypoints are run through, not stopped at: a player slows into a waypo
 as much as the turn there needs (`corner_speed`: none going straight on, to a stop for an
 about-face), and takes the next waypoint once within PASS_THROUGH of the current one, so a
 cut through the lane is one motion while a cut back out the way he came still stops.
+
+A defender far from his spot (over RECOVER_FROM: back to his man after helping, or a
+closeout across the floor) sprints to it, as one getting back does; arriving at full tilt
+leaves him unset (readiness.py), so the sprint buys ground, not a good contest.
 """
 
 import math
@@ -24,6 +28,7 @@ ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto
 LOOKAHEAD = 8.0  # feet: opponents farther along the path than this are not avoided yet
 AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
+RECOVER_FROM = 10.0  # feet: a defender this far from his spot sprints to it
 
 
 def _length(v: Point) -> float:
@@ -113,6 +118,11 @@ def hold_ground(start: Point, vel: Point, rim: Point, pace: float, dt: float) ->
     return pos, vel
 
 
+def recovering(state: GameState, p: Player) -> bool:
+    """`p` is a defender over RECOVER_FROM from his spot: he sprints to it."""
+    return p.team is state.offense.opponent and p.position.distance_to(p.target) > RECOVER_FROM
+
+
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen (or beaten on the ball), or a handler who has picked up his
@@ -129,7 +139,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
         if p.held_until > state.tick or p.id == stopped:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
-        sprints = p.team in sprint or running_back(state, p)
+        sprints = p.team in sprint or running_back(state, p) or recovering(state, p)
         top = p.max_speed * (sprint_multiple(p) if sprints else 1.0)
         mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)))

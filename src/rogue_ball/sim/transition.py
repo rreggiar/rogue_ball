@@ -56,6 +56,7 @@ from rogue_ball.sim.commands import SetBreakDefense
 from rogue_ball.sim.defense import GUARD_DISTANCE, denied, man_targets, no_deeper
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
+from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.state import (
     BallDead,
@@ -88,6 +89,14 @@ def protect_spot(rim: Point, ball: Point) -> Point:
 
 def is_back(defender: Player, ball: Point, rim: Point) -> bool:
     return defender.position.distance_to(rim) <= ball.distance_to(rim)
+
+
+def gives_up(state: GameState, defender: Player) -> bool:
+    """`defender`'s man is past him (`passed`): he cannot guard him from behind. Behind
+    the ball with his man still in front of him, he keeps him: the rim is the
+    protector's, not everyone's."""
+    return defender.assignment is not None \
+        and passed(state, defender, state.player(defender.assignment))
 
 
 def behind_the_play(state: GameState, defender: Player) -> bool:
@@ -173,35 +182,38 @@ def get_back(state: GameState) -> GameState:
     shadow = _shadow(state)
     defenders = [d for d in state.team(state.offense.opponent)
                  if shadow is None or d.id != shadow.id]
-    back = sorted((d for d in defenders if not behind_the_play(state, d)),
+    back = sorted((d for d in defenders if not gives_up(state, d)),
                   key=lambda d: d.position.distance_to(rim))
     home = protect_spot(rim, ball)
     targets = {d.id: home for d in defenders if d not in back}
     if state.calls[state.offense.opponent] is not Scheme.MAN:
         return _retarget(state, targets, {})
-    # a back defender keeps the man he took; if the ball's man is beaten (or there is none
-    # yet), or the ball is driving at the rim, the cheapest defender back stops it
+    # a back defender keeps the man he took; one plays his from the paint; if the ball's
+    # man is beaten (or there is none yet), the cheapest defender back stops it
     first = ball_man(state)
     threats = [m for m in _threat_order(state) if shadow is None or m.id != shadow.assignment]
     assignments: dict[str, str | None] = {d.id: None for d in defenders if d not in back}
     if shadow is not None:
         assignments[shadow.id] = shadow.assignment
-    if len(back) < len(defenders) and back:  # who leaves the least to protect the rim
-        order = [m.id for m in threats]
-        protector = max(back, key=lambda d: order.index(d.assignment)
-                        if d.assignment in order else len(order))
+    on_ball = [d for d in back if d.assignment == first]
+    outnumbered = any(behind_the_play(state, d) for d in defenders)
+    protector = _protector(state, [d for d in back if d not in on_ball], home) \
+        if outnumbered else None
+    if protector is not None:  # the low man: he plays his man from the paint
         back = [d for d in back if d is not protector]
-        targets[protector.id], assignments[protector.id] = home, None
+        targets[protector.id] = home
     kept = {d.id: d.assignment for d in back if d.assignment is not None}
-    if first not in kept.values() or (isinstance(state.ball, BallHeld) and driving_at_rim(state)):
-        kept = {d_id: m_id for d_id, m_id in kept.items() if m_id != first}
-        for d_id, m_id in match_up(state, back, [state.player(first)]).items():
-            kept[d_id] = m_id  # he leaves his own man to stop the ball
+    if first not in kept.values():
+        stopper = _stopper(state, back, state.player(first))
+        if stopper is not None:
+            kept[stopper.id] = first  # he leaves his own man to stop the ball
     assignments.update(kept)
     free = [d for d in back if d.id not in kept]
-    assignments.update(match_up(state, free, [m for m in threats if m.id not in kept.values()],
+    taken = set(kept.values()) | {protector.assignment if protector else None}
+    assignments.update(match_up(state, free, [m for m in threats if m.id not in taken],
                                 in_the_break=True))
     state = _retarget(state, {}, assignments)
+    targets.update({d.id: home for d in back if not assignments.get(d.id)})  # nobody left for him
     matched = tuple(state.player(d.id) for d in back if assignments.get(d.id))
     first = ball_man(state)
     for d_id, spot in man_targets(state, matched).items():
@@ -210,6 +222,24 @@ def get_back(state: GameState) -> GameState:
     if shadow is not None:
         targets.update(man_targets(state, (state.player(shadow.id),)))
     return _retarget(state, targets, {})
+
+
+def _protector(state: GameState, candidates: list[Player], home: Point) -> Player | None:
+    """The low man: of those back and not on the ball, the cheapest by his run to the rim
+    and what he leaves (`leave_cost`): usually whoever guards the man farthest behind the
+    play, or a defender with nobody yet."""
+    return min(candidates, key=lambda d: d.position.distance_to(home) / d.max_speed
+               + leave_cost(state, d), default=None)
+
+
+def _stopper(state: GameState, back: list[Player], ball_man: Player) -> Player | None:
+    """Who stops the ball: of those it has not passed, the cheapest by how late he is to
+    it (BALL_LATE times), the mismatch, and what he leaves to go (`leave_cost`)."""
+    def cost(d: Player) -> float:
+        if d.assignment == ball_man.id:
+            return matchup_cost(state, d, ball_man, BALL_LATE) - STICKY
+        return matchup_cost(state, d, ball_man, BALL_LATE) + leave_cost(state, d)
+    return min((d for d in back if not passed(state, d, ball_man)), key=cost, default=None)
 
 
 def _shadow(state: GameState) -> Player | None:
