@@ -109,7 +109,8 @@ def dead_ball(state: GameState, tick_hz: int) -> GameState:
 
 def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
     """Take the dead ball once it is in reach (out of the net, or off the floor if the
-    inbounder is late); call five seconds if he has held it that long."""
+    inbounder is late); make a throw-in called early once he is out; call five seconds if
+    he has held it that long."""
     ball = state.ball
     if isinstance(ball, BallDead) \
             and state.tick >= ball.launch_tick + math.ceil(REACH_SECONDS * tick_hz) \
@@ -118,6 +119,8 @@ def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Eve
                                            state.tick)), []
     if not isinstance(ball, BallOut):
         return state, []
+    if ball.called is not None and is_set(state):
+        return throw_in(state, Pass(ball.inbounder, ball.called), tick_hz)
     if count(state, tick_hz) >= COUNT_SECONDS:
         return five_seconds(state)
     return state, []
@@ -173,12 +176,13 @@ def _open_man(state: GameState, ball: BallOut, tick_hz: int) -> str | None:
 
 def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list[Event]]:
     """The inbounder throws the ball in to any teammate (a pass a defender may read), once
-    he is out at his spot. The inbounder and the receiver head on to their spots."""
+    he is out at his spot; called before then, the throw waits for him (`BallOut.called`).
+    The inbounder and the receiver head on to their spots."""
     ball = state.ball
     if not isinstance(ball, BallOut) or cmd.passer != ball.inbounder:
         return state, [CommandRejected(state.tick, repr(cmd), "passer does not hold the ball")]
     if not is_set(state):
-        return state, [CommandRejected(state.tick, repr(cmd), "inbounder is not out yet")]
+        return replace(state, ball=replace(ball, called=cmd.receiver)), []
     thrown, event = launch_pass(replace(state, ball=BallHeld(ball.inbounder)), cmd, tick_hz)
     if not isinstance(thrown.ball, BallInFlight):
         return state, [event]

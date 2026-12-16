@@ -137,12 +137,20 @@ def out_of_bounds(receiver_at=None, extra=None):
     return replace(state, ball=out, players=players)
 
 
-def test_the_inbounder_cannot_throw_it_in_before_he_is_out():
+def test_a_throw_in_called_before_he_is_out_waits_for_him():
     state = out_of_bounds()
     state = replace(state, players=tuple(replace(p, position=RIM) if p.id == "away-4" else p
                                          for p in state.players))
-    events = step(state, [Pass("away-4", "away-3")], random.Random(0)).events
-    assert any(isinstance(e, CommandRejected) for e in events)
+    result = step(state, [Pass("away-4", "away-3")], random.Random(0))
+    assert not any(isinstance(e, (Inbounded, CommandRejected)) for e in result.events)
+    assert isinstance(result.state.ball, BallOut) and result.state.ball.called == "away-3"
+    state = result.state
+    for _ in range(200):
+        result = step(state, [], random.Random(0))
+        if any(isinstance(e, Inbounded) for e in result.events):
+            break
+        state = result.state
+    assert Inbounded(result.state.tick, "away-4", "away-3") in result.events
 
 
 def test_once_out_the_inbounder_can_throw_it_to_anyone():
