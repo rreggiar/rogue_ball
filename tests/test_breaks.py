@@ -286,6 +286,18 @@ def test_getting_back_gets_the_defense_back_sooner_against_a_push():
     assert get_back < normal
 
 
+def test_under_any_call_a_defender_behind_the_ball_sprints_back():
+    """Effort is not the call: whoever is behind the ball sprints back (his motor sets how
+    hard). Get back is the whole defense sprinting, those already back too."""
+    for call in (BreakDefense.NORMAL, BreakDefense.PRESS):
+        state = run(breaking(call), 20)
+        ball = ball_position(state)
+        behind = [d for d in state.team(Team.HOME) if not is_back(d, ball, state.basket)]
+        assert behind
+        for d in behind:
+            assert d.velocity.distance_to(court.Point(0.0, 0.0)) > d.max_speed + 0.1  # past a jog
+
+
 def test_the_press_picks_up_the_ball_in_the_backcourt_goal_side():
     state = run(breaking(BreakDefense.PRESS), 1)
     holder = state.player("away-5")

@@ -30,8 +30,11 @@ rule; crossed pairs may trade back once in the half court (sim/swaps.py). When t
 takes an unguarded one, and the matchups made in transition are kept into the half
 court; a zone keeps its spots and only uses the sprint back.
 
+Under every call a defender who is not back sprints (`sprint_multiple`, as a pushing offense
+does): effort is the player's motor, not the call (`running_back`).
+
 The break defense call (`SetBreakDefense`) changes that. Normal is the above. Get back:
-the defense sprints (`sprint_multiple`, as a pushing offense does) while in transition. Full-court
+the whole defense sprints while in transition, those already back too. Full-court
 press: while the ball is held in the offense's backcourt, the defender nearest it picks it
 up there, goal side, instead of waiting at half court; and while the outlet is on, the
 defender nearest the outlet man fronts him on the ball side. After a make, the press
@@ -233,6 +236,12 @@ def getting_back(state: GameState) -> bool:
     """The defense is sprinting back: in transition with a get-back call."""
     return state.transition \
         and state.calls.break_defense(state.offense.opponent) is BreakDefense.GET_BACK
+
+
+def running_back(state: GameState, p: Player) -> bool:
+    """`p` sprints back: a defender in transition who is not back, whatever the call."""
+    return state.transition and p.team is state.offense.opponent \
+        and not is_back(p, ball_position(state), state.basket)
 
 
 def _toward(start: Point, end: Point, gap: float) -> Point:
