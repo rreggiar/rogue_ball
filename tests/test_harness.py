@@ -33,3 +33,15 @@ def test_a_tiny_run_files_pnr_trips_with_their_looks(tmp_path, capsys):
         assert t.alignment == "four out one in" and t.roster == "shooting bigs"
     assert any(t.play for t in trips)
     assert "four out one in" in capsys.readouterr().out
+
+
+def test_the_script_writes_a_pickle_that_loads_elsewhere(tmp_path):
+    """`rogue-ball-pnr` (as documented): its rows load in another process."""
+    import shutil
+    import subprocess
+
+    out = tmp_path / "pnr.pkl"
+    subprocess.run([shutil.which("rogue-ball-pnr"), "--games", "1", "--minutes",
+                    "0.5", "--alignments", "five out", "--rosters", "sampled", "--workers",
+                    "1", "--out", str(out)], check=True, capture_output=True)
+    assert load(out).games[0].alignment == "five out"

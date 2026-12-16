@@ -14,7 +14,7 @@ Per game it keeps one `ShotRow` per shot and one `TripRow` per possession (the d
 scout's `Defended`: expected points and damage label), and counts the defensive coach's
 calls. `main` prints tables and pickles the rows:
 
-    uv run python -m rogue_ball.harness --games 64 --out runs/pnr.pkl
+    uv run rogue-ball-pnr --games 64 --out runs/pnr.pkl
 """
 
 import argparse
@@ -375,6 +375,3 @@ def run(argv: list[str] | None = None) -> Run:
 def main() -> None:
     run()
 
-
-if __name__ == "__main__":
-    main()
