@@ -8,14 +8,16 @@ from pathlib import Path
 
 import pygame
 
-from rogue_ball import alignment_search, defense_search
+from rogue_ball import alignment_search, defense_search, handler_search
 from rogue_ball.alignment_search import AlignmentSearch
 from rogue_ball.clock import FixedStepClock, MenuPause
 from rogue_ball.defense_search import DefenseSearch
+from rogue_ball.handler_search import HandlerSearch
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
     DoubleTap,
+    PickHandlers,
     Quit,
     SearchAlignments,
     SearchDefense,
@@ -30,6 +32,7 @@ from rogue_ball.options import (
     command_label,
     defense_options,
     glass_options,
+    handler_options,
     hint_line,
     inbounder_options,
     on_ball_options,
@@ -88,7 +91,7 @@ def main(argv: list[str] | None = None) -> None:
                                        roster_rng)
     camera = Camera(look_at(state))
     pending: list[Command] = []
-    search: PlaySearch | AlignmentSearch | DefenseSearch | None = None
+    search: PlaySearch | AlignmentSearch | DefenseSearch | HandlerSearch | None = None
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
@@ -115,6 +118,11 @@ def main(argv: list[str] | None = None) -> None:
                     search, action = picked.search, picked.call
                     if action is None:
                         continue
+                elif isinstance(search, HandlerSearch):
+                    picked = handler_search.press(search, name, state.handlers[USER_TEAM])
+                    search, action = picked.search, picked.call
+                    if action is None:
+                        continue
                 elif isinstance(search, AlignmentSearch):  # an open search takes every key
                     picked = alignment_search.press(search, name, ev.unicode, list(ALIGNMENTS))
                     search, action = picked.search, picked.call
@@ -137,6 +145,8 @@ def main(argv: list[str] | None = None) -> None:
                     search = AlignmentSearch()
                 elif isinstance(action, SearchDefense):
                     search = DefenseSearch()
+                elif isinstance(action, PickHandlers):
+                    search = HandlerSearch()
                 elif isinstance(action, Quit):
                     running = False
                 elif isinstance(action, ToggleCallouts):
@@ -176,9 +186,12 @@ def main(argv: list[str] | None = None) -> None:
             options += alignment_options(state, keymap, USER_TEAM)
             options += pace_options(state, keymap, USER_TEAM)
             options += inbounder_options(state, keymap, USER_TEAM)
+            options += handler_options(state, keymap, USER_TEAM)
             title = "on defense" if on_defense else "on ball"
             if isinstance(search, DefenseSearch):
                 title, options = defense_search.search_panel(search, state.calls, USER_TEAM)
+            elif isinstance(search, HandlerSearch):
+                title, options = handler_search.search_panel(search, state.handlers[USER_TEAM])
             elif isinstance(search, AlignmentSearch):
                 title, options = alignment_search.search_panel(
                     search, list(ALIGNMENTS), state.alignment[USER_TEAM])

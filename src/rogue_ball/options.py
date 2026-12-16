@@ -19,6 +19,7 @@ from rogue_ball.input import (
     CycleHelp,
     CycleInbounder,
     PassTo,
+    PickHandlers,
     PullOut,
     Quit,
     SearchAlignments,
@@ -194,6 +195,15 @@ def inbounder_options(state: GameState, keymap: dict[str, Action],
         return []
     slot = state.inbound[user_team]
     return [Option(key, f"inbounder: {'default' if slot is None else slot} (cycle)")]
+
+
+def handler_options(state: GameState, keymap: dict[str, Action],
+                    user_team: Team) -> list[Option]:
+    """The handlers menu key, on offense or defense, with the current call named."""
+    key = key_for(keymap, PickHandlers())
+    if key is None:
+        return []
+    return [Option(key, "handlers: {}, {} (menu)".format(*state.handlers[user_team]))]
 
 
 def glass_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:

@@ -2,8 +2,8 @@
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`,
-`CallHelp`, `CallDouble`) become sim commands via
-`action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `TogglePause`, `ToggleCallouts`, `Quit`)
+`CallHelp`, `CallDouble`, `CallHandlers`) become sim commands via
+`action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `PickHandlers`, `TogglePause`, `ToggleCallouts`, `Quit`)
 are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except ":",
@@ -28,6 +28,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetDouble,
     SetGlass,
+    SetHandlers,
     SetHelp,
     SetInbounder,
     SetPace,
@@ -164,6 +165,15 @@ class CallDouble:
 
 
 @dataclass(frozen=True)
+class CallHandlers:
+    """Input action: the user's ball handlers by slot, primary then secondary (from the
+    handlers menu)."""
+
+    primary: int
+    secondary: int
+
+
+@dataclass(frozen=True)
 class SearchDefense:
     """App action: open the defense menu (see `defense_search`)."""
 
@@ -171,6 +181,11 @@ class SearchDefense:
 @dataclass(frozen=True)
 class SearchAlignments:
     """App action: open the alignment search (see `alignment_search`)."""
+
+
+@dataclass(frozen=True)
+class PickHandlers:
+    """App action: open the handlers menu (see `handler_search`)."""
 
 
 @dataclass(frozen=True)
@@ -195,8 +210,9 @@ class Quit:
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CycleInbounder | CycleHelp | CallHelp | CallDouble)
-AppAction = SearchPlays | SearchDefense | SearchAlignments | TogglePause | ToggleCallouts | Quit
+             | CycleInbounder | CycleHelp | CallHelp | CallDouble | CallHandlers)
+AppAction = (SearchPlays | SearchDefense | SearchAlignments | PickHandlers | TogglePause
+             | ToggleCallouts | Quit)
 Action = SimAction | AppAction
 
 def next_inbounder(slot: int | None) -> int | None:
@@ -259,6 +275,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "/": SearchPlays(),
     ":": SearchDefense(),
     "a": SearchAlignments(),
+    ",": PickHandlers(),
     "f": TogglePace(),
     "i": CycleInbounder(),
     ".": CycleHelp(),
@@ -300,6 +317,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetDouble(user_team, action.slot)
     if isinstance(action, CycleHelp):
         return SetHelp(user_team, next_help(state.calls.help(user_team)))
+    if isinstance(action, CallHandlers):
+        return SetHandlers(user_team, action.primary, action.secondary)
     if isinstance(action, CycleInbounder):
         return SetInbounder(user_team, next_inbounder(state.inbound[user_team]))
     if isinstance(action, SendCut):
