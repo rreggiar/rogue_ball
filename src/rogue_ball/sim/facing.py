@@ -23,7 +23,8 @@ def turn_toward(heading: float, target: float, max_delta: float) -> float:
 def target_heading(state: GameState, player: Player) -> float:
     """Ball-handler looks at the basket; an inbounder at his receiver. A man defender on the ball faces his man; off the
     ball he keeps ball and remembered man both in view ("pistols") if he can, else watches
-    the ball. A defender who has lost his man for `glance_after` ticks turns to find him.
+    the man if he remembers him nearer the rim than himself (a wing ahead of him on the
+    break, a cutter already past), else the ball. A defender who has lost his man for `glance_after` ticks turns to find him.
     Everyone else watches the ball."""
     ball = ball_position(state)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
@@ -37,9 +38,12 @@ def target_heading(state: GameState, player: Player) -> float:
             return player.position.angle_to(man)
         if player.unseen_ticks >= glance_after(player):
             return player.position.angle_to(man)  # the glance finds him where he is now
-        pistols = pistols_heading(player.position, ball, player.man_seen or man)
+        remembered = player.man_seen or man
+        pistols = pistols_heading(player.position, ball, remembered)
         if pistols is not None:
             return pistols
+        if remembered.distance_to(state.basket) < player.position.distance_to(state.basket):
+            return player.position.angle_to(remembered)  # he is the threat to the rim
     return player.position.angle_to(ball)
 
 

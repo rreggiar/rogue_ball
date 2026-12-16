@@ -51,6 +51,19 @@ def test_defender_facing_policy():
     assert state.calls[Team.AWAY].value == "man"
 
 
+def test_a_defender_whose_man_is_nearer_the_rim_watches_him_over_the_ball():
+    """Ball behind him, man ahead of him toward the rim (a wing running his lane, a cutter
+    already past): he cannot see both and watches the man, the threat to the rim."""
+    state = five_out_vs_man()
+    d = replace(state.player("away-4"), position=Point(30.0, 25.0))
+    man = Point(15.0, 30.0)  # nearer the rim (x 5.25) than he is
+    state = replace(state, players=tuple(
+        d if p.id == d.id else replace(p, position=man) if p.id == "home-4"
+        else replace(p, position=Point(60.0, 20.0)) if p.id == "home-1" else p
+        for p in state.players))
+    assert target_heading(state, d) == pytest.approx(d.position.angle_to(man))
+
+
 def test_back_cut_loses_the_ball_watcher_until_he_glances():
     import random
 
