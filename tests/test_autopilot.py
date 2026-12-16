@@ -496,3 +496,84 @@ def test_with_numbers_the_handler_takes_the_open_layup_over_the_open_three():
     assert attack(state, random.Random(0), state.player("away-1")) == [Drive("away-1")]
     careless = _open_break(0.0)
     assert attack(careless, random.Random(0), careless.player("away-1")) == [Shoot("away-1")]
+
+
+def _running(state, name):
+    from dataclasses import replace
+
+    from rogue_ball.sim.state import RunningPlay
+
+    play = load_playbook()[name]
+    return replace(state, play=RunningPlay(play, 0, state.tick, ("home-1", "home-5", "home-2")))
+
+
+def test_the_defensive_coach_re_covers_a_play_it_has_seen_hurt_it():
+    """Away has given up 1.5 a trip dropping Spain and 0.7 switching it: once it sees
+    Spain called, it moves to switch, mid-possession (its opening call was made)."""
+    from rogue_ball.sim.autopilot import COVERAGE, Scout
+
+    scout = Scout(Team.AWAY)
+    for _ in range(30):
+        scout.tallies[COVERAGE, "spain pick and roll"].add(Coverage.DROP, 1.5)
+        scout.tallies[COVERAGE, "spain pick and roll"].add(Coverage.SWITCH, 0.7)
+    state = _running(five_out_vs_man(Team.HOME), "spain pick and roll")
+    called = Counter()
+    for seed in range(200):
+        coach = DefensiveCoach(Team.AWAY, scout=scout, last_possession=state.possession)
+        calls = coach.call(state, random.Random(seed))
+        called.update(c.coverage for c in calls if isinstance(c, SetCoverage))
+        assert coach.call(state, random.Random(seed)) == []  # one read per possession
+    assert called[Coverage.SWITCH] > 150  # drop is the starting call: kept means no command
+
+
+def test_the_defensive_coach_keeps_a_coverage_that_has_held_the_play():
+    """One trip of record, switching Spain for 0.0: nothing beats the switch, so a coach
+    switching keeps it instead of re-drawing from its tendency (which favours drop)."""
+    from dataclasses import replace
+
+    from rogue_ball.sim.autopilot import COVERAGE, Scout
+
+    scout = Scout(Team.AWAY)
+    scout.tallies[COVERAGE, "spain pick and roll"].add(Coverage.SWITCH, 0.0)
+    scout.tallies[COVERAGE].add(Coverage.SWITCH, 0.0)
+    state = _running(five_out_vs_man(Team.HOME), "spain pick and roll")
+    state = replace(state, calls=state.calls.set_coverage(Team.AWAY, Coverage.SWITCH))
+    for seed in range(200):
+        coach = DefensiveCoach(Team.AWAY, scout=scout, last_possession=state.possession)
+        assert coach.call(state, random.Random(seed)) == []
+
+
+def test_the_defensive_coach_keeps_its_coverage_against_a_play_it_has_no_record_on():
+    from rogue_ball.sim.autopilot import COVERAGE, Scout
+
+    scout = Scout(Team.AWAY)
+    scout.tallies[COVERAGE, "spain pick and roll"].add(Coverage.SWITCH, 0.0)
+    state = _running(five_out_vs_man(Team.HOME), "high pick and roll")
+    coach = DefensiveCoach(Team.AWAY, scout=scout, last_possession=state.possession)
+    assert coach.call(state, random.Random(0)) == []
+
+
+def test_the_scout_records_each_coverage_against_the_play_it_faced():
+    """Home runs Spain on every half-court trip for six minutes: away's scout files each
+    of those possessions under (coverage, spain) with the coverage in force at its end."""
+    from rogue_ball.sim.autopilot import COVERAGE, Computer
+    from rogue_ball.sim.step import step
+
+    book = load_playbook()
+    rng, state = random.Random(5), five_out_vs_man()
+    spain = OffensiveCoach(Team.HOME, play_rate=1.0,
+                           playbook={"spain pick and roll": book["spain pick and roll"]})
+    computers = [Computer(Team.HOME, offense=spain), Computer(Team.AWAY)]
+    ran, seen = Counter(), False
+    for _ in range(6 * 60 * 20):
+        result = step(state, [c for k in computers for c in k.commands(state, rng)], rng)
+        if state.offense is Team.HOME and state.play is not None:
+            seen = True
+        if result.state.possession != state.possession:
+            ran[state.calls.coverage(Team.AWAY)] += seen
+            seen = False
+        state = result.state
+    computers[1].scout.watch(state)
+    tally = computers[1].scout.tallies[COVERAGE, "spain pick and roll"]
+    assert sum(ran.values()) > 10
+    assert +tally.possessions == +ran

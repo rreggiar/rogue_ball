@@ -265,7 +265,9 @@ def glass_tally() -> Tally:
 class Scout:
     """Watches the game for `team` and keeps a `Tally` per family of calls: what each
     alignment, pace and play yielded on its possessions, and what each scheme, pressure,
-    coverage and break defense allowed on the other team's.
+    coverage and break defense allowed on the other team's. Coverage has a second record
+    per play faced, under `(COVERAGE, play name)`, so the coach can re-cover a play it has
+    seen (`DefensiveCoach`).
 
     A possession's yield is its expected points: for every shot taken in it, the make odds
     at release (`shot_odds`) times its value. A turnover yields 0. Its mean is the points
@@ -285,7 +287,7 @@ class Scout:
         default_factory=lambda: defaultdict(Tally, {GLASS: glass_tally()}))
     last: GameState | None = None
     expected: float = 0.0  # expected points so far in the current possession
-    play: str | None = None  # the play run in the current possession, if any
+    play: str | None = None  # the play run in the current possession, if any (either side)
     missed_with: Glass | None = None  # the glass call at the first miss of an own possession
     glass_owed: tuple[Glass, float] | None = None  # (call, own expected points) to net
 
@@ -302,11 +304,10 @@ class Scout:
             self.missed_with = state.glass[self.team]
         if state.possession != before.possession:
             self._close(before)
-        if state.offense is self.team:
-            if state.play is not None:
-                self.play = state.play.play.name
-            elif self.play is None and settled(state):
-                self.play = NO_PLAY
+        if state.play is not None:
+            self.play = state.play.play.name
+        elif state.offense is self.team and self.play is None and settled(state):
+            self.play = NO_PLAY
 
     def _close(self, state: GameState) -> None:
         """Record the possession that `state` (its last tick) ends."""
@@ -317,6 +318,8 @@ class Scout:
             calls = state.calls
             options = {SCHEME: calls[self.team], PRESSURE: calls.pressure(self.team),
                        COVERAGE: calls.coverage(self.team), BREAK: calls.break_defense(self.team)}
+            if self.play is not None:  # the coverage against the play faced
+                options[COVERAGE, self.play] = calls.coverage(self.team)
         for family, option in options.items():
             if option is not None:
                 self.tallies[family].add(option, self.expected)
@@ -453,7 +456,8 @@ class DefensiveCoach:
     `zone_rate`, `pressure_weights`, `coverage_weights` and `break_weights` are the coach's
     tendencies (placeholders for the coach model); the break call is leaned by
     `break_lean`. With a `scout`, each is leaned by the points it has allowed in this game
-    (`Scout.lean`).
+    (`Scout.lean`), and the coverage is re-picked when the other team calls a play the
+    scout has a record against (`read_play`).
     """
 
     team: Team
@@ -463,10 +467,13 @@ class DefensiveCoach:
     break_weights: dict[BreakDefense, float] = field(default_factory=lambda: dict(BREAK_WEIGHTS))
     scout: "Scout | None" = None
     last_possession: int = 0
+    read_possession: int = 0  # the last possession whose play the coach read
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
-        if state.offense is self.team or state.possession == self.last_possession:
+        if state.offense is self.team:
             return []
+        if state.possession == self.last_possession:
+            return self.read_play(state, rng)
         self.last_possession = state.possession
         schemes = _lean(self.scout, SCHEME, {Scheme.ZONE_2_3: self.zone_rate,
                                              Scheme.MAN: 1.0 - self.zone_rate})
@@ -486,6 +493,28 @@ class DefensiveCoach:
         if break_call is not state.calls.break_defense(self.team):
             calls.append(SetBreakDefense(self.team, break_call))
         return calls
+
+    def read_play(self, state: GameState, rng: random.Random) -> list[Command]:
+        """Once per possession, when the other team calls a play this coach has a record
+        against: re-pick the screen coverage, leaned by what each coverage allowed against
+        that play (on top of the overall lean), among the current coverage and those whose
+        record against the play beats it. No record, or nothing better, no change: a
+        coverage that has held the play is not traded for the coach's tendency."""
+        if state.play is None or self.read_possession == state.possession:
+            return []
+        self.read_possession = state.possession
+        family = (COVERAGE, state.play.play.name)
+        if self.scout is None or not self.scout.tallies[family].possessions:
+            return []
+        current = state.calls.coverage(self.team)
+        record = self.scout.lean(family, {c: 1.0 for c in self.coverage_weights})
+        weights = self.scout.lean(family, _lean(self.scout, COVERAGE, self.coverage_weights))
+        weights = {c: w for c, w in weights.items() if c is current or record[c] > record[current]}
+        coverage = _pick(weights, rng)
+        if coverage is state.calls.coverage(self.team):
+            return []
+        log.debug("%s reads %s: %s screens", self.team, family[1], coverage)
+        return [SetCoverage(self.team, coverage)]
 
 
 def _pick(weights: dict, rng: random.Random):
