@@ -774,6 +774,13 @@ chances, so early offense is unchanged. Spec change: `test_cli::test_game_mixes_
 seeds (1, 2) -> (3, 4): the coach goes zone only on damage, and with man doing better
 neither of the old seeds' coaches went there in ten minutes.
 
+### Positions in the game log (`feature/position-log`)
+
+The app's `--log` now carries, besides the events, a `Roster` record at the start (body,
+top speed, ratings per player) and a `Snapshot` every 2 ticks (`rogue_ball/snapshot.py`):
+ball position, state and player; each player's position, target and assignment. About
+3 MB for a 12-minute game. Playtest logs can be replayed spatially for diagnosis.
+
 ### Later items (numbering kept)
 
 7. **Player model:** one-time Basketball Reference pull cached in `data/raw/` (git-ignored), stats → ratings mapping, synthetic player generator. Calibration test: possessions simulated in bulk reproduce league-typical four factors.
