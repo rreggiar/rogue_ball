@@ -10,11 +10,21 @@ import pygame
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.options import Option
+from rogue_ball.render.effects import Effects
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
+from rogue_ball.render.figure import Arms, Figure, dribble_height, figure, stride_amount
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.shot_clock import remaining
-from rogue_ball.sim.state import BallHeld, GameState, Player, Team, ball_position
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallOut,
+    BallShot,
+    GameState,
+    Player,
+    Team,
+    ball_position,
+)
 from rogue_ball.sim.step import TICK_HZ
 
 BACKGROUND = (24, 26, 31)
@@ -28,7 +38,16 @@ DIM_TEXT = (150, 152, 160)
 KEY_TEXT = (250, 200, 90)
 TEAM_COLOURS = {Team.HOME: (200, 60, 60), Team.AWAY: (55, 95, 190)}
 
-SPRITE_SCALE = 1.3  # sprite radius / body radius: an average body draws 1.3 ft wide
+SPRITE_SCALE = 1.3  # floor-disc radius / body radius: an average body's disc is 1.3 ft
+OUTLINE = (30, 28, 32)  # behind every limb, so figures read on the floor and each other
+FAR_SHADE = 0.7  # the far arm and leg are this much darker
+LIMB_FT = 0.2  # limb thickness
+JUMP_FT = 2.2  # a shooter's jump at its peak
+JUMP_SECONDS = 0.55  # from the release to landing
+CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him
+CONTEST_DELAY = 0.08  # seconds he leaves the floor after the shooter
+STANCE_BELOW = 0.3  # stride amount under which a defender holds his arms out
+BALL_SPIN = 9.0  # radians per second the seam turns
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
@@ -150,10 +169,25 @@ def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0) -
     pygame.draw.lines(surface, RIM, True, [proj.to_screen(p, RIM_HEIGHT) for p in ring], 3)
 
 
-def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float) -> None:
+def _draw_shadow(surface, proj: IsoProjection, floor: Point) -> None:
+    bx, by = proj.to_screen(floor)
+    r = BALL_RADIUS_FT * proj.scale
+    pygame.draw.ellipse(surface, SHADOW, (bx - r, by - r / 2, 2 * r, r))
+
+
+def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float,
+               now: float = 0.0) -> None:
+    """The ball with a seam that turns with time (it spins in flight and on the dribble)."""
     r = BALL_RADIUS_FT * proj.scale
     bx, by = proj.to_screen(floor, height)
     pygame.draw.circle(surface, BALL, (bx, by), r)
+    turn = now / TICK_HZ * BALL_SPIN
+    off = r * 0.45  # the seam is a chord off the centre, so the centre stays ball-coloured
+    cx, cy = bx + off * math.cos(turn + math.pi / 2), by + off * math.sin(turn + math.pi / 2)
+    half = math.sqrt(max(r * r - off * off, 0.0))
+    pygame.draw.line(surface, BALL_OUTLINE,
+                     (cx - half * math.cos(turn), cy - half * math.sin(turn)),
+                     (cx + half * math.cos(turn), cy + half * math.sin(turn)), 1)
     pygame.draw.circle(surface, BALL_OUTLINE, (bx, by), r, 1)
 
 
@@ -181,25 +215,122 @@ def _player_pos(prev: Player, cur: Player, alpha: float) -> Point:
     return _lerp(prev.position, cur.position, alpha)
 
 
-def _draw_player(surface, proj, prev: Player, cur: Player, alpha: float, has_ball: bool):
+def _shade(colour: tuple[int, int, int], k: float) -> tuple[int, int, int]:
+    return tuple(round(c * k) for c in colour)
+
+
+def _jump(age: float) -> float:
+    """Feet off the floor `age` seconds into a jump (0 outside it)."""
+    return JUMP_FT * math.sin(math.pi * age / JUMP_SECONDS) if 0.0 <= age < JUMP_SECONDS else 0.0
+
+
+def _contester(state: GameState) -> str | None:
+    """The defender nearest a shooter, if close enough to go up with him (drawing only)."""
+    ball = state.ball
+    if not isinstance(ball, BallShot):
+        return None
+    shooter = state.player(ball.shooter)
+    near = min(state.team(shooter.team.opponent),
+               key=lambda p: p.position.distance_to(shooter.position))
+    return near.id if near.position.distance_to(shooter.position) <= CONTEST_FT else None
+
+
+def _pose(state: GameState, p: Player, speed: float, now: float) -> tuple[float, Arms]:
+    """How far `p` is off the floor and what his arms do, read from the state."""
+    ball = state.ball
+    if isinstance(ball, BallShot) and p.id in (ball.shooter, _contester(state)):
+        delay = 0.0 if p.id == ball.shooter else CONTEST_DELAY
+        lift = _jump((now - ball.launch_tick) / TICK_HZ - delay)
+        if lift > 0.0:
+            return lift, Arms.UP
+    if isinstance(ball, BallHeld) and ball.holder == p.id:
+        return 0.0, Arms.CHEST if ball.picked_up else Arms.DRIBBLE
+    if isinstance(ball, BallOut) and ball.inbounder == p.id:
+        return 0.0, Arms.CHEST
+    if p.team is not state.offense and stride_amount(speed) < STANCE_BELOW:
+        return 0.0, Arms.WIDE
+    return 0.0, Arms.SWING
+
+
+def _figure_for(state: GameState, prev: Player, cur: Player,
+                alpha: float, fx: Effects) -> Figure:
+    pos = _player_pos(prev, cur, alpha)
+    heading = prev.heading + wrap_angle(cur.heading - prev.heading) * alpha
+    v = _lerp(prev.velocity, cur.velocity, alpha)
+    speed = math.hypot(v.x, v.y)
+    move = math.atan2(v.y, v.x) if speed > 0.5 else heading
+    lift, arms = _pose(state, cur, speed, fx.now)
+    return figure(pos, heading, move, cur.body.height_in / 12.0, fx.strides.get(cur.id, 0.0),
+                  stride_amount(speed), lift, arms)
+
+
+def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour) -> None:
+    """Outline first, then the far limbs, the torso, the near limbs and the head."""
+    width = max(2, round(LIMB_FT * proj.scale))
+
+    def s(j):
+        return proj.to_screen(j.at, j.z)
+
+    def limbs(i):
+        return [[s(fig.hip_joints[i]), s(fig.knees[i]), s(fig.feet[i])],
+                [s(fig.shoulders[i]), s(fig.elbows[i]), s(fig.hands[i])]]
+
+    torso = [[s(fig.hips), s(fig.neck)], [s(fig.shoulders[0]), s(fig.shoulders[1])],
+             [s(fig.hip_joints[0]), s(fig.hip_joints[1])]]
+    near = 0 if s(fig.shoulders[0])[1] > s(fig.shoulders[1])[1] else 1  # lower on screen
+    far = 1 - near
+    head = s(fig.head)
+    head_r = max(3, fig.head_radius * proj.scale)
+    for line in limbs(far) + torso + limbs(near):
+        pygame.draw.lines(surface, OUTLINE, False, line, width + 2)
+    pygame.draw.circle(surface, OUTLINE, head, head_r + 1)
+    for line in limbs(far):
+        pygame.draw.lines(surface, _shade(colour, FAR_SHADE), False, line, width)
+    for line in torso:
+        pygame.draw.lines(surface, colour, False, line, width + 1)
+    for line in limbs(near):
+        pygame.draw.lines(surface, colour, False, line, width)
+    pygame.draw.circle(surface, colour, head, head_r)
+
+
+def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: float,
+                 has_ball: bool):
+    """Floor disc and facing wedge (what the sim reads), then the figure over them."""
     pos = _player_pos(prev, cur, alpha)
     heading = prev.heading + wrap_angle(cur.heading - prev.heading) * alpha
     colour = TEAM_COLOURS[cur.team]
     radius_ft = cur.body.radius * SPRITE_SCALE
-    radius_px = radius_ft * proj.scale
-    centre = proj.to_screen(pos)
+    r = radius_ft * proj.scale
+    cx, cy = proj.to_screen(pos)
     wedge = [proj.to_screen(_offset(pos, heading, FACING_LENGTH_FT)),
              proj.to_screen(_offset(pos, heading + FACING_HALF_WIDTH, radius_ft * 0.9)),
              proj.to_screen(_offset(pos, heading - FACING_HALF_WIDTH, radius_ft * 0.9))]
     pygame.draw.polygon(surface, LINE, wedge)
-    pygame.draw.circle(surface, colour, centre, radius_px)
+    disc = pygame.Rect(0, 0, 2 * r, r)  # a floor circle seen at the iso angle
+    disc.center = (round(cx), round(cy))
+    pygame.draw.ellipse(surface, colour, disc)
     if has_ball:
-        pygame.draw.circle(surface, LINE, centre, radius_px + 3, 2)
+        pygame.draw.ellipse(surface, LINE, disc.inflate(6, 4), 2)
+    _draw_figure(surface, proj, fig, colour)
 
 
-def _draw_label(surface, proj, font, prev: Player, cur: Player, alpha: float,
+def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, now: float) -> None:
+    """The holder's ball: bouncing off the floor beside him on a dribble, else in his hands."""
+    if arms is Arms.DRIBBLE:
+        hand = fig.hands[1]
+        floor = hand.at
+        height = BALL_RADIUS_FT + dribble_height(now / TICK_HZ, hand.z - BALL_RADIUS_FT)
+        _draw_shadow(surface, proj, floor)
+    else:
+        a, b = fig.hands
+        floor, height = _lerp(a.at, b.at, 0.5), (a.z + b.z) / 2 + BALL_RADIUS_FT * 0.5
+    _draw_ball(surface, proj, floor, height, now)
+
+
+def _draw_label(surface, proj, font, fig: Figure, prev: Player, cur: Player, alpha: float,
                 callout: str | None = None):
-    sx, sy = proj.to_screen(_player_pos(prev, cur, alpha))
+    pos = _player_pos(prev, cur, alpha)
+    sx, sy = proj.to_screen(pos, fig.hips.z)
     left = sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6
     label = font.render(cur.id.split("-")[1], True, TEXT)
     surface.blit(label, label.get_rect(midleft=(left, sy)))
@@ -247,29 +378,40 @@ def _ball_depth(proj: IsoProjection, floor: Point, depth: float) -> float:
 
 def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.Font,
                prev: GameState, cur: GameState, alpha: float, paused: bool,
-               hud: Hud = Hud()) -> None:
-    """Draw `cur`, interpolated from `prev` by `alpha` in [0, 1)."""
+               hud: Hud = Hud(), effects: Effects | None = None) -> None:
+    """Draw `cur`, interpolated from `prev` by `alpha` in [0, 1). `effects` is the window's
+    animation memory (see render/effects.py); without one, this frame starts it afresh."""
+    fx = effects or Effects()
+    if effects is None:
+        fx.observe(prev, cur, alpha)
     surface.fill(BACKGROUND)
     draw_court(surface, proj)
     holder = cur.ball.holder if isinstance(cur.ball, BallHeld) else None
     pairs = list(zip(prev.players, cur.players, strict=True))
+    figures = {c.id: _figure_for(cur, p, c, alpha, fx) for p, c in pairs}
     # (depth, draw): farther things (smaller screen y of their floor point) first
     items = [(proj.to_screen(_player_pos(p, c, alpha))[1],
-              partial(_draw_player, surface, proj, p, c, alpha, c.id == holder)) for p, c in pairs]
+              partial(_draw_player, surface, proj, figures[c.id], p, c, alpha, c.id == holder))
+             for p, c in pairs]
+    if holder is not None:
+        p, c = next((p, c) for p, c in pairs if c.id == holder)
+        _, arms = _pose(cur, c, 0.0, fx.now)
+        items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
+                      partial(_draw_held_ball, surface, proj, figures[holder], arms, fx.now)))
     items += [(proj.to_screen(_hoop_base(rim))[1],
                partial(_draw_hoop, surface, proj, rim, net_stretch(cur, rim)))
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
     if holder is None:
         floor = _lerp(ball_position(prev), ball_position(cur), alpha)
         height = ball_height(prev) + (ball_height(cur) - ball_height(prev)) * alpha
-        bx, by = proj.to_screen(floor)
-        r = BALL_RADIUS_FT * proj.scale
-        pygame.draw.ellipse(surface, SHADOW, (bx - r, by - r / 2, 2 * r, r))
-        items.append((_ball_depth(proj, floor, by), partial(_draw_ball, surface, proj, floor, height)))
+        _draw_shadow(surface, proj, floor)
+        by = proj.to_screen(floor)[1]
+        items.append((_ball_depth(proj, floor, by),
+                      partial(_draw_ball, surface, proj, floor, height, fx.now)))
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
-        _draw_label(surface, proj, font, p, c, alpha, hud.callouts.get(c.id))
+        _draw_label(surface, proj, font, figures[c.id], p, c, alpha, hud.callouts.get(c.id))
     hint = font.render(hud.hint, True, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
     _draw_options(surface, font, hud)

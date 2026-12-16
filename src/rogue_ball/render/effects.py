@@ -1,0 +1,113 @@
+"""Animation memory and timelines for the renderer. No pygame; never touches GameState.
+
+Most animation is a pure function of the state and the time on screen: a miss shakes the
+rim it came off for CLANK_SECONDS after it comes off, a make flashes the rim for
+FLASH_SECONDS after it drops in. Time on screen is the sim tick interpolated by the
+frame's alpha (`visual_tick`), so animations freeze with the game when it is paused.
+
+A few things need memory from frame to frame, kept here in `Effects` (one per window):
+each player's stride phase (advanced by the distance he covers, so the legs never slip),
+when the shot clock last started (to flash it), and the last basket (to pop its points
+over the rim; the dead ball after a make does not carry them, the score does).
+"""
+
+import math
+from dataclasses import dataclass, field
+
+from rogue_ball.court import Point
+from rogue_ball.render.figure import phase_step
+from rogue_ball.sim.state import BallDead, BallLoose, GameState, Score, Team
+from rogue_ball.sim.step import TICK_HZ
+
+CLANK_SECONDS = 0.45  # the rim shakes this long after a miss comes off it
+CLANK_SHAKE_FT = 0.35  # rim offset at the start of the shake
+CLANK_WOBBLES = 3.0  # back-and-forths over the shake
+FLASH_SECONDS = 0.5  # the rim glows this long after a make drops in
+POP_SECONDS = 1.2  # the "+2" over the rim rises and fades over this long
+POP_RISE_FT = 4.0  # how far it rises
+RESET_FLASH_SECONDS = 0.6  # the shot clock flashes this long after it starts
+
+
+def visual_tick(prev: GameState, cur: GameState, alpha: float) -> float:
+    """The sim time on screen, in ticks: `prev` drawn toward `cur` by `alpha`."""
+    return prev.tick + (cur.tick - prev.tick) * alpha
+
+
+def fade(age: float, span: float) -> float:
+    """1 at age 0 falling linearly to 0 at `span` seconds; 0 outside."""
+    return 1.0 - age / span if 0.0 <= age < span else 0.0
+
+
+def clank(state: GameState, rim: Point, now: float) -> float:
+    """Offset in feet of the rim at `rim`, shaking after a miss comes off it (0 at rest)."""
+    ball = state.ball
+    if not (isinstance(ball, BallLoose) and ball.start == rim):
+        return 0.0
+    age = (now - ball.launch_tick) / TICK_HZ
+    left = fade(age, CLANK_SECONDS)
+    return CLANK_SHAKE_FT * left * math.sin(2 * math.pi * CLANK_WOBBLES * age / CLANK_SECONDS)
+
+
+def clank_flash(state: GameState, rim: Point, now: float) -> float:
+    """0..1: the spark where a miss hit the rim at `rim`."""
+    ball = state.ball
+    if not (isinstance(ball, BallLoose) and ball.start == rim):
+        return 0.0
+    return fade((now - ball.launch_tick) / TICK_HZ, CLANK_SECONDS)
+
+
+def make_flash(state: GameState, rim: Point, now: float) -> float:
+    """0..1: the glow on the rim at `rim` as a make drops through it."""
+    ball = state.ball
+    if not (isinstance(ball, BallDead) and ball.start == rim):
+        return 0.0
+    return fade((now - ball.launch_tick) / TICK_HZ, FLASH_SECONDS)
+
+
+@dataclass(frozen=True)
+class Basket:
+    team: Team
+    points: int
+    rim: Point | None  # where it went in (None if the ball was already elsewhere)
+    tick: float  # visual tick it was seen
+
+
+@dataclass
+class Effects:
+    """What the renderer remembers between frames (see the module docstring)."""
+
+    strides: dict[str, float] = field(default_factory=dict)  # player id -> phase, radians
+    floors: dict[str, Point] = field(default_factory=dict)  # player id -> last drawn spot
+    score: Score | None = None
+    clock_ends: int | None = None
+    clock_started: float | None = None  # visual tick the shot clock last started
+    basket: Basket | None = None
+    now: float = 0.0
+    _seen: bool = False
+
+    def observe(self, prev: GameState, cur: GameState, alpha: float) -> None:
+        """Update from this frame's states; call once per frame before drawing."""
+        self.now = visual_tick(prev, cur, alpha)
+        for p, c in zip(prev.players, cur.players, strict=True):
+            floor = Point(p.position.x + (c.position.x - p.position.x) * alpha,
+                          p.position.y + (c.position.y - p.position.y) * alpha)
+            last = self.floors.get(c.id, floor)
+            step = phase_step(last.distance_to(floor), c.body.height_in / 12.0)
+            self.strides[c.id] = (self.strides.get(c.id, 0.0) + step) % (2 * math.pi)
+            self.floors[c.id] = floor
+        if self._seen and cur.shot_clock_ends not in (None, self.clock_ends):
+            self.clock_started = self.now
+        if self._seen and cur.score != self.score:
+            self.basket = _basket(self.score, cur, self.now)
+        self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
+
+    def since(self, tick: float | None) -> float:
+        """Seconds on screen since `tick` (infinity if never)."""
+        return math.inf if tick is None else (self.now - tick) / TICK_HZ
+
+
+def _basket(before: Score, cur: GameState, now: float) -> Basket:
+    team = Team.HOME if cur.score.home != before.home else Team.AWAY
+    points = cur.score[team] - before[team]
+    rim = cur.ball.start if isinstance(cur.ball, BallDead) else None
+    return Basket(team, points, rim, now)

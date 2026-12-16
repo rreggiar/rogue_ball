@@ -6,6 +6,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.render.draw import BALL, RIM, SHADOW, TEAM_COLOURS, draw_frame
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
+from rogue_ball.render.figure import HEAD_CENTRE
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.setup import five_out_vs_man
@@ -19,14 +20,14 @@ def font():
     pygame.font.quit()
 
 
-def test_players_drawn_in_team_colour(font):
+def test_players_drawn_in_team_colour_with_the_head_at_body_height(font):
     surface = pygame.Surface((1280, 720))
     proj = IsoProjection.fit(1280, 720)
     state = five_out_vs_man()
     draw_frame(surface, proj, font, state, state, alpha=0.0, paused=False)
     for pid in ["home-2", "home-4", "away-3"]:
         p = state.player(pid)
-        sx, sy = proj.to_screen(p.position)
+        sx, sy = proj.to_screen(p.position, HEAD_CENTRE * p.body.height_in / 12.0)
         assert surface.get_at((round(sx), round(sy)))[:3] == TEAM_COLOURS[p.team]
 
 
