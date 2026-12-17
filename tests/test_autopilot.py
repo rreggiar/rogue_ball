@@ -763,6 +763,28 @@ def test_a_play_that_burns_two_coverages_gets_loaded_help_and_the_third():
         assert calls == [SetCoverage(Team.AWAY, Coverage.SWITCH), SetHelp(Team.AWAY, Help.LOAD)]
 
 
+def test_help_backed_off_for_threes_is_not_loaded_back_by_a_play_read():
+    """Spec (user, 2026-12-17): the coach backed help off to stop threes; a play beating
+    two coverages then loaded it back within seconds. The damage answer stands."""
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, G + 0.1),
+                          (Coverage.HEDGE, G + 0.4), (Coverage.HEDGE, G + 0.3)])
+    for seed in range(20):
+        reader = coach()
+        reader.help_held = True
+        assert reader.call(state, random.Random(seed)) == [SetCoverage(Team.AWAY, Coverage.SWITCH)]
+
+
+def test_a_play_read_is_written_down_with_what_the_play_did():
+    state, coach = _seen([(Coverage.DROP, G + 0.2), (Coverage.DROP, G + 0.1),
+                          (Coverage.HEDGE, G + 0.4), (Coverage.HEDGE, G + 0.3)])
+    reader = coach()
+    reader.call(state, random.Random(0))
+    (read,) = reader.reads
+    assert read.calls == ["coverage switch", "help load up"]
+    assert f"drop ({G + 0.2:.2f} {G + 0.1:.2f})" in read.reason
+    assert read.team == "away" and read.tick == state.tick
+
+
 def test_a_coverage_outside_his_tendencies_is_read_like_the_rest():
     """A damage answer put him in blitz, which his tendencies never call: Spain burned it,
     so he leaves it like any other."""

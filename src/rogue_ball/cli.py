@@ -92,6 +92,7 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
             commands = [c for computer in computers for c in computer.commands(state, rng)]
             result = step(state, commands, rng)
             state = result.state
+            event_log.write([r for computer in computers for r in computer.take_reads()])
             event_log.write(result.events)
             for e in result.events:
                 events[e.kind] += 1

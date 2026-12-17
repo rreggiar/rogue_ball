@@ -271,6 +271,16 @@ class PressureSet(Event):
 
 
 @dataclass(frozen=True)
+class CoachRead(Event):
+    """Why a computer coach changed calls: written by the coach, not the sim (`calls`,
+    e.g. "coverage hedge"; `reason`, what he read)."""
+
+    team: str
+    calls: list[str]
+    reason: str
+
+
+@dataclass(frozen=True)
 class GlassSet(Event):
     team: str
     glass: str

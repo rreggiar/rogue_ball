@@ -206,6 +206,7 @@ class DrillCoach:
 
     team: Team
     defense: DrillDefense
+    reads: list = field(default_factory=list)  # he reads nothing: always empty
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         calls, me, d = state.calls, self.team, self.defense

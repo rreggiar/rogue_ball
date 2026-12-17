@@ -215,6 +215,7 @@ def main(argv: list[str] | None = None) -> None:
                 result = step(state, commands, rng)
                 prev = state
                 state = result.state
+                event_log.write(computer.take_reads())  # read before this step
                 event_log.write(result.events)
                 box = box.record_all(result.events)
                 if state.tick % SNAPSHOT_EVERY == 0:

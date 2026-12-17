@@ -40,7 +40,7 @@ import logging
 import math
 import random
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
 
 from rogue_ball import court
@@ -67,6 +67,7 @@ from rogue_ball.sim.commands import (
 )
 from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
+from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
@@ -722,6 +723,7 @@ class OffensiveCoach:
     last_possession: int = 0
     glass_opened: bool = False
     glass_since: int = 0  # the scout's glass nets before the call in force
+    reads: list[CoachRead] = field(default_factory=list)  # why he changed calls, for the log
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is not self.team or state.possession == self.last_possession:
@@ -758,8 +760,11 @@ class OffensiveCoach:
         self.glass_since = len(self.scout.nets)
         current = state.glass[self.team]
         glass = replacement(self.scout, GLASS, weights, current)
-        log.info("%s glass %s failing (%.2f net over %d): %s", self.team, current,
-                 sum(nets) / len(nets), len(nets), glass or "nothing better")
+        reason = (f"glass {current} failing: {sum(nets) / len(nets):.2f} net over "
+                  f"{len(nets)}")
+        log.info("%s %s: %s", self.team, reason, glass or "nothing better")
+        if glass is not None:
+            self.reads.append(coach_read(state, self.team, [SetGlass(self.team, glass)], reason))
         return glass
 
 
@@ -845,6 +850,8 @@ class DefensiveCoach:
     opened: bool = False  # the opening call is made
     pace_seen: Pace | None = None  # the other team's pace at his last break call
     since: int = 0  # the scout's defended trips before his last change are forgotten
+    help_held: bool = False  # a damage answer set his help: a play read does not undo it
+    reads: list[CoachRead] = field(default_factory=list)  # why he changed calls, for the log
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is self.team:
@@ -908,8 +915,14 @@ class DefensiveCoach:
         self.since = len(self.scout.defended)
         shooters = {t.shooter for t in trips if t.damage is kind}
         calls = self.counter(kind, shooters, state)
-        log.info("%s reads damage %s by %s: %s", self.team, kind, sorted(shooters),
-                 calls or "no answer left")
+        self.help_held = self.help_held or any(isinstance(c, SetHelp) for c in calls)
+        hurt = ", ".join(f"{t.points:.2f}" for t in trips if t.damage is kind)
+        reason = (f"{kind} damage by {', '.join(sorted(shooters))} in {self.patience} of the "
+                  f"last {len(trips)} trips (xP {hurt})"
+                  + ("" if calls else ": no answer left"))
+        log.info("%s %s", self.team, reason)
+        if calls:
+            self.reads.append(coach_read(state, self.team, calls, reason))
         return calls
 
     def counter(self, kind: Damage, shooters: set[str], state: GameState) -> list[Command]:
@@ -1001,7 +1014,8 @@ class DefensiveCoach:
         Otherwise the long record: re-pick among the current coverage and those whose
         record against the play beats it, leaned the same way. No record, or nothing
         better, no change: a coverage that has held the play is not traded for the coach's
-        tendency."""
+        tendency. Loading up is skipped once a damage answer has set his help
+        (`help_held`): threes hurting him outrank a play beating his screen coverages."""
         if state.play is None or self.read_possession == state.possession:
             return []
         self.read_possession = state.possession
@@ -1026,19 +1040,38 @@ class DefensiveCoach:
                              rng)
         calls: list[Command] = []
         if coverage is not current:
-            log.debug("%s reads %s: %s screens (burned %s)", self.team, name, coverage,
-                      sorted(burned))
             calls.append(SetCoverage(self.team, coverage))
-        if len(burned) >= LOAD_AFTER and state.calls.help(self.team) is not Help.LOAD:
-            log.debug("%s reads %s: loads up help (burned %s)", self.team, name, sorted(burned))
+        if (len(burned) >= LOAD_AFTER and not self.help_held
+                and state.calls.help(self.team) is not Help.LOAD):
             calls.append(SetHelp(self.team, Help.LOAD))
+        if calls:
+            beaten = ", ".join(f"{c} ({self.burned_by(name, c)})" for c in sorted(burned))
+            reason = (f"{name} called; it has beaten {beaten}" if current in burned else
+                      f"{name} called; {coverage}'s record against it beats {current}'s")
+            log.debug("%s reads %s", self.team, reason)
+            self.reads.append(coach_read(state, self.team, calls, reason))
         return calls
+
+    def burned_by(self, play: str, coverage: Coverage) -> str:
+        """The play's last MEMORY trips against `coverage`, as xP, e.g. "1.41 1.07 1.55"."""
+        trips = [t.points for t in self.scout.trips[play] if t.coverage is coverage][-MEMORY:]
+        return " ".join(f"{points:.2f}" for points in trips)
 
     def burned(self, play: str, coverage: Coverage) -> bool:
         """`patience` good looks (GOOD_LOOK) in the play's last MEMORY trips against
         `coverage`."""
         trips = [t.points for t in self.scout.trips[play] if t.coverage is coverage][-MEMORY:]
         return sum(points >= GOOD_LOOK for points in trips) >= self.patience
+
+
+def call_label(command: Command) -> str:
+    """A call command as "<family> <value>", e.g. "coverage hedge" (`SetCoverage`)."""
+    value = getattr(command, fields(command)[-1].name)
+    return f"{type(command).__name__.removeprefix('Set').lower()} {value}"
+
+
+def coach_read(state: GameState, team: Team, calls: list[Command], reason: str) -> CoachRead:
+    return CoachRead(state.tick, str(team), [call_label(c) for c in calls], reason)
 
 
 def _pick(weights: dict, rng: random.Random):
@@ -1112,6 +1145,7 @@ class StyleCoach:
     since: int = 0  # the scout's own possessions before the last change
     turn: int = 0  # which of STYLE_FAMILIES a failing stretch changes first
     last_possession: int = 0
+    reads: list[CoachRead] = field(default_factory=list)  # why he changed calls, for the log
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is not self.team or state.possession == self.last_possession:
@@ -1130,13 +1164,13 @@ class StyleCoach:
             if handlers != state.handlers[self.team]:
                 opening.append(SetHandlers(self.team, *handlers))
         else:
-            picks = self.change(options)
+            picks = self.change(state, options)
         return opening + [command for family, pick in picks.items()
                 if pick != options[family][1]
                 for command in [(SetAlignment if family == ALIGNMENT else SetPace)(
                     self.team, pick)]]
 
-    def change(self, options: dict) -> dict:
+    def change(self, state: GameState, options: dict) -> dict:
         """{family: new call} for a failing stretch: one family, or none."""
         if self.scout is None:
             return {}
@@ -1150,8 +1184,11 @@ class StyleCoach:
             pick = replacement(self.scout, family, weights, current, key)
             if pick is not None:
                 self.turn = (STYLE_FAMILIES.index(family) + 1) % len(STYLE_FAMILIES)
-                log.info("%s style failing (%.2f over %d): %s %s -> %s", self.team,
-                         sum(trips) / len(trips), len(trips), family, current, pick)
+                reason = (f"offense failing: {sum(trips) / len(trips):.2f} xP a trip over "
+                          f"{len(trips)}, par {OWN_PAR}; {family} was {current}")
+                log.info("%s %s -> %s", self.team, reason, pick)
+                command = (SetAlignment if family == ALIGNMENT else SetPace)(self.team, pick)
+                self.reads.append(coach_read(state, self.team, [command], reason))
                 return {family: pick}
         return {}
 
@@ -1226,3 +1263,10 @@ class Computer:
                 + run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
                 + off_ball(state, self.team))
+
+    def take_reads(self) -> list[CoachRead]:
+        """Why its coaches changed calls since the last take, in tick order; for the log."""
+        reads = sorted(self.defense.reads + self.style.reads + self.offense.reads,
+                       key=lambda r: r.tick)
+        self.defense.reads, self.style.reads, self.offense.reads = [], [], []
+        return reads
