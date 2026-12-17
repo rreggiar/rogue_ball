@@ -13,6 +13,7 @@ from rogue_ball import alignment_search, defense_search, handler_search
 from rogue_ball.alignment_search import AlignmentSearch
 from rogue_ball.clock import FixedStepClock, MenuPause
 from rogue_ball.defense_search import DefenseSearch
+from rogue_ball.drills import Drills, drill_computer, drill_label, drill_state
 from rogue_ball.handler_search import HandlerSearch
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
@@ -77,6 +78,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="seed for the sampled player ratings (default: --seed)")
     parser.add_argument("--log", type=Path, default=Path("runs/play.jsonl"))
     parser.add_argument("--screenshot", type=Path, help="save one frame after ~1 s and exit")
+    parser.add_argument("--drills", action="store_true",
+                        help="coverage drills: one half-court trip against each pick-and-roll "
+                             "coverage and big (rogue_ball/drills.py), looping")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -96,6 +100,11 @@ def main(argv: list[str] | None = None) -> None:
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
                                        roster_rng)
+    opening = state  # the sampled rosters, five out: every drill starts from it
+    drills = Drills() if args.drills else None
+    if drills is not None:
+        state = prev = drill_state(opening, drills.drill)
+        computer = drill_computer(drills.drill)
     camera = Camera(look_at(state))
     effects = Effects()  # the renderer's animation memory (strides, flashes)
     pending: list[Command] = []
@@ -111,6 +120,9 @@ def main(argv: list[str] | None = None) -> None:
     with args.log.open("w") as f:
         event_log = EventLog(f)
         f.write(json.dumps(roster(state)) + "\n")
+        if drills is not None:
+            f.write(json.dumps(drills.start(state)) + "\n")
+            log.info("%s", drill_label(drills.index))
         running = True
         taps = DoubleTap()
         while running:
@@ -189,6 +201,15 @@ def main(argv: list[str] | None = None) -> None:
                     line = describe(e)
                     if line is not None:
                         feed.append(line)
+                if drills is not None and drills.watch(state, result.events):
+                    f.write(json.dumps(drills.end_record(state)) + "\n")
+                    drills.advance()
+                    state = prev = drill_state(opening, drills.drill, state)
+                    computer = drill_computer(drills.drill)
+                    pending = []
+                    f.write(json.dumps(drills.start(state)) + "\n")
+                    log.info("%s", drill_label(drills.index))
+                    feed.append(drill_label(drills.index))
 
             on_defense = state.offense is not USER_TEAM
             if on_defense and isinstance(search, PlaySearch):
@@ -220,7 +241,8 @@ def main(argv: list[str] | None = None) -> None:
                       feed=list(feed), hint=hint_line(keymap),
                       callouts=({p.id: intent(state, p) for p in state.players}
                                 if show_callouts else {}),
-                      coach=coach_lines(state, USER_TEAM.opponent),
+                      coach=((drills.hud_lines() if drills is not None else [])
+                             + coach_lines(state, USER_TEAM.opponent)),
                       pause_hint=(f"{ratings_key.upper()} ratings"
                                   if overview and not show_ratings and ratings_key else ""),
                       ratings=(ratings_table(state, USER_TEAM)
