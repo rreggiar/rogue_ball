@@ -9,6 +9,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach
 from rogue_ball.sim.commands import SetDouble
 from rogue_ball.sim.defense import DROP_DEPTH, tag_spot
+from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.onball import (
     TRAP_PICKUP,
     TRAP_SPLIT,
@@ -45,19 +46,21 @@ def screen_for_the_ball(coverage=Coverage.BLITZ, screen_for="home-1"):
 
 
 def run(state, ticks=20):
-    """Trap logic only, players standing where they are."""
+    """Load and trap logic only, in step's order, players standing where they are."""
     events = []
     for _ in range(ticks):
         state = replace(state, tick=state.tick + 1)
+        state, loaded = load_the_roll(state)
         state, new = trap_the_ball(state, HZ)
-        events += new
+        events += loaded + new
     return state, events
 
 
 def test_a_blitz_sends_the_screeners_defender_to_trap_the_handler():
     state, events = run(screen_for_the_ball(), ticks=1)
-    assert state.trapping == Trapping("home-1", 1, "away-5", 1)
-    assert [e.kind for e in events] == ["Trapped"]
+    # the low man was loaded on the read: he is the rotator from the first tick
+    assert state.trapping == Trapping("home-1", 1, "away-5", 1, rotator="away-3")
+    assert [e.kind for e in events] == ["Loaded", "Trapped", "Rotated"]
     target = state.player("away-5").target
     assert target.distance_to(BALL) == pytest.approx(TRAP_GAP)
     assert target.y > BALL.y  # on the screen's side, where the 1 means to go
@@ -66,7 +69,7 @@ def test_a_blitz_sends_the_screeners_defender_to_trap_the_handler():
 @pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE, Coverage.SWITCH])
 def test_the_other_coverages_do_not_trap(coverage):
     state, events = run(screen_for_the_ball(coverage), ticks=5)
-    assert state.trapping is None and not events
+    assert state.trapping is None and "Trapped" not in [e.kind for e in events]
 
 
 def test_no_blitz_in_transition():

@@ -46,6 +46,7 @@ COVERAGE_FROM = 8.0  # feet: an average big reads the screen once it is this clo
 SCREEN_READ_K = 1.0  # the read: x0.6 (4.9 ft) to x1.6 (13 ft) of COVERAGE_FROM across awareness
 READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the reaction clock
 BACK_IN_FRONT = 4.0  # feet: a guard free of the screen and this close, goal side, is back on the ball
+MIDDLE = 2.0  # feet either side of the rim's line: the ball is in the middle of the floor
 SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
 
 
@@ -205,27 +206,36 @@ def guard_back(state: GameState) -> bool:
             and guard.position.distance_to(rim) < holder.position.distance_to(rim))
 
 
-def tag_roll(state: GameState, defenders: tuple[Player, ...],
-             targets: dict[str, Point]) -> dict[str, Point]:
-    """While the hedge is still out on the ball, the low man (the defender deepest toward
-    the rim, the hedger and the ball's own defender aside) leaves his man to tag the
-    roller (`tag_spot`), until the hedger has recovered to him: is nearer the rim than
-    he is."""
-    if not isinstance(state.ball, BallHeld):
-        return targets
-    hedger = next((d for d in state.team(state.offense.opponent) if d.assignment is not None
-                   and state.player(d.assignment).rolling and showing(state, d)), None)
-    if hedger is None or state.calls.coverage(hedger.team) is not Coverage.HEDGE:
-        return targets
-    roller, rim = state.player(hedger.assignment), state.basket
-    if hedger.position.distance_to(rim) < roller.position.distance_to(rim):
-        return targets  # he is back between the roller and the rim
-    others = [d for d in defenders if d.id != hedger.id and d.assignment is not None
-              and d.assignment != state.ball.holder]
-    low = min(others, key=lambda d: d.position.distance_to(state.basket), default=None)
-    if low is None:
-        return targets
-    return targets | {low.id: tag_spot(state, low, roller)}
+def ball_side(state: GameState, holder: Player, screener: Player) -> float:
+    """The strong side, as the sign of its offset across the floor from the rim (+1 or -1):
+    the ball's side, or with the ball in the middle (within MIDDLE of the rim's line) the
+    side the screen sends him to. 0 if neither says."""
+    rim, ball = state.basket, holder.position
+    if abs(ball.y - rim.y) > MIDDLE:
+        return math.copysign(1.0, ball.y - rim.y)
+    lean = screener.position.y - ball.y
+    return math.copysign(1.0, lean) if lean else 0.0
+
+
+def weak_side(state: GameState, screener: Player) -> list[Player]:
+    """Defenders whose men are on the weak side, away from the ball (`ball_side`), the
+    screener's and the ball's own defenders aside."""
+    holder = state.player(state.ball.holder)
+    strong, rim = ball_side(state, holder, screener), state.basket
+    return [d for d in state.team(state.offense.opponent) if d.assignment is not None
+            and d.assignment not in (holder.id, screener.id)
+            and strong * (state.player(d.assignment).position.y - rim.y) < 0]
+
+
+def low_man(state: GameState, screener: Player) -> Player | None:
+    """The defender who covers the roll behind a hedge or a blitz (sim/load.py): the one
+    whose man is farthest from the ball on the weak side, two passes away (the weak
+    corner, in five out). Help comes from two passes away: the pass to his man is the
+    skip, the longest and slowest, which the splitter can close out on."""
+    ball = state.player(state.ball.holder).position
+    return max(weak_side(state, screener),
+               key=lambda d: state.player(d.assignment).position.distance_to(ball),
+               default=None)
 
 
 def tag_spot(state: GameState, defender: Player, roller: Player) -> Point:
@@ -261,7 +271,7 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             continue
         targets[d.id] = coverage or man_target(
             read_man(state, d, man), ball, state.basket, defender_pressure(state, d))
-    return tag_roll(state, defenders, targets)
+    return targets
 
 
 def read_man(state: GameState, defender: Player, man: Player) -> Point:

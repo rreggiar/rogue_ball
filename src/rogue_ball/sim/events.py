@@ -155,6 +155,12 @@ class Rotated(Event):
 
 
 @dataclass(frozen=True)
+class Loaded(Event):
+    defender: str  # the low man, left his man for the roll lane
+    screener: str
+
+
+@dataclass(frozen=True)
 class Scrambled(Event):
     defender: str  # the helper and the rotator keep each other's men
     other: str

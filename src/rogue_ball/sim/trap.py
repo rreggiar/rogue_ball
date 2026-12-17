@@ -96,11 +96,15 @@ def crowd_spot(holder: Player, toward: Point) -> Point:
 
 
 def pick_rotator(state: GameState, t: Trapping, hz: int) -> Player | None:
-    """The cheapest defender who has noticed the trap, by help's budget, to tag the
-    trapper's man."""
+    """Who tags the trapper's man. A blitz is planned: the low man (`low_man`, from the
+    weak side), loaded on his read of the screen. A double comes on the ball: the
+    cheapest defender who has noticed it, by help's budget."""
     trapper = state.player(t.trapper)
     if trapper.assignment is None:
         return None
+    if not t.double:  # the low man, once he has loaded (sim/load.py)
+        loading = state.loading
+        return state.player(loading.low) if loading is not None else None
     spot = rotate_spot(state, state.player(trapper.assignment))
     options = [d for d in noticed(state, t.trapped_at, hz, {t.holder, trapper.id})
                if d.assignment is not None and cost(state, d, spot) <= HELP_BUDGET]

@@ -1770,3 +1770,24 @@ Measured:
 - Computer vs computer, 192 games, seeds 192+: 1.216 → 1.226 pts/trip, open .281 → .275. Neutral.
 - PnR harness (48 games, five out and four out one in, sampled and shooting bigs; ±0.05): xP within ±0.06 everywhere. Drop pts down in 3 of 4 sets, hedge −0.05/−0.07 in five out and +0.07/+0.10 in four out one in. Shots against 3+ in the paint: FG .443 → .507 (watch).
 User verdict: blitz working (has to hit the corner), hedge so-so, drop good (can't drive it).
+
+#### The low man and the split behind hedge and blitz (feature/pnr-rotations)
+Diagnosis (S4 drills): the blitz's rotator was the cheapest defender, the strong-side corner's, so the kick to his corner was free and nobody split the weak side. The hedge tag only started on the roll (about 4 ft before the handler was at the rim).
+- `sim/load.py`, `state.loading` (`Loading`), event `Loaded`: under hedge or blitz in man, in the half court, the low man reads the coming screen (`reads_screen`, his awareness) and loads into the roll lane (`tag_spot`). The low man (`defense.low_man`) guards the weak-side man farthest from the ball, two passes away, so the pass to his man is the skip. The next weak-side defender, the one whose man is nearest the low man's, splits halfway between them (`split_spot`).
+- The load holds while the screen is coming or set, while a hedger is not yet within BACK (2 ft) of his own spot on the roll, or while the blitz trap is on.
+- The low man is the blitz's rotator. On the pass out, the big, the low man and the splitter take the cheapest assignment of their three men by `matchup_cost` (`load.scramble`); a blitz's `end_trap` leaves that pass to the scramble.
+- Spec changes: the blitz trap's rotator is the low man from the first tick (`["Loaded", "Trapped", "Rotated"]`); the hedge loads without trapping.
+
+Measured (drill bot, 400 trips a drill; baseline → step 1 (low man only) → this):
+
+| drill | pts | kick3/trip | handler rim/trip |
+|---|---|---|---|
+| hedge bad | 1.25 → 1.24 → 1.23 | 0.22 → 0.32 → 0.32 | 0.17 → 0.13 → 0.08 |
+| hedge medium | 1.17 → 1.20 → 1.23 | 0.25 → 0.30 → 0.34 | 0.18 → 0.14 → 0.09 |
+| hedge great | 1.18 → 1.14 → 1.16 | 0.24 → 0.29 → 0.34 | 0.14 → 0.10 → 0.09 |
+| blitz bad | 1.29 → 1.29 → 1.19 | 0.38 → 0.38 → 0.30 | 0.05 → 0.06 → 0.07 |
+| blitz medium | 1.12 → 1.28 → 1.26 | 0.34 → 0.55 → 0.37 | 0.05 → 0.04 → 0.04 |
+| blitz great | 1.08 → 1.34 → 1.25 | 0.41 → 0.78 → 0.42 | 0.04 → 0.02 → 0.02 |
+
+Drop is unchanged. A variant that let the hedge load end once the hedger was merely deeper than the roller sent the bot to the roll instead (hedge medium 1.35, roller share 0.54), so the hedger must get back to his spot. The "two passes away" rule gave identical drill numbers: the deepest weak-side defender was already the corner's.
+Open: the blitz is 0.1–0.2 pts/trip worse than baseline for medium and great bigs in the bot. The bot's kick is not the user's (the user's S4 blitz was 1.00); the user drills judge it.

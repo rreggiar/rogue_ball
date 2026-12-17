@@ -25,6 +25,7 @@ from rogue_ball.sim.events import (
     Inbounded,
     InbounderSet,
     LaneJumped,
+    Loaded,
     PaceSet,
     PassStarted,
     PassStolen,
@@ -140,6 +141,8 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.defender)} helps on {event.holder.split('-')[1]}"
         case Trapped():
             text = f"{who(event.defender)} traps {event.holder.split('-')[1]}"
+        case Loaded():
+            text = f"{who(event.defender)} loads to the roll"
         case Rotated():
             text = f"{who(event.defender)} rotates to {event.man.split('-')[1]}"
         case Scrambled():

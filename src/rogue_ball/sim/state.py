@@ -412,6 +412,18 @@ class Trapping:
 
 
 @dataclass(frozen=True)
+class Loading:
+    """The roll covered behind a hedge or a blitz (sim/load.py): `low` left his man for the
+    roll lane of `screener`, who screens for `holder`; `splitter` guards his own man and
+    the low man's."""
+
+    holder: str
+    screener: str
+    low: str
+    splitter: str | None = None
+
+
+@dataclass(frozen=True)
 class GameState:
     tick: int
     players: tuple[Player, ...]
@@ -430,6 +442,7 @@ class GameState:
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)
     trapping: Trapping | None = None  # the defense's trap on the ball (sim/trap.py)
+    loading: Loading | None = None  # the low man on the roll (sim/load.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
 
     def player(self, player_id: str) -> Player:

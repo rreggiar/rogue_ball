@@ -1,0 +1,134 @@
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.court import Point
+from rogue_ball.sim.defense import low_man, tag_spot
+from rogue_ball.sim.load import load_the_roll, scramble, split_spot
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, BallInFlight, Coverage, Team
+
+BALL = Point(30.0, 25.0)  # home attacks the rim at x = 5.25
+
+
+def _place(state, **spots):
+    return replace(state, players=tuple(replace(p, position=spots[p.id.replace("-", "_")])
+                                        if p.id.replace("-", "_") in spots else p
+                                        for p in state.players))
+
+
+def screen_for_the_ball(coverage=Coverage.HEDGE):
+    """Home's 5 sets a screen beside the 1 at the top; away-5 guards the 5."""
+    state = five_out_vs_man()
+    state = replace(state, calls=state.calls.set_coverage(Team.AWAY, coverage))
+    state = _place(state, home_1=BALL, away_1=Point(27.0, 25.0), home_5=Point(30.0, 29.0),
+                   away_5=Point(27.0, 31.0))
+    return replace(state, players=tuple(
+        replace(p, screen_for="home-1", screen_set=True) if p.id == "home-5" else p
+        for p in state.players))
+
+
+def test_help_comes_from_two_passes_away_even_if_the_wing_sags_deeper():
+    state = _place(two_weak(), away_3=Point(8.0, 20.0))  # the wing's man sags into the lane
+    state, _ = load_the_roll(state)
+    assert state.loading.low == "away-4" and state.loading.splitter == "away-3"
+
+
+def test_a_lone_weak_side_defender_loads_with_no_splitter():
+    state, _ = load_the_roll(screen_for_the_ball())
+    assert state.loading.low == "away-3" and state.loading.splitter is None
+
+
+def test_the_low_man_comes_from_the_weak_side():
+    """The ball on one side of the floor: the low man guards the man two passes away, on
+    the other side, not the strong side's, one pass from the ball."""
+    state = screen_for_the_ball()
+    assert low_man(state, state.player("home-5")).id == "away-3"  # the screen goes y > 25
+    state = _place(state, home_1=Point(30.0, 19.0))  # the ball on the y < 25 side
+    assert low_man(state, state.player("home-5")).id == "away-4"
+
+
+def two_weak(coverage=Coverage.HEDGE):
+    """The 4 in the weak corner too: two men on the weak side, the 3 on the wing."""
+    return _place(screen_for_the_ball(coverage), home_4=Point(5.25, 2.0),
+                  away_4=Point(9.0, 10.0))
+
+
+@pytest.mark.parametrize("coverage", [Coverage.HEDGE, Coverage.BLITZ])
+def test_the_low_man_loads_into_the_roll_lane_and_the_splitter_sinks(coverage):
+    state, events = load_the_roll(two_weak(coverage))
+    assert [e.kind for e in events] == ["Loaded"]
+    loading = state.loading
+    # the corner's defender, two passes away, loads; the wing's splits
+    assert loading.low == "away-4" and loading.splitter == "away-3"
+    assert loading.screener == "home-5"
+    low, split = state.player("away-4"), state.player("away-3")
+    assert low.target == tag_spot(state, low, state.player("home-5"))
+    assert split.target == split_spot(state, split, low.assignment)
+
+
+def test_he_does_not_load_before_he_reads_the_screen():
+    state = screen_for_the_ball()
+    state = replace(state, players=tuple(
+        replace(p, position=Point(30.0, 45.0), screen_set=False) if p.id == "home-5" else p
+        for p in state.players))
+    state, events = load_the_roll(state)
+    assert state.loading is None and not events
+
+
+@pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.SWITCH])
+def test_other_coverages_do_not_load(coverage):
+    state, events = load_the_roll(screen_for_the_ball(coverage))
+    assert state.loading is None and not events
+
+
+def test_no_load_in_transition():
+    state, _ = load_the_roll(replace(screen_for_the_ball(), transition=True))
+    assert state.loading is None
+
+
+def test_the_hedge_load_ends_once_the_big_has_the_roll_back():
+    state, _ = load_the_roll(screen_for_the_ball())
+    rolling = replace(state, players=tuple(
+        replace(p, rolling=True, position=Point(20.0, 27.0)) if p.id == "home-5" else p
+        for p in state.players))
+    held, _ = load_the_roll(rolling)
+    assert held.loading is not None  # the big is still out on the ball
+    big, roller = rolling.player("away-5"), rolling.player("home-5")
+    back = _place(rolling, away_5=tag_spot(rolling, big, roller))
+    ended, _ = load_the_roll(back)
+    assert ended.loading is None
+
+
+def test_the_pass_out_scrambles_the_big_the_low_man_and_the_splitter():
+    """On the pass each takes whichever of the three men costs them least between them;
+    nobody else changes man."""
+    state, _ = load_the_roll(two_weak())
+    before = {p.id: p.assignment for p in state.team(Team.AWAY)}
+    passed = replace(state, ball=BallInFlight("home-1", "home-3", BALL, Point(5.0, 48.0),
+                                              state.tick, state.tick + 10))
+    after, events = load_the_roll(passed)
+    assert after.loading is None
+    three = {"away-5", state.loading.low, state.loading.splitter}
+    now = {p.id: p.assignment for p in after.team(Team.AWAY)}
+    assert {now[i] for i in three} == {before[i] for i in three}
+    assert all(now[i] == before[i] for i in before if i not in three)
+    assert {e.defender for e in events} <= three
+
+
+def test_scramble_keeps_the_cheapest_matchups():
+    state = screen_for_the_ball()
+    # away-2 stands on home-3 and away-3 on home-2: they swap men
+    a2, a3 = state.player("away-2"), state.player("away-3")
+    m2, m3 = state.player(a2.assignment), state.player(a3.assignment)
+    state = _place(state, away_2=m3.position, away_3=m2.position)
+    state, events = scramble(state, ["away-2", "away-3"])
+    assert state.player("away-2").assignment == m3.id
+    assert state.player("away-3").assignment == m2.id
+    assert len(events) == 2
+
+
+def test_the_load_ends_when_another_man_has_the_ball():
+    state, _ = load_the_roll(screen_for_the_ball())
+    state, _ = load_the_roll(replace(state, ball=BallHeld("home-2")))
+    assert state.loading is None
