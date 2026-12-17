@@ -2084,3 +2084,14 @@ inside 4 ft: rim 0.555 (confidence < 0.4) v 0.637 (> 0.6); threes 0.265 v 0.346.
 rates hold (rim 0.63, threes 0.38 realized). The new rating moves every sampled roster: the
 app's default (seed 0) away-1 is now a 0.95 on-ball defender who contains the 1's spain drive
 himself, so the help-label test makes him average and uses seed 2 (spec change).
+
+Coach refit after the contest calibration (user, 2026-12-16: "the computer is back to standing,
+contained slow approaches in the paint"). The autopilot's pars were fit on the old odds:
+holding was priced at REST_PAR 1.22 but realized 1.05 (128 computer games, measure.py), so
+looks worth 1.05-1.22 were passed up for another probe (2.05 drives a trip). Refit, no
+mechanics changed: REST_PAR 1.22 -> 1.06 (holding now predicted 1.03-1.06, realized
+1.02-1.08), OWN_PAR 1.24 -> 1.10 (measured 1.097), GOOD_LOOK 1.36 -> 1.22 (OWN_PAR + 0.12, as
+before); GLASS_PAR 0.08, TRIP_SD 0.48, GLASS_SD 0.70 still match (0.084, 0.480, 0.675).
+Before -> after: drives a trip 2.05 -> 1.68, seconds a trip 14.8 -> 12.4, pts a trip 1.108 ->
+1.112 (se 0.015). Early-offense share (shot within 3 s of the defense settling) 0.19 -> 0.36:
+early looks (1.17 xP) now beat a half-court trip worth ~1.04, so they are taken.

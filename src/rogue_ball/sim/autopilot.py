@@ -106,7 +106,7 @@ MISREAD_CHANCE = 0.15  # an average reader's chance, per decision, to see every 
 OUTLET_READY = 3.0  # feet from the outlet spot: the 1 is there to take it
 SHOT_PAR = 0.9  # expected points: a look worth this is a good one on the break
 PASS_K = 2.0  # pressed or on the break: how sharply a receiver's shot value draws the pass
-REST_PAR = 1.22  # expected points of a live half-court possession with the clock not yet late (measured)
+REST_PAR = 1.06  # expected points of a live half-court possession with the clock not yet late (measured)
 LATE_CLOCK = 14.0  # shot-clock seconds: from here the possession's worth runs down (measured)
 CLOCK_PAR = 0.5  # ... to this with the clock out (measured: 0.53 holding inside 4 s)
 MISS_VALUE = 0.16  # expected points of a miss: the offensive rebound and what follows (measured)
@@ -434,7 +434,7 @@ NO_PLAY = "no play"  # the play family's option of calling none
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
 MEMORY = 3  # the last this many trips of a play against one coverage
 READ_PATIENCE = 2  # good looks among them that burn the coverage for that play
-GOOD_LOOK = 1.36  # expected points: a trip at or above this hurt (the league is ~1.22)
+GOOD_LOOK = 1.22  # expected points: a trip at or above this hurt (OWN_PAR + 0.12)
 LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on it
 
 
@@ -644,7 +644,7 @@ def alignment_set(name: str) -> str:
     return name.removesuffix(" left")
 
 
-OWN_PAR = 1.24  # expected points per own possession (computer vs computer, measured)
+OWN_PAR = 1.10  # expected points per own possession (computer vs computer, measured)
 GLASS_PAR = 0.08  # a glass net in the same games (measured)
 TRIP_SD = 0.48  # one possession's expected points (see `Scout`; measured)
 GLASS_SD = 0.70  # one glass net (see `glass_tally`; measured)
