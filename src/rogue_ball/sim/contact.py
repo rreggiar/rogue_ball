@@ -6,6 +6,11 @@ so the lighter player moves more. A player held on a screen is planted and gives
 The part of each one's velocity driving into the other
 is removed, so a player cannot run through an opponent, only slide off him.
 
+The exception is a defender just beaten on the ball (frozen, sim/onball.py) and the handler
+who beat him: the handler goes by. For as long as the defender is frozen the two do not
+collide, so a beat is not a wall that the driver must steer around (nor one he shoves ahead
+of him).
+
 Teammates do not collide yet: plays route the ball-handler straight past his screener's
 spot, and spacing between teammates is a later concern.
 """
@@ -13,7 +18,7 @@ spot, and spacing between teammates is a later concern.
 from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.sim.state import GameState, Player
+from rogue_ball.sim.state import BallHeld, GameState, Player
 
 SEPARATE_PASSES = 32  # a squeeze against a planted player halves its overlap each pass
 
@@ -41,6 +46,12 @@ def _shares(a: Player, b: Player, tick: int) -> tuple[float, float]:
     return wb / (wa + wb), wa / (wa + wb)
 
 
+def _going_by(a: Player, b: Player, tick: int, holder: str | None) -> bool:
+    """One of them has the ball and has just beaten the other on it: frozen, his duelist."""
+    return any(x.id == holder and x.dueled_by == y.id and y.held_until > tick
+               for x, y in ((a, b), (b, a)))
+
+
 def _resolve(a: Player, b: Player, tick: int) -> tuple[Player, Player]:
     reach = a.body.radius + b.body.radius
     gap = a.position.distance_to(b.position)
@@ -65,12 +76,14 @@ def separate(state: GameState) -> GameState:
     """Push overlapping opponents apart: passes in player order, up to SEPARATE_PASSES,
     until none overlap (one pass can push a player back into someone planted)."""
     players = list(state.players)
+    holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     for _ in range(SEPARATE_PASSES):
         moved = False
         for i in range(len(players)):
             for j in range(i + 1, len(players)):
                 a, b = players[i], players[j]
-                if b.team is a.team or not _overlap(a, b):
+                if b.team is a.team or not _overlap(a, b) \
+                        or _going_by(a, b, state.tick, holder):
                     continue
                 players[i], players[j] = _resolve(a, b, state.tick)
                 moved = True

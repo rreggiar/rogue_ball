@@ -15,7 +15,8 @@ shorter for an aware one). Of those who have noticed, the one who helps is the c
 his run to his meet spot plus what leaving his man costs, if that fits HELP_BUDGET. His
 meet spot is the farthest point of the driver's path he reaches HELP_LEAD before the
 driver (so he is set there; never deeper than HELP_FLOOR); a defender who beats the
-driver to none of it, such as one trailing the play, cannot help. In front of the driver
+driver to none of it in time to be set may still be sent if he gets to some of it no later
+than the driver (he arrives unset, sim/readiness.py); one trailing the play cannot help. In front of the driver
 he is the ball's defender like any other (sim/onball.py): he duels and contests.
 
 Rotation. Once help has gone, the others notice after their own reaction time (counted
@@ -145,8 +146,10 @@ def noticed(state: GameState, since: int, hz: int, exclude: set[str | None]) -> 
 
 
 def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
+    rim = state.basket
     options = [(d, spot) for d in noticed(state, h.since, hz, {holder.id})
-               if (spot := meet_spot(d, holder, state.basket)) is not None]
+               if (spot := meet_spot(d, holder, rim) or meet_spot(d, holder, rim, lead=0.0))
+               is not None]
     options = [(d, spot) for d, spot in options if cost(state, d, spot) <= HELP_BUDGET]
     return min(options, key=lambda o: cost(state, *o), default=(None, None))[0]
 

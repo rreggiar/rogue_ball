@@ -81,7 +81,8 @@ def _open_arrivals(slot: int, seeds: int = 20, help_: Help = Help.STAY_HOME) -> 
 
 def test_help_covers_the_slow_bigs_beaten_drive():
     """Under normal help the low men sink on the drive and meet it: far fewer of the slow
-    big's beaten drives get to the rim open than with help kept home (8 vs 16, seeds 0-19).
+    big's beaten drives get to the rim open than with help kept home (5 vs 16, seeds 0-19;
+    8 vs 16 before 2026-12-17, when a frozen beaten defender still walled the driver).
     Spec (2026-12-16): counts open arrivals, not the mean effective distance, which the
     unset stretch rescales beyond OPEN_AT where it no longer matters."""
     assert _open_arrivals(5, help_=Help.NORMAL) <= _open_arrivals(5) - 5

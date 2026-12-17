@@ -556,7 +556,8 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
         commands = [c for computer in computers for c in computer.commands(state, rng)]
         new = step(state, commands, rng).state
         if (shot := shot_launched(new.ball, new.tick)) is not None:  # in the air, or blocked
-            expected += shot_odds(state, shot[0]).probability * shot[1]
+            # odds on the shot's own tick, as the step takes it (a hold may end on it)
+            expected += shot_odds(replace(state, tick=new.tick), shot[0]).probability * shot[1]
         if isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose):
             glass = glass or new.glass[new.offense]
         if new.possession != state.possession:

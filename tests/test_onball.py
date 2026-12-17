@@ -163,6 +163,20 @@ def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     assert events[0].kind == "BallStripped"
 
 
+def test_a_beat_frees_a_contained_handler(pair):
+    """Held in by a contain, then past his man off the schedule (help met him): nobody is
+    holding him in any more, so he drives at his own speed."""
+    state, defender, holder = pair
+    toward = state.basket
+    holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0),
+                     contained_until=DUEL_TICKS * 4, contain_pace=2.0)
+    near = Point(holder.position.x + (-3.0 if toward.x < holder.position.x else 3.0), 25.0)
+    defender = replace(defender, position=near)
+    players = tuple({holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players)
+    after, events = duel(replace(state, tick=DUEL_TICKS * 3 + 3, players=players), _Lowest())
+    assert [e.kind for e in events] == ["BeatenOnBall"]
+    assert after.player(holder.id).contained_until == 0
+
 def test_in_the_post_size_and_finishing_win_the_duel_not_quickness_or_handle(pair):
     state, guard, holder = pair
     big = state.player("home-5")  # heavier and slower than the guard defending him

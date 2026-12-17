@@ -6,7 +6,8 @@ outcomes, the risk / reward / miss of guarding the ball, and a fourth that comes
 in front:
 
 - strip (reward): the defender takes the ball; the possession changes.
-- beaten (miss): the defender is frozen for a moment and the handler goes by.
+- beaten (miss): the defender is frozen for a moment and the handler goes by, free of any
+  containment he was under.
 - picked up: a drive stopped within PICKUP_WITHIN of the rim, where he has committed to
   it, ends with the handler stopping his dribble (farther out he just resets). The deeper
   he is contained, the less room he has to keep it alive: the pickup odds grow to
@@ -271,7 +272,9 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
         if showing(state, defender):  # round the show, but wide: time for the guard
             holder = replace(holder, contained_until=state.tick + every,
                              contain_pace=contain_pace(defender) * give_ground(to_rim))
-            state = _update(state, holder)
+        else:  # past his man: nobody is holding him in any more
+            holder = replace(holder, contained_until=0, contain_pace=0.0)
+        state = _update(state, holder)
         return _update(state, frozen), beaten
     pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
     if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:

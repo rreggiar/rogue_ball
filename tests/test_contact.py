@@ -8,7 +8,7 @@ from rogue_ball.sim.commands import CallPlay, Drive
 from rogue_ball.sim.contact import separate
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
-from rogue_ball.sim.state import Team
+from rogue_ball.sim.state import BallHeld, Team
 from rogue_ball.sim.step import step
 
 
@@ -83,3 +83,20 @@ def test_a_player_squeezed_against_a_planted_one_ends_up_overlapping_nobody():
     for o in state.team(Team.HOME):
         for d in state.team(Team.AWAY):
             assert o.position.distance_to(d.position) >= o.body.radius + d.body.radius - 1e-6
+
+
+def test_a_handler_goes_by_the_defender_he_just_beat():
+    """He and the frozen defender he beat do not collide: no wall, no shove. Any other frozen
+    defender is still a wall."""
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.0, 25.0))
+    state = replace(state, ball=BallHeld("home-1"), players=tuple(
+        replace(p, held_until=10_000) if p.id == "away-1"
+        else replace(p, velocity=Point(10.0, 0.0), dueled_by="away-1") if p.id == "home-1"
+        else p for p in state.players))
+    after = separate(state)
+    assert after.player("home-1").position == Point(40.0, 25.0)
+    assert after.player("away-1").position == Point(41.0, 25.0)
+    assert after.player("home-1").velocity == Point(10.0, 0.0)
+    walled = separate(replace(state, players=tuple(
+        replace(p, dueled_by=None) if p.id == "home-1" else p for p in state.players)))
+    assert walled.player("home-1").velocity.x == pytest.approx(0.0)
