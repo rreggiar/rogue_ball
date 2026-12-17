@@ -1,0 +1,92 @@
+"""The catch and the gather: a shot off a catch goes up only once the shooter has gathered.
+
+On the catch (`ready_up`) the receiver is shot-ready or not: feet and hands set for the ball
+before it arrives. The odds are READY_SHARE for an average player and rise with the
+skill of the shot he catches it for (ZONE_SKILL: a three for a man behind the arc) and
+with his confidence, READY_K on the log-odds per rating each. A ready catch gathers in
+READY_GATHER, an unready one in UNREADY_GATHER, from the catch.
+
+A Shoot inside the gather is not refused: he is committed (`gather_shot`). His dribble is
+gone, he stands, and the shot is released when the gather is done (`release`), against the
+defense as it is then: a closeout that runs while he gathers is in the contest. Same rule
+for both teams: a human pressing shoot on the catch waits for the gather like the computer.
+Only a catch off a pass gathers; a holder who has had the ball past his gather, a
+rebounder or a man off the dribble, shoots at once."""
+
+import math
+import random
+from dataclasses import replace
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.events import CommandRejected, Event
+from rogue_ball.sim.profile import AVERAGE
+from rogue_ball.sim.shooting import ZONE_SKILL, launch_shot, zone_of
+from rogue_ball.sim.state import BallHeld, GameState
+
+READY_SHARE = 0.6  # placeholder: share of catches an average player is shot-ready for
+READY_K = 2.0  # log-odds per rating, skill and confidence each: 0.31 worst .. 0.84 best
+READY_GATHER = 0.4  # placeholder seconds, catch to release, ready (NBA catch-and-shoot ~0.4-0.6)
+UNREADY_GATHER = 0.8  # placeholder seconds, catch to release, feet and hands to set
+
+
+def ready_odds(state: GameState, receiver_id: str) -> float:
+    """Chance `receiver_id`, catching it where he stands, is shot-ready."""
+    profile = state.player(receiver_id).profile
+    skill = getattr(profile, ZONE_SKILL[zone_of(state, receiver_id)[0]])
+    logit = (math.log(READY_SHARE / (1.0 - READY_SHARE))
+             + READY_K * (skill - AVERAGE) + READY_K * (profile.confidence - AVERAGE))
+    return 1.0 / (1.0 + math.exp(-logit))
+
+
+def gather_seconds(ready: bool) -> float:
+    return READY_GATHER if ready else UNREADY_GATHER
+
+
+def expected_gather(state: GameState, receiver_id: str) -> float:
+    """Seconds from the catch to the release, on average, for `receiver_id` caught where
+    he stands: what a passer can count on."""
+    p = ready_odds(state, receiver_id)
+    return p * READY_GATHER + (1.0 - p) * UNREADY_GATHER
+
+
+def ready_up(state: GameState, rng: random.Random) -> GameState:
+    """On the tick of a catch: roll whether he caught it shot-ready."""
+    ball = state.ball
+    if not (isinstance(ball, BallHeld) and ball.caught == state.tick):
+        return state
+    return replace(state, ball=replace(ball, ready=rng.random() < ready_odds(state, ball.holder)))
+
+
+def gathering_left(state: GameState, tick_hz: int) -> float:
+    """Seconds the holder still needs before a shot can go up (0 when gathered)."""
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or ball.caught is None:
+        return 0.0
+    done = ball.caught + math.ceil(gather_seconds(ball.ready) * tick_hz)
+    return max(0, done - state.tick) / tick_hz
+
+
+def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
+                tick_hz: int) -> tuple[GameState, list[Event]]:
+    """A Shoot: at once if gathered, else committed to go up when he is."""
+    ball = state.ball
+    if isinstance(ball, BallHeld) and ball.holder == cmd.shooter and ball.shot_at is not None:
+        return state, [CommandRejected(state.tick, repr(cmd), "already gathering to shoot")]
+    left = gathering_left(state, tick_hz) if isinstance(ball, BallHeld) and ball.holder == cmd.shooter else 0.0
+    if left <= 0.0:
+        return launch_shot(state, cmd, rng, tick_hz)
+    shooter = state.player(cmd.shooter)
+    stood = replace(shooter, target=shooter.position, route=(), velocity=Point(0.0, 0.0))
+    players = tuple(stood if p.id == shooter.id else p for p in state.players)
+    shot_at = state.tick + round(left * tick_hz)
+    return replace(state, players=players, ball=replace(ball, picked_up=True, shot_at=shot_at)), []
+
+
+def release(state: GameState, rng: random.Random, tick_hz: int) -> tuple[GameState, list[Event]]:
+    """A gathered shot goes up on its tick."""
+    ball = state.ball
+    if isinstance(ball, BallHeld) and ball.shot_at is not None and state.tick >= ball.shot_at:
+        return launch_shot(replace(state, ball=replace(ball, shot_at=None)),
+                           Shoot(ball.holder), rng, tick_hz)
+    return state, []

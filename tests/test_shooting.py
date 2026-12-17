@@ -92,7 +92,7 @@ def test_made_three_scores_three_and_hands_over():
             assert any(isinstance(e, PossessionStarted) for e in events)
             inbound = next(e for e in events if isinstance(e, Inbounded))
             assert inbound.inbounder != "away-1" and inbound.receiver == "away-1"
-            assert state.offense is Team.AWAY and state.ball == BallHeld("away-1")  # thrown in
+            assert state.offense is Team.AWAY and state.ball.holder == "away-1"  # thrown in
             return
     pytest.fail("no make in 50 seeds")
 

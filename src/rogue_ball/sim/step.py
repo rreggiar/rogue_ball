@@ -39,6 +39,7 @@ from rogue_ball.sim.defense import (
 from rogue_ball.sim.driving import launch_cut, launch_drive, launch_pull_back
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
+from rogue_ball.sim.gather import gather_shot, ready_up, release
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.handlers import apply_handlers_call
 from rogue_ball.sim.help import apply_help_call, help_the_ball
@@ -54,7 +55,7 @@ from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
-from rogue_ball.sim.shooting import launch_shot, resolve_shot
+from rogue_ball.sim.shooting import resolve_shot
 from rogue_ball.sim.shot_clock import run_shot_clock
 from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
@@ -79,7 +80,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots,
+    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve (a catch is shot-ready or not), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
@@ -100,7 +101,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             events.extend([event, *jumped])
             continue
         if isinstance(cmd, Shoot):
-            state, shot = launch_shot(state, cmd, rng, TICK_HZ)
+            state, shot = gather_shot(state, cmd, rng, TICK_HZ)
             events.extend(shot)
             continue
         if isinstance(cmd, Drive):
@@ -138,11 +139,14 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
         events.append(event)
+    state, released = release(state, rng, TICK_HZ)
+    events.extend(released)
     state, steal_events = resolve_steal(state, rng)
     events.extend(steal_events)
     state, duel_events = duel(state, rng)
     events.extend(duel_events)
     state, flight_events = resolve_flight(state)
+    state = ready_up(state, rng)
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng, TICK_HZ)
     events.extend(shot_events)

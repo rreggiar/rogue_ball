@@ -231,7 +231,7 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
         return state, events
     if roll < odds.strip + odds.beaten + odds.pickup:
         stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
-        state = replace(_update(state, stopped), ball=BallHeld(holder.id, picked_up=True))
+        state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, trapper.id)]
     held = replace(holder, contained_until=state.tick + duel_every(state, holder, trapper),
                    contain_pace=0.0)
@@ -276,7 +276,7 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
     if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
         stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
-        state = replace(_update(state, stopped), ball=BallHeld(holder.id, picked_up=True))
+        state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
     held = replace(holder, contained_until=state.tick + every,

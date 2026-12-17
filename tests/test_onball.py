@@ -234,7 +234,7 @@ def picking_up(pair):
 def test_stopped_farther_out_he_keeps_his_dribble_and_is_contained(pair):
     state = driving_into(pair, from_rim=PICKUP_WITHIN + 5.0)
     state, events = duel(state, random.Random(pickup_seed(state)))
-    assert events == [] and state.ball == BallHeld("home-1")
+    assert events == [] and state.ball.holder == "home-1"
     assert state.player("home-1").contained_until > state.tick
 
 
@@ -289,4 +289,4 @@ def test_a_catch_is_a_fresh_dribble(pair):
     state = step(state, [Pass("home-1", "home-2")], rng).state
     while not isinstance(state.ball, BallHeld):
         state = step(state, [], rng).state
-    assert state.ball == BallHeld("home-2")
+    assert state.ball.holder == "home-2"

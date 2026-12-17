@@ -27,6 +27,8 @@ def _reject(state: GameState, cmd: Pass) -> str | None:
         return "unknown player"
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.passer):
         return "passer does not hold the ball"
+    if state.ball.shot_at is not None:
+        return "passer is gathering to shoot"
     if cmd.receiver == cmd.passer:
         return "cannot pass to self"
     if state.player(cmd.receiver).team is not state.player(cmd.passer).team:
@@ -51,11 +53,12 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, E
 
 def resolve_flight(state: GameState) -> tuple[GameState, list[Event]]:
     """Complete a pass whose arrival tick has been reached. The catch ends the receiver's
-    route: he finishes the run he is on (a cutter to the rim) instead of heading back out."""
+    route: he finishes the run he is on (a cutter to the rim) instead of heading back out.
+    His gather runs from the catch (sim/gather.py)."""
     ball = state.ball
     if isinstance(ball, BallInFlight) and state.tick >= ball.arrival_tick:
         caught = PassCaught(state.tick, ball.passer, ball.receiver)
         players = tuple(replace(p, route=()) if p.id == ball.receiver else p
                         for p in state.players)
-        return replace(state, ball=BallHeld(ball.receiver), players=players), [caught]
+        return replace(state, ball=BallHeld(ball.receiver, caught=state.tick), players=players), [caught]
     return state, []

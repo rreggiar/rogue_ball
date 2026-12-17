@@ -33,7 +33,7 @@ def test_pass_completes_at_expected_tick():
     assert started.arrival_tick == result.state.tick + expected
 
     state, events = run_until_caught(result.state, rng)
-    assert state.ball == BallHeld("home-2")
+    assert state.ball.holder == "home-2"
     assert state.tick == started.arrival_tick
     assert [type(e) for e in events] == [PassCaught]
 

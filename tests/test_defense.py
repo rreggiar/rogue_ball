@@ -17,7 +17,7 @@ from rogue_ball.sim.defense import (
 from rogue_ball.sim.lowman import low_men, low_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
+from rogue_ball.sim.state import Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -46,7 +46,7 @@ def test_settled_setup_does_not_drift():
 
 def test_on_ball_defender_follows_the_ball():
     state = settle(five_out_vs_man(), [Pass("home-1", "home-2")])
-    assert state.ball == BallHeld("home-2")
+    assert state.ball.holder == "home-2"
     holder, defender = state.player("home-2"), state.player("away-2")
     assert defender.position == goal_side(holder.position, state.basket, GUARD_DISTANCE)
 

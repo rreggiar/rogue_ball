@@ -140,6 +140,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [] if throw is None else [throw]
     if not isinstance(state.ball, BallHeld):
         return []
+    if state.ball.shot_at is not None:
+        return []  # he is gathering to shoot: committed
     holder = state.player(state.ball.holder)
     outlet = _outlet(state, holder.id)
     if outlet is not None:

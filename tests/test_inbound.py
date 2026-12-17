@@ -23,7 +23,7 @@ from rogue_ball.sim.inbound import (
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallOut, BreakDefense, Team
+from rogue_ball.sim.state import BallDead, BallInFlight, BallOut, BreakDefense, Team
 from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.transition import DENY_GAP, PRESS_GAP, press_break
 
@@ -96,7 +96,7 @@ def test_the_autopilot_inbounder_steps_out_and_throws_it_in_to_the_point_guard()
         if any(isinstance(e, PassCaught) for e in result.events):
             break
     assert thrown_from is not None and thrown_from.x < 0.0
-    assert state.ball == BallHeld("away-1")
+    assert state.ball.holder == "away-1"
     assert state.player("away-1").target == spot_for(state, state.player("away-1"))
 
 

@@ -76,6 +76,9 @@ class Player:
 class BallHeld:
     holder: str
     picked_up: bool = False  # he has stopped his dribble: he can pass or shoot, not move
+    caught: int | None = None  # tick he caught it off a pass: his gather runs from here (sim/gather.py)
+    ready: bool = False  # shot-ready on that catch: a short gather
+    shot_at: int | None = None  # tick his gathered shot goes up: he is committed to it
 
 
 @dataclass(frozen=True)
