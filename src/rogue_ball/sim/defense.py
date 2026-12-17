@@ -45,6 +45,7 @@ DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened
 COVERAGE_FROM = 8.0  # feet: an average big reads the screen once it is this close to its man
 SCREEN_READ_K = 1.0  # the read: x0.6 (4.9 ft) to x1.6 (13 ft) of COVERAGE_FROM across awareness
 READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the reaction clock
+BACK_IN_FRONT = 4.0  # feet: a guard free of the screen and this close, goal side, is back on the ball
 SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
 
 
@@ -154,6 +155,10 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
         else state.calls.coverage(screener.team.opponent)
     if screener.rolling and coverage is Coverage.DROP:
         return drop_spot(state, defender, screener)
+    if screener.rolling and coverage is Coverage.HEDGE and isinstance(state.ball, BallHeld) \
+            and not guard_back(state):  # he shows until the guard is over the screen
+        return goal_side(read_point(state, defender, state.player(state.ball.holder)),
+                         state.basket, GUARD_DISTANCE)
     if screener.screen_for is None:
         return None
     screened_man = state.player(screener.screen_for)
@@ -174,6 +179,49 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
         return None
     exit_side = _toward(screener.position, screened, -SWITCH_SHOW / apart)
     return goal_side(exit_side, state.basket, TIGHTEST)
+
+
+def showing(state: GameState, defender: Player) -> bool:
+    """Under a hedge or a blitz, `defender` is the big out on the ball: his man is screening
+    for the handler, or rolling off the screen."""
+    defending = defender.team
+    if not isinstance(state.ball, BallHeld) or defender.assignment is None \
+            or state.calls[defending] is not Scheme.MAN \
+            or state.calls.coverage(defending) not in (Coverage.HEDGE, Coverage.BLITZ):
+        return False
+    man = state.player(defender.assignment)
+    return man.screen_for == state.ball.holder or man.rolling
+
+
+def guard_back(state: GameState) -> bool:
+    """The handler's own defender is back on him: free of the screen, within BACK_IN_FRONT,
+    nearer the rim than he is."""
+    holder = state.player(state.ball.holder)
+    guard = _on(state, holder.id)
+    rim = state.basket
+    return (guard is not None and guard.held_until <= state.tick
+            and guard.position.distance_to(holder.position) <= BACK_IN_FRONT
+            and guard.position.distance_to(rim) < holder.position.distance_to(rim))
+
+
+def tag_roll(state: GameState, defenders: tuple[Player, ...],
+             targets: dict[str, Point]) -> dict[str, Point]:
+    """While the hedge is still out on the ball, the low man (the defender deepest toward
+    the rim, the hedger and the ball's own defender aside) leaves his man to meet the
+    roller where he reads him, until the hedger recovers to him."""
+    if not isinstance(state.ball, BallHeld) or guard_back(state):
+        return targets
+    hedger = next((d for d in state.team(state.offense.opponent) if d.assignment is not None
+                   and state.player(d.assignment).rolling and showing(state, d)), None)
+    if hedger is None or state.calls.coverage(hedger.team) is not Coverage.HEDGE:
+        return targets
+    roller = state.player(hedger.assignment)
+    others = [d for d in defenders if d.id != hedger.id and d.assignment is not None
+              and d.assignment != state.ball.holder]
+    low = min(others, key=lambda d: d.position.distance_to(state.basket), default=None)
+    if low is None:
+        return targets
+    return targets | {low.id: contain_roll(low, read_point(state, low, roller), state.basket)}
 
 
 def contain_roll(defender: Player, roller: Point, rim: Point) -> Point:
@@ -198,7 +246,7 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             continue
         targets[d.id] = coverage or man_target(
             read_man(state, d, man), ball, state.basket, defender_pressure(state, d))
-    return targets
+    return tag_roll(state, defenders, targets)
 
 
 def read_man(state: GameState, defender: Player, man: Player) -> Point:

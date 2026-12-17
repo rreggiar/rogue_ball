@@ -29,6 +29,9 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   without composure coughs it up more; a gambler (low discipline) reaches more.
 - pickup odds: on-ball defense against the handler's handle; a composed handler keeps
   his dribble alive more.
+- a big showing on the ball (hedge, blitz: `defense.showing`) who is beaten is gone round
+  wide: he is frozen as usual, but the handler is held to his containing pace until the
+  next duel, the time the show buys the guard to get back in front.
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
   gambler gets beaten more, and so does a defender not set (sim/readiness.py), up to
   1 + UNSET_BEATEN times as often. In the post (a handler inside the short zone, backing down),
@@ -54,6 +57,7 @@ import random
 from dataclasses import dataclass, replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PickedUp, PossessionStarted
 from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
@@ -256,7 +260,12 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
                                                    state.possession)]
     if roll < odds.strip + odds.beaten:
         frozen = replace(defender, held_until=state.tick + beaten_ticks(defender))
-        return _update(state, frozen), [BeatenOnBall(state.tick, holder.id, defender.id)]
+        beaten = [BeatenOnBall(state.tick, holder.id, defender.id)]
+        if showing(state, defender):  # round the show, but wide: time for the guard
+            holder = replace(holder, contained_until=state.tick + every,
+                             contain_pace=contain_pace(defender))
+            state = _update(state, holder)
+        return _update(state, frozen), beaten
     committed = holder.position.distance_to(state.basket) <= PICKUP_WITHIN
     if committed and roll < odds.strip + odds.beaten + odds.pickup:
         stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))

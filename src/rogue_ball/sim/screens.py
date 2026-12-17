@@ -10,12 +10,15 @@ screening against the defender's awareness (sim/profile.py) moves it either way.
 is past it: a screener catches each defender once per screen, and a held defender meets
 no other screen until he moves again (two screens side by side used to trade him back
 and forth every tick and pin him for seconds). The screener's own defender is never held.
+Under a hedge or a blitz the screener's defender is up at the level calling it
+(`defense.showing`): the ball's defender is warned, and fights over it as if he saw it.
 """
 
 import math
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import Event, Screened, ScreenSet
 from rogue_ball.sim.profile import edge
 from rogue_ball.sim.state import GameState, Player
@@ -51,13 +54,21 @@ def screen_spot(state: GameState, screener: Player) -> Point:
     return Point(at.x + SCREEN_OFFSET * math.cos(side), at.y + SCREEN_OFFSET * math.sin(side))
 
 
-def hold_ticks(defender: Player, screener: Player) -> int:
-    """How long a screen holds `defender`: longer when he does not see the screener, when
-    the screener outweighs him, and when the screener's craft beats his awareness."""
-    base = SCREEN_HOLD if sees(defender, screener.position) else BLINDSIDE_HOLD
+def hold_ticks(defender: Player, screener: Player, warned: bool = False) -> int:
+    """How long a screen holds `defender`: longer when he does not see the screener (and
+    was not `warned` of it), when the screener outweighs him, and when the screener's
+    craft beats his awareness."""
+    base = SCREEN_HOLD if warned or sees(defender, screener.position) else BLINDSIDE_HOLD
     weight = screener.body.weight_lb / defender.body.weight_lb
     craft = edge(screener.profile.screening, defender.profile.awareness, SCREEN_K)
     return max(1, round(base * weight * craft))
+
+
+def warned(state: GameState, defender: Player, screener: Player) -> bool:
+    """`defender` guards the man `screener` screens for, and the screener's defender is
+    showing on it (hedge, blitz), calling it out."""
+    return defender.assignment == screener.screen_for and any(
+        b.assignment == screener.id and showing(state, b) for b in state.team(defender.team))
 
 
 def _moving_into(d: Player, at: Point) -> bool:
@@ -97,7 +108,7 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
             if d.assignment == s.id or s.id in d.screened_by or d.held_until > state.tick:
                 continue
             if _moving_into(d, s.position):
-                hold = hold_ticks(d, s)
+                hold = hold_ticks(d, s, warned(state, d, s))
                 players[d.id] = replace(d, held_until=state.tick + hold,
                                         screened_by=d.screened_by + (s.id,),
                                         velocity=Point(0.0, 0.0))
