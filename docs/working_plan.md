@@ -2051,3 +2051,20 @@ Shot mix: threes 55% -> 46%, short twos 14% -> 20%. PPP 1.25 -> 1.10; possession
 54.8 -> 47.4 (more misses, more offensive boards). Spec changes: the help-drive test counts
 open arrivals (8 v 16) instead of the stretched mean distance; scout floors at 10 trips.
 GOOD_LOOK (1.36) was fit on the old odds: refit the defensive coach's threshold next.
+
+NBA reference (Kaggle wyattowalsh/basketball, in data/raw/kaggle_basketball, gitignored: box
+scores and play-by-play text through 2022-23; no shot coordinates, no defender distance).
+2022-23 regular season, from the play-by-play's described distance: 2s at 0 ft 0.70, 1-2 ft
+0.73, 3-4 ft 0.52, 5-9 ft 0.43, 10-14 ft 0.44, 15-19 ft 0.44, 20-22 ft 0.38; threes 0.360
+(24-25 ft 0.375, 26-27 ft 0.354, 28-30 ft 0.304; catch 0.365, pull-up 0.337); layups 0.573,
+dunks 0.892. Sim now (computer v computer, 128 games): rim (<4 ft) 0.66 v 0.655 inside 4 ft;
+short (4-14) 0.49 v ~0.43 (high); mid 0.40 v ~0.42; threes 0.37 v 0.36.
+Team spread, 2014-2022, points per 100 (possessions estimated from the box): season defensive
+rating sd 2.3-3.0, best and worst quarters ~6 apart; offensive sd 2.4-3.9; team-game sd ~11.
+Sim: sampled rosters' defensive ratings (mean of on_ball_d, awareness, discipline, motor,
+hands) have team sd 0.036 and no measurable effect on what they allow (r -0.02, 512
+team-games; quarters 1.09 v 1.11). The mechanics are not the reason: five defenders at 0.8 v
+0.2 on all five ratings allow 34 points per 100 fewer (96 games each); one rating alone:
+awareness 11, motor 8, on-ball 8, hands 3, discipline -3 (fewer gambles, fewer steals).
+So team-to-team defensive spread is lost in roster sampling (five independent players
+around a weak shared talent factor), not in the schemes.
