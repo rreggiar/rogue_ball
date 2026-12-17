@@ -3,7 +3,7 @@
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`,
 `CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
-`action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `PickHandlers`, `TogglePause`, `ToggleRatings`, `ToggleCallouts`, `Quit`)
+`action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `PickHandlers`, `TogglePause`, `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`)
 are handled by the app itself.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except ":",
@@ -217,6 +217,11 @@ class ToggleCallouts:
 
 
 @dataclass(frozen=True)
+class ToggleBoxScore:
+    """App action: show or hide the box score in the bottom-right corner."""
+
+
+@dataclass(frozen=True)
 class Quit:
     """App action: close the game."""
 
@@ -225,7 +230,7 @@ SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallD
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CycleInbounder | CycleHelp | CallHelp | CallDouble | CallDeny | CallHandlers)
 AppAction = (SearchPlays | SearchDefense | SearchAlignments | PickHandlers | TogglePause
-             | ToggleRatings | ToggleCallouts | Quit)
+             | ToggleRatings | ToggleCallouts | ToggleBoxScore | Quit)
 Action = SimAction | AppAction
 
 def next_inbounder(slot: int | None) -> int | None:
@@ -293,6 +298,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "i": CycleInbounder(),
     ".": CycleHelp(),
     "`": ToggleCallouts(),
+    "=": ToggleBoxScore(),
     "space": TogglePause(),
     "tab": ToggleRatings(),
     "escape": Quit(),

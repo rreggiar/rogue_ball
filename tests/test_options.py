@@ -66,9 +66,9 @@ def test_no_options_without_our_ball():
 
 
 def test_hint_line_follows_the_keymap():
-    assert hint_line(DEFAULT_KEYMAP) == "SPACE pause   ` callouts   ESCAPE quit"
+    assert hint_line(DEFAULT_KEYMAP) == "SPACE pause   ` callouts   = box score   ESCAPE quit"
     keymap = {k: a for k, a in DEFAULT_KEYMAP.items() if a != TogglePause()} | {"p": TogglePause()}
-    assert hint_line(keymap) == "P pause   ` callouts   ESCAPE quit"
+    assert hint_line(keymap) == "P pause   ` callouts   = box score   ESCAPE quit"
 
 
 def test_command_labels():

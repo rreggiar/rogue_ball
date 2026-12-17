@@ -10,6 +10,7 @@ Only what the event stream records is counted:
 There is no assist event, so there is no AST column.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 from rogue_ball.sim.events import (
@@ -82,7 +83,7 @@ class BoxScore:
                 return self._credit(inbounder, to=1)
         return self
 
-    def record_all(self, events: list[Event]) -> "BoxScore":
+    def record_all(self, events: Iterable[Event]) -> "BoxScore":
         box = self
         for e in events:
             box = box.record(e)

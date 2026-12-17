@@ -97,3 +97,24 @@ def test_a_make_lights_the_rim_and_a_miss_knocks_it_aside(font):
     sx, sy = proj.to_screen(side, RIM_HEIGHT)
     assert RIM in _colours_near(rest, sx, sy, 1)
     assert RIM not in _colours_near(shaken, sx, sy, 1)
+
+
+def test_the_box_score_sits_in_the_bottom_right_clear_of_the_feed(font):
+    from rogue_ball.app import FEED_LINES, WINDOW
+    from rogue_ball.box_score import BoxScore, box_table
+    from rogue_ball.render.box_score import MARGIN, draw_box_score
+    from rogue_ball.render.draw import FEED_TOP_LEFT, LINE_HEIGHT, Hud
+    from rogue_ball.sim.events import Rebound
+
+    state = five_out_vs_man()
+    teams = box_table(BoxScore().record(Rebound(1, "home-5", False)), state)
+    rect = draw_box_score(pygame.Surface(WINDOW), teams)
+    assert rect.bottomright == (WINDOW[0] - MARGIN[0], WINDOW[1] - MARGIN[1])
+    assert rect.top > FEED_TOP_LEFT[1] + FEED_LINES * LINE_HEIGHT
+    assert rect.width < WINDOW[0] / 4
+    proj = IsoProjection.fit(*WINDOW)
+    plain, boxed = pygame.Surface(WINDOW), pygame.Surface(WINDOW)
+    draw_frame(plain, proj, font, state, state, alpha=0.0, paused=False)
+    draw_frame(boxed, proj, font, state, state, alpha=0.0, paused=False, hud=Hud(box_score=teams))
+    inside = (rect.left + 3, rect.top + 3)  # the panel's padding: background only
+    assert boxed.get_at(inside) != plain.get_at(inside)

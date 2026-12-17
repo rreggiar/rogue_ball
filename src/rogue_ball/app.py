@@ -11,6 +11,7 @@ import pygame
 
 from rogue_ball import alignment_search, defense_search, handler_search
 from rogue_ball.alignment_search import AlignmentSearch
+from rogue_ball.box_score import BoxScore, box_table
 from rogue_ball.clock import FixedStepClock, MenuPause
 from rogue_ball.defense_search import DefenseSearch
 from rogue_ball.drills import Drills, drill_computer, drill_state, drills_for
@@ -24,6 +25,7 @@ from rogue_ball.input import (
     SearchAlignments,
     SearchDefense,
     SearchPlays,
+    ToggleBoxScore,
     ToggleCallouts,
     TogglePause,
     ToggleRatings,
@@ -97,6 +99,8 @@ def main(argv: list[str] | None = None) -> None:
     computer = Computer(USER_TEAM.opponent)  # the user's team has no autopilot
     show_callouts = True  # debug: what each player is doing (toggle in the keymap)
     show_ratings = True  # the ratings overview while paused (toggle in the keymap)
+    show_box = True  # the box score, bottom right (toggle in the keymap)
+    box = BoxScore()  # folded from every event the sim emits
     roster_seed = args.seed if args.roster_seed is None else args.roster_seed
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
@@ -179,6 +183,8 @@ def main(argv: list[str] | None = None) -> None:
                 elif isinstance(action, ToggleRatings):
                     show_ratings = not show_ratings
                     log.info("ratings overview %s", "on" if show_ratings else "off")
+                elif isinstance(action, ToggleBoxScore):
+                    show_box = not show_box
                 elif isinstance(action, TogglePause):
                     sim_clock.toggle_pause()
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
@@ -198,6 +204,7 @@ def main(argv: list[str] | None = None) -> None:
                 prev = state
                 state = result.state
                 event_log.write(result.events)
+                box = box.record_all(result.events)
                 if state.tick % SNAPSHOT_EVERY == 0:
                     f.write(json.dumps(snapshot(state)) + "\n")
                 for e in result.events:
@@ -251,7 +258,8 @@ def main(argv: list[str] | None = None) -> None:
                                   if overview and not show_ratings and ratings_key else ""),
                       ratings=(ratings_table(state, USER_TEAM)
                                if overview and show_ratings else None),
-                      ratings_legend=legend(ratings_key))
+                      ratings_legend=legend(ratings_key),
+                      box_score=box_table(box, state) if show_box else ())
             camera = camera.follow(look_at(state), elapsed)
             effects.observe(prev, state, sim_clock.alpha)
             draw_frame(screen, camera.projection(*WINDOW), font, prev, state, sim_clock.alpha,

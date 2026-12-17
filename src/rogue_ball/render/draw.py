@@ -8,9 +8,11 @@ from functools import partial
 import pygame
 
 from rogue_ball import court
+from rogue_ball.box_score import TeamBox
 from rogue_ball.court import Point
 from rogue_ball.options import Option
 from rogue_ball.ratings import Table
+from rogue_ball.render.box_score import draw_box_score
 from rogue_ball.render.clock_hud import draw_shot_clock
 from rogue_ball.render.effects import (
     POP_RISE_FT,
@@ -119,6 +121,7 @@ class Hud:
     pause_hint: str = ""  # after "PAUSED"
     ratings: Table | None = None  # the ratings overview, drawn over the court (rogue_ball/ratings.py)
     ratings_legend: str = ""  # its footer
+    box_score: tuple[TeamBox, ...] = ()  # drawn bottom-right when given (rogue_ball/box_score.py)
 
 
 def _clock_left(state: GameState, now: float) -> float | None:
@@ -555,6 +558,8 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         colour = TEXT if i == 0 else DIM_TEXT
         surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
     draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
+    if hud.box_score:
+        draw_box_score(surface, hud.box_score)
     if paused:
         text = font.render("   ".join(t for t in ("PAUSED", hud.pause_hint) if t), True, TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))
