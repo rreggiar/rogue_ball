@@ -448,7 +448,8 @@ def test_the_scout_records_each_possession_by_the_calls_in_force():
     scout = computers[0].scout  # home
     for family, side in ((ALIGNMENT, Team.HOME), (SCHEME, Team.AWAY)):
         tally = scout.tallies[family]
-        assert sum(tally.possessions.values()) == finished[side] > 10
+        # 9–15 a side over seeds 3–34 (mean 11.7): the floor says a real game was played
+        assert sum(tally.possessions.values()) == finished[side] > 8
         open_possession = scout.expected if state.offense is side else 0.0
         assert abs(sum(tally.points.values()) + open_possession - expected[side]) < 1e-3  # events round the odds
     assert sum(scout.tallies[PLAY].possessions.values()) <= finished[Team.HOME]

@@ -46,6 +46,7 @@ from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.movement import update_movement
+from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.onball import duel
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
@@ -162,6 +163,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = press_break(state)
     state, load_events = load_the_roll(state)
     events.extend(load_events)
+    state = nail_help(state)
     state, trap_events = trap_the_ball(state, TICK_HZ)
     events.extend(trap_events)
     state, help_events = help_the_ball(state, TICK_HZ)

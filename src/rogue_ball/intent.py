@@ -6,13 +6,16 @@ The words name the sim's own decisions, the first that applies, so what you see 
 the code is doing, not a guess at it:
 
 - defense: caught (held on a screen), beaten (frozen by a lost duel), help / rotate (the
-  help episode, sim/help.py), trap / double / tag (the trap, sim/trap.py), on ball (the duel's defender, `contain` while holding the
+  help episode, sim/help.py), trap / double / tag (the trap, sim/trap.py), tag roll / split
+  (the load behind a hedge or blitz, sim/load.py), on ball (the duel's defender, `contain` while holding the
   handler in), zone, back (no assignment: transition), the screen coverage he is playing
-  (drop / hedge / show: switch), on roll (his man is rolling), else guard N.
+  (drop / hedge / show: switch), on roll (his man is rolling), nail (sim/nail.py), else
+  guard N.
 - offense: drive / ball (picked up, trapped, contained) for the handler, screen N / set, roll, else space.
 """
 
 from rogue_ball.sim.defense import screen_coverage_target
+from rogue_ball.sim.nail import nail_defender
 from rogue_ball.sim.onball import ball_defender, trap_pair
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Team
 from rogue_ball.sim.transition import driving_at_rim
@@ -62,6 +65,11 @@ def _defense(state: GameState, d: Player) -> str:
     if t is not None and d.id == t.rotator:
         left = state.player(t.trapper).assignment
         return f"tag {slot(left)}" if left else "tag"
+    loading = state.loading
+    if loading is not None and d.id == loading.low:
+        return "tag roll"
+    if loading is not None and d.id == loading.splitter:
+        return "split"
     on_ball = ball_defender(state)
     if on_ball is not None and on_ball.id == d.id:
         holder = state.player(state.ball.holder)
@@ -75,6 +83,9 @@ def _defense(state: GameState, d: Player) -> str:
         return "on roll"
     if screen_coverage_target(state, man) is not None:
         return COVERAGE_WORD[state.calls.coverage(d.team)]
+    nailed = nail_defender(state)
+    if nailed is not None and nailed.id == d.id:
+        return "nail"
     return f"guard {slot(man.id)}"
 
 

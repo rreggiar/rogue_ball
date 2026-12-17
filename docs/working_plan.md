@@ -1791,3 +1791,37 @@ Measured (drill bot, 400 trips a drill; baseline → step 1 (low man only) → t
 
 Drop is unchanged. A variant that let the hedge load end once the hedger was merely deeper than the roller sent the bot to the roll instead (hedge medium 1.35, roller share 0.54), so the hedger must get back to his spot. The "two passes away" rule gave identical drill numbers: the deepest weak-side defender was already the corner's.
 Open: the blitz is 0.1–0.2 pts/trip worse than baseline for medium and great bigs in the bot. The bot's kick is not the user's (the user's S4 blitz was 1.00); the user drills judge it.
+
+## Drill defenses, nail help and help callouts (feature/drill-defenses)
+
+- The side fix (6c2538a): the strong side is read from the screen's side when the ball is
+  in the middle, so the low man comes from the weak side (~395/400 blitz trips, all hedge).
+- The trapped read (55e2a7e): a trapped or picked-up handler reads his options like any
+  other holder, restricted to shoot/pass. Blitz medium: open kick taken 22 → 38 of ~80
+  trips where one was seen. Bot step 4: blitz 1.42/1.36/1.26 pts (was 1.19/1.26/1.25).
+  Spec change: the scout test's possession floor was lowered from 12 to 11 (11–19 a game over seeds 3–34).
+- The user's `drills_load.jsonl` session ran the build before ccf4c3b (no Loaded events),
+  so the strong-corner help it showed was the old cost-based rotator.
+- Drills now cover six defenses × three bigs (18): drop, hedge, blitz, switch, 2-3 zone,
+  and load up (man, drop, help LOAD). `--drills a,b` picks a subset.
+- Bot, 300 trips per drill (pts; `drills/def_both.txt` in the session scratchpad):
+  - **High PnR:**
+    - drop 1.32/1.18/1.26;
+    - hedge 1.21/1.17/1.17;
+    - blitz 1.40/1.34/1.30;
+    - switch 1.27/1.25/1.16;
+    - 2-3 zone 1.37/1.26/1.15 (kick3 0.43–0.54 a trip);
+    - load up ≈ drop. The LOAD help call did almost nothing in a PnR.
+  - **Spain:**
+    - drop 1.27/1.10/1.06;
+    - hedge 1.26/1.10/1.19;
+    - blitz 1.26/1.15/1.20;
+    - switch 0.87/1.03/1.03;
+    - 2-3 zone 1.55/1.29/1.27.
+- Nail help (sim/nail.py): with the ball on a wing, the defender of the man one pass away
+  toward the middle sits SHARE of the way to the nail (stay home 0, normal 0.5, load 0.75).
+  The help episode then picks him as the cheapest helper on middle drives. There is no
+  nail help with the ball in the middle (wing defenders play the gaps).
+- Callouts: tag roll (the load's low man), split, nail.
+- Spec change: the scout test's floor was lowered from 11 to 9. Over seeds 3–34 it is 9–15
+  a side with nail help (mean 11.7) against 10–14 without (11.9).
