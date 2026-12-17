@@ -28,8 +28,9 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, ball
 log = logging.getLogger(__name__)
 
 THREE_SECONDS = 3.0
-CLEAR_AFTER = 1.5  # placeholder seconds in the lane after which an average man gets out (it
-# takes him about a second to step out from under the rim)
+CLEAR_AFTER = 1.0  # seconds in the lane after which an average man gets out: stepping out
+# of a paint packed with help takes him ~2 s (5.5 ft/s mean, 2026-12-17). 1.5 called 0.78 a
+# team per 12 min, 1.0 0.36, 0.5 0.29 (NBA 2019-22: 0.06-0.09 per 48)
 CLEAR_K = 0.5  # discipline: clear_after = CLEAR_AFTER / tilt(discipline, CLEAR_K)
 STEP_OUT = 1.5  # feet past the lane line he steps out to
 
