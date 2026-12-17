@@ -1379,3 +1379,27 @@ def test_a_miss_is_worth_less_when_the_team_gets_back():
     crash = shot_value(replace(state, glass=state.glass.set(team, Glass.CRASH)), shooter)
     back = shot_value(replace(state, glass=state.glass.set(team, Glass.BACK)), shooter)
     assert back < crash
+
+
+def test_past_his_man_keeping_the_drive_going_is_worth_its_open_look():
+    """Driving at the rim with his man behind him and the lane empty, holding (keeping the
+    drive going) is priced at the loose drive's look, above the possession going on; the
+    same handler not yet past his man holds at the possession's worth."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import holder_options, loose_drive_value, rest_value
+    from rogue_ball.sim.step import step
+
+    state = step(five_out_vs_man(), [Drive("home-1")], random.Random(0)).state
+    driver, rim = state.player("home-1"), state.basket
+    out = 1.0 if driver.position.x > rim.x else -1.0
+    far = {p.id: replace(p, position=Point(rim.x + out * 45.0, 10.0 + 8.0 * i))
+           for i, p in enumerate(state.team(Team.AWAY))}
+    loose = replace(state, players=tuple(far.get(p.id, p) for p in state.players))
+    values = holder_options(loose, loose.player("home-1"), random.Random(0))
+    assert loose_drive_value(loose, loose.player("home-1")) > rest_value(loose)
+    assert values[None] == pytest.approx(loose_drive_value(loose, loose.player("home-1")))
+    guarded = replace(loose, players=tuple(
+        replace(p, position=Point(driver.position.x - out * 3.0, driver.position.y))
+        if p.id == "away-1" else p for p in loose.players))
+    values = holder_options(guarded, guarded.player("home-1"), random.Random(0))
+    assert values[None] == pytest.approx(rest_value(guarded))

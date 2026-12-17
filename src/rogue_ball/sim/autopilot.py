@@ -70,7 +70,7 @@ from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.gather import expected_gather, gathering_left
 from rogue_ball.sim.handlers import primary, secondary
-from rogue_ball.sim.help import reaction_ticks
+from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
@@ -98,7 +98,7 @@ from rogue_ball.sim.state import (
     Team,
 )
 from rogue_ball.sim.step import TICK_HZ
-from rogue_ball.sim.transition import ball_man
+from rogue_ball.sim.transition import ball_man, driving_at_rim
 from rogue_ball.sim.vision import plays_man
 
 log = logging.getLogger(__name__)
@@ -123,6 +123,11 @@ READ_TEMP = 0.03  # softmax temperature in expected points, an average reader (0
 READ_K = 1.0  # awareness sharpens the read: temperature / tilt(awareness, READ_K)
 DECIDE_TIME = 0.3  # placeholder seconds: choosing what to do, on top of noticing (`Reader`)
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
+# Keeping a loose drive going: realized xP of the trip ~ LOOSE_BASE + LOOSE_SLOPE x the
+# estimated look at its end (`loose_drive_value`). Measured 2026-12-17, 4,038 decisions after
+# half-court beats in 240 computer games: estimates 0.4-1.7 realized 1.04-1.21.
+LOOSE_BASE = 0.984
+LOOSE_SLOPE = 0.133
 NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
 HURRY_SECONDS = 3.0  # shot clock: with this little left the handler gets up what he has
 PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61 to x1.65 by awareness
@@ -226,7 +231,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       defender closing for the rest of the gather (`close_one`).
     - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
-      for his next read.
+      for his next read. Driving past his man, holding is keeping the drive going: at
+      least `loose_drive_value`.
     - pass: the receiver's squared-up look where he will catch it (`catch_spot`), against
       the defense closed out by the time he gets it off (`closed_out`), or the possession going on: `rest_value` for a
       handler, less RESET_COST for anyone else (he would have to give it back). A lane a
@@ -243,6 +249,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     values: dict[Command | None, float] = {}
     if handling or outlet or surveying:
         values[None] = rest
+        if driving_at_rim(state) and beaten(state, holder):
+            values[None] = max(rest, loose_drive_value(state, holder))
     if front:
         gather = gathering_left(state, TICK_HZ)
         at = holder.position
@@ -315,6 +323,17 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     time = holder.position.distance_to(stop) / holder.max_speed
     end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
     return beat * max(end, rest) + (1.0 - beat - stripped) * rest
+
+
+def loose_drive_value(state: GameState, holder: Player) -> float:
+    """Keeping a drive going that is past its man: the look at its stop against the defense
+    closed in for the drive's time (as in `drive_value`), mapped to what such drives have
+    realized (LOOSE_BASE, LOOSE_SLOPE). The raw look overstates it: a loose drive still
+    meets help, pickups and a recovering man on the way."""
+    stop = drive_target(holder.position, state.basket)
+    time = holder.position.distance_to(stop) / holder.max_speed
+    end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
+    return LOOSE_BASE + LOOSE_SLOPE * end
 
 
 def _hurried(state: GameState) -> bool:
