@@ -2122,3 +2122,26 @@ it; miss.py): crash 0.171 (OREB rate 0.152), balance 0.167 (0.150), get back 0.1
 Now by the shooting team's call: 0.17 / 0.17 / 0.11. Small: a 0.33 contested three on get
 back prices 1.064, not 1.10. Noted, not chased: the sim's OREB rate (~0.15) is under the
 NBA's 0.24-0.27, and crashing barely beats balancing.
+
+Shot-ready catch and gather (user, 2026-12-17: "build both, shot-ready ... and gather time").
+Audit (forced options, hpnr3): open receivers were contested because the computer's
+catch-to-release was 0.7 s (decision lag) against the user's 0.2 s, and shots went up on the
+Shoot command with no gather. Now (sim/gather.py) a catch off a pass must be gathered before
+the shot goes up: READY_GATHER 0.4 s if the catcher was shot-ready, UNREADY_GATHER 0.8 s if
+not; readiness is rolled on the catch, READY_SHARE 0.6 at average, +-READY_K 2.0 log-odds per
+rating of zone shooting skill and of confidence. Placeholders: not fit to NBA timing. Same
+rule for the user. A gathering shooter is committed (cannot pass). The computer's shot-ready
+catcher acts on the catch at once; kick-outs are priced against the closer running for the
+flight plus the receiver's expected gather.
+Spec change: BallHeld carries `caught`, `ready`, `shot_at`, so tests compare the holder rather
+than the whole ball; the one-game play test asks for 3+ of the 4 plays (seed 1 now calls 8
+plays and no high PnR; 15 of 16 seeds call all four).
+Probe (forced catch threes, 8 rollouts): catch-to-release median 0.7 -> 0.4 s; but open 8-12 ft
+at the pass, contest at release median 3.0 -> 2.9 ft (84% -> 83% under 4 ft); 12+ ft open,
+6+ ft at release 0.25 -> 0.37. The gather is not why a well-open kick-out gets closed: flight
+plus 0.4 s is still enough for the closer.
+Computer v computer, 128 games (one.pkl -> gather.pkl): pts a trip 1.122 -> 1.109 (se 0.014),
+catch-and-shoot share 0.72 -> 0.68, passes a trip 3.1 -> 3.5, steals a trip 0.044 -> 0.063.
+Hold still calibrated (1.040 / 1.040); pass (set) overpriced 1.143 vs 1.062 realized. Refit:
+OWN_PAR 1.12 -> 1.11 (measured 1.109), GOOD_LOOK 1.24 -> 1.23; REST_PAR, GLASS_PAR 0.087,
+TRIP_SD 0.506, GLASS_SD 0.708 unchanged within noise.
