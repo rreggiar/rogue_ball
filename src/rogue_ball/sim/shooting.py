@@ -8,8 +8,10 @@ easing to mid-range), so no zone edge is a cliff; a three's is its zone's.
 
 A dunk: near the rim, a player whose lift (standing reach + vertical, from his height and
 burst) clears the rim by enough has his open rate raised toward DUNK_RATE, all the way
-for a lift of DUNK_LIFT or more, fading out between DUNK_FULL and DUNK_WITHIN feet. Contest
-and facing still apply. Shots inside DUNK_CALL by a player who clears the rim are dunks.
+for a lift of DUNK_LIFT or more, fading out between DUNK_FULL and DUNK_WITHIN feet, and
+only as far as the rim is open: a defender on top of him (the nearest contest's closeness)
+takes the dunk away, and he has to finish it (finishing). Contest and facing still apply.
+A shot inside DUNK_CALL that is at least half a dunk by that measure is a dunk.
 
 The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
 finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) blends the two
@@ -30,7 +32,11 @@ he is not set (sim/readiness.py: still running to his spot, or flying at the sho
 closeout out of control bothers less. The contest fades from CONTESTED_FACTOR on top of
 him to nothing at OPEN_AT, slowly at first (`closeness`): a set hand 3 ft off still costs
 three quarters of it, so a contested finish stays near 0.60, not 0.70, the best any finisher
-has ever managed (user, 2026-12-16). Every defender within OPEN_AT of it alters the
+has ever managed (user, 2026-12-16). A two's full contest is TWO_CONTESTED_FACTOR, milder:
+a defender at a two may block it outright (below), so his hand alone costs less; the two
+together are calibrated to NBA rim shots (0-4 ft: .654 made, 9.7% blocked). How much of it he puts on the shot is his `contest`
+rating (verticality, a hand up in time): CONTEST_K, x0.67 for the worst ... x1.49 for the
+best, capped so no hand takes more than the whole shot. Every defender within OPEN_AT of it alters the
 shot, so a second man at the rim (the low man, the drop big) costs it more than one does;
 the event reports the nearest.
 
@@ -43,7 +49,7 @@ out the better one. A three goes up over the top and is not crowded.
 Blocks. At the release of a two, every defender within BLOCK_REACH feet of the shooter
 may block it: likelier the closer he is, the more his jump reach (standing reach plus
 vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
-chase-down). A blocked shot never reaches the rim: it comes loose off the shooter, and the
+chase-down), and never past MAX_BLOCK for one man. A blocked shot never reaches the rim: it comes loose off the shooter, and the
 rebound race decides who has it. A shot nobody can reach keeps its open rate.
 """
 
@@ -94,8 +100,10 @@ FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE 
 CONFIDENCE_K = 1.0
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
-CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
+CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter: a three
+TWO_CONTESTED_FACTOR = 0.62  # a two: his hand costs less, as he may block it instead (blocks)
 OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
+CONTEST_K = 0.8  # contest rating: how much of the contest a defender puts on the shot
 CONTEST_SHAPE = 2.0  # 1: the contest fades evenly to OPEN_AT; more: it holds up longer
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
@@ -108,10 +116,11 @@ JUMPERS = ("mid", "three", "corner3")
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 BLOCK_REACH = 4.0  # feet from the shooter: farther than this, no block. Placeholders:
-BASE_BLOCK = 0.2  # block odds at no gap, for a defender who jumps as high as the shooter
+BASE_BLOCK = 0.6  # block odds at no gap, for a defender who jumps as high as the shooter
 BLOCK_INCHES = 6.0  # every this many inches of jump reach over the shooter: odds x e
 TRAILING_BLOCK = 0.5  # odds multiple for a defender directly behind the shooter
-BLOCK_TIMING_K = 0.5  # awareness: timing the jump
+MAX_BLOCK = 0.5  # no one man blocks more than this, however he towers over the shooter
+BLOCK_K = 1.0  # contest rating: timing the jump, x0.61 worst .. x1.65 best
 BLOCK_CAROM = (3.0, 10.0)  # feet a blocked ball comes down from the shooter
 BLOCK_HANG = 0.5  # seconds before it does
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
@@ -200,17 +209,19 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
         rate = OPEN_THREE[zone] - DEEP_PENALTY * max(0.0, distance - DEEP_THREE_FROM)
     else:
         rate = open_two(distance)
-    rate *= skill_factor(shooter.profile, zone, distance)
-    lift = lift_over_rim(shooter)
-    rate += (DUNK_RATE - rate) * dunk_share(lift, distance)
-    dunk = lift > 0 and distance < DUNK_CALL
-
-    contests = [contest_distance(shooter, d, state.basket)
-                for d in state.team(shooter.team.opponent)]
+    defense = state.team(shooter.team.opponent)
+    contests = [contest_distance(shooter, d, state.basket) for d in defense]
     contest = min(contests)
     poise = tilt(shooter.profile.confidence, -CONFIDENCE_K)
+    full = CONTESTED_FACTOR if three else TWO_CONTESTED_FACTOR
     contest_factor = math.prod(
-        max(0.0, 1 - (1 - CONTESTED_FACTOR) * closeness(c) * poise) for c in contests)
+        max(0.0, 1 - (1 - full) * closeness(c) * poise
+            * tilt(d.profile.contest, CONTEST_K)) for c, d in zip(contests, defense))
+
+    rate *= skill_factor(shooter.profile, zone, distance)
+    share = dunk_share(lift_over_rim(shooter), distance) * (1.0 - closeness(contest))
+    rate += (DUNK_RATE - rate) * share
+    dunk = distance < DUNK_CALL and share >= 0.5
 
     traffic = 1.0 if three or distance >= SHORT_WITHIN else \
         TRAFFIC_FACTOR ** max(0, crowd(state, shooter) - 1)
@@ -247,8 +258,8 @@ def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
             (1.0 - math.cos(shooter.position.angle_to(d.position) - to_rim)) / 2.0
         lift = math.exp((jump_reach(d) - jump_reach(shooter)) / BLOCK_INCHES)
         p = BASE_BLOCK * (1.0 - gap / BLOCK_REACH) * lift \
-            * (1.0 - (1.0 - TRAILING_BLOCK) * behind) * tilt(d.profile.awareness, BLOCK_TIMING_K)
-        odds[d.id] = min(p, 1.0)
+            * (1.0 - (1.0 - TRAILING_BLOCK) * behind) * tilt(d.profile.contest, BLOCK_K)
+        odds[d.id] = MAX_BLOCK * (1.0 - math.exp(-p / MAX_BLOCK))  # ~p when small
     return odds
 
 

@@ -327,6 +327,40 @@ def test_block_odds_rise_with_the_defenders_lift_and_closeness_and_need_reach():
     assert odds(5, 2.0, feet=24.0) == 0.0  # a three is not blocked (for now)
 
 
+
+def test_a_better_contester_bothers_the_shot_more_and_blocks_it_more_often():
+    """The defender's contest rating: his hand costs the shot more and he times blocks
+    better; awareness no longer times them."""
+    from rogue_ball.sim.shooting import block_odds
+
+    rim = court.LEFT_RIM
+    s = _contested_at(3.0, {"away-1": (1, Point(rim.x + 0.5, rim.y))})
+    good, poor = rate(s, "away-1", contest=0.9), rate(s, "away-1", contest=0.1)
+    assert (shot_odds(good, "home-1").probability < shot_odds(s, "home-1").probability
+            < shot_odds(poor, "home-1").probability)
+    assert block_odds(good, "home-1") > block_odds(s, "home-1") > block_odds(poor, "home-1")
+    assert block_odds(rate(s, "away-1", awareness=0.9), "home-1") == block_odds(s, "home-1")
+
+
+def test_a_contested_big_has_to_finish_it_rather_than_dunk_it():
+    """The dunk needs an open rim: with a set defender in front of him a big's shot is a
+    finish, and his finishing rating counts."""
+    rim = court.LEFT_RIM
+    s = _contested_at(2.0, {"away-1": (5, Point(rim.x + 0.5, rim.y))}, shooter="home-5")
+    odds = shot_odds(s, "home-5")
+    assert not odds.dunk and odds.probability < 0.7
+    assert shot_odds(rate(s, "home-5", finishing=0.9), "home-5").probability > \
+        1.3 * shot_odds(rate(s, "home-5", finishing=0.1), "home-5").probability
+
+
+def test_no_one_man_blocks_more_than_half_of_the_shots():
+    from rogue_ball.sim.shooting import MAX_BLOCK, blocks
+
+    rim = court.LEFT_RIM
+    s = _contested_at(3.0, {"away-5": (5, Point(rim.x + 2.5, rim.y))})
+    s = rate(s, "away-5", contest=1.0)
+    assert 0.4 < blocks(s, "home-1")["away-5"] <= MAX_BLOCK
+
 def test_a_second_defender_at_the_rim_lowers_the_odds_further():
     """Every defender near the shot alters it, not only the nearest: the low man counts."""
     rim = court.LEFT_RIM

@@ -33,6 +33,7 @@ class Profile:
     screening: float = AVERAGE  # setting a screen that holds
     moving: float = AVERAGE  # shooting on the move: a jumper released while still running
     confidence: float = AVERAGE  # shooting through a contest: how little a hand or closeout bothers him
+    contest: float = AVERAGE  # contesting a shot: how much his hand bothers it, timing a block
     # mental
     awareness: float = AVERAGE  # reads: reaction, keeping track of his man, seeing screens
     discipline: float = AVERAGE  # low: gambles (presses, jumps lanes, reaches)
@@ -58,7 +59,7 @@ SHOOTING = 0.6  # one touch factor shared by the three, mid-range and moving rat
 CONFIDENCE_TOUCH = 0.4  # shooting confidence leans on touch too: good shooters trust it
 SIZE = {  # loadings on the position factor: + for bigs, - for guards
     "handle": -0.6, "passing": -0.3, "three": -0.45, "moving": -0.45, "on_ball_d": -0.3,
-    "finishing": 0.4, "rebounding": 0.7, "screening": 0.6,
+    "finishing": 0.4, "rebounding": 0.7, "screening": 0.6, "contest": 0.5,
 }
 SLOT_SIZE = 0.8  # how much of the position factor the lineup slot sets; the rest is the player
 
