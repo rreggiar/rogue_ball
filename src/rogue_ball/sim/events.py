@@ -185,6 +185,12 @@ class PlayStepped(Event):
 
 
 @dataclass(frozen=True)
+class PlayBroken(Event):
+    play: str
+    step: int  # 1-based: the step that never triggered
+
+
+@dataclass(frozen=True)
 class PlayEnded(Event):
     play: str
 

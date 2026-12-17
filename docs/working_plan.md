@@ -2023,3 +2023,17 @@ Note (user, 2026-12-16): when post-ups are implemented, the pickup rules change 
 stalled drive's option becomes a post-up, with a post-up offense skill shaped by physical
 traits, and the deep pickup (`onball.deep_pickup`, `give_ground`) is to be revisited for a
 handler backing down rather than facing up.
+
+Spacing (user, 2026-12-16: the computer ends up clumped in the key; a spacing penalty to
+scoring rather than 3 seconds?). Their log: the computer had 3+ in the paint 22% of its
+half-court time with the ball held (the user 3%), with players parked on stale targets at the
+rim through a 12 s spain pick and roll. Cause, not a missing penalty: refill skipped everyone
+while a play ran, and a step waiting on a screen that never comes left the play running
+(spain step 4: the 5 can never come level with a back-screener set behind the rim; that step
+waited p90 12.9 s). Fixes: a step waiting on a screen past PATIENCE (set 6 s, used 3 s, from
+the measured waits) breaks the play (`PlayBroken`, screens released); refill runs during a play
+for anyone the rest of it has no part for (`spacing.still_cast`). Computer v computer, 64
+games, 3+ in the paint: 16% -> 12% -> 11%; PPP 1.20 -> 1.18 -> 1.25; 3.9 broken plays a game.
+What is left in a crowded paint: the holder 23%, still-cast players at designed spots (spain's
+2 at 9 ft, horns elbows) 23% in small pieces, screeners 12%, the box alignment's blocks 8%. The
+traffic factor already prices bodies in the paint into every two, so no separate penalty.

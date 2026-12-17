@@ -6,10 +6,13 @@ import pytest
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
+from rogue_ball.sim.events import PlayBroken
+from rogue_ball.sim.playrunner import PATIENCE, advance_play
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.screens import BLINDSIDE_HOLD, screen_spot
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
+from rogue_ball.sim.spacing import still_cast
 from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -101,6 +104,33 @@ def test_after_passing_out_the_original_handler_still_uses_the_screen(to):
     assert [e.step for e in events if e.kind == "PlayStepped"] == [2, 3]
     assert "PlayEnded" in [e.kind for e in events]
     assert not isinstance(state.ball, BallHeld) or state.ball.holder != "home-1"
+
+
+def test_a_play_stalled_on_a_screen_is_broken_and_its_screens_released():
+    """Spec (user, 2026-12-16: the computer ends up clumped in the key): a step that waits
+    on a screen past its PATIENCE breaks the play; the floor is spaced again."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 1, [CallPlay(Team.HOME, HIGH)])
+    assert state.play is not None and state.play.index == 1  # waiting on the screen being set
+    state = replace(state, players=tuple(replace(p, screen_set=False) if p.id == "home-5" else p
+                                         for p in state.players))
+    stalled = replace(state, play=replace(state.play, step_tick=state.tick - round(
+        PATIENCE["screen_set"] * TICK_HZ)))
+    after, events = advance_play(stalled, TICK_HZ)
+    assert events == [PlayBroken(after.tick, "high pick and roll", 2)]
+    assert after.play is None and after.player("home-5").screen_for is None
+    assert advance_play(state, TICK_HZ)[0].play is not None  # not yet: still patient
+
+
+def test_a_running_play_frees_whoever_it_has_no_more_part_for():
+    """Spec (user, 2026-12-16: the computer ends up clumped in the key): refill runs during
+    a play for players the rest of the play does not use."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 1, [CallPlay(Team.HOME, SPAIN)])
+    cast = state.play.cast
+    assert still_cast(state) == {cast[0], cast[4], cast[1]}  # handler, roller, back-screener
+    late = replace(state, play=replace(state.play, index=len(SPAIN.steps) - 1))
+    assert still_cast(late) == {cast[1]}  # the pop; the roller is busy only while he rolls
 
 
 def test_defense_cannot_call_a_play():

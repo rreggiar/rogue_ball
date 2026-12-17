@@ -10,7 +10,10 @@ A step fires when its trigger holds: `start` at once, `screen_set` when that rol
 is set, `screen_used` once the player he screens for has come level with him (no farther
 from the rim) or has picked up his dribble short of it (the screen is spent: the play
 moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before. A step whose
-trigger never holds leaves the play waiting. The play only moves players; every other
+screen trigger has not held within its PATIENCE (the screen never got there, or was never
+used: the ball went elsewhere) breaks the play (`PlayBroken`): its screens are released and
+the floor is spaced again (sim/spacing.py), rather than a cast left standing where the
+play put them. The play only moves players; every other
 command stays available while it runs. It ends after its last step,
 when another play is called, or with the possession (a new possession starts with none).
 A play that ends in transition (a drag screen, say) sends its free players on to their
@@ -31,7 +34,14 @@ from rogue_ball.court import Point
 from rogue_ball.sim.alignments import hand
 from rogue_ball.sim.commands import CallPlay
 from rogue_ball.sim.driving import CUT_STOP, drive_target
-from rogue_ball.sim.events import CommandRejected, Event, PlayCalled, PlayEnded, PlayStepped
+from rogue_ball.sim.events import (
+    CommandRejected,
+    Event,
+    PlayBroken,
+    PlayCalled,
+    PlayEnded,
+    PlayStepped,
+)
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.possession import slot_spot, to_spots
 from rogue_ball.sim.screens import end_screen
@@ -42,6 +52,9 @@ log = logging.getLogger(__name__)
 
 PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
+# Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
+# a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
+PATIENCE = {"screen_set": 6.0, "screen_used": 3.0}
 
 
 def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
@@ -185,6 +198,16 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
                                                  -angle if mirrored else angle), route=())
 
 
+def _break(state: GameState, running: RunningPlay) -> tuple[GameState, list[Event]]:
+    """The play has stalled on a screen: release its screens and end it."""
+    log.debug("tick %d: %s broken at step %d", state.tick, running.play.name, running.index + 1)
+    for pid in running.cast:
+        if state.player(pid).screen_for is not None:
+            state = end_screen(state, pid)
+    state = replace(state, play=None)
+    return state, [PlayBroken(state.tick, running.play.name, running.index + 1)]
+
+
 def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
     """Fire the play's next step if its trigger holds (at most one step per tick)."""
     running = state.play
@@ -192,6 +215,9 @@ def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]
         return state, []
     step = running.play.steps[running.index]
     if not _triggered(state, running, step.trigger, tick_hz):
+        patience = PATIENCE.get(step.trigger.kind)
+        if patience is not None and state.tick - running.step_tick >= round(patience * tick_hz):
+            return _break(state, running)
         return state, []
     for action in step.actions:
         state = _apply(state, action)

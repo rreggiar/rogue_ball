@@ -1,8 +1,8 @@
 """Keeping the floor spaced: idle offensive players refill the alignment.
 
-In the half court, with no play running, an offensive player who has finished what he
-was doing (no ball, screen, roll or route) and has got (within ON_SPOT) where he was going, away from every spot,
-heads for an open spot of his team's alignment. A spot is taken by a teammate standing
+In the half court, an offensive player whom a running play has nothing more for
+(`still_cast`), who has finished what he was doing (no ball, screen, roll or route) and
+has got (within ON_SPOT) where he was going, away from every spot, heads for an open spot of his team's alignment. A spot is taken by a teammate standing
 on it, then by the busy or moving teammates, each taking the free spot nearest where he
 is headed; the rest are open, and the idle players take the open spots that make their
 total walk shortest, so they rotate into whatever spot is free rather than each going
@@ -32,8 +32,25 @@ ON_SPOT = 2.0  # feet: this close to a spot is on it, to his target is there
 OUT_FROM = 20.0  # feet from the rim: a spot this far out is on the perimeter
 
 
+def still_cast(state: GameState) -> set[str]:
+    """Players a running play still has a part for: their role acts, is screened for, or
+    triggers a step yet to come."""
+    running = state.play
+    if running is None:
+        return set()
+    roles = set()
+    for step in running.play.steps[running.index:]:
+        if step.trigger.by is not None:
+            roles.add(step.trigger.by)
+        for action in step.actions:
+            roles.add(action.role)
+            if action.screen_for is not None:
+                roles.add(action.screen_for)
+    return {running.cast[r - 1] for r in roles if r <= len(running.cast)}
+
+
 def _busy(state: GameState, p: Player) -> bool:
-    return (p.id == state.ball.holder or p.screen_for is not None or p.rolling
+    return (p.id in still_cast(state) or p.id == state.ball.holder or p.screen_for is not None or p.rolling
             or bool(p.route) or p.position.distance_to(p.target) > ON_SPOT)
 
 
@@ -43,7 +60,7 @@ def _claim(spots: list[Point], at: Point) -> None:
 
 def refill_spots(state: GameState, tick_hz: int) -> GameState:
     """Idle offensive players head for the open spots nearest them (module docstring)."""
-    if (state.transition or state.play is not None or not isinstance(state.ball, BallHeld)
+    if (state.transition or not isinstance(state.ball, BallHeld)
             or state.tick % round(REFILL_EVERY * tick_hz)):
         return state
     team = state.team(state.offense)
