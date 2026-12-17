@@ -1164,6 +1164,35 @@ def test_even_the_sharpest_computer_reader_is_no_quicker_than_a_human():
     assert fired >= 0.4 * TICK_HZ
 
 
+def test_a_shot_ready_catch_is_read_at_once():
+    """Shot-ready, he read the floor while the ball was in the air: he acts on the catch."""
+    from rogue_ball.sim.autopilot import Reader
+
+    state = five_out_vs_man()
+    ready = replace(state, ball=BallHeld("home-1", caught=state.tick, ready=True))
+    unready = replace(state, ball=BallHeld("home-1", caught=state.tick, ready=False))
+    assert Reader().moment(ready)
+    assert not Reader().moment(unready)
+
+
+def test_a_shot_still_gathering_is_priced_against_the_closer_coming():
+    """Caught a moment ago, his shot goes up after the gather: the nearest defender runs at
+    him meanwhile, so the shot is worth less than it looks where everyone stands now."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import holder_options
+
+    state = five_out_vs_man()
+    holder = state.player("home-1")
+    off = replace(state.player("away-1"), position=Point(holder.position.x - 10.0, holder.position.y))
+    state = replace(state, players=tuple(off if p.id == "away-1" else p for p in state.players))
+    gathered = replace(state, ball=BallHeld("home-1", caught=state.tick - 100))
+    fresh = replace(state, ball=BallHeld("home-1", caught=state.tick, ready=False))
+    shoot = Shoot("home-1")
+    rng = random.Random(0)
+    assert (holder_options(fresh, holder, rng)[shoot]
+            < holder_options(gathered, holder, random.Random(0))[shoot])
+
+
 def test_the_reader_acts_on_the_catch_after_his_reaction_time():
     """The catch is a moment, acted on once his reaction time has passed: sooner for an
     aware holder."""

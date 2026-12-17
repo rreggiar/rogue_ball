@@ -68,6 +68,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import CoachRead
+from rogue_ball.sim.gather import expected_gather, gathering_left
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
@@ -221,7 +222,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     creates, so he may hold and may always drive; anyone else plays off the catch: he
     shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
 
-    - shoot (frontcourt): `shot_value`.
+    - shoot (frontcourt): `shot_value`; still gathering off a catch, against the nearest
+      defender closing for the rest of the gather (`close_one`).
     - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read.
@@ -242,7 +244,10 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     if handling or outlet or surveying:
         values[None] = rest
     if front:
-        values[Shoot(holder.id)] = shot_value(state, holder.id)
+        gather = gathering_left(state, TICK_HZ)
+        at = holder.position
+        values[Shoot(holder.id)] = shot_value(
+            close_one(state, holder, at, gather) if gather else state, holder.id)
         if _can_drive(state, holder) and (handling or _closing_out(state, holder)):
             values[Drive(holder.id)] = drive_value(state, holder, rest)
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
@@ -362,16 +367,23 @@ def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
     """The defense when `mate`, caught at `at`, can get his shot off: the defender nearest
-    `at` has run at it for the ball's flight and the receiver's read (his reaction plus
-    DECIDE_TIME), less his own reaction, at his top speed, stopping GUARD_DISTANCE off;
+    `at` has run at it for the ball's flight and the receiver's gather on the catch (the
+    expected one, sim/gather.py), less his own reaction, at his top speed, stopping GUARD_DISTANCE off;
     the rest stay where they are. One closes out (measured: 0.9 defenders within 8 ft
     of a kick-out on the catch); everyone converging priced a kick-out at 0.65 against
     0.96 on the catch, so a collapsed paint was never kicked out of. One who arrived is
     set there; one still running is caught closing at full tilt (unset, sim/readiness.py)."""
     flight = passer.position.distance_to(at) / pass_speed(passer)
-    read = (reaction_ticks(mate, TICK_HZ) + round(DECIDE_TIME * TICK_HZ)) / TICK_HZ
-    closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(at))
-    closed = closed_in(state, mate, at, flight + read).player(closer.id)
+    there = replace(mate, position=at)
+    caught = replace(state, players=tuple(there if p.id == mate.id else p for p in state.players))
+    return close_one(state, mate, at, flight + expected_gather(caught, mate.id))
+
+
+def close_one(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
+    """The defense after the defender nearest `at` has run at it for `time` seconds
+    (`closed_in`, for him alone); the rest stay where they are."""
+    closer = min(state.team(shooter.team.opponent), key=lambda d: d.position.distance_to(at))
+    closed = closed_in(state, shooter, at, time).player(closer.id)
     return replace(state, players=tuple(closed if p.id == closer.id else p
                                         for p in state.players))
 
@@ -1206,7 +1218,8 @@ class Reader:
     holder has beaten his man (help is needed), or a teammate has come open, his nearest
     defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut). He acts on
     it after his reaction time (`help.reaction_ticks`, the defenders' rule) plus
-    DECIDE_TIME: a computer holder reads no faster than the human playing him."""
+    DECIDE_TIME: a computer holder reads no faster than the human playing him. A catch he
+    was shot-ready for (sim/gather.py) he acts on at once: he read it in the air."""
 
     holder: str | None = None
     helping: Helping | None = None
@@ -1230,6 +1243,9 @@ class Reader:
             self.seen = state.tick if caught or self.seen is None else self.seen
         if caught:
             self.caught = state.tick
+            if state.ball.ready:  # shot-ready: he read the floor while the ball was in the air
+                self.seen = None
+                return True
         if holder is None:
             self.seen = None
         if self.seen is None or state.tick - self.seen < reaction_ticks(
