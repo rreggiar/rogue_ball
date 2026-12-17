@@ -1949,3 +1949,26 @@ User: "picture perfect x out should require good defensive players and good coac
   - open handler rim shots 0.016 vs 0.026 a trip (−38%), open shorts 0.016 vs 0.027;
   - open corner threes 0.033 vs 0.012.
   The drive now draws help, and the kick to the corner is the answer.
+
+### Semi-transition: the early wave and shooting on the move (2026-12-16)
+
+The early offense was worth more than sets (the offense agent's report). Measured, 96
+computer-vs-computer games, 12 min, sampled profiles and bodies, first shot of each trip:
+only 7% of first shots come in transition and the median first shot is 9.1 s into the trip
+(not a race), but the first 3 s after the break ends gave 32% of first shots, 79% of them
+threes, at 1.28 xP; after 8 s, 1.07. The early threes split in two:
+
+| first-shot three, man | n | open (> 6 ft) | release speed | ball's defender beaten in last 3 s |
+|---|---|---|---|---|
+| 0-3 s pull-up | 448 | 79% | 15.1 ft/s | 77% |
+| 0-3 s catch | 388 | 60% | 0 | 26% |
+| 8+ s catch | 401 | 15% | 0 | 13% |
+
+The pull-up: the pushing handler beats an unset defender 35-40 ft out and pulls up from
+25-27 ft at a full sprint, and the shot model had no cost for shooting on the move. Added
+the `moving` rating (touch and guard loadings, like `three`) and `shooting.moving_factor`:
+a mid-range or three released at top speed loses MOVE_COST 0.35 of its odds for an average
+moving shooter, by pace, x tilt(moving, -1.0). Rim and short shots pay nothing. After: 0-3 s
+pull-up threes 448 -> 112, released at a median 1.8 ft/s (they gather); first shots in the
+first 3 s 32% -> 22% of trips; median first shot 9.1 -> 10.6 s. Still open: early catch
+threes (61% open at 0-3 s; the shooter's defender ~7 ft short of his spot at the catch).

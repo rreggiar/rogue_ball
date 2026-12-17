@@ -31,7 +31,8 @@ class Column:
 
 # Grouped by what each rating drives (grep sim/ for `profile.<field>`).
 GROUPS: tuple[tuple[str, tuple[Column, ...]], ...] = (
-    ("shooting", (Column("3PT", "three"), Column("MID", "mid"), Column("FIN", "finishing"))),
+    ("shooting", (Column("3PT", "three"), Column("MID", "mid"), Column("MOV", "moving"),
+                  Column("FIN", "finishing"))),
     ("ball", (Column("HDL", "handle"), Column("PAS", "passing"), Column("HND", "hands"),
               Column("CMP", "composure"))),
     ("defense", (Column("OBD", "on_ball_d"), Column("AWR", "awareness"),

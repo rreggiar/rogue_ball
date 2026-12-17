@@ -1,7 +1,7 @@
 """Shot odds, release and result.
 
 Placeholder model, until item 7 calibrates it:
-    p(make) = open-shot rate x shooter's skill x contest factor x facing factor
+    p(make) = open-shot rate x shooter's skill x contest factor x facing factor x moving factor
 
 The open rate of a two falls smoothly with distance (OPEN_TWO: near-certain at the rim,
 easing to mid-range), so no zone edge is a cliff; a three's is its zone's.
@@ -16,6 +16,12 @@ finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) ble
 by distance: all finishing at the rim's edge, all mid-range at the short zone's far edge.
 It is 1.0 for an average shooter. Composure
 shrinks (or, below average, grows) what a contest costs.
+
+On the move. A jumper (mid-range or three) released while the shooter is still running
+loses odds in proportion to his speed, as a share of his top speed: MOVE_COST at a full
+sprint for an average moving shooter (`moving` rating), less for a better one. A pull-up
+off a full-speed push is a poor shot; one who gathers first (stops) shoots it clean. Shots
+at the rim and short ones (layups, floaters, hooks) are made on the move and pay nothing.
 
 Contest is each defender's effective distance: real distance, less his reach over the
 shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and when
@@ -91,6 +97,9 @@ TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) t
 UNSET_STRETCH = 1.0  # a defender not set at all contests as if (1 + this) times as far
 CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
 TRAFFIC_FACTOR = 0.7  # multiplier per body in the paint after the first
+MOVE_COST = 0.35  # placeholder: share of a jumper's odds an average shooter loses at top speed
+MOVING_K = 1.0  # moving rating: x0.61 of the cost for the best, x1.65 for the worst
+JUMPERS = ("mid", "three", "corner3")
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
 BLOCK_REACH = 4.0  # feet from the shooter: farther than this, no block. Placeholders:
@@ -163,6 +172,15 @@ def skill_factor(profile: Profile, zone: str, distance: float) -> float:
     return finishing ** (1 - w) * shooting ** w
 
 
+def moving_factor(shooter: Player, zone: str) -> float:
+    """The shooter's odds multiplier for releasing a jumper on the move; see the module
+    docstring. 1.0 standing still, or for a shot at the rim or a short one."""
+    if zone not in JUMPERS:
+        return 1.0
+    pace = min(1.0, math.hypot(shooter.velocity.x, shooter.velocity.y) / shooter.max_speed)
+    return max(0.0, 1.0 - MOVE_COST * pace * tilt(shooter.profile.moving, -MOVING_K))
+
+
 def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     shooter = state.player(shooter_id)
     zone, distance, three = zone_of(state, shooter_id)
@@ -191,7 +209,8 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     facing_factor = 1.0 - (1.0 - BACKWARDS_FACTOR) * over
 
     cap = DUNK_RATE if dunk else MAX_RATE
-    p = min(cap, max(MIN_RATE, rate * contest_factor * traffic * facing_factor))
+    moving = moving_factor(shooter, zone)
+    p = min(cap, max(MIN_RATE, rate * contest_factor * traffic * facing_factor * moving))
     block = block_odds(state, shooter_id)
     return ShotOdds(zone, distance, three, contest, off, p * (1.0 - block), dunk, block)
 

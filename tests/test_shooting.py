@@ -19,7 +19,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
-from rogue_ball.sim.shooting import contest_distance, shot_odds, zone_of
+from rogue_ball.sim.shooting import MOVE_COST, contest_distance, shot_odds, zone_of
 from rogue_ball.sim.state import BallHeld, BallOut, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -170,6 +170,35 @@ def test_the_zones_skill_moves_the_odds_and_only_that_skill():
     at_rim = move(s, "home-1", Point(s.basket.x + 2, s.basket.y))
     rim = shot_odds(at_rim, "home-1").probability
     assert shot_odds(rate(at_rim, "home-1", finishing=0.9), "home-1").probability > rim
+
+
+def running(state, pid, share):
+    """`pid` moving toward the rim at `share` of his top speed."""
+    p = state.player(pid)
+    a = p.position.angle_to(state.basket)
+    v = Point(share * p.max_speed * math.cos(a), share * p.max_speed * math.sin(a))
+    return replace(state, players=tuple(replace(q, velocity=v) if q.id == pid else q
+                                        for q in state.players))
+
+
+def test_a_jumper_on_the_move_loses_odds_by_pace_and_the_moving_rating():
+    s = five_out_vs_man()  # home-1 is at the top: a three
+    still = shot_odds(s, "home-1").probability
+    full = shot_odds(running(s, "home-1", 1.0), "home-1").probability
+    assert full == pytest.approx(still * (1 - MOVE_COST))
+    half = shot_odds(running(s, "home-1", 0.5), "home-1").probability
+    assert full < half < still
+    good = shot_odds(running(rate(s, "home-1", moving=0.9), "home-1", 1.0), "home-1").probability
+    bad = shot_odds(running(rate(s, "home-1", moving=0.1), "home-1", 1.0), "home-1").probability
+    assert bad < full < good < still
+    assert shot_odds(rate(s, "home-1", moving=0.9), "home-1").probability == still
+
+
+def test_a_shot_at_the_rim_is_made_on_the_move():
+    s = five_out_vs_man()
+    at_rim = move(s, "home-1", Point(s.basket.x + 2, s.basket.y))
+    assert shot_odds(running(at_rim, "home-1", 1.0), "home-1").probability \
+        == shot_odds(at_rim, "home-1").probability
 
 
 @pytest.mark.parametrize("feet, better", [(5.0, "finisher"), (13.0, "shooter")])
