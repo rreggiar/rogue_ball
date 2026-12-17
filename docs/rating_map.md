@@ -71,6 +71,32 @@ from the drive on; se clustered by game.
   absorber is the beat itself (freeze length, recovery, the driver's decision lag), not
   the defense behind it.
 
+#### What follows a beat (trace: 240 games, 6,934 half-court beats, every 0.1 s for 2.5 s)
+
+| t (s) | 0 | 0.5 | 1.0 | 1.5 | 2.0 |
+|---|---|---|---|---|---|
+| driver still has the ball | 1.00 | .78 | .50 | .31 | .25 |
+| driver ft from the rim (median) | 22.3 | 19.3 | 16.1 | 14.6 | 11.2 |
+| driver ft/s (median) | 7.2 | 11.1 | 8.8 | 6.3 | 4.8 |
+| driver contained again | .21 | .23 | .33 | .42 | .47 |
+| beaten defender: separation ft | 2.8 | 3.7 | 5.1 | 4.5 | 3.8 |
+| beaten defender goal side | .87 | .19 | .23 | .30 | .42 |
+| defenders in the lane ahead | 2.1 | 1.4 | 1.3 | 1.5 | 1.6 |
+| low man ft off the rim | 6.4 | 6.4 | 6.4 | 6.3 | 5.7 |
+| a helper has left his man | .01 | .07 | .30 | .32 | .20 |
+
+- The driver's first decision: pass 67%, shoot 20%, keep driving 13%, at a median 0.85 s,
+  about 17 ft out. Shots within 2.5 s: 37% of beats, 29% at the rim, mean p .52.
+- **Beats are shallow and far out**: 22 ft from the rim. The driver tops out near
+  11 ft/s and is past his man by about 5 ft at best.
+- **A beat does not free the driver**: 21% are still under contain pace at the beat, and
+  a third are contained again within 1 s.
+- **The bot gives the beat back**: it passes before the help commits. The low man
+  stays home at 6.4 ft, and a helper has left his man on only about 30% of beats. So the
+  kick-out is not open, and the drive is never finished.
+- A frozen defender gives no ground on contact (contact.py `_shares`), so he is a wall
+  at the beat. But by 0.5 s only 19% are still goal side, so he is not the main absorber.
+
 ### Layer 3: the game (matched pairs and pooled regression, 4800 games)
 
 Effect per +0.1 of team-mean rating on xP allowed per 100 (pooled, possession-level, se
