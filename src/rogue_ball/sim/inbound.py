@@ -5,7 +5,8 @@ Each team chooses its inbounder by slot (`SetInbounder`); by default it is the p
 nearest the rim other than the primary handler, and the primary handler receives (the
 secondary if the primary inbounds; sim/handlers.py). The inbounder takes the ball as soon as it is in reach, out of the net if he is
 under it (BallOut), and steps out behind the baseline beside the lane while the receiver
-comes back toward the ball to meet it. Once he is out he can throw it in to any teammate (a
+comes back toward the ball to meet it. Once he is out at his spot he takes SET_SECONDS to
+set his feet and find his man (`is_set`); then he can throw it in to any teammate (a
 `Pass`: the throw-in is a pass, and a defender may read it). The sim never throws it for
 him: the user's number keys do, or the autopilot's choice (`autopilot_throw`): the
 receiver once the receiver is at his spot, or the first teammate no defender would read if
@@ -58,6 +59,7 @@ MEET_SIDE = 14.0  # and this far across from the rim, on the inbounder's side
 MEET_READY = 3.0  # feet: left alone, the inbounder throws once the receiver is this close
 COUNT_SECONDS = 5.0  # the inbounder must throw it in within this long of having it
 FORCE_SECONDS = 4.0  # left alone with nobody open, he throws it in anyway at this count
+SET_SECONDS = 0.75  # placeholder: out at his spot, he sets his feet this long before a throw
 
 
 def _baseline(rim_or_spot: Point) -> tuple[float, float]:
@@ -123,7 +125,10 @@ def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Eve
                                            state.tick)), []
     if not isinstance(ball, BallOut):
         return state, []
-    if ball.called is not None and is_set(state):
+    if ball.out is None and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE:
+        ball = replace(ball, out=state.tick)
+        state = replace(state, ball=ball)
+    if ball.called is not None and is_set(state, tick_hz):
         return throw_in(state, Pass(ball.inbounder, ball.called), tick_hz)
     if count(state, tick_hz) >= COUNT_SECONDS:
         return five_seconds(state)
@@ -135,7 +140,7 @@ def autopilot_throw(state: GameState, tick_hz: int) -> Pass | None:
     once the receiver is at his spot; with nobody open, wait until FORCE_SECONDS, then the
     first open man or else the receiver anyway. None: hold it."""
     ball = state.ball
-    if not is_set(state):
+    if not is_set(state, tick_hz):
         return None
     ready = state.player(ball.receiver).position.distance_to(meet_spot(ball.spot)) <= MEET_READY
     forced = count(state, tick_hz) >= FORCE_SECONDS
@@ -162,11 +167,13 @@ def five_seconds(state: GameState) -> tuple[GameState, list[Event]]:
     return state, [violation, PossessionStarted(state.tick, str(offense), state.possession)]
 
 
-def is_set(state: GameState) -> bool:
-    """The inbounder holds the ball out of bounds at his spot, ready to throw it in."""
+def is_set(state: GameState, tick_hz: int) -> bool:
+    """The inbounder holds the ball out of bounds at his spot, and has had SET_SECONDS
+    there to set his feet: ready to throw it in."""
     ball = state.ball
-    return isinstance(ball, BallOut) \
-        and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE
+    return isinstance(ball, BallOut) and ball.out is not None \
+        and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE \
+        and state.tick - ball.out >= SET_SECONDS * tick_hz
 
 
 def _open_man(state: GameState, ball: BallOut, tick_hz: int) -> str | None:
@@ -185,7 +192,7 @@ def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list
     ball = state.ball
     if not isinstance(ball, BallOut) or cmd.passer != ball.inbounder:
         return state, [CommandRejected(state.tick, repr(cmd), "passer does not hold the ball")]
-    if not is_set(state):
+    if not is_set(state, tick_hz):
         return replace(state, ball=replace(ball, called=cmd.receiver)), []
     thrown, event = launch_pass(replace(state, ball=BallHeld(ball.inbounder)), cmd, tick_hz)
     if not isinstance(thrown.ball, BallInFlight):

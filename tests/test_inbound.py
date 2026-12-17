@@ -13,6 +13,7 @@ from rogue_ball.sim.inbound import (
     COUNT_SECONDS,
     FORCE_SECONDS,
     REACH_SECONDS,
+    SET_SECONDS,
     autopilot_throw,
     dead_ball,
     inbound_targets,
@@ -127,11 +128,12 @@ def test_an_inbounder_outside_slots_1_to_5_is_rejected():
 
 
 def out_of_bounds(receiver_at=None, extra=None):
-    """Away-4 holds the ball out of bounds at his spot, away-1 at `receiver_at` (default:
-    still near the rim, not yet at the meet spot)."""
+    """Away-4 holds the ball out of bounds at his spot, set (there SET_SECONDS), away-1 at
+    `receiver_at` (default: still near the rim, not yet at the meet spot)."""
     state = made_basket()
     dead = state.ball
-    out = BallOut(dead.inbounder, dead.receiver, dead.spot, state.tick)
+    out = BallOut(dead.inbounder, dead.receiver, dead.spot, state.tick,
+                  out=state.tick - round(SET_SECONDS * TICK_HZ))
     spots = {"away-4": dead.spot, "away-1": receiver_at or Point(7.0, 27.0), **(extra or {})}
     players = tuple(replace(p, position=spots.get(p.id, p.position)) for p in state.players)
     return replace(state, ball=out, players=players)
@@ -151,6 +153,20 @@ def test_a_throw_in_called_before_he_is_out_waits_for_him():
             break
         state = result.state
     assert Inbounded(result.state.tick, "away-4", "away-3") in result.events
+
+
+def test_out_at_his_spot_he_sets_his_feet_before_the_throw():
+    """Spec (user, 2026-12-16: the inbound takes a little longer): a throw-in called the
+    moment he reaches his spot waits SET_SECONDS."""
+    state = out_of_bounds()
+    state = replace(state, ball=replace(state.ball, out=None))
+    result = step(state, [Pass("away-4", "away-3")], random.Random(0))
+    assert not any(isinstance(e, Inbounded) for e in result.events)
+    ticks = 1
+    while not any(isinstance(e, Inbounded) for e in result.events):
+        result = step(result.state, [], random.Random(0))
+        ticks += 1
+    assert ticks >= SET_SECONDS * TICK_HZ
 
 
 def test_once_out_the_inbounder_can_throw_it_to_anyone():

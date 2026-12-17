@@ -40,12 +40,13 @@ settles, anyone still without a man takes an unguarded one, and the matchups mad
 transition are kept into the half court; a zone keeps its spots, and a zone defender behind
 the play sprints to the rim first.
 
-Under every call a defender behind the play sprints (`sprint_multiple`, as a pushing
-offense does): effort is the player's motor and the race he sees, not the call
+Under every call a defender sprints (`sprint_multiple`, as a pushing offense does) while he
+is behind the play or not yet at his spot (beyond AT_SPOT of his target): a defense gets
+back and set at full speed, not at a jog; how fast is the player's motor, not the call
 (`running_back`).
 
 The break defense call (`SetBreakDefense`) changes that. Normal is the above. Get back:
-the whole defense sprints while in transition, those already back too. Full-court
+the whole defense sprints while in transition, those already at their spots too. Full-court
 press: while the ball is held in the offense's backcourt, the defender nearest it picks it
 up there, goal side, instead of waiting at half court; and while the outlet is on, the
 defender nearest the outlet man fronts him on the ball side. After a make, the press
@@ -86,6 +87,7 @@ PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his 
 BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
 PRESS_GAP = 3.0  # feet: a pressing defender picks up the ball this far in front of it
 DENY_GAP = 3.0  # feet: the outlet man's denier stands this far off him, toward the ball
+AT_SPOT = 3.0  # feet from his target: a defender this close has got back and stops sprinting
 
 
 def protect_spot(rim: Point, ball: Point) -> Point:
@@ -310,8 +312,10 @@ def getting_back(state: GameState) -> bool:
 
 
 def running_back(state: GameState, p: Player) -> bool:
-    """`p` sprints back: a defender in transition behind the play, whatever the call."""
-    return state.transition and p.team is state.offense.opponent and behind_the_play(state, p)
+    """`p` sprints back: a defender in transition behind the play or not yet at his spot,
+    whatever the call."""
+    return state.transition and p.team is state.offense.opponent \
+        and (behind_the_play(state, p) or p.position.distance_to(p.target) > AT_SPOT)
 
 
 def _toward(start: Point, end: Point, gap: float) -> Point:

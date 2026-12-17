@@ -283,7 +283,7 @@ def _ticks_until_all_back(state, limit=400):
 def test_getting_back_gets_the_defense_back_sooner_against_a_push():
     normal = _ticks_until_all_back(breaking(BreakDefense.NORMAL))
     get_back = _ticks_until_all_back(breaking(BreakDefense.GET_BACK))
-    assert get_back < normal
+    assert get_back <= normal  # spec (2026-12-16): normal sprints to the spots too
 
 
 def test_under_any_call_a_defender_behind_the_ball_sprints_back():
@@ -360,7 +360,8 @@ def test_motor_decides_how_hard_a_team_sprints_back():
 
 def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
     """A wing running his lane ahead of the ball: his defender is back of the ball but
-    losing the race to his man, so he sprints; one goal side of both does not."""
+    losing the race to his man, so he sprints; one goal side of both and at his spot does not
+    (spec, 2026-12-16: one still short of his spot sprints to it)."""
     from rogue_ball.sim.transition import running_back
 
     state = run(breaking(BreakDefense.NORMAL), 20)
@@ -372,12 +373,17 @@ def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
     def placed(defender_out, man_out):
         at = {d.id: court.Point(rim.x - toward * defender_out, rim.y),
               d.assignment: court.Point(rim.x - toward * man_out, rim.y + 6.0)}
-        return replace(state, players=tuple(replace(p, position=at[p.id]) if p.id in at else p
-                                            for p in state.players))
+        return replace(state, players=tuple(
+            replace(p, position=at[p.id], target=at[p.id] if p.id == d.id else p.target)
+            if p.id in at else p for p in state.players))
 
     behind, ahead = placed(out - 5.0, out - 15.0), placed(out - 15.0, out - 5.0)
     assert running_back(behind, behind.player(d.id))  # back of the ball, behind his man
-    assert not running_back(ahead, ahead.player(d.id))  # goal side of both
+    assert not running_back(ahead, ahead.player(d.id))  # goal side of both, at his spot
+    short = replace(ahead, players=tuple(
+        replace(p, target=court.Point(p.position.x, p.position.y + 10.0)) if p.id == d.id else p
+        for p in ahead.players))
+    assert running_back(short, short.player(d.id))  # goal side of both, short of his spot
 
 
 def test_a_defender_beaten_by_his_man_chases_him_and_one_back_stays_home():

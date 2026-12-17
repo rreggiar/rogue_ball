@@ -143,14 +143,16 @@ class BallDead:
 @dataclass(frozen=True)
 class BallOut:
     """The inbounder has the dead ball and is taking it out to `spot` to throw it in. The
-    five-second count runs from `since`, the tick he got it. `called`: a throw-in called
-    before he was out, to this teammate; he makes it once he is."""
+    five-second count runs from `since`, the tick he got it. `out`: the tick he reached his
+    spot (None until then). `called`: a throw-in called before he was set, to this teammate;
+    he makes it once he is."""
 
     inbounder: str
     receiver: str
     spot: Point
     since: int
     called: str | None = None
+    out: int | None = None
 
 
 Ball = BallHeld | BallInFlight | BallShot | BallLoose | BallDead | BallOut

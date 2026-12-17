@@ -1972,3 +1972,15 @@ moving shooter, by pace, x tilt(moving, -1.0). Rim and short shots pay nothing. 
 pull-up threes 448 -> 112, released at a median 1.8 ft/s (they gather); first shots in the
 first 3 s 32% -> 22% of trips; median first shot 9.1 -> 10.6 s. Still open: early catch
 threes (61% open at 0-3 s; the shooter's defender ~7 ft short of his spot at the catch).
+
+Then (user, 2026-12-16): the inbound takes a little longer and defenders sprint back unless
+called otherwise. The inbounder, once out at his spot, sets his feet SET_SECONDS 0.75
+(placeholder) before any throw-in, the user's too (`inbound.is_set`). In transition every
+defender sprints while behind the play or beyond AT_SPOT 3 ft of his target
+(`transition.running_back`), under every call; motor sets how fast. Get back is now about
+normal (66 vs 66 ticks in the breaks test, 66 vs 67 before): its spec is relaxed to <=.
+Measured (64-96 games): make -> throw-in 1.75 -> 2.55 s, make -> half court 4.25 -> 5.10 s,
+defenders within 6 ft of their spot at half court 3.48 -> 4.01 of 5; open 0-3 s catch threes
+61% -> 51%; median first shot 10.6 -> 10.9 s. First shots 3-8 s after the break still score
+1.30 xP with 40% at the rim: the contained drive that inches to the rim with no help
+(user's report) is next.
