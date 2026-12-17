@@ -2062,9 +2062,15 @@ short (4-14) 0.49 v ~0.43 (high); mid 0.40 v ~0.42; threes 0.37 v 0.36.
 Team spread, 2014-2022, points per 100 (possessions estimated from the box): season defensive
 rating sd 2.3-3.0, best and worst quarters ~6 apart; offensive sd 2.4-3.9; team-game sd ~11.
 Sim: sampled rosters' defensive ratings (mean of on_ball_d, awareness, discipline, motor,
-hands) have team sd 0.036 and no measurable effect on what they allow (r -0.02, 512
-team-games; quarters 1.09 v 1.11). The mechanics are not the reason: five defenders at 0.8 v
+hands) have team sd 0.036. Correction (1024 team-games; the first 512 were noise): the best
+quarter allows 1.068 a possession, the worst 1.120, ~58 points per 100 per unit of rating, so
+a team spread of ~2.1 per 100 against the NBA's ~2.3 once season luck (~1.2) is taken out.
+Roster sampling needs no change. The mechanics are not the reason: five defenders at 0.8 v
 0.2 on all five ratings allow 34 points per 100 fewer (96 games each); one rating alone:
 awareness 11, motor 8, on-ball 8, hands 3, discipline -3 (fewer gambles, fewer steals).
-So team-to-team defensive spread is lost in roster sampling (five independent players
-around a weak shared talent factor), not in the schemes.
+Twos by the NBA's distance bins (model p, 160 games): the sim's drives finish at ~3.3 ft,
+the NBA's at 1-2 ft, so match the finish inside 5 ft as a whole (sim 0.63-0.65 v NBA 0.655),
+not foot by foot; the "short zone high" read was a binning artifact. Mid-range was low: OPEN_TWO
+now holds 0.48 from 8 to 20 ft, then falls to 0.42 at 23: 10-15 ft 0.40 -> 0.43 (NBA 0.44),
+15-20 0.36 -> 0.39 (0.44), 20-23 0.44 -> 0.42 (0.38). NBA long twos are taken by its good
+mid-range shooters; the rest of the gap is selection, not chased.

@@ -71,7 +71,7 @@ from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Playe
 
 # Make rate for an uncontested, squared-up shot by an average shooter: a two by distance,
 # (feet, rate) points joined by straight lines and flat beyond the ends; a three by zone.
-OPEN_TWO = ((2.0, 0.86), (8.0, 0.48), (14.0, 0.46))
+OPEN_TWO = ((2.0, 0.86), (8.0, 0.48), (20.0, 0.48), (23.0, 0.42))  # fit: NBA 2022-23 by distance
 OPEN_THREE = {"corner3": 0.41, "three": 0.38}
 RIM_WITHIN = 4.0  # feet: closer than this is a shot at the rim
 SHORT_WITHIN = 14.0  # feet: closer than this (and not at the rim) is a short shot
