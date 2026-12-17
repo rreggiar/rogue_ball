@@ -130,6 +130,22 @@ from the drive on; se clustered by game.
    - Half-court xP 1.057 → 1.079; off-drive shots 1.145 → 1.205 xP.
    - Refit: OWN_PAR 1.11 → 1.12 (measured 1.118), GOOD_LOOK 1.23 → 1.24. REST_PAR, GLASS_PAR
      (0.088), TRIP_SD (0.509) and GLASS_SD (0.709) are unchanged within noise.
+4. **Re-measured (same seeds, before → after):**
+   - Beat value, 960 games, ~53k half-court drives: beaten minus held +0.017 → +0.045
+     (regression, se clustered by game: +0.018 ± .005 → +0.048 ± .006).
+     - Unhelped beats: +0.023 → +0.069.
+     - Helped beats: −0.011 → −0.013. Help still covers, and it came on 19% → 26% of
+       drives.
+     - By start distance: 8 ft +0.016 → +0.076; 16 ft +0.042 → +0.055; 24 ft +0.014 → +0.038.
+   - on_ball_d in games, 600 matched pairs per arm, xP allowed per 100 for a whole team:
+     - +0.15: −1.10 ± .58 → −0.74 ± .57.
+     - −0.15: +1.52 ± .56 → +1.74 ± .56.
+     - No change within noise.
+   - Why it hasn't moved: on the act bench, ±0.15 on_ball_d moves the beat odds by about
+     0.12 a duel. At ~0.05 a beat and ~0.09 a pickup over held, with 1.4 drives a trip, that
+     is about 1–2 per 100. That is the size measured. on_ball_d can only matter as much as
+     a beat and a pickup are worth. A beat now pays where nobody helps; where help comes,
+     the help pays.
 
 ### Layer 3: the game (matched pairs and pooled regression, 4800 games)
 
