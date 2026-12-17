@@ -2018,3 +2018,8 @@ Measured, pickups / contained rim shots (dribbler, defender goal side within 4 f
 xP 1.10. Spec change: the test_cli possessions floor 20 -> 18 per team in ten minutes (one
 team-game hit 19: set inbounds and stalled drives make longer trips; ~91 per 48 minutes).
 Next lever if play still shows it: the finish over a set body in front (verticality).
+
+Note (user, 2026-12-16): when post-ups are implemented, the pickup rules change for them: a
+stalled drive's option becomes a post-up, with a post-up offense skill shaped by physical
+traits, and the deep pickup (`onball.deep_pickup`, `give_ground`) is to be revisited for a
+handler backing down rather than facing up.
