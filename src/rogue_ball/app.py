@@ -73,11 +73,23 @@ USER_TEAM = Team.HOME
 log = logging.getLogger("rogue_ball.app")
 
 
+def pick_roster_seed(seed: int, roster_seed: int | None, fresh: bool) -> int:
+    """The roster seed: a fresh one drawn from the system's entropy, the one given, or the
+    game seed."""
+    if fresh:
+        return random.SystemRandom().randrange(2 ** 31)
+    return seed if roster_seed is None else roster_seed
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--roster-seed", type=int,
-                        help="seed for the sampled player ratings (default: --seed)")
+    rosters = parser.add_mutually_exclusive_group()
+    rosters.add_argument("--roster-seed", type=int,
+                         help="seed for the sampled player ratings (default: --seed)")
+    rosters.add_argument("--random-roster", action="store_true",
+                         help="sample new rosters every game; the seed drawn is logged, so "
+                              "--roster-seed replays it")
     parser.add_argument("--log", type=Path, default=Path("runs/play.jsonl"))
     parser.add_argument("--screenshot", type=Path, help="save one frame after ~1 s and exit")
     parser.add_argument("--drills", nargs="?", const="all", metavar="DEFENSES",
@@ -101,7 +113,7 @@ def main(argv: list[str] | None = None) -> None:
     show_ratings = True  # the ratings overview while paused (toggle in the keymap)
     show_box = True  # the box score, bottom right (toggle in the keymap)
     box = BoxScore()  # folded from every event the sim emits
-    roster_seed = args.seed if args.roster_seed is None else args.roster_seed
+    roster_seed = pick_roster_seed(args.seed, args.roster_seed, args.random_roster)
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
                                        roster_rng)
@@ -127,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     frames = 0
     with args.log.open("w") as f:
         event_log = EventLog(f)
-        f.write(json.dumps(roster(state)) + "\n")
+        f.write(json.dumps(roster(state) | {"roster_seed": roster_seed}) + "\n")
         if drills is not None:
             f.write(json.dumps(drills.start(state)) + "\n")
             log.info("%s", drills.label)
