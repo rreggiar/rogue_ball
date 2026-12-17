@@ -26,7 +26,10 @@ at the rim and short ones (layups, floaters, hooks) are made on the move and pay
 Contest is each defender's effective distance: real distance, less his reach over the
 shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and when
 he is not set (sim/readiness.py: still running to his spot, or flying at the shooter): a
-closeout out of control bothers less. Every defender within OPEN_AT of it alters the
+closeout out of control bothers less. The contest fades from CONTESTED_FACTOR on top of
+him to nothing at OPEN_AT, slowly at first (`closeness`): a set hand 3 ft off still costs
+three quarters of it, so a contested finish stays near 0.60, not 0.70, the best any finisher
+has ever managed (user, 2026-12-16). Every defender within OPEN_AT of it alters the
 shot, so a second man at the rim (the low man, the drop big) costs it more than one does;
 the event reports the nearest.
 
@@ -69,7 +72,7 @@ from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Playe
 # Make rate for an uncontested, squared-up shot by an average shooter: a two by distance,
 # (feet, rate) points joined by straight lines and flat beyond the ends; a three by zone.
 OPEN_TWO = ((2.0, 0.86), (8.0, 0.48), (14.0, 0.46))
-OPEN_THREE = {"corner3": 0.43, "three": 0.40}
+OPEN_THREE = {"corner3": 0.41, "three": 0.38}
 RIM_WITHIN = 4.0  # feet: closer than this is a shot at the rim
 SHORT_WITHIN = 14.0  # feet: closer than this (and not at the rim) is a short shot
 DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
@@ -85,16 +88,17 @@ DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a 
 REACH_PER_HEIGHT = 1.33  # standing reach as a multiple of height
 AVERAGE_VERTICAL = 28.0  # inches, for a player of AVERAGE_BURST
 AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype (setup.py)
-SHOOTING_K = 0.6  # three at 0.40 open: 0.30 for the worst shooter, 0.54 for the best
+SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 COMPOSURE_K = 0.5
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
 CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
 OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
+CONTEST_SHAPE = 2.0  # 1: the contest fades evenly to OPEN_AT; more: it holds up longer
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
-UNSET_STRETCH = 1.0  # a defender not set at all contests as if (1 + this) times as far
+UNSET_STRETCH = 0.5  # a defender not set at all contests as if (1 + this) times as far
 CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
 TRAFFIC_FACTOR = 0.7  # multiplier per body in the paint after the first
 MOVE_COST = 0.35  # placeholder: share of a jumper's odds an average shooter loses at top speed
@@ -152,6 +156,13 @@ def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> flo
         * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter)))
 
 
+def closeness(contest: float) -> float:
+    """How much of the full contest a defender this far off the shot (effective feet) puts on
+    it: 1 on top of him, 0 at OPEN_AT, falling slowly at first (CONTEST_SHAPE) so a hand a
+    few feet off still bothers the shot."""
+    return 1.0 - min(contest / OPEN_AT, 1.0) ** CONTEST_SHAPE
+
+
 def crowd(state: GameState, shooter: Player) -> int:
     """Defenders within CROWD_AT of the shooter and not trailing him: in front or beside."""
     to_rim = shooter.position.angle_to(state.basket)
@@ -198,8 +209,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     contest = min(contests)
     poise = tilt(shooter.profile.composure, -COMPOSURE_K)
     contest_factor = math.prod(
-        max(0.0, 1 - (1 - CONTESTED_FACTOR) * (1 - min(c / OPEN_AT, 1.0)) * poise)
-        for c in contests)
+        max(0.0, 1 - (1 - CONTESTED_FACTOR) * closeness(c) * poise) for c in contests)
 
     traffic = 1.0 if three or distance >= SHORT_WITHIN else \
         TRAFFIC_FACTOR ** max(0, crowd(state, shooter) - 1)

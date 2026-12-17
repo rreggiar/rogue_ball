@@ -74,10 +74,17 @@ def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
     assert _mean_contest(5) > _mean_contest(1) + 2.0
 
 
+def _open_arrivals(slot: int, seeds: int = 20, help_: Help = Help.STAY_HOME) -> int:
+    return sum(1 for k in range(seeds)
+               if (c := _drive_at(slot, k, help_)) is not None and c >= OPEN_AT)
+
+
 def test_help_covers_the_slow_bigs_beaten_drive():
-    """Under normal help the low men sink on the drive and meet it: the slow big's beaten
-    drive arrives far less open than with help kept home (8.3 vs 17.9 ft, seeds 0-19)."""
-    assert _mean_contest(5, help_=Help.NORMAL) < _mean_contest(5) - 5.0
+    """Under normal help the low men sink on the drive and meet it: far fewer of the slow
+    big's beaten drives get to the rim open than with help kept home (8 vs 16, seeds 0-19).
+    Spec (2026-12-16): counts open arrivals, not the mean effective distance, which the
+    unset stretch rescales beyond OPEN_AT where it no longer matters."""
+    assert _open_arrivals(5, help_=Help.NORMAL) <= _open_arrivals(5) - 5
 
 
 def test_only_the_ball_handler_can_drive():

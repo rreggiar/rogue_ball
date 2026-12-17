@@ -2037,3 +2037,17 @@ games, 3+ in the paint: 16% -> 12% -> 11%; PPP 1.20 -> 1.18 -> 1.25; 3.9 broken 
 What is left in a crowded paint: the holder 23%, still-cast players at designed spots (spain's
 2 at 9 ft, horns elbows) 23% in small pieces, screeners 12%, the box alignment's blocks 8%. The
 traffic factor already prices bodies in the paint into every two, so no separate penalty.
+
+Contest calibration (user, 2026-12-16: contested rim shots too likely, ~70% with a decent
+defender 3 ft off would be the best finisher ever; poor shooters hitting ~40% threes). The
+contest faded linearly to OPEN_AT, so a hand at 3 ft cost only half of it. Now it fades as
+1 - (d/OPEN_AT)^CONTEST_SHAPE (2): a set hand at 3 ft costs three quarters. A flying or
+running defender counts 1.5x as far, not 2x (UNSET_STRETCH 0.5). Threes open 0.38 / corner
+0.41 (were 0.40 / 0.43); SHOOTING_K 0.9 (0.6), so the worst shooter is 0.24 open, the best
+0.60. Computer v computer, 128 games, model p by raw gap to the nearest defender:
+rim 2-4 ft 0.68 -> 0.61, wide open 0.85 (kept); rim overall FG 0.71 -> 0.66; threes overall
+0.40 -> 0.37, 2-4 ft 0.36 -> 0.31, poor shooters (<0.4) 0.35 -> 0.29, good (>0.6) 0.40 -> 0.39.
+Shot mix: threes 55% -> 46%, short twos 14% -> 20%. PPP 1.25 -> 1.10; possessions a game
+54.8 -> 47.4 (more misses, more offensive boards). Spec changes: the help-drive test counts
+open arrivals (8 v 16) instead of the stretched mean distance; scout floors at 10 trips.
+GOOD_LOOK (1.36) was fit on the old odds: refit the defensive coach's threshold next.

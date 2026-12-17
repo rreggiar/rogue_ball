@@ -703,7 +703,7 @@ def test_the_scout_records_each_coverage_against_the_play_it_faced():
         state = result.state
     computers[1].scout.watch(state)
     tally = computers[1].scout.tallies[COVERAGE, "spain pick and roll"]
-    assert sum(ran.values()) > 10
+    assert sum(ran.values()) >= 10  # spec (2026-12-16): more misses, longer trips
     assert +tally.possessions == +ran
     trips = computers[1].scout.trips["spain pick and roll"]
     assert Counter(t.coverage for t in trips) == +tally.possessions
@@ -863,7 +863,8 @@ def _scouted_game(seed: int) -> Counter:
         state = step(state, [c for k in computers for c in k.commands(state, rng)], rng).state
     scout = computers[1].scout
     defended = scout.defended
-    assert len(defended) >= 11  # 11–19 a game over seeds 3–34 (mean 15)
+    # spec (2026-12-16): harder contests, more misses, longer trips: 10–15 over seeds 3–34
+    assert len(defended) >= 10
     assert len(defended) == sum(scout.tallies[COVERAGE].possessions.values())
     assert sum(t.points for t in defended) == pytest.approx(
         sum(scout.tallies[COVERAGE].points.values()))

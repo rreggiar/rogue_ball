@@ -349,3 +349,25 @@ def test_a_crowded_paint_costs_a_two_even_from_beyond_the_contest():
     farther = {"away-1": (1, Point(rim.x + 22.0, rim.y))}
     assert shot_odds(_contested_at(24.0, deep), "home-1").probability == \
         pytest.approx(shot_odds(_contested_at(24.0, farther), "home-1").probability)
+
+
+def test_one_set_defender_a_few_feet_off_keeps_a_rim_shot_under_seventy_percent():
+    """Spec (user, 2026-12-16): 70% on a contested finish would be the best finisher ever.
+    An average finisher 3 ft from the rim, one even-reach defender 3 ft in front of him:
+    0.86 open x 0.70 (the contest holds up: CONTEST_SHAPE), less his chance of a block: 0.55."""
+    rim = _alone_at(3.0).basket
+    s = _contested_at(3.0, {"away-1": (1, Point(rim.x + 0.01, rim.y))})
+    p = shot_odds(s, "home-1").probability
+    assert 0.50 <= p < 0.62
+
+
+def test_an_average_shooter_makes_a_league_average_three():
+    """Spec (user, 2026-12-16): 0.38 wide open above the break, 0.25 with a set hand
+    squarely 3 ft in front (x0.66); a poor shooter (0.2) under 0.30 even open. In games
+    hands arrive late, from the side or flying, so a tight three goes ~0.31."""
+    s = _alone_at(25.0)
+    rim = s.basket
+    assert shot_odds(s, "home-1").probability == pytest.approx(0.38, abs=0.01)
+    assert shot_odds(rate(s, "home-1", three=0.2), "home-1").probability < 0.30
+    hand = _contested_at(25.0, {"away-1": (1, Point(rim.x + 22.0, rim.y))})
+    assert shot_odds(hand, "home-1").probability == pytest.approx(0.25, abs=0.01)
