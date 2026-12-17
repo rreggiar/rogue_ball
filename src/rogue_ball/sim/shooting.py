@@ -14,8 +14,9 @@ and facing still apply. Shots inside DUNK_CALL by a player who clears the rim ar
 The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
 finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) blends the two
 by distance: all finishing at the rim's edge, all mid-range at the short zone's far edge.
-It is 1.0 for an average shooter. Composure
-shrinks (or, below average, grows) what a contest costs.
+It is 1.0 for an average shooter. Shooting confidence
+shrinks (or, below average, grows) what a contest costs, closeouts included: CONFIDENCE_K
+makes it x0.61 for the most confident shooter, x1.65 for the least.
 
 On the move. A jumper (mid-range or three) released while the shooter is still running
 loses odds in proportion to his speed, as a share of his top speed: MOVE_COST at a full
@@ -90,7 +91,7 @@ AVERAGE_VERTICAL = 28.0  # inches, for a player of AVERAGE_BURST
 AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype (setup.py)
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
-COMPOSURE_K = 0.5
+CONFIDENCE_K = 1.0
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
 CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter
@@ -207,7 +208,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     contests = [contest_distance(shooter, d, state.basket)
                 for d in state.team(shooter.team.opponent)]
     contest = min(contests)
-    poise = tilt(shooter.profile.composure, -COMPOSURE_K)
+    poise = tilt(shooter.profile.confidence, -CONFIDENCE_K)
     contest_factor = math.prod(
         max(0.0, 1 - (1 - CONTESTED_FACTOR) * closeness(c) * poise) for c in contests)
 

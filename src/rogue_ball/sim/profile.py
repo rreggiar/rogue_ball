@@ -32,10 +32,11 @@ class Profile:
     rebounding: float = AVERAGE  # positioning and timing on the glass
     screening: float = AVERAGE  # setting a screen that holds
     moving: float = AVERAGE  # shooting on the move: a jumper released while still running
+    confidence: float = AVERAGE  # shooting through a contest: how little a hand or closeout bothers him
     # mental
     awareness: float = AVERAGE  # reads: reaction, keeping track of his man, seeing screens
     discipline: float = AVERAGE  # low: gambles (presses, jumps lanes, reaches)
-    composure: float = AVERAGE  # holds up under pressure and contest
+    composure: float = AVERAGE  # holds on to the ball under pressure
     motor: float = AVERAGE  # effort: getting back, crashing, attacking the ball
 
 
@@ -54,6 +55,7 @@ def tilt(rating: float, k: float) -> float:
 # scaled so that every rating keeps the same spread whatever its loadings.
 TALENT = 0.35  # one overall-quality factor every skill and mental rating loads on
 SHOOTING = 0.6  # one touch factor shared by the three, mid-range and moving ratings
+CONFIDENCE_TOUCH = 0.4  # shooting confidence leans on touch too: good shooters trust it
 SIZE = {  # loadings on the position factor: + for bigs, - for guards
     "handle": -0.6, "passing": -0.3, "three": -0.45, "moving": -0.45, "on_ball_d": -0.3,
     "finishing": 0.4, "rebounding": 0.7, "screening": 0.6,
@@ -81,6 +83,8 @@ def sample_profile(rng: random.Random, slot: int | None = None) -> Profile:
         loads = [(TALENT, talent), (SIZE.get(f.name, 0.0), size)]
         if f.name in ("three", "mid", "moving"):
             loads.append((SHOOTING, touch))
+        if f.name == "confidence":
+            loads.append((CONFIDENCE_TOUCH, touch))
         own = math.sqrt(1.0 - sum(k * k for k, _ in loads))
         z = sum(k * factor for k, factor in loads) + own * rng.gauss(0.0, 1.0)
         ratings[f.name] = min(1.0, max(0.0, AVERAGE + RATING_SD * z))

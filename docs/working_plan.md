@@ -2074,3 +2074,13 @@ not foot by foot; the "short zone high" read was a binning artifact. Mid-range w
 now holds 0.48 from 8 to 20 ft, then falls to 0.42 at 23: 10-15 ft 0.40 -> 0.43 (NBA 0.44),
 15-20 0.36 -> 0.39 (0.44), 20-23 0.44 -> 0.42 (0.38). NBA long twos are taken by its good
 mid-range shooters; the rest of the gap is selection, not chased.
+
+Shooting confidence (user, 2026-12-16): a rating of its own, `confidence`, sets how much a
+contest or closeout costs the shooter (CONFIDENCE_K 1.0: x0.61 of the cost for the most
+confident, x1.65 for the least; was composure at K 0.5). Composure now only keeps the ball
+under pressure (strips, pickups). Sampled on talent and, at 0.4, the shooting touch factor:
+good shooters trust it. Computer v computer, 160 games, model p with the nearest defender
+inside 4 ft: rim 0.555 (confidence < 0.4) v 0.637 (> 0.6); threes 0.265 v 0.346. Overall
+rates hold (rim 0.63, threes 0.38 realized). The new rating moves every sampled roster: the
+app's default (seed 0) away-1 is now a 0.95 on-ball defender who contains the 1's spain drive
+himself, so the help-label test makes him average and uses seed 2 (spec change).

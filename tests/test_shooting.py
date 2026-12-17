@@ -266,16 +266,18 @@ def test_no_dunk_away_from_the_rim():
     assert not shot_odds(_alone_at(6.0, "home-5"), "home-5").dunk
 
 
-def test_composure_shrinks_what_a_contest_costs():
+def test_shooting_confidence_shrinks_what_a_contest_costs():
     s = five_out_vs_man()
     holder = s.player("home-1").position
     tight = move(s, "away-1", Point(holder.x - 1.0, holder.y))
     wide = move(s, "away-1", Point(holder.x - 8.0, holder.y))
-    cool, shaky = rate(tight, "home-1", composure=0.9), rate(tight, "home-1", composure=0.1)
+    cool, shaky = rate(tight, "home-1", confidence=0.9), rate(tight, "home-1", confidence=0.1)
     assert (shot_odds(shaky, "home-1").probability < shot_odds(tight, "home-1").probability
             < shot_odds(cool, "home-1").probability)
-    assert (shot_odds(rate(wide, "home-1", composure=0.1), "home-1").probability
-            == shot_odds(wide, "home-1").probability)  # open: nothing to be composed about
+    assert (shot_odds(rate(wide, "home-1", confidence=0.1), "home-1").probability
+            == shot_odds(wide, "home-1").probability)  # open: nothing to be confident against
+    assert (shot_odds(rate(tight, "home-1", composure=0.1), "home-1").probability
+            == shot_odds(tight, "home-1").probability)  # composure is the ball, not the shot
 
 
 class _Lowest(random.Random):

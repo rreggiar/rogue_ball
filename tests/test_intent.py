@@ -14,9 +14,9 @@ def app_roster():
     return with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), rng), rng)
 
 
-def spain_until_the_screen_is_set(coverage=Coverage.DROP, seed=0):
+def spain_until_the_screen_is_set(coverage=Coverage.DROP, seed=0, roster=None):
     rng = random.Random(seed)
-    state = step(app_roster(), [SetAlignment(Team.HOME, "one four high"),
+    state = step(roster or app_roster(), [SetAlignment(Team.HOME, "one four high"),
                                 SetCoverage(Team.AWAY, coverage)], rng).state
     for _ in range(80):
         state = step(state, [], rng).state
@@ -44,9 +44,15 @@ def test_hedge_reads_as_hedge():
 
 
 def test_the_helper_says_help_when_the_1_drives_off_spain():
-    """The user's pattern: drive off the 5's screen; under drop the help comes (seed 1)."""
-    state = spain_until_the_screen_is_set(Coverage.DROP, seed=1)
-    rng = random.Random(1)
+    """The user's pattern: drive off the 5's screen; under drop the help comes (seed 2).
+    Spec (2026-12-16): the app roster's away-1 is now an elite on-ball defender (0.95) who
+    contains the drive himself, so he is made average here: this is about the label."""
+    roster = app_roster()
+    roster = replace(roster, players=tuple(
+        replace(p, profile=replace(p.profile, on_ball_d=0.5)) if p.id == "away-1" else p
+        for p in roster.players))
+    state = spain_until_the_screen_is_set(Coverage.DROP, seed=2, roster=roster)
+    rng = random.Random(2)
     for t in range(60):
         state = step(state, [Drive("home-1")] if t == 17 else [], rng).state
         if state.helping is not None and state.helping.helper is not None:
