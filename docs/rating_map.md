@@ -200,6 +200,43 @@ NBA 2022-23, shots 0-4 ft from the play-by-play: FG .654, blocked 9.7%; layups .
 - Still short: rim FG .635 v .654; dunks blocked 3% v 4%; 5-9 ft blocked 5% v 12% (NBA
   describes many blocked layups at 5-9 ft).
 
+### Offensive three seconds (feature/three-seconds, 2026-12-17)
+
+User: the computer sits in the paint holding the ball. NBA rule 10 VII, offense only
+(sim/three_seconds.py). Before the rule (user log): 7 of 60 half-court lane stays over 3 s,
+6 the computer's, 5 with the ball, up to ~7 s.
+
+| Computer v computer, 128 games x 12 min | No rule | Rule (CLEAR_AFTER 1.0) |
+|---|---|---|
+| Holder in the lane (share of half-court ticks held) | .324 | .17 |
+| Offense men in the lane per tick | 1.20 | .66 |
+| Stays > 3 s a team-game: with the ball / off it | .05 / .94 | 0 / 0 |
+| Calls a team-game | - | .36 |
+| Pts a trip (measure.py) | 1.134 | 1.119 |
+
+- **Count**: runs while the offense holds or passes the ball in its frontcourt; resets on
+  stepping out, a shot, a loose or dead ball. A man gathering his shot is not called; no
+  "dribbles in to shoot" allowance. A call is a dead-ball turnover where the ball is.
+- **Off the ball** (`clear_the_lane`): at `clear_after` = CLEAR_AFTER / tilt(discipline,
+  0.5) (1.28 to 0.82 s) a man steps out to the nearest lane exit, dropping a roll, cut or
+  stale screen. **With the ball**, the computer moves it on at the same count (shoot or
+  pass, as off a dead dribble). The user's count shows beside the number from 1 s.
+- **Too many calls**: NBA 2019-22 runs 0.06-0.09 offensive calls a team per 48 min (Kaggle
+  play-by-play); the sim's .36 a 12-min team-game is ~20x. Calls are men already sent out
+  who cannot get through a paint packed with help: 43% of the step-out ticks against a
+  defender (12% his own man), 5.5 ft/s mean against 15+ open. CLEAR_AFTER 1.5 / 1.0 / 0.5:
+  .78 / .36 / .29 calls; picking a defender-free exit changed nothing (.36). Left open:
+  how bodies move through a crowd (contact), and defensive three seconds (not modeled:
+  it would cut the rim protection the user wants more of; NBA 0.16 a team per 48).
+- Geometry moved out of the lane: elbows 15.0 -> 15.5 ft (0.05 ft inside), horns' 4
+  likewise, Spain's back-screener staged at (12, 55 deg) beside the lane, not under the big.
+  Spain's edge over plain PnR: drop +4.84, hedge +4.12, switch +1.00 xP per 100.
+- Spec changes (tests): a driver contained all the way runs out of lane time short of the
+  rim; a stalled driver must pull back out of the lane in time; a cutter catches within
+  2 s; against a switch Spain's back screen is not set in time (the edge is kept).
+- Pars unchanged: OWN_PAR measured 1.105, hold priced 1.057 realized 1.033, GLASS_PAR
+  0.106, TRIP_SD 0.53, GLASS_SD 0.74 (within noise of 0.48 / 0.70 previous fits: kept).
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the

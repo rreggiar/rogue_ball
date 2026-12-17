@@ -2165,3 +2165,10 @@ calibrated to NBA rim rates (9.7%) with a per-man ceiling; a two's contest 0.62 
 blocked 4.6% -> 8.3%, dunk share 87% -> 22%. Contest ±0.15: -1.73 / +2.31 xP allowed per
 100 (600 pairs). Pars: REST_PAR 1.07, OWN_PAR 1.11, GOOD_LOOK 1.23, GLASS_PAR 0.10. Details
 in rating_map.md.
+
+Offensive three seconds (feature/three-seconds, 2026-12-17; user: the computer offense sits in
+the paint holding the ball). Offense only; men past `clear_after` (discipline) step out, the
+computer's holder moves it on, the user sees his count. Holder lane share .32 -> .17, men in
+the lane 1.20 -> .66 a tick, pts a trip 1.134 -> 1.119. Calls .36 a team per 12 min against
+NBA .06-.09 per 48: men cannot get out through a packed paint (contact). Pars unchanged.
+Details in rating_map.md.
