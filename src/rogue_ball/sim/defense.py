@@ -209,12 +209,18 @@ def guard_back(state: GameState) -> bool:
 def ball_side(state: GameState, holder: Player, screener: Player) -> float:
     """The strong side, as the sign of its offset across the floor from the rim (+1 or -1):
     the ball's side, or with the ball in the middle (within MIDDLE of the rim's line) the
-    side the screen sends him to. 0 if neither says."""
+    side the screen sends him to: the screen's side (`screen_side`, left or right of the
+    handler as he faces the rim, the side he comes off it), else the way the screener
+    stands from him. 0 if neither says."""
     rim, ball = state.basket, holder.position
     if abs(ball.y - rim.y) > MIDDLE:
         return math.copysign(1.0, ball.y - rim.y)
-    lean = screener.position.y - ball.y
-    return math.copysign(1.0, lean) if lean else 0.0
+    if screener.screen_side in ("left", "right"):
+        sign = 1 if screener.screen_side == "right" else -1
+        lean = math.sin(ball.angle_to(rim) - sign * math.pi / 2)
+    else:
+        lean = screener.position.y - ball.y
+    return math.copysign(1.0, lean) if abs(lean) > 1e-9 else 0.0
 
 
 def weak_side(state: GameState, screener: Player) -> list[Player]:
