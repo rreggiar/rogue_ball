@@ -2115,3 +2115,10 @@ Open: in a collapsed paint (4+ defenders) a drive is still chosen half the time,
 kick-out really yields only ~0.96 on the catch (the closer gets there, ~3.4 ft) against ~1.0
 for going on. In the NBA such kick-outs are among the best looks and only 16.5% of threes
 are within 4 ft (sim ~38%): closeouts may be too effective. Mechanics, not yet touched.
+
+Miss value by glass call (user, 2026-12-17: the computer's shooter took contested threes on
+"get back"). MISS_VALUE was 0.16 for any call. Measured (64 games a call, both teams held on
+it; miss.py): crash 0.171 (OREB rate 0.152), balance 0.167 (0.150), get back 0.111 (0.105).
+Now by the shooting team's call: 0.17 / 0.17 / 0.11. Small: a 0.33 contested three on get
+back prices 1.064, not 1.10. Noted, not chased: the sim's OREB rate (~0.15) is under the
+NBA's 0.24-0.27, and crashing barely beats balancing.

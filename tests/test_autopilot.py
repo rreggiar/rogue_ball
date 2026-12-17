@@ -1313,3 +1313,17 @@ def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     assert spot.distance_to(rim) < mate.position.distance_to(rim)
     sprint = replace(running, velocity=Point(-99.0 * math.cos(toward), -99.0 * math.sin(toward)))
     assert catch_spot(state, passer, sprint).distance_to(rim) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_miss_is_worth_less_when_the_team_gets_back():
+    """Spec (user, 2026-12-17): the shot's price counts the putback only as far as the
+    glass call goes after it."""
+    from rogue_ball.sim.autopilot import shot_value
+    from rogue_ball.sim.setup import five_out_vs_man
+    from rogue_ball.sim.state import Glass
+    state = five_out_vs_man()
+    shooter = state.ball.holder
+    team = state.player(shooter).team
+    crash = shot_value(replace(state, glass=state.glass.set(team, Glass.CRASH)), shooter)
+    back = shot_value(replace(state, glass=state.glass.set(team, Glass.BACK)), shooter)
+    assert back < crash

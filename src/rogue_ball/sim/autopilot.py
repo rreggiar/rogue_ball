@@ -109,7 +109,11 @@ PASS_K = 2.0  # pressed or on the break: how sharply a receiver's shot value dra
 REST_PAR = 1.06  # expected points of a live half-court possession with the clock not yet late (measured)
 LATE_CLOCK = 14.0  # shot-clock seconds: from here the possession's worth runs down (measured)
 CLOCK_PAR = 0.5  # ... to this with the clock out (measured: 0.53 holding inside 4 s)
-MISS_VALUE = 0.16  # expected points of a miss: the offensive rebound and what follows (measured)
+MISS_VALUE = {  # expected points of a miss by the shooting team's glass call: the putback and
+    Glass.CRASH: 0.17,  # what follows (measured: 64 games a call, both teams held on it;
+    Glass.BALANCE: 0.17,  # offensive rebound rate 0.15, 0.15, 0.11)
+    Glass.BACK: 0.11,
+}
 RESET_COST = 0.05  # a catch with no look has to go back to a handler (measured)
 DRIVE_DUELS = 2.0  # on-ball duels in one drive, for its odds (measured: a third of drives beat a man)
 CLOSEOUT_GAP = 6.0  # feet: a non-handler drives only past a defender this far off him
@@ -399,15 +403,16 @@ def value_at(state: GameState, player_id: str, at: Point) -> float:
 
 def shot_value(state: GameState, player_id: str, squared: bool = False) -> float:
     """Expected points if the player shot now: the make (`shot_odds` x 2 or 3) and the miss
-    (MISS_VALUE, what the glass gives back); `squared` as if he faced the rim (a receiver
-    squares up on the catch)."""
+    (MISS_VALUE under his team's glass call, what the glass gives back); `squared` as if
+    he faced the rim (a receiver squares up on the catch)."""
     if squared:
         p = state.player(player_id)
         turned = replace(p, heading=p.position.angle_to(state.basket))
         state = replace(state, players=tuple(turned if q.id == player_id else q
                                              for q in state.players))
     odds = shot_odds(state, player_id)
-    return odds.probability * (3 if odds.three else 2) + (1.0 - odds.probability) * MISS_VALUE
+    miss = MISS_VALUE[state.glass[state.player(player_id).team]]
+    return odds.probability * (3 if odds.three else 2) + (1.0 - odds.probability) * miss
 
 
 def _can_drive(state: GameState, holder: Player) -> bool:
