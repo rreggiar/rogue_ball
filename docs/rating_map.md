@@ -97,6 +97,40 @@ from the drive on; se clustered by game.
 - A frozen defender gives no ground on contact (contact.py `_shares`), so he is a wall
   at the beat. But by 0.5 s only 19% are still goal side, so he is not the main absorber.
 
+#### Fixing the absorbers (fix/beat-frees-driver, fix/keep-driving-when-loose)
+
+1. **A beat frees the driver** (sim/onball.py, sim/contact.py, sim/help.py).
+   - A beat clears the driver's contain. Under a show (hedge, blitz) he is still held,
+     as before.
+   - The driver and the frozen man he beat do not collide. This is not "the defender gives
+     ground": that made the driver shove him ahead, still goal side, and help never came.
+   - Removing the wall exposed that help went only if the helper could arrive 0.25 s early
+     (set). A helper who can reach the path no later than the driver is now sent, and
+     arrives unset. The slow-big test went 8 → 5 of 20 drives open with help, against 16
+     with help kept home.
+   - Trace, 240 games: contained at the beat 21% → 1%; driver at 0.5 s 11.1 → 12.6 ft/s;
+     help engaged at 1 s 30% → 38%.
+2. **The bot keeps a loose drive going** (sim/autopilot.py `loose_drive_value`).
+   - Logged first: 14,194 decisions within 2.5 s of a beat. The first comes at 0.4 s,
+     about 16 ft out.
+   - Holding (keep driving) was priced at REST_PAR 1.060 whatever the beat. A pass to the
+     other handler was priced at the same rest. The tie went to the softmax: hold 41%, pass
+     34%, drive 13%, shoot 11%.
+   - The near-random choice is a natural experiment. Kept going vs passed realized the
+     same, except where the drive's estimated end look (`closed_in`) was in its top 40%:
+     there keeping going was +0.05 to +0.09.
+   - The estimate is overconfident: estimates 0.4–1.7 realized 1.04–1.21, a slope of 0.13.
+     So keeping a loose drive going is priced at 0.984 + 0.133 × estimate, floored at rest.
+   - A/B on the same 240 seeds: realized after a beat 1.109 → 1.133 (all), 1.132 → 1.185
+     (loose); kept going 45% → 62% when loose.
+   - Not clock-discounted: late in the clock (4–8 s) holding is overpriced, 0.95 against
+     0.82 realized (n 257).
+3. **Computer v computer, 128 games, both fixes:**
+   - xP/trip 1.105 → 1.118 (se 0.006); pts/trip 1.089 → 1.115 (se 0.014).
+   - Half-court xP 1.057 → 1.079; off-drive shots 1.145 → 1.205 xP.
+   - Refit: OWN_PAR 1.11 → 1.12 (measured 1.118), GOOD_LOOK 1.23 → 1.24. REST_PAR, GLASS_PAR
+     (0.088), TRIP_SD (0.509) and GLASS_SD (0.709) are unchanged within noise.
+
 ### Layer 3: the game (matched pairs and pooled regression, 4800 games)
 
 Effect per +0.1 of team-mean rating on xP allowed per 100 (pooled, possession-level, se
