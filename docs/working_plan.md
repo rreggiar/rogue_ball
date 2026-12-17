@@ -2145,3 +2145,15 @@ catch-and-shoot share 0.72 -> 0.68, passes a trip 3.1 -> 3.5, steals a trip 0.04
 Hold still calibrated (1.040 / 1.040); pass (set) overpriced 1.143 vs 1.062 realized. Refit:
 OWN_PAR 1.12 -> 1.11 (measured 1.109), GOOD_LOOK 1.24 -> 1.23; REST_PAR, GLASS_PAR 0.087,
 TRIP_SD 0.506, GLASS_SD 0.708 unchanged within noise.
+
+Read audit after the gather (hpnr4: high PnR vs every drill defense, 24 seeds, 8 forced
+rollouts an option, 2624 decisions; the receiver's one-step lookahead recorded in-line).
+The earlier "a pass was best 63% of the time, chosen 32%" was mostly noise: the best of four
+passes on 8 rollouts each is biased up. Cross-fit (pick on half the rollouts, score on the
+other): the handler's best option is worth 1.216 a decision against 1.187 for the bot's
+softmax read; others 1.141 against 1.120. Re-pricing passes offline as
+max(look, rest - c + k (lookahead - rest)): the best grid point (k 0.25, c 0.05) gains the
+handler +0.010 and helps no one else; surveying a pass at rest (k 0) gains nothing. The
+lookahead does order pass-minus-hold for the handler (lookahead edge 0 -> -0.05, +0.5 ->
++0.13) but overstates it ~3x. Not adopted: the read prices are within ~0.03 of what 8
+rollouts can tell apart; the computer's gap to the user is elsewhere.
