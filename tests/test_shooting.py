@@ -353,6 +353,31 @@ def test_a_contested_big_has_to_finish_it_rather_than_dunk_it():
         1.3 * shot_odds(rate(s, "home-5", finishing=0.1), "home-5").probability
 
 
+
+def test_a_great_athletic_big_sometimes_dunks_through_the_contest_anyway():
+    """Spec (user, 2026-12-17): a small chance for very talented, athletic, large bigs to
+    still dunk on a set defender, more over a guard, little for an average player."""
+    rim = court.LEFT_RIM
+    def odds(defender_slot, **ratings):
+        s = _contested_at(2.0, {"away-1": (defender_slot, Point(rim.x + 0.5, rim.y))},
+                          shooter="home-5")
+        return shot_odds(rate(s, "home-5", **ratings), "home-5")
+    star_on_guard, star_on_big = odds(1, finishing=0.9), odds(5, finishing=0.9)
+    assert 0.0 < odds(5).poster < 0.05
+    assert star_on_guard.poster > star_on_big.poster > odds(5).poster
+    assert star_on_guard.poster <= 0.3 and star_on_guard.poster_make > 0.6
+    assert shot_odds(_alone_at(2.0, "home-5"), "home-5").poster == 0.0  # open: just a dunk
+
+
+def test_a_dunk_through_the_contest_is_called_a_dunk_and_is_not_blocked():
+    rim = court.LEFT_RIM
+    s = _contested_at(2.0, {"away-1": (1, Point(rim.x + 0.5, rim.y))}, shooter="home-5")
+    s = replace(rate(s, "home-5", finishing=1.0), ball=BallHeld("home-5"))
+    assert shot_odds(s, "home-5").block > 0.0  # he could have been blocked
+    result = step(s, [Shoot("home-5")], _Lowest())
+    (taken,) = [e for e in result.events if isinstance(e, ShotTaken)]
+    assert taken.dunk and taken.made
+
 def test_no_one_man_blocks_more_than_half_of_the_shots():
     from rogue_ball.sim.shooting import MAX_BLOCK, blocks
 

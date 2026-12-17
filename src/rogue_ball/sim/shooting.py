@@ -13,6 +13,14 @@ only as far as the rim is open: a defender on top of him (the nearest contest's 
 takes the dunk away, and he has to finish it (finishing). Contest and facing still apply.
 A shot inside DUNK_CALL that is at least half a dunk by that measure is a dunk.
 
+Through the contest. A contested player who can dunk may still go up and dunk on the man
+in front of him (posterize): a small chance, POSTER_BASE for an average finisher with as
+much jump reach as the defender, growing e-fold for every POSTER_INCHES of jump reach he has
+over him and with his finishing (POSTER_K), never past POSTER_MAX. So it is the big, long,
+athletic, skilled finisher who does it. That dunk is the open dunk under the hand (contest
+and traffic still apply) and is not blocked; otherwise he finishes as above. The odds are
+the mix of the two; the release rolls which it is.
+
 The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
 finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) blends the two
 by distance: all finishing at the rim's edge, all mid-range at the short zone's far edge.
@@ -91,6 +99,10 @@ DUNK_LIFT = 8.0  # inches over DUNK_CLEARS that earn the full dunk rate
 DUNK_CLEARS = 126.0  # inches: the rim (120) plus room to put the ball through
 DUNK_FULL = 2.0  # feet from the rim: inside this the dunk counts in full
 DUNK_WITHIN = 5.0  # feet: beyond this no dunk
+POSTER_BASE = 0.03  # chance to dunk through a contest: average finisher, even jump reach
+POSTER_INCHES = 6.0  # every this many inches of jump reach over the defender: chance x e
+POSTER_K = 1.5  # finishing: x0.47 worst .. x2.1 best
+POSTER_MAX = 0.3
 DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a dunk
 REACH_PER_HEIGHT = 1.33  # standing reach as a multiple of height
 AVERAGE_VERTICAL = 28.0  # inches, for a player of AVERAGE_BURST
@@ -136,7 +148,9 @@ class ShotOdds:
     facing_off: float  # radians
     probability: float  # that it goes in: blocks included
     dunk: bool = False
-    block: float = 0.0  # that it is blocked
+    block: float = 0.0  # that it is blocked, when he does not dunk through the contest
+    poster: float = 0.0  # chance he dunks through the contest (see the module docstring)
+    poster_make: float = 0.0  # that it goes in if he does
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
@@ -219,9 +233,15 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
             * tilt(d.profile.contest, CONTEST_K)) for c, d in zip(contests, defense))
 
     rate *= skill_factor(shooter.profile, zone, distance)
-    share = dunk_share(lift_over_rim(shooter), distance) * (1.0 - closeness(contest))
+    can_dunk = dunk_share(lift_over_rim(shooter), distance)
+    share = can_dunk * (1.0 - closeness(contest))
+    dunk_rate = rate + (DUNK_RATE - rate) * can_dunk
     rate += (DUNK_RATE - rate) * share
     dunk = distance < DUNK_CALL and share >= 0.5
+    nearest = defense[contests.index(contest)]
+    poster = 0.0 if dunk or distance >= DUNK_CALL else min(POSTER_MAX, POSTER_BASE * can_dunk
+        * closeness(contest) * math.exp((jump_reach(shooter) - jump_reach(nearest)) / POSTER_INCHES)
+        * tilt(shooter.profile.finishing, POSTER_K))
 
     traffic = 1.0 if three or distance >= SHORT_WITHIN else \
         TRAFFIC_FACTOR ** max(0, crowd(state, shooter) - 1)
@@ -232,9 +252,13 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
 
     cap = DUNK_RATE if dunk else MAX_RATE
     moving = moving_factor(shooter, zone)
-    p = min(cap, max(MIN_RATE, rate * contest_factor * traffic * facing_factor * moving))
+    others = contest_factor * traffic * facing_factor * moving
+    p = min(cap, max(MIN_RATE, rate * others))
     block = block_odds(state, shooter_id)
-    return ShotOdds(zone, distance, three, contest, off, p * (1.0 - block), dunk, block)
+    poster_make = min(DUNK_RATE, max(MIN_RATE, dunk_rate * others)) if poster else 0.0
+    probability = (1.0 - poster) * p * (1.0 - block) + poster * poster_make
+    return ShotOdds(zone, distance, three, contest, off, probability, dunk, block, poster,
+                    poster_make)
 
 
 def jump_reach(player: Player) -> float:
@@ -312,10 +336,14 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.shooter):
         return state, [CommandRejected(state.tick, repr(cmd), "shooter does not hold the ball")]
     odds = shot_odds(state, cmd.shooter)
-    if odds.block > 0.0 and rng.random() < odds.block:
-        by = blocks(state, cmd.shooter)
-        return _blocked(state, cmd.shooter, odds, max(by, key=by.get), rng, tick_hz)
-    made = rng.random() < odds.probability / (1.0 - odds.block)
+    if odds.poster > 0.0 and rng.random() < odds.poster:  # up and through the contest
+        odds = replace(odds, dunk=True, probability=odds.poster_make, block=0.0, poster=1.0)
+        made = rng.random() < odds.poster_make
+    else:
+        if odds.block > 0.0 and rng.random() < odds.block:
+            by = blocks(state, cmd.shooter)
+            return _blocked(state, cmd.shooter, odds, max(by, key=by.get), rng, tick_hz)
+        made = rng.random() < finish_odds(odds)
     hang = SHOT_HANG + odds.distance / SHOT_SPEED
     arrival = state.tick + max(1, math.ceil(hang * tick_hz))
     start = state.player(cmd.shooter).position
@@ -325,6 +353,12 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), made, arrival, odds.dunk)
     return replace(state, ball=ball), [event]
+
+
+def finish_odds(odds: ShotOdds) -> float:
+    """That it goes in, given he did not dunk through the contest and was not blocked."""
+    rest = odds.probability - odds.poster * odds.poster_make
+    return rest / ((1.0 - odds.poster) * (1.0 - odds.block))
 
 
 def _blocked(state: GameState, shooter_id: str, odds: ShotOdds, blocker: str,
