@@ -8,7 +8,9 @@ in front:
 - strip (reward): the defender takes the ball; the possession changes.
 - beaten (miss): the defender is frozen for a moment and the handler goes by.
 - picked up: a drive stopped within PICKUP_WITHIN of the rim, where he has committed to
-  it, ends with the handler stopping his dribble (farther out he just resets). He stands
+  it, ends with the handler stopping his dribble (farther out he just resets). The deeper
+  he is contained, the less room he has to keep it alive: the pickup odds grow to
+  1 + DEEP_PICKUP times at the rim (`deep_pickup`), so a contained drive stalls short of it. He stands
   (pivoting) and can only pass or shoot (`BallHeld.picked_up`), with the shot clock
   running; a catch is a new dribble.
 - contained (the rest): the defender stays in front; until the next duel the handler
@@ -80,6 +82,7 @@ BASE_STRIP = 0.004  # per scheduled duel: about 0.008 strips per guarded second 
 BASE_BEATEN = 0.10
 BASE_PICKUP = 0.05
 PICKUP_WITHIN = 20.0  # feet from the rim: a drive stopped inside this can end in a pickup
+DEEP_PICKUP = 3.0  # placeholder: contained at the rim, the pickup odds are 1 + this times those at PICKUP_WITHIN
 SKILL_K = 2.0  # hands vs handle, handle vs on-ball D
 COMPOSURE_K = 1.0
 GAMBLE_K = 1.0  # discipline: a gambler strips and gets beaten more
@@ -266,14 +269,22 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
                              contain_pace=contain_pace(defender))
             state = _update(state, holder)
         return _update(state, frozen), beaten
-    committed = holder.position.distance_to(state.basket) <= PICKUP_WITHIN
-    if committed and roll < odds.strip + odds.beaten + odds.pickup:
+    to_rim = holder.position.distance_to(state.basket)
+    pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
+    if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
         stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
         state = replace(_update(state, stopped), ball=BallHeld(holder.id, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
     held = replace(holder, contained_until=state.tick + every, contain_pace=contain_pace(defender))
     return _update(state, held), []
+
+
+def deep_pickup(to_rim: float) -> float:
+    """How much likelier a contained drive `to_rim` feet out ends in a pickup than one at
+    PICKUP_WITHIN: 1 there, rising to 1 + DEEP_PICKUP at the rim."""
+    depth = max(0.0, 1.0 - to_rim / PICKUP_WITHIN)
+    return 1.0 + DEEP_PICKUP * depth
 
 
 def _update(state: GameState, player: Player) -> GameState:

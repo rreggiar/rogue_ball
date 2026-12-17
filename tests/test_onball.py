@@ -12,11 +12,13 @@ from rogue_ball.sim.onball import (
     BASE_STRIP,
     BEATEN_TICKS,
     CONTAIN_PACE,
+    DEEP_PICKUP,
     DUEL_TICKS,
     PICKUP_WITHIN,
     PRESS_DUEL_TICKS,
     beaten_ticks,
     contain_pace,
+    deep_pickup,
     duel,
     duel_every,
     duel_odds,
@@ -233,6 +235,20 @@ def test_stopped_farther_out_he_keeps_his_dribble_and_is_contained(pair):
     state, events = duel(state, random.Random(pickup_seed(state)))
     assert events == [] and state.ball == BallHeld("home-1")
     assert state.player("home-1").contained_until > state.tick
+
+
+def test_the_deeper_a_contained_drive_the_likelier_the_pickup(pair):
+    """Spec (user, 2026-12-16: contained drives inch to the rim; force more pickups): the
+    pickup odds are those at PICKUP_WITHIN, rising to 1 + DEEP_PICKUP times at the rim."""
+    assert deep_pickup(PICKUP_WITHIN) == 1.0 and deep_pickup(PICKUP_WITHIN + 5.0) == 1.0
+    assert deep_pickup(0.0) == pytest.approx(1.0 + DEEP_PICKUP)
+    assert 1.0 < deep_pickup(10.0) < deep_pickup(5.0)
+
+    def pickups(from_rim):
+        state = driving_into(pair, from_rim=from_rim)
+        return sum(any(isinstance(e, PickedUp) for e in duel(state, random.Random(s))[1])
+                   for s in range(2000))
+    assert pickups(PICKUP_WITHIN - 1.0) < pickups(6.0)
 
 
 def test_a_forced_pickup_kills_the_dribble_and_stops_him(pair):

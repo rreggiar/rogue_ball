@@ -1984,3 +1984,14 @@ defenders within 6 ft of their spot at half court 3.48 -> 4.01 of 5; open 0-3 s 
 61% -> 51%; median first shot 10.6 -> 10.9 s. First shots 3-8 s after the break still score
 1.30 xP with 40% at the rim: the contained drive that inches to the rim with no help
 (user's report) is next.
+
+Contained drives (user, 2026-12-16: the computer scores on slow, contained drives that inch to
+the rim without triggering help; force more pickups; post-ups later as the option from a
+stalled drive, with a post-up skill shaped by physical traits). Measured (96 games, half-court
+man shots after settle, `drive.py`): a contained drive with no help was 23% of shots, xP 1.06,
+42% at the rim or short (rim xP 1.14, contest 3.0 ft); a pickup stayed BASE_PICKUP 5% a duel
+at any depth inside PICKUP_WITHIN. Now the pickup odds grow with depth, to 1 + DEEP_PICKUP 3
+(placeholder) times at the rim (`onball.deep_pickup`), still set by on-ball D vs handle and
+composure. After: contained drives with no help 22% of shots, xP 1.01, 33% at the rim or short;
+12% of all shots come within 3 s of a pickup. Their rim shot is still xP 1.13: a contained
+finish against a body in front (verticality) is the next lever if play still shows it.
