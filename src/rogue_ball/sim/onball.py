@@ -41,7 +41,10 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
   giving the ground himself, so he is neither contained nor blowing by anyone.
 - containment: the handler gains ground toward the rim at CONTAIN_PACE of the defender's
-  top speed, less for a better on-ball defender; a beaten defender is frozen longer if he is slow to react
+  top speed, less for a better on-ball defender, and less the deeper he is: inside
+  PICKUP_WITHIN the defender has his feet in the paint and gives ground in proportion to
+  what is left (`give_ground`), so a contained drive stalls short of the rim, where the
+  duels go on (a pickup, a beat) and the handler has to stop for a floater or kick; a beaten defender is frozen longer if he is slow to react
   (awareness).
 
 Trapped (sim/trap.py: the trapper and another defender both within REACH), the duel is a
@@ -251,6 +254,7 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     holder = replace(holder, dueled_by=defender.id)
     state = _update(state, holder)
     odds = duel_odds(defender, holder, in_post(state, holder))
+    to_rim = holder.position.distance_to(state.basket)
     if meeting:
         odds = replace(odds, strip=0.0)
     roll = rng.random()
@@ -266,18 +270,24 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
         beaten = [BeatenOnBall(state.tick, holder.id, defender.id)]
         if showing(state, defender):  # round the show, but wide: time for the guard
             holder = replace(holder, contained_until=state.tick + every,
-                             contain_pace=contain_pace(defender))
+                             contain_pace=contain_pace(defender) * give_ground(to_rim))
             state = _update(state, holder)
         return _update(state, frozen), beaten
-    to_rim = holder.position.distance_to(state.basket)
     pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
     if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
         stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
         state = replace(_update(state, stopped), ball=BallHeld(holder.id, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
-    held = replace(holder, contained_until=state.tick + every, contain_pace=contain_pace(defender))
+    held = replace(holder, contained_until=state.tick + every,
+                   contain_pace=contain_pace(defender) * give_ground(to_rim))
     return _update(state, held), []
+
+
+def give_ground(to_rim: float) -> float:
+    """Share of his contain pace a defender gives a handler `to_rim` feet out: all of it
+    beyond PICKUP_WITHIN, then in proportion to the ground left."""
+    return min(1.0, to_rim / PICKUP_WITHIN)
 
 
 def deep_pickup(to_rim: float) -> float:

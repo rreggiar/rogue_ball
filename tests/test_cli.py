@@ -54,7 +54,7 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
     ppp, turnover_rates = [], []
     for summary in simulate_many(list(range(10)), int(TEN_MINUTES), tmp_path):
         for team in Team:
-            assert summary.possessions[team] >= 20
+            assert summary.possessions[team] >= 18  # spec (2026-12-16): set inbounds, stalled drives: ~19-20 is a real pace
             ppp.append(summary.points_per_possession(team))
             turnover_rates.append(summary.turnovers[team] / summary.possessions[team])
     assert 0.6 <= statistics.mean(ppp) <= 1.4

@@ -2006,3 +2006,15 @@ exists, so no AST column; blocks are left out to keep it small. `render/box_scor
 both teams in one 250 x 210 px translucent panel at font 18 in the bottom-right corner;
 `=` toggles it (`ToggleBoxScore`, rebindable), on by default. **Spec change**:
 `test_hint_line_follows_the_keymap` now expects "= box score".
+
+Then (user, 2026-12-16: still no pickups seen). Their log (`pickup.jsonl`): the computer's
+contained drive went 11 ft -> 3.3 ft in 1.9 s with home-5 then home-4 goal side within 3.5 ft:
+3-4 duels, each contain letting him gain ~2 ft at the full contain pace, then a 70% shot
+over a 3.3 ft contest. Now inside PICKUP_WITHIN a defender gives ground in proportion to
+what is left (`onball.give_ground`), so a contained drive stalls short and the duels go on.
+Measured, pickups / contained rim shots (dribbler, defender goal side within 4 ft) per
+12-minute team-game, 64 games: before both changes 4.4 / 3.3 (xP 1.17); deep pickup 9.0 /
+2.3 (1.16); plus the stall 9.6 / 2.1 (1.13). Contained drives with no help: xP 1.01, rim
+xP 1.10. Spec change: the test_cli possessions floor 20 -> 18 per team in ten minutes (one
+team-game hit 19: set inbounds and stalled drives make longer trips; ~91 per 48 minutes).
+Next lever if play still shows it: the finish over a set body in front (verticality).

@@ -22,6 +22,7 @@ from rogue_ball.sim.onball import (
     duel,
     duel_every,
     duel_odds,
+    give_ground,
     in_post,
 )
 from rogue_ball.sim.setup import five_out_vs_man
@@ -235,6 +236,20 @@ def test_stopped_farther_out_he_keeps_his_dribble_and_is_contained(pair):
     state, events = duel(state, random.Random(pickup_seed(state)))
     assert events == [] and state.ball == BallHeld("home-1")
     assert state.player("home-1").contained_until > state.tick
+
+
+def test_inside_pickup_range_a_defender_gives_ground_in_proportion_to_what_is_left(pair):
+    """Spec (user, 2026-12-16: contained drives inch to the rim): a defender with his feet in
+    the paint stops backing up, so a contained drive stalls short of the rim."""
+    assert give_ground(PICKUP_WITHIN + 5.0) == 1.0 and give_ground(PICKUP_WITHIN) == 1.0
+    assert give_ground(PICKUP_WITHIN / 2) == pytest.approx(0.5)
+    state = driving_into(pair, from_rim=PICKUP_WITHIN / 2)
+    low = sum(vars(duel_odds(state.player("away-1"), state.player("home-1"))).values())
+    seed = next(s for s in range(1000) if random.Random(s).random() > low * deep_pickup(10.0))
+    state, events = duel(state, random.Random(seed))
+    assert events == []
+    assert state.player("home-1").contain_pace == pytest.approx(
+        contain_pace(state.player("away-1")) / 2)
 
 
 def test_the_deeper_a_contained_drive_the_likelier_the_pickup(pair):
