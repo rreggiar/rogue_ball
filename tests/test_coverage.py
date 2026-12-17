@@ -123,3 +123,47 @@ def test_a_crossed_pair_switches_a_screen_under_drop():
     assert [(e.defender, e.other) for e in events if e.kind == "Switched"] == [("away-5", "away-1")]
     assert state.player("away-1").assignment == "home-1"
     assert state.player("away-5").assignment == "home-5"
+
+
+def _with_big(state, awareness):
+    """away-5, home-5's defender, with `awareness`."""
+    big = state.player("away-5")
+    big = replace(big, profile=replace(big.profile, awareness=awareness))
+    return replace(state, players=tuple(big if p.id == big.id else p for p in state.players))
+
+
+def _coming_screen(state, apart):
+    """home-5 coming to screen for home-1 (who has the ball), `apart` feet from him."""
+    ball = state.player("home-1").position
+    moved = replace(state.player("home-5"), position=Point(ball.x, ball.y + apart),
+                    screen_for="home-1", screen_set=False)
+    return replace(state, players=tuple(moved if p.id == moved.id else p for p in state.players))
+
+
+@pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE])
+def test_an_aware_big_reads_the_screen_coming_sooner(coverage):
+    """Ten feet out an average big still guards the screener; an aware one is already in
+    his coverage, an unaware one not even at seven feet."""
+    state = step(five_out_vs_man(), [SetCoverage(Team.AWAY, coverage)], random.Random(0)).state
+    def reads(awareness, apart):
+        st = _coming_screen(_with_big(state, awareness), apart)
+        return screen_coverage_target(st, st.player("home-5")) is not None
+
+    reads = {a: [reads(a, apart) for apart in (10.0, 7.0)] for a in (0.2, 0.5, 0.9)}
+    assert reads == {0.2: [False, False], 0.5: [False, True], 0.9: [True, True]}
+
+
+def test_drop_reads_the_roll_ahead_or_behind_by_awareness():
+    """A big dropping against a roll reads the roller where he is going (aware) or where he
+    was (unaware): the aware big sits nearer the rim, in front of the roll; the unaware
+    one farther out, where the roller has already run past."""
+    state = step(five_out_vs_man(), [], random.Random(0)).state
+    ball = state.player("home-1").position
+    rolling = replace(state.player("home-5"), position=Point(16.0, 25.0),
+                      velocity=Point(-15.0, 0.0), rolling=True, screen_for=None)
+    state = replace(state, players=tuple(rolling if p.id == rolling.id else p
+                                         for p in state.players))
+    depth = {a: screen_coverage_target(_with_big(state, a), rolling).distance_to(state.basket)
+             for a in (0.2, 0.5, 0.9)}
+    assert depth[0.9] < depth[0.5] < depth[0.2]
+    assert ball.distance_to(state.basket) > DROP_DEPTH

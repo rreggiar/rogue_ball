@@ -42,7 +42,7 @@ from rogue_ball.sim.defense import denied, no_deeper
 from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.onball import ball_defender
-from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.state import BallHeld, GameState, Helping, Player
 from rogue_ball.sim.swaps import saving
 from rogue_ball.sim.transition import driving_at_rim
@@ -52,8 +52,6 @@ HELP_LEAD = 0.25  # seconds the helper must be there before the driver, to be se
 LANE_HALF = 3.0  # feet either side of the driver's line to the rim that count as his path
 STEP = 1.0  # feet between the points of the driver's path tried as meet spots
 HELP_BUDGET = 1.5  # seconds: the most a help or rotation may cost (run + leaving his man)
-REACT_TIME = 0.3  # seconds an average defender takes to notice the drive (or the help)
-REACT_K = 2.0  # reaction: x0.55 (0.16 s) for the most aware, x1.8 (0.55 s) for the least
 ROTATE_GAP = 3.0  # feet goal side of the helper's man the rotator picks him up
 
 
@@ -130,11 +128,6 @@ def rotate_spot(state: GameState, man: Player) -> Point:
     """ROTATE_GAP goal side of `man`, on his line to the rim."""
     out = man.position.distance_to(state.basket)
     return no_deeper(man.position, state.basket, max(0.0, out - ROTATE_GAP))
-
-
-def reaction_ticks(defender: Player, hz: int) -> int:
-    """Ticks `defender` takes to notice: REACT_TIME, shorter the more aware he is."""
-    return round(REACT_TIME / tilt(defender.profile.awareness, REACT_K) * hz)
 
 
 def cost(state: GameState, defender: Player, spot: Point) -> float:

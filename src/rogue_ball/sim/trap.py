@@ -3,8 +3,8 @@
 A trap starts by a call, in man (zone traps are not modelled):
 
 - blitz (`Coverage.BLITZ`, man scheme, not in transition): once a screen for the handler comes within
-  COVERAGE_FROM (sim/defense.py), the screener's defender leaves the screener and traps.
-  He reads it early, as every coverage does, so he is the trapper from the start. It is
+  his read (`reads_screen`, sim/defense.py), the screener's defender leaves the screener
+  and traps: an aware big jumps it early, an unaware one late. It is
   a ball-screen coverage out on the floor: a handler inside BLITZ_FROM of the rim (a
   roller who caught it, a back screen at the rim) is played as usual.
 - double (`SetDouble`, a slot): when that man has the ball in the half court, settled
@@ -32,7 +32,7 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetDouble
-from rogue_ball.sim.defense import COVERAGE_FROM
+from rogue_ball.sim.defense import reads_screen
 from rogue_ball.sim.events import DoubleSet, Event, Rotated, Trapped
 from rogue_ball.sim.help import HELP_BUDGET, cost, noticed, rotate_spot, trade
 from rogue_ball.sim.possession import in_frontcourt
@@ -54,11 +54,9 @@ def blitz_trapper(state: GameState, holder: Player) -> Player | None:
     for screener in state.team(state.offense):
         if screener.screen_for != holder.id:
             continue
-        if not screener.screen_set and \
-                screener.position.distance_to(holder.position) > COVERAGE_FROM:
-            continue
         for d in state.team(defending):
-            if d.assignment == screener.id and d.held_until <= state.tick:
+            if d.assignment == screener.id and d.held_until <= state.tick \
+                    and reads_screen(d, screener, holder.position):
                 return d
     return None
 

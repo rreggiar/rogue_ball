@@ -13,7 +13,8 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
 from rogue_ball.sim.mismatch import crossed
-from rogue_ball.sim.profile import AVERAGE
+from rogue_ball.sim.profile import AVERAGE, tilt
+from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
     BallHeld,
@@ -41,7 +42,9 @@ DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
 DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
 # Screen coverage, for the defender of a screener whose screen is set. Placeholders.
 DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened for
-COVERAGE_FROM = 8.0  # feet: the coverage starts once the screener is this close to his man
+COVERAGE_FROM = 8.0  # feet: an average big reads the screen once it is this close to its man
+SCREEN_READ_K = 1.0  # the read: x0.6 (4.9 ft) to x1.6 (13 ft) of COVERAGE_FROM across awareness
+READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the reaction clock
 SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
 
 
@@ -105,33 +108,60 @@ def defender_pressure(state: GameState, defender: Player) -> float:
     return min(max(level, 0.0), 1.0)
 
 
-def drop_spot(state: GameState, screener: Player) -> Point:
+def read_point(state: GameState, defender: Player, player: Player) -> Point:
+    """Where `defender` reads `player`, by his reaction time against an average one
+    (sim/reaction.py): an aware big plays the two-man game where it is going, an unaware
+    one where it was. Exactly where it is for an average reader."""
+    lag = (reaction_ticks(defender, READ_HZ) - round(REACT_TIME * READ_HZ)) / READ_HZ
+    p, v = player.position, player.velocity
+    return Point(min(max(p.x - v.x * lag, 0.0), court.LENGTH),
+                 min(max(p.y - v.y * lag, 0.0), court.WIDTH))
+
+
+def reads_screen(defender: Player, screener: Player, screened: Point) -> bool:
+    """The screener's defender has read the screen: it is set, or coming within
+    COVERAGE_FROM of its man, farther for an aware big (he sees it coming and is already
+    in his coverage at the set), nearer for an unaware one (he is still guarding his man
+    when it hits)."""
+    reach = COVERAGE_FROM * tilt(defender.profile.awareness, SCREEN_READ_K)
+    return screener.screen_set or screener.position.distance_to(screened) <= reach
+
+
+def drop_spot(state: GameState, defender: Player, screener: Player) -> Point:
     """Drop: the big plays the two-man game from the paint. He sits on the ball's line to
     the rim, DROP_DEPTH off it, shallower only to stay goal side of the ball and of the
     roller (GUARD_DISTANCE in front of each): the ball comes to him, he gives up the
-    pull-up and the pop, never the rim."""
-    rim, ball = state.basket, ball_position(state)
+    pull-up and the pop, never the rim. Ball and roller are where he reads them."""
+    rim = state.basket
+    holder = state.player(state.ball.holder) if isinstance(state.ball, BallHeld) else None
+    ball = read_point(state, defender, holder) if holder is not None else ball_position(state)
+    roller = read_point(state, defender, screener)
     depth = min(DROP_DEPTH, rim.distance_to(ball) - GUARD_DISTANCE,
-                rim.distance_to(screener.position) - GUARD_DISTANCE)
+                rim.distance_to(roller) - GUARD_DISTANCE)
     from_rim = rim.distance_to(ball)
     return _toward(rim, ball, max(depth, 0.0) / from_rim) if from_rim > 0 else rim
 
 
 def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
     """Where the screener's defender stands while the screen is coming or set, or (drop)
-    while he rolls (None: guard him). He reads it early, so a drop is already sinking at
-    the set."""
+    while he rolls (None: guard him). He plays it once he reads it (`reads_screen`), and
+    from where he reads the ball and the screen (`read_point`): the call says where he
+    goes, his awareness how early and how true."""
+    defender = _on(state, screener.id)
+    if defender is None:
+        return None
     coverage = Coverage.SWITCH if switches(state, screener) \
         else state.calls.coverage(screener.team.opponent)
     if screener.rolling and coverage is Coverage.DROP:
-        return drop_spot(state, screener)
+        return drop_spot(state, defender, screener)
     if screener.screen_for is None:
         return None
-    screened = state.player(screener.screen_for).position
-    if not screener.screen_set and screener.position.distance_to(screened) > COVERAGE_FROM:
+    screened_man = state.player(screener.screen_for)
+    if not reads_screen(defender, screener, screened_man.position):
         return None
     if coverage is Coverage.DROP:
-        return drop_spot(state, screener)
+        return drop_spot(state, defender, screener)
+    screened = read_point(state, defender, screened_man)
     if coverage is Coverage.HEDGE:
         return goal_side(screened, state.basket, GUARD_DISTANCE)
     if coverage is Coverage.BLITZ:  # the trap steers him on the ball (sim/trap.py)
