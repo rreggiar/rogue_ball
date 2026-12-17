@@ -3,7 +3,13 @@ import random
 from dataclasses import replace
 
 from rogue_ball.court import Point
-from rogue_ball.sim.screens import BLINDSIDE_HOLD, SCREEN_HOLD, end_screen, hold_ticks
+from rogue_ball.sim.screens import (
+    BLINDSIDE_HOLD,
+    SCREEN_HOLD,
+    catch_on_screens,
+    end_screen,
+    hold_ticks,
+)
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.step import step
 
@@ -96,3 +102,22 @@ def test_end_screen_frees_the_screener():
     state = end_screen(state, "home-5")
     assert state.player("home-5").screen_for is None
     assert not state.player("home-5").screen_set
+
+
+def test_two_screens_side_by_side_catch_a_defender_once_each():
+    """Seed 56 cvc: two set screens half a foot apart traded a defender back and forth every
+    tick (one remembered screener at a time) and pinned him for seven seconds."""
+    state = five_out_vs_man()
+    d = state.player("away-1")
+    beyond = Point(d.position.x - 6.0, d.position.y)  # where he is trying to go
+    state = _with(state, "away-1", target=beyond)
+    for slot, dy in ((2, -0.25), (5, 0.25)):
+        state = _with(state, f"home-{slot}", position=Point(d.position.x - 2.0, d.position.y + dy),
+                      screen_for="home-1", screen_set=True)
+    caught = []
+    for tick in range(state.tick, state.tick + 60):
+        state, events = catch_on_screens(replace(state, tick=tick))
+        caught += [(e.tick, e.screener) for e in events if e.defender == "away-1"]
+    assert sorted(s for _, s in caught) == ["home-2", "home-5"]
+    first_hold_ends = caught[0][0] + hold_ticks(d, state.player(caught[0][1]))
+    assert caught[1][0] >= first_hold_ends

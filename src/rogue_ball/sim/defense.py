@@ -191,7 +191,7 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if d.assignment is None:
             continue
         man = state.player(d.assignment)
-        switched = d.screened_by is not None and d.screened_by == man.id  # took the screener
+        switched = man.id in d.screened_by  # took the screener
         coverage = None if switched else screen_coverage_target(state, man)
         if coverage is None and man.rolling:
             targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
@@ -244,10 +244,12 @@ def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
         if not s.screen_set or not switches(state, s):
             continue
         a, b = _on(state, s.id), _on(state, s.screen_for)
-        if s.id in (a.screened_by, b.screened_by):
+        if s.id in a.screened_by + b.screened_by:
             continue
-        swapped = {a.id: replace(a, assignment=b.assignment, man_seen=None, screened_by=s.id),
-                   b.id: replace(b, assignment=a.assignment, man_seen=None, screened_by=s.id)}
+        swapped = {a.id: replace(a, assignment=b.assignment, man_seen=None,
+                                 screened_by=a.screened_by + (s.id,)),
+                   b.id: replace(b, assignment=a.assignment, man_seen=None,
+                                 screened_by=b.screened_by + (s.id,))}
         state = replace(state, players=tuple(swapped.get(p.id, p) for p in state.players))
         events.append(Switched(state.tick, b.id, a.id))
     return state, events

@@ -49,7 +49,7 @@ def _offense(state: GameState, p: Player) -> str:
 
 def _defense(state: GameState, d: Player) -> str:
     if d.held_until > state.tick:
-        return "caught" if d.screened_by is not None else "beaten"
+        return "caught" if d.screened_by else "beaten"
     h = state.helping
     if h is not None and d.id == h.helper:
         return "help"

@@ -64,7 +64,7 @@ class Player:
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
-    screened_by: str | None = None  # defense: the screener who already caught him this screen
+    screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)
     contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while contained (sim/onball.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel

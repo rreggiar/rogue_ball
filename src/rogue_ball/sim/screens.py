@@ -7,8 +7,9 @@ who moves into a set screener (within CONTACT, his target beyond him) is held: h
 ticks if he saw the screener, BLINDSIDE_HOLD if he did not, for an average screener on a
 defender his own weight. A heavier screener holds longer (weight ratio), and the screener's
 screening against the defender's awareness (sim/profile.py) moves it either way. Then he
-is past it: a screener catches each defender once per screen. The screener's own defender
-is never held.
+is past it: a screener catches each defender once per screen, and a held defender meets
+no other screen until he moves again (two screens side by side used to trade him back
+and forth every tick and pin him for seconds). The screener's own defender is never held.
 """
 
 import math
@@ -93,11 +94,12 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
             continue
         for d in state.team(s.team.opponent):
             d = players[d.id]
-            if d.assignment == s.id or d.screened_by == s.id:
+            if d.assignment == s.id or s.id in d.screened_by or d.held_until > state.tick:
                 continue
             if _moving_into(d, s.position):
                 hold = hold_ticks(d, s)
-                players[d.id] = replace(d, held_until=state.tick + hold, screened_by=s.id,
+                players[d.id] = replace(d, held_until=state.tick + hold,
+                                        screened_by=d.screened_by + (s.id,),
                                         velocity=Point(0.0, 0.0))
                 events.append(Screened(state.tick, d.id, s.id, hold))
     return replace(state, players=tuple(players[p.id] for p in state.players)), events
@@ -109,7 +111,7 @@ def end_screen(state: GameState, screener_id: str) -> GameState:
     for p in state.players:
         if p.id == screener_id:
             p = replace(p, screen_for=None, screen_set=False)
-        elif p.screened_by == screener_id:
-            p = replace(p, screened_by=None)
+        elif screener_id in p.screened_by:
+            p = replace(p, screened_by=tuple(i for i in p.screened_by if i != screener_id))
         players.append(p)
     return replace(state, players=tuple(players))
