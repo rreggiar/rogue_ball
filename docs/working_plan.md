@@ -1825,3 +1825,20 @@ Open: the blitz is 0.1–0.2 pts/trip worse than baseline for medium and great b
 - Callouts: tag roll (the load's low man), split, nail.
 - Spec change: the scout test's floor was lowered from 11 to 9. Over seeds 3–34 it is 9–15
   a side with nail help (mean 11.7) against 10–14 without (11.9).
+
+### The X-out on the pass (user: "the help stays in the paint too long")
+
+- User log `drills_help2.jsonl` (new build): on the skip to the corner, the low man sat
+  in the paint about 1 s before closing out (contest 21–31). The splitter, 8.6 ft from the
+  catch, ran back to his own man on the wing.
+- Cause: the pass-out scramble priced matchups with `matchup_cost`, and the mismatch cost
+  outweighed the race, so a guard never took a forward. It also minimized total run, which
+  left the catch on the wing to the hedging big about 18 ft away.
+- Fix: the scramble is a race. The man nearest the receiver takes the catch; the others
+  take the remaining men by the least summed run time. Size is traded back later in the
+  half court by swaps.
+- Bot, high PnR, 300 trips per drill (before → after):
+  - kick-three contest: hedge 8.7/7.4/7.4 → 5.5/5.5/5.6; blitz 7.1/6.8/6.5 → 4.9/5.4/4.4;
+  - open share: hedge about 0.19 → 0.09–0.12;
+  - pts: hedge 1.35/1.23/1.08 → 1.29/1.22/1.06; blitz 1.36/1.24/1.11 → 1.38/1.20/1.12;
+  - blitz roller share 0.34 → 0.40 (the roll is the counter now).

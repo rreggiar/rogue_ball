@@ -17,9 +17,12 @@ because the strong side is one pass from the ball.
   is still coming or set, or the screener rolls while the hedger is not yet back on his
   spot on the roll (within BACK of `tag_spot`), or while the blitz's trap is on.
 - When the handler passes, the big, the low man and the splitter take whichever of the
-  roller, the low man's man and the splitter's man costs them least between them
-  (`scramble`, by transition's `matchup_cost`): typically the splitter closes out the
-  catch, the low man keeps the roller and the big takes the man left. A shot, or the
+  roller, the low man's man and the splitter's man they reach soonest (`scramble`: the
+  X-out is a race; the nearest man takes the catch, whatever his size, and the others the
+  men left, least run between them):
+  typically the splitter closes out the catch, the low man keeps the roller and the big
+  takes the man left. A mismatch it leaves is traded back later in the half court, like
+  any other (sim/swaps.py). A shot, or the
   roll covered, sends each back to his own man.
 
 So the call sets that the roll is covered from the weak side; the defenders' awareness
@@ -41,7 +44,6 @@ from rogue_ball.sim.state import (
     Player,
     Scheme,
 )
-from rogue_ball.sim.transition import matchup_cost
 
 BACK = 2.0  # feet: a hedger this near his spot on the roll (`tag_spot`) has it back
 
@@ -115,15 +117,24 @@ def start(state: GameState) -> Loading | None:
     return Loading(holder.id, screener.id, low.id, split.id if split else None)
 
 
-def scramble(state: GameState, ids: list[str]) -> tuple[GameState, list[Event]]:
-    """The defenders `ids` take whichever of their men costs them least between them
-    (`matchup_cost`); each who changes man rotates to his new one."""
+def run_time(d: Player, man: Player) -> float:
+    """Seconds for `d` to run to where `man` stands."""
+    return d.position.distance_to(man.position) / d.max_speed
+
+
+def scramble(state: GameState, ids: list[str],
+             catch: str | None = None) -> tuple[GameState, list[Event]]:
+    """The defenders `ids` take their men by the race: the one nearest `catch` (the
+    pass's receiver, if he is one of their men) takes him, and the rest the men left by
+    the least summed `run_time`. Size is sorted out later, by swaps. Each who changes man
+    rotates to his new one."""
     ds = [state.player(i) for i in ids]
     if any(d.assignment is None for d in ds):
         return state, []
     men = [state.player(d.assignment) for d in ds]
     best = min(permutations(men),
-               key=lambda order: sum(matchup_cost(state, d, m) for d, m in zip(ds, order)))
+               key=lambda order: (sum(run_time(d, m) for d, m in zip(ds, order) if m.id == catch),
+                                  sum(run_time(d, m) for d, m in zip(ds, order))))
     moved = {d.id: replace(d, assignment=m.id, man_seen=None)
              for d, m in zip(ds, best) if m.id != d.assignment}
     state = replace(state, players=tuple(moved.get(p.id, p) for p in state.players))
@@ -149,7 +160,7 @@ def load_the_roll(state: GameState) -> tuple[GameState, list[Event]]:
         if isinstance(state.ball, BallInFlight) and state.ball.passer == loading.holder:
             ids = [i for i in (_on(state, loading.screener), state.player(loading.low),
                                loading.splitter and state.player(loading.splitter)) if i]
-            state, events = scramble(state, [d.id for d in ids])
+            state, events = scramble(state, [d.id for d in ids], state.ball.receiver)
         loading = None
     if loading is None:
         loading = start(state)

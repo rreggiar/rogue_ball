@@ -128,6 +128,42 @@ def test_scramble_keeps_the_cheapest_matchups():
     assert len(events) == 2
 
 
+def test_the_nearest_man_takes_the_catch_whatever_his_size():
+    """The X-out is a race: a small splitter beside the skip's catch takes it from a big
+    low man far away."""
+    state = screen_for_the_ball()
+    a2, a3 = state.player("away-2"), state.player("away-3")
+    m2, m3 = state.player(a2.assignment), state.player(a3.assignment)
+    state = _place(state, away_2=Point(m3.position.x + 3, m3.position.y),
+                   away_3=Point(m3.position.x + 20, m3.position.y))
+    tall = replace(a3.body, height_in=a2.body.height_in + 10)
+    state = replace(state, players=tuple(replace(p, body=tall) if p.id == "away-3" else p
+                                         for p in state.players))
+    state, _ = scramble(state, ["away-2", "away-3"])
+    assert state.player("away-2").assignment == m3.id
+    assert state.player("away-3").assignment == m2.id
+
+
+def test_the_catch_goes_to_the_man_nearest_it_first():
+    """Least total run would send the near man to the far man and leave the catch to a
+    man twice as far; the catch comes first."""
+    state = screen_for_the_ball()
+    m2, m3 = state.player("away-2").assignment, state.player("away-3").assignment
+    state = replace(state, players=tuple(
+        replace(p, max_speed=18.0) if p.id in ("away-2", "away-3") else p
+        for p in state.players))
+    spots = {m3: Point(20, 40), m2: Point(20, 26),
+             "away-2": Point(20, 36),  # 4 ft from m3, 10 from m2
+             "away-3": Point(20, 48)}  # 8 ft from m3, 22 from m2
+    state = replace(state, players=tuple(replace(p, position=spots.get(p.id, p.position))
+                                         for p in state.players))
+    by_sum, _ = scramble(state, ["away-2", "away-3"])
+    assert by_sum.player("away-3").assignment == m3  # 18 ft of run against 26
+    by_catch, _ = scramble(state, ["away-2", "away-3"], catch=m3)
+    assert by_catch.player("away-2").assignment == m3
+    assert by_catch.player("away-3").assignment == m2
+
+
 def test_the_load_ends_when_another_man_has_the_ball():
     state, _ = load_the_roll(screen_for_the_ball())
     state, _ = load_the_roll(replace(state, ball=BallHeld("home-2")))
