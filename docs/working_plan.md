@@ -1737,3 +1737,19 @@ User: feel how each pick-and-roll coverage plays with bigs of different quality.
 - The computer's coach is `DrillCoach`: man, normal pressure, normal help, no double or deny and the drill's coverage, put back if ever off; it reads nothing. Its on-ball and off-ball play is the normal computer's. `defense.switches` still switches crossed matchups under drop and hedge.
 - The user's own calls (alignment, pace, glass, handlers, inbounder) carry from drill to drill; his men start at his alignment's spots.
 - The log gets `DrillStarted` (drill, coverage, big, z) and `DrillEnded` (running tally: runs, points, open / contested shots, open = contest ≥ 8 ft as in the harness) records.
+
+#### Screen coverages read through the big's awareness (feature/coverage-reads)
+User request: drop, hedge and blitz should all depend on the big. Before this, every big read every screen perfectly: the coverage started when the screener came within COVERAGE_FROM (8 ft) of his man, and the spot was computed from true positions every tick.
+- `defense.reads_screen`: the screener's defender reads a coming screen once it is within COVERAGE_FROM × tilt(awareness, SCREEN_READ_K = 1.0), from about 5 ft (unaware) to 13 ft (aware). A set screen is always read. Drop, hedge and switch use it, and so does the blitz trap (`trap.blitz_trapper`).
+- `defense.read_point`: he plays the coverage from where he reads the ball and the screen, his reaction time (`sim/reaction.py`, moved out of help.py so defense can share it) against an average defender's. An aware big reads ahead of the play and an unaware one behind it; an average big reads it exactly, so all-average tests are unchanged.
+- His speed, acceleration and length still set whether he gets there, as before.
+
+Measured (PnR harness, 48 seeds a set; computer vs computer, 96 or 192 games):
+- Harness drop xP: five out sampled 1.29 → 1.25, others within ±0.02.
+- Computer vs computer pts/trip: 1.182 → 1.251 (seeds 0–95), 1.216 → 1.251 (seeds 96–191), 1.234 → 1.214 (seeds 192–383, both versions run the same day). The three sets disagree in sign: neutral within the noise.
+
+#### Two side-by-side screens pinned a defender (cherry-picked from bug/lane-read-screens)
+The lane-read subagent found that the drop from 17.4 to 11.8 half-court Screened a game after the lane-clip patch was an outlier artifact. In a few games (seed 56: 445 Screened), two set screens half a foot apart traded one defender every tick (`screened_by` remembered one screener) and froze him for about 7 s.
+Fix: `Player.screened_by` is a tuple of every screener who caught him, and a held defender meets no other screen until he moves.
+Measured: half-court Screened is about 10 a game, worst game 26, against 445–556 before. cvc unchanged (1.191 → 1.195, 1.226 → 1.230).
+Not taken: the lane clip (b176f12). It changes `test_cli`'s per-game possessions floor (seed 5: 19 against ≥ 20); that spec question is still open. The Spain play can still stall at step 2.
