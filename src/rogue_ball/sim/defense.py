@@ -41,7 +41,7 @@ TIGHTEST, LOOSEST = 1.5, 4.5  # guard distance at pressure 1 and 0
 DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
 DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
 # Screen coverage, for the defender of a screener whose screen is set. Placeholders.
-DROP_DEPTH = 12.0  # drop: feet from the rim, on the line to the player screened for
+DROP_DEPTH = 10.0  # drop: feet from the rim, on the line to the player screened for
 COVERAGE_FROM = 8.0  # feet: an average big reads the screen once it is this close to its man
 SCREEN_READ_K = 1.0  # the read: x0.6 (4.9 ft) to x1.6 (13 ft) of COVERAGE_FROM across awareness
 READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the reaction clock
@@ -166,18 +166,19 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
         return None
     if coverage is Coverage.DROP:
         return drop_spot(state, defender, screener)
-    screened = read_point(state, defender, screened_man)
-    if coverage is Coverage.HEDGE:
-        return goal_side(screened, state.basket, GUARD_DISTANCE)
     if coverage is Coverage.BLITZ:  # the trap steers him on the ball (sim/trap.py)
         return None
-    # switch: beside the screener where the ball will come off (its route runs over the
-    # screener's spot), so when the assignments swap at the set (switch_on_screens) he is
-    # already in front of the ball, not walled off behind the screener's body
+    # hedge and switch: beside the screener where the ball will come off (its route runs
+    # over the screener's spot). A hedge shows there, in the handler's path and not on top
+    # of his guard; a switch is there already in front of the ball when the assignments
+    # swap at the set (switch_on_screens), not walled off behind the screener's body.
+    screened = read_point(state, defender, screened_man)
     apart = screener.position.distance_to(screened)
     if apart == 0.0:
         return None
     exit_side = _toward(screener.position, screened, -SWITCH_SHOW / apart)
+    if coverage is Coverage.HEDGE:
+        return exit_side
     return goal_side(exit_side, state.basket, TIGHTEST)
 
 
@@ -207,8 +208,8 @@ def guard_back(state: GameState) -> bool:
 def tag_roll(state: GameState, defenders: tuple[Player, ...],
              targets: dict[str, Point]) -> dict[str, Point]:
     """While the hedge is still out on the ball, the low man (the defender deepest toward
-    the rim, the hedger and the ball's own defender aside) leaves his man to meet the
-    roller where he reads him, until the hedger recovers to him."""
+    the rim, the hedger and the ball's own defender aside) leaves his man to tag the
+    roller (`tag_spot`), until the hedger recovers to him."""
     if not isinstance(state.ball, BallHeld) or guard_back(state):
         return targets
     hedger = next((d for d in state.team(state.offense.opponent) if d.assignment is not None
@@ -221,7 +222,18 @@ def tag_roll(state: GameState, defenders: tuple[Player, ...],
     low = min(others, key=lambda d: d.position.distance_to(state.basket), default=None)
     if low is None:
         return targets
-    return targets | {low.id: contain_roll(low, read_point(state, low, roller), state.basket)}
+    return targets | {low.id: tag_spot(state, low, roller)}
+
+
+def tag_spot(state: GameState, defender: Player, roller: Player) -> Point:
+    """Where a defender tagging a roller meets him: on his line to the rim, GUARD_DISTANCE
+    in front of him where `defender` reads him, but no farther out than DROP_DEPTH. He
+    waits in the paint for the roll, like a drop big, instead of running out to it."""
+    rim = state.basket
+    seen = read_point(state, defender, roller)
+    from_rim = rim.distance_to(seen)
+    depth = min(DROP_DEPTH, from_rim - GUARD_DISTANCE)
+    return _toward(rim, seen, max(depth, 0.0) / from_rim) if from_rim > 0 else rim
 
 
 def contain_roll(defender: Player, roller: Point, rim: Point) -> Point:

@@ -8,6 +8,7 @@ import pytest
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach
 from rogue_ball.sim.commands import SetDouble
+from rogue_ball.sim.defense import DROP_DEPTH, tag_spot
 from rogue_ball.sim.onball import (
     TRAP_PICKUP,
     TRAP_SPLIT,
@@ -93,7 +94,9 @@ def test_once_the_trap_is_on_another_tags_the_trappers_man():
     (tag,) = [e for e in events if e.kind == "Rotated"]
     assert tag.man == "home-5" and state.trapping.rotator == tag.defender
     tagger = state.player(tag.defender)
-    assert tagger.target.distance_to(state.player("home-5").position) < 4.0
+    # he waits for the roll in the paint, on the roller's line, like a drop big
+    assert tagger.target == tag_spot(state, tagger, state.player("home-5"))
+    assert tagger.target.distance_to(state.basket) <= DROP_DEPTH + 1e-9
 
 
 def test_the_trap_ends_when_the_ball_leaves():

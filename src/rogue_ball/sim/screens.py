@@ -12,6 +12,7 @@ no other screen until he moves again (two screens side by side used to trade him
 and forth every tick and pin him for seconds). The screener's own defender is never held.
 Under a hedge or a blitz the screener's defender is up at the level calling it
 (`defense.showing`): the ball's defender is warned, and fights over it as if he saw it.
+Once a blitz trap is on (sim/trap.py), the screen is jumped: the guard is not caught by it.
 """
 
 import math
@@ -71,6 +72,15 @@ def warned(state: GameState, defender: Player, screener: Player) -> bool:
         b.assignment == screener.id and showing(state, b) for b in state.team(defender.team))
 
 
+def jumped(state: GameState, defender: Player, screener: Player) -> bool:
+    """A blitz has jumped the screen: the screener's defender is trapping the man it is
+    for, with `defender`, that man's guard, so he is on the ball, not going round it."""
+    t = state.trapping
+    return (t is not None and not t.double and t.holder == screener.screen_for
+            and defender.assignment == t.holder and t.trapper is not None
+            and state.player(t.trapper).assignment == screener.id)
+
+
 def _moving_into(d: Player, at: Point) -> bool:
     """Within CONTACT of `at` and trying to go through it: his target lies beyond it.
     (Intent, not velocity: body contact has already stopped him running into it.)"""
@@ -105,7 +115,8 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
             continue
         for d in state.team(s.team.opponent):
             d = players[d.id]
-            if d.assignment == s.id or s.id in d.screened_by or d.held_until > state.tick:
+            if d.assignment == s.id or s.id in d.screened_by or d.held_until > state.tick \
+                    or jumped(state, d, s):
                 continue
             if _moving_into(d, s.position):
                 hold = hold_ticks(d, s, warned(state, d, s))

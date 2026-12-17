@@ -32,7 +32,7 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetDouble
-from rogue_ball.sim.defense import reads_screen
+from rogue_ball.sim.defense import reads_screen, tag_spot
 from rogue_ball.sim.events import DoubleSet, Event, Rotated, Trapped
 from rogue_ball.sim.help import HELP_BUDGET, cost, noticed, rotate_spot, trade
 from rogue_ball.sim.possession import in_frontcourt
@@ -128,7 +128,9 @@ def steer(state: GameState, t: Trapping) -> GameState:
     side = trapper.position if t.double else state.player(trapper.assignment).position
     targets = {trapper.id: crowd_spot(holder, side)}
     if t.rotator is not None and trapper.assignment is not None:
-        targets[t.rotator] = rotate_spot(state, state.player(trapper.assignment))
+        man = state.player(trapper.assignment)
+        targets[t.rotator] = rotate_spot(state, man) if t.double \
+            else tag_spot(state, state.player(t.rotator), man)  # a blitz leaves the roller
     return replace(state, players=tuple(replace(p, target=targets[p.id]) if p.id in targets
                                         else p for p in state.players))
 

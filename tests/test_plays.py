@@ -16,7 +16,7 @@ def test_shipped_plays_load():
     (screen,) = high.steps[0].actions
     assert (screen.do, screen.role, screen.screen_for, screen.side) == ("screen", 5, 1, "right")
     spain = book["spain pick and roll"]
-    assert spain.steps[1].actions[1].side == "behind"
+    assert spain.steps[2].actions[1].side == "behind"  # back screen as the roll starts
     assert spain.steps[3].actions[0].to == (24.0, 0.0)
 
 
