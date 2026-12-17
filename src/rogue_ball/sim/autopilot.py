@@ -9,7 +9,8 @@ going on), or holding (`rest_value`, falling as the shot clock runs). A handler 
 and drive; anyone else plays off the catch: he shoots, drives only a closeout, or moves it
 on, back to a handler at no cost. He picks by softmax, sharper the more aware he is, and
 leaves out any lane a defender would read unless he misreads (`MISREAD_CHANCE`). Picked up
-or trapped, he decides fast: shoot a look at least as good as the best safe pass, else pass.
+or trapped, he decides fast and must move it: the same read, shoot or pass, no holding or
+driving.
 Off the cadence, a backcourt holder in transition throws the outlet as soon as the
 primary handler is within `OUTLET_READY` of the outlet spot and nobody would read the
 pass; until then he holds for it, and throws ahead only for a look. With numbers in
@@ -148,20 +149,14 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     held = state.tick - (since or 0)
     if not moment and (state.tick % NUMBERS_EVERY if pressed else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
-    if not pressed:
-        options = holder_options(state, holder, rng, surveying=moment)
-        choice = choose(options, holder.profile.awareness, rng)
-        return [] if choice is None else [choice]
-    teammates = [p.id for p in state.team(team) if p.id != holder.id]
-    safe = [t for t in teammates if lane_risk(state, holder.id, t, TICK_HZ) is None] or teammates
-    looks = [shot_value(state, t, squared=True) for t in safe]
-    weights = [v ** PASS_K for v in looks]
-    # deciding this often, he shoots only if his look beats the best safe pass
-    if in_frontcourt(state, holder) and shot_value(state, holder.id) >= max(looks):
-        return [Shoot(holder.id)]
-    if rng.random() < MISREAD_CHANCE:
-        return [Pass(holder.id, rng.choice(teammates))]
-    return [Pass(holder.id, rng.choices(safe, weights=weights)[0])]
+    options = holder_options(state, holder, rng, surveying=moment and not pressed)
+    if pressed:  # he has to move it: shoot or pass, read as any other time
+        options = {o: v for o, v in options.items() if isinstance(o, Shoot | Pass)}
+        if not options:  # every lane read: he throws it somewhere
+            mates = [p.id for p in state.team(team) if p.id != holder.id]
+            return [Pass(holder.id, rng.choice(mates))]
+    choice = choose(options, holder.profile.awareness, rng)
+    return [] if choice is None else [choice]
 
 
 def off_ball(state: GameState, team: Team) -> list[Command]:
