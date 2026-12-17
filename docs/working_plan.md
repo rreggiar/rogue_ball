@@ -1920,7 +1920,7 @@ User: "picture perfect x out should require good defensive players and good coac
     (contest ≥ 8) 0.023 vs 0.028 a trip (−18%).
   - A first version without the shooter factor cost 1.35 vs 1.28 at 500 seeds, from
     kicks to the corners it left.
-- Bot, 300 trips per drill (`drills/lowman_both.txt`):
+- Bot, 300 trips per drill (`drills/lowman_both.txt`, run before the shooter factor):
   - **High PnR:** drop 1.39/1.36/1.25; hedge 1.23/1.26/1.12; blitz 1.32/1.16/1.09;
     switch 1.20/1.25/1.17.
   - **Spain:** switch 0.97/1.14/1.11; drop 1.24/1.09/1.04.
