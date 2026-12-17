@@ -1842,3 +1842,23 @@ Open: the blitz is 0.1–0.2 pts/trip worse than baseline for medium and great b
   - open share: hedge about 0.19 → 0.09–0.12;
   - pts: hedge 1.35/1.23/1.08 → 1.29/1.22/1.06; blitz 1.36/1.24/1.11 → 1.38/1.20/1.12;
   - blitz roller share 0.34 → 0.40 (the roll is the counter now).
+
+### The general tag (sim/load.py)
+
+- In any man coverage in the half court (not under stay-home help), an off-ball man within
+  LOOSE_FROM 15 ft of the rim is loose when:
+  - he is rolling, or cutting at the rim at CUT_SPEED 5 ft/s or more;
+  - and no defender is goal side of him within COVER_REACH 6 ft.
+- When that happens, the weak-side low man tags him after his reaction time, and the next
+  weak-side man splits. The tag lasts while he is loose; a pass is X-outed (catch first).
+  Event: `Tagged`.
+- Tags per 150 trips (high PnR): drop 147–297 (mostly the roller); hedge/blitz 130–250 on top
+  of the screen loads; switch 150–175; zone 0.
+- Bot, 300 trips per drill, pts (`drills/tag_both.txt` in the session scratchpad):
+  - **High PnR:** drop 1.28/1.21/1.22; hedge 1.30/1.22/1.02; blitz 1.38/1.16/1.09;
+    switch 1.35/1.28/1.14. All within about ±0.1 of before; the drop roller share
+    went 0.43 → 0.41.
+  - **Spain:** switch 1.14/1.06/0.97 (was 0.87/1.03/1.03), the tag's cost in the weak
+    corner; drop 1.29/1.12/1.06; hedge 1.26/1.09/1.23; blitz 1.22/1.03/1.15.
+- Standard error is about 0.07 pts at n = 300: the tag reshuffles shots more than it
+  changes the totals.

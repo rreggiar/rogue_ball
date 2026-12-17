@@ -25,6 +25,14 @@ because the strong side is one pass from the ball.
   any other (sim/swaps.py). A shot, or the
   roll covered, sends each back to his own man.
 
+The tag. In any man coverage, in the half court, the same low man and splitter cover a
+man loose to the rim: an off-ball man within LOOSE_FROM of it, rolling or cutting at it
+(CUT_SPEED), with no defender goal side within COVER_REACH of him (a beaten drop big, a
+ball-watcher on a back cut, a slip). The low man goes after his own reaction time
+(sim/reaction.py), so an aware one tags early. The tag lasts while the same handler has
+the ball and the runner is still loose; a pass is X-outed like the load's. Stay home
+calls it off: nobody leaves a shooter.
+
 So the call sets that the roll is covered from the weak side; the defenders' awareness
 and feet set how early and how well.
 """
@@ -33,19 +41,24 @@ from dataclasses import replace
 from itertools import permutations
 
 from rogue_ball.court import Point
-from rogue_ball.sim.defense import low_man, reads_screen, tag_spot, weak_side
-from rogue_ball.sim.events import Event, Loaded, Rotated
+from rogue_ball.sim.defense import READ_HZ, low_man, reads_screen, tag_spot, weak_side
+from rogue_ball.sim.events import Event, Loaded, Rotated, Tagged
+from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.state import (
     BallHeld,
     BallInFlight,
     Coverage,
     GameState,
+    Help,
     Loading,
     Player,
     Scheme,
 )
 
 BACK = 2.0  # feet: a hedger this near his spot on the roll (`tag_spot`) has it back
+LOOSE_FROM = 15.0  # feet from the rim: a man loose this near it needs a tag
+CUT_SPEED = 5.0  # feet a second toward the rim: he is cutting at it
+COVER_REACH = 6.0  # feet: a defender goal side and this near a runner has him
 
 
 def _on(state: GameState, man_id: str) -> Player | None:
@@ -70,8 +83,43 @@ def ball_screener(state: GameState) -> Player | None:
                  if p.screen_for == holder or p.rolling), None)
 
 
+def _tagging(state: GameState) -> bool:
+    """The defense tags loose men: man, half court, and not staying home."""
+    defending = state.offense.opponent
+    return (not state.transition and state.calls[defending] is Scheme.MAN
+            and state.calls.help(defending) is not Help.STAY_HOME
+            and isinstance(state.ball, BallHeld))
+
+
+def loose(state: GameState, runner: Player) -> bool:
+    """`runner`, off the ball, is near the rim and going at it with nobody goal side of
+    him: his own defender is behind him, or farther than COVER_REACH."""
+    rim = state.basket
+    from_rim = runner.position.distance_to(rim)
+    if from_rim > LOOSE_FROM:
+        return False
+    to_rim = (rim.x - runner.position.x, rim.y - runner.position.y)
+    closing = (runner.velocity.x * to_rim[0] + runner.velocity.y * to_rim[1]) / max(from_rim, 1e-9)
+    if not runner.rolling and closing < CUT_SPEED:
+        return False
+    d = _on(state, runner.id)
+    return d is None or not (d.position.distance_to(rim) < from_rim
+                             and d.position.distance_to(runner.position) <= COVER_REACH)
+
+
+def loose_runner(state: GameState) -> Player | None:
+    """The off-ball man loose to the rim nearest it, if any."""
+    holder = state.ball.holder
+    runners = [p for p in state.team(state.offense) if p.id != holder and loose(state, p)]
+    return min(runners, key=lambda p: (p.position.distance_to(state.basket), p.id),
+               default=None)
+
+
 def holds(state: GameState, loading: Loading) -> bool:
     """The roll still needs the low man (see the module docstring)."""
+    if loading.tag:
+        return (_tagging(state) and state.ball.holder == loading.holder
+                and loose(state, state.player(loading.screener)))
     coverage = _coverage(state)
     if coverage is None or not isinstance(state.ball, BallHeld) \
             or state.ball.holder != loading.holder:
@@ -102,17 +150,30 @@ def split_spot(state: GameState, d: Player, other: str) -> Point:
     return Point((a.x + b.x) / 2, (a.y + b.y) / 2)
 
 
-def start(state: GameState) -> Loading | None:
-    """A new load, once the low man reads the screen coming for the handler."""
-    if _coverage(state) is None or not isinstance(state.ball, BallHeld):
+def tag(state: GameState) -> Loading | None:
+    """A new tag on the man loose to the rim, if there is one and a low man to send."""
+    if not _tagging(state):
         return None
+    runner = loose_runner(state)
+    low = None if runner is None else low_man(state, runner)
+    if low is None:
+        return None
+    split = splitter(state, runner, low)
+    return Loading(state.ball.holder, runner.id, low.id, split.id if split else None,
+                   tag=True, since=state.tick)
+
+
+def start(state: GameState) -> Loading | None:
+    """A new load, once the low man reads the screen coming for the handler, or a tag."""
+    if _coverage(state) is None or not isinstance(state.ball, BallHeld):
+        return tag(state)
     screener = ball_screener(state)
     if screener is None or screener.rolling or _on(state, screener.id) is None:
-        return None
+        return tag(state)
     holder = state.player(state.ball.holder)
     low = low_man(state, screener)
     if low is None or not reads_screen(low, screener, holder.position):
-        return None
+        return tag(state)
     split = splitter(state, screener, low)
     return Loading(holder.id, screener.id, low.id, split.id if split else None)
 
@@ -143,6 +204,8 @@ def scramble(state: GameState, ids: list[str],
 
 def steer(state: GameState, loading: Loading) -> GameState:
     low, screener = state.player(loading.low), state.player(loading.screener)
+    if loading.tag and state.tick < loading.since + reaction_ticks(low, READ_HZ):
+        return state  # he has not seen it yet
     targets = {low.id: tag_spot(state, low, screener)}
     if loading.splitter is not None and low.assignment is not None:
         split = state.player(loading.splitter)
@@ -166,6 +229,7 @@ def load_the_roll(state: GameState) -> tuple[GameState, list[Event]]:
         loading = start(state)
         if loading is None:
             return state, events
-        events.append(Loaded(state.tick, loading.low, loading.screener))
+        events.append(Tagged(state.tick, loading.low, loading.screener) if loading.tag
+                      else Loaded(state.tick, loading.low, loading.screener))
     state = replace(state, loading=loading)
     return steer(state, loading), events

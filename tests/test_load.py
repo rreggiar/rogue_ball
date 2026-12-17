@@ -3,10 +3,11 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.defense import low_man, tag_spot
+from rogue_ball.sim.defense import READ_HZ, low_man, tag_spot
 from rogue_ball.sim.load import load_the_roll, scramble, split_spot
+from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallInFlight, Coverage, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, Coverage, Help, Team
 
 BALL = Point(30.0, 25.0)  # home attacks the rim at x = 5.25
 
@@ -168,3 +169,66 @@ def test_the_load_ends_when_another_man_has_the_ball():
     state, _ = load_the_roll(screen_for_the_ball())
     state, _ = load_the_roll(replace(state, ball=BallHeld("home-2")))
     assert state.loading is None
+
+
+def loose_roll(coverage=Coverage.DROP, beaten=True):
+    """Drop: the 5 rolls at the rim from the top. Beaten, his big trails him; else the big
+    is goal side, in his path."""
+    state = two_weak(coverage)
+    big = Point(17.0, 28.0) if beaten else Point(9.0, 26.5)
+    state = _place(state, home_5=Point(13.0, 27.0), away_5=big)
+    return replace(state, players=tuple(
+        replace(p, screen_for=None, screen_set=False, rolling=True,
+                velocity=Point(-15.0, -1.0)) if p.id == "home-5" else p
+        for p in state.players))
+
+
+def _tick(state, n=1):
+    events = []
+    for _ in range(n):
+        state, more = load_the_roll(replace(state, tick=state.tick + 1))
+        events += more
+    return state, events
+
+
+def test_a_roller_past_his_big_is_tagged_from_the_weak_side_in_any_coverage():
+    state, events = load_the_roll(loose_roll())
+    assert [e.kind for e in events] == ["Tagged"]
+    assert state.loading.tag and state.loading.screener == "home-5"
+    assert state.loading.low == "away-4" and state.loading.splitter == "away-3"
+
+
+def test_no_tag_while_his_big_is_goal_side():
+    state, events = load_the_roll(loose_roll(beaten=False))
+    assert state.loading is None and events == []
+
+
+def test_the_tag_waits_for_the_low_mans_reaction():
+    state, _ = load_the_roll(loose_roll())
+    low = state.player(state.loading.low)
+    spot = tag_spot(state, low, state.player("home-5"))
+    assert low.target != spot  # not yet seen
+    wait = reaction_ticks(low, READ_HZ)
+    later, _ = _tick(state, wait)
+    assert later.player(low.id).target == tag_spot(later, later.player(low.id),
+                                                   later.player("home-5"))
+
+
+def test_staying_home_calls_off_the_tag():
+    state = loose_roll()
+    state = replace(state, calls=state.calls.set_help(Team.AWAY, Help.STAY_HOME))
+    assert load_the_roll(state)[0].loading is None
+
+
+def test_the_tag_ends_once_his_big_is_back_goal_side():
+    state, _ = load_the_roll(loose_roll())
+    back = _place(state, away_5=Point(9.0, 26.5))
+    assert _tick(back)[0].loading is None
+
+
+def test_a_back_cutter_with_a_trailing_defender_is_tagged():
+    state = _place(five_out_vs_man(), home_2=Point(10.0, 33.0), away_2=Point(16.0, 38.0))
+    state = replace(state, players=tuple(replace(p, velocity=Point(-12.0, -6.0))
+                                         if p.id == "home-2" else p for p in state.players))
+    state, events = load_the_roll(state)
+    assert [e.kind for e in events] == ["Tagged"] and state.loading.screener == "home-2"

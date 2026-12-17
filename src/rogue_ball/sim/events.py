@@ -161,6 +161,12 @@ class Loaded(Event):
 
 
 @dataclass(frozen=True)
+class Tagged(Event):
+    defender: str  # the low man, left his man to tag a man loose to the rim
+    runner: str
+
+
+@dataclass(frozen=True)
 class Scrambled(Event):
     defender: str  # the helper and the rotator keep each other's men
     other: str

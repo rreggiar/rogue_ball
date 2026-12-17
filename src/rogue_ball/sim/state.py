@@ -413,14 +413,16 @@ class Trapping:
 
 @dataclass(frozen=True)
 class Loading:
-    """The roll covered behind a hedge or a blitz (sim/load.py): `low` left his man for the
-    roll lane of `screener`, who screens for `holder`; `splitter` guards his own man and
-    the low man's."""
+    """The roll covered from the weak side (sim/load.py): `low` left his man for the lane
+    of `screener` (who screens for `holder` behind a hedge or a blitz, or with `tag` is any
+    man loose to the rim); `splitter` guards his own man and the low man's."""
 
     holder: str
     screener: str
     low: str
     splitter: str | None = None
+    tag: bool = False  # a tag on a man loose to the rim (any man coverage), not a coverage load
+    since: int = 0  # tick the tag began: the low man goes after his reaction time
 
 
 @dataclass(frozen=True)
