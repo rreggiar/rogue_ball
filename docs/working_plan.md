@@ -1706,3 +1706,25 @@ Spec changes:
 - The burned-coverage tests state their good looks relative to GOOD_LOOK.
 - `test_the_scout_files_every_defensive_trip_with_its_damage`: 4 → 16 games. Damage is now named in about one trip in eight; the roller shows up in about a third of games, a three hardly ever.
 - `test_cli::test_game_mixes_defensive_schemes`: seeds (2, 3) → (6, 8). The zone now shows up in 17 of 32 ten-minute games (down from 26): most zone calls had been answers to "damage" that was an average trip.
+
+#### Drop follows its principles: the big stays down through the roll (feature/drop-coverage)
+User log play.jsonl, 7 high-PnR trips: the computer's drop big was guarding the roller at the level. The drop spot only applied until the screener rolled. After that, `contain_roll` put him 3 ft in front of the roller wherever the roller was: 28 ft out on a screen set at 31 ft, leaving a layup with nobody behind. The drop spot also followed the man screened for, not the ball. (The other open looks on those trips came from switches and press shooters; see below.)
+Fix: `defense.drop_spot`. Under drop, while the screen comes, is set or rolls, the big sits on the ball's line to the rim, DROP_DEPTH (12 ft) off it, shallower only to stay GUARD_DISTANCE goal side of both the ball and the roller. A pop still pulls him out late: that is what drop concedes. Hedge, blitz and switch keep `contain_roll` on the roll.
+Spain: the 2 now waits under the drop big ([9, 15] from the rim, was [17, 10]) to back-screen him from the rim side. From 17 ft he had to run around a deep big and set the back screen after the roll was over. Both Spain tests pass unchanged.
+Measured. PnR harness, spaced alignments × both rosters, 48 seeds each, drop rows, xP before → after:
+- five out sampled 1.26 → 1.29
+- five out shooting bigs 1.33 → 1.31
+- four out one in sampled 1.21 → 1.20
+- four out one in shooting bigs 1.22 → 1.17
+
+Rim share under drop is unchanged (.32/.20/.38/.36 → .32/.23/.41/.35). cvc 96 games: 1.191 → 1.182 and 1.226 → 1.216 pts/trip, inside the noise (±0.035). The change is neutral on the numbers. It is kept because it is the right mechanic, and because the drop spot is now where the big's ratings will act (next: read it through his eyes).
+
+Other findings from the same log and the computer offense:
+- **The user's high PnR** gave 1.31 xP a call (8 calls, made 0.75/shot). Open looks came from:
+  - away-4 (C) switched onto the guard and beaten with no help;
+  - "press shooters" (the coach's answer to corner threes) pinning both weak-side corner defenders 1 ft from shooters, so a help run went over HELP_BUDGET.
+- **Computer offense open share** .27 vs the user's .70–.91. Raising REST_PAR (patience) lowers both points and open share: 1.22 → 1.30/1.38/1.46 gives pts 1.191 → 1.216/1.157/1.129 and open .274 → .255/.225/.193.
+  - At its shots the computer's own look averages 1.26 xP; the best clean pass is worth 0.66 after the closeout, 0.99 with none. Waiting alone creates nothing.
+  - The user beats a man 1.5–2.3 times a trip (computer 0.8–1.1) and screens 0.6–1.15 a trip (computer 0.08–0.45).
+  - PLAY_RATE 0.5 → 0.9 gives 1.191 → 1.206 pts, open .274 → .260 (screens/trip .39 → .68).
+  - Letting a catcher attack an unset closeout (`_closing_out` by readiness) gives 1.191 → 1.245 and 1.226 → 1.217 (mixed). Shelved.

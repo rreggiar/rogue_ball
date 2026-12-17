@@ -105,20 +105,33 @@ def defender_pressure(state: GameState, defender: Player) -> float:
     return min(max(level, 0.0), 1.0)
 
 
+def drop_spot(state: GameState, screener: Player) -> Point:
+    """Drop: the big plays the two-man game from the paint. He sits on the ball's line to
+    the rim, DROP_DEPTH off it, shallower only to stay goal side of the ball and of the
+    roller (GUARD_DISTANCE in front of each): the ball comes to him, he gives up the
+    pull-up and the pop, never the rim."""
+    rim, ball = state.basket, ball_position(state)
+    depth = min(DROP_DEPTH, rim.distance_to(ball) - GUARD_DISTANCE,
+                rim.distance_to(screener.position) - GUARD_DISTANCE)
+    from_rim = rim.distance_to(ball)
+    return _toward(rim, ball, max(depth, 0.0) / from_rim) if from_rim > 0 else rim
+
+
 def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
-    """Where the screener's defender stands while the screen is coming or set
-    (None: guard him). He reads it early, so a drop is already sinking at the set."""
+    """Where the screener's defender stands while the screen is coming or set, or (drop)
+    while he rolls (None: guard him). He reads it early, so a drop is already sinking at
+    the set."""
+    coverage = Coverage.SWITCH if switches(state, screener) \
+        else state.calls.coverage(screener.team.opponent)
+    if screener.rolling and coverage is Coverage.DROP:
+        return drop_spot(state, screener)
     if screener.screen_for is None:
         return None
     screened = state.player(screener.screen_for).position
     if not screener.screen_set and screener.position.distance_to(screened) > COVERAGE_FROM:
         return None
-    coverage = Coverage.SWITCH if switches(state, screener) \
-        else state.calls.coverage(screener.team.opponent)
     if coverage is Coverage.DROP:
-        from_rim = state.basket.distance_to(screened)
-        return _toward(state.basket, screened, DROP_DEPTH / from_rim) if from_rim > DROP_DEPTH \
-            else None
+        return drop_spot(state, screener)
     if coverage is Coverage.HEDGE:
         return goal_side(screened, state.basket, GUARD_DISTANCE)
     if coverage is Coverage.BLITZ:  # the trap steers him on the ball (sim/trap.py)
@@ -148,11 +161,11 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if d.assignment is None:
             continue
         man = state.player(d.assignment)
-        if man.rolling:
-            targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
-            continue
         switched = d.screened_by is not None and d.screened_by == man.id  # took the screener
         coverage = None if switched else screen_coverage_target(state, man)
+        if coverage is None and man.rolling:
+            targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
+            continue
         targets[d.id] = coverage or man_target(
             read_man(state, d, man), ball, state.basket, defender_pressure(state, d))
     return targets
