@@ -20,6 +20,7 @@ from rogue_ball.sim.state import (
     BallHeld,
     Coverage,
     GameState,
+    Help,
     Player,
     Scheme,
     Team,
@@ -30,10 +31,14 @@ GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
 READ_AHEAD = 0.25  # seconds: the on-ball defender guards where the ball handler is going
 LANE_READ_AHEAD = 1.0  # seconds: in the break, an off-ball defender guards where his man runs
 # Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
-# line, reaching MAX_SAG (fraction of the way) at SAG_START + SAG_SPAN feet. Placeholder.
+# line, 1/SAG_SPAN of the way per foot, up to MAX_SAG of the way. Placeholder.
 SAG_START = 12.0
 SAG_SPAN = 40.0
 MAX_SAG = 0.4
+# How deep he helps (x MAX_SAG): the coach's help call, and his own awareness (an unaware
+# one hugs his man; an aware one sits in the paint). 1.0 for an average one at normal help.
+HELP_DEPTH = {Help.STAY_HOME: 0.7, Help.NORMAL: 1.0, Help.LOAD: 1.25}
+DEPTH_K = 0.8  # awareness: x0.73 (least aware) to x1.38 (most)
 # Pressure (0..1) trades help for denial; NORMAL_PRESSURE reproduces the numbers above.
 NORMAL_PRESSURE = 0.5
 GAMBLE_PRESSURE = 0.6  # pressure added by zero discipline (taken off by full discipline)
@@ -69,7 +74,8 @@ def _toward(a: Point, b: Point, frac: float) -> Point:
     return Point(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
 
 
-def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRESSURE) -> Point:
+def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRESSURE,
+               depth: float = 1.0) -> Point:
     """Where a man defender stands, given how hard he is guarding (`pressure`, 0..1).
 
     Low pressure: looser, and pulled farther toward the help line (the midpoint of ball and
@@ -77,11 +83,11 @@ def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRE
     from the rim than straight up: helping does not give up goal side. High pressure:
     tighter, little sag, and off the ball he slides into the passing lane (deny).
     That is the trade: pressure contests the catch but leaves the paint empty and puts
-    the defender's back to a back-cut.
+    the defender's back to a back-cut. `depth` scales how far he may sag (`help_depth`).
     """
     guard = LOOSEST + (TIGHTEST - LOOSEST) * pressure
     base = goal_side(man, rim, guard)
-    max_sag = MAX_SAG * (1.0 - pressure) / (1.0 - NORMAL_PRESSURE)
+    max_sag = min(MAX_SAG * depth * (1.0 - pressure) / (1.0 - NORMAL_PRESSURE), 1.0)
     sag = min(max((man.distance_to(ball) - SAG_START) / SAG_SPAN, 0.0), max_sag)
     # help is over toward the ball, never out: a man deeper than the help line (a wing
     # ahead of the ball, a dunker) keeps his defender at least as deep as straight up
@@ -108,6 +114,16 @@ def defender_pressure(state: GameState, defender: Player) -> float:
     if defender.assignment is not None:
         level += threat(state, state.player(defender.assignment))
     return min(max(level, 0.0), 1.0)
+
+
+def help_sense(defender: Player) -> float:
+    """How far off his man he dares to help, by his awareness: 1.0 for an average one."""
+    return tilt(defender.profile.awareness, DEPTH_K)
+
+
+def help_depth(state: GameState, defender: Player) -> float:
+    """How deep he sags off his man (x MAX_SAG): the team's help call, by his `help_sense`."""
+    return HELP_DEPTH[state.calls.help(defender.team)] * help_sense(defender)
 
 
 def read_point(state: GameState, defender: Player, player: Player) -> Point:
@@ -276,7 +292,8 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
             continue
         targets[d.id] = coverage or man_target(
-            read_man(state, d, man), ball, state.basket, defender_pressure(state, d))
+            read_man(state, d, man), ball, state.basket, defender_pressure(state, d),
+            help_depth(state, d))
     return targets
 
 

@@ -8,7 +8,8 @@ middle: the slot or top man when the ball is on the wing). With the ball in the 
 there is no such man, and no nail help: the wings' defenders sit in the gaps (their sag,
 sim/defense.py). He leaves
 his spot on his man for the nail by the team's help call (`SHARE`): stay home keeps him
-home, normal help sends him halfway, load up most of the way.
+home, normal help sends him halfway, load up most of the way; and by his own awareness
+(`defense.help_sense`): an unaware one stays nearer his man, an aware one nearer the nail.
 
 That is all the call does. When the handler beats his man, the help episode
 (sim/help.py) sends the cheapest helper, and the nail man is cheap: so he is the one who
@@ -23,6 +24,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.defense import help_sense
 from rogue_ball.sim.state import BallHeld, GameState, Help, Player, Scheme
 
 NAIL_OUT = 13.75  # feet from the rim's centre to the nail: the free-throw line's middle
@@ -77,7 +79,8 @@ def nail_help(state: GameState) -> GameState:
     d = nail_defender(state)
     if d is None:
         return state
-    spot, share = nail(state), SHARE[state.calls.help(d.team)]
+    spot = nail(state)
+    share = min(SHARE[state.calls.help(d.team)] * help_sense(d), 1.0)
     target = Point(d.target.x + (spot.x - d.target.x) * share,
                    d.target.y + (spot.y - d.target.y) * share)
     return replace(state, players=tuple(replace(p, target=target) if p.id == d.id else p

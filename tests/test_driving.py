@@ -68,8 +68,9 @@ def _mean_contest(slot: int, seeds: int = 20) -> float:
 
 def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
     """The duel's odds, not a rule: a slow big is beaten more often, so on average the
-    driver arrives at the rim far more open than against a guard his size."""
-    assert _mean_contest(5) > _mean_contest(1) + 2.0
+    driver arrives at the rim more open than against a guard his size. The weak corner's
+    low man (sim/lowman.py) meets about a third of those drives: 12.4 vs 10.7 ft, seeds 0-19."""
+    assert _mean_contest(5) > _mean_contest(1) + 1.0
 
 
 def test_only_the_ball_handler_can_drive():

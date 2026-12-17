@@ -18,8 +18,9 @@ because the strong side is one pass from the ball.
   spot on the roll (within BACK of `tag_spot`), or while the blitz's trap is on.
 - When the handler passes, the big, the low man and the splitter take whichever of the
   roller, the low man's man and the splitter's man they reach soonest (`scramble`: the
-  X-out is a race; the nearest man takes the catch, whatever his size, and the others the
-  men left, least run between them):
+  X-out is a race, read and run: the defender who gets to the catch first, by his reaction
+  time and his feet, takes him whatever his size, and the others the men left, least run
+  between them):
   typically the splitter closes out the catch, the low man keeps the roller and the big
   takes the man left. A mismatch it leaves is traded back later in the half court, like
   any other (sim/swaps.py). The trap's own trade on that pass is the same race
@@ -181,8 +182,10 @@ def start(state: GameState) -> Loading | None:
 
 
 def run_time(d: Player, man: Player) -> float:
-    """Seconds for `d` to run to where `man` stands."""
-    return d.position.distance_to(man.position) / d.max_speed
+    """Seconds for `d` to read the pass (his reaction time, sim/reaction.py) and run to
+    where `man` stands: an aware defender wins a close race to the catch, an unaware one
+    loses a race he would win on his feet."""
+    return reaction_ticks(d, READ_HZ) / READ_HZ + d.position.distance_to(man.position) / d.max_speed
 
 
 def scramble(state: GameState, ids: list[str],

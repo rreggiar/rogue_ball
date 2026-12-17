@@ -259,3 +259,20 @@ def test_a_load_that_ends_races_the_two_back_to_the_men_they_left():
     after, events = _tick(crossed)
     assert after.loading is None and [e.kind for e in events] == ["Rotated", "Rotated"]
     assert after.player(low).assignment == theirs and after.player(split).assignment == his
+
+
+def test_an_aware_defender_wins_a_close_race_to_the_catch():
+    """Two defenders a step apart from the catch: the nearer takes him, unless he is slow
+    to read the pass and the other quick."""
+    state = _place(five_out_vs_man(), home_3=Point(20.0, 40.0), home_2=Point(20.0, 10.0),
+                   away_3=Point(20.0, 34.0), away_2=Point(20.0, 32.0))
+
+    def aware(level):
+        return replace(state, players=tuple(
+            replace(p, profile=replace(p.profile, awareness=level[p.id]))
+            if p.id in level else p for p in state.players))
+
+    even = scramble(aware({}), ["away-2", "away-3"], "home-3")[0]
+    assert even.player("away-3").assignment == "home-3"
+    flipped = scramble(aware({"away-3": 0.1, "away-2": 0.9}), ["away-2", "away-3"], "home-3")[0]
+    assert flipped.player("away-2").assignment == "home-3"

@@ -1878,3 +1878,49 @@ Open: the blitz is 0.1–0.2 pts/trip worse than baseline for medium and great b
 - Bot, 300 trips per drill (`drills/race_both.txt`): every drill within noise of the tag
   build, e.g. high blitz 1.34/1.21/1.11, Spain blitz 1.16/1.02/1.20. The bot rarely
   re-blitzes, so it rarely reaches these states.
+
+### Help by skill and call: the low man, help depth and the read-and-run race (user log drills_tag.jsonl)
+
+User: "picture perfect x out should require good defensive players and good coaching."
+
+- **Log, 18 trips, 5 makes.** Drop forced pull-ups, and the X-out mostly held (contest
+  2–4, one at 20). The leak was switch with the bad big: two open drives from the top
+  at contest 15.6 and 15.8, with no `Helped`. The weak-corner defenders sat outside the
+  paint at about (7,36) and (6,9), too far to reach `meet_spot` in time.
+- **Low man (sim/lowman.py).** A defender two passes from the ball (≥ 28 ft), whose man
+  is within 14 ft of the rim in x, moves part of the way to the edge of the paint on his
+  man's side, at (rim ± 6, rim ± 7). He does this only in man coverage, in the half
+  court, with the ball out top. How far he goes is the product of:
+  - the help call (`stay home` 0, `normal` 0.8, `load` 1.0);
+  - his awareness (`help_sense` = tilt(awareness, 0.8));
+  - his pressure (the same factor his sag uses);
+  - his man's shot from that spot (`leaving.shot_rating`, relative to AVERAGE): he sits
+    off a poor shooter and stays home on a great one.
+  Every factor is 1 at AVERAGE ratings and the normal call. The intent overlay calls him
+  out as "low man".
+- **Help depth by skill.** The same `help_sense` scales:
+  - every man defender's sag cap (`man_target` depth), by the help call
+    (`HELP_DEPTH`: 0.7 / 1.0 / 1.25);
+  - the nail man's share.
+- **The X-out race is read and run.** `load.run_time` = reaction time (REACT_TIME /
+  tilt(awareness, 2)) + the run. An aware defender wins a close race to the catch; an
+  unaware one loses a race he'd win on his feet. Coaching hooks (communication) come
+  later.
+- **Spec changes.**
+  - `test_settled_setup_does_not_drift`: only the two low men move, toward their spots.
+  - `test_switching_back_to_man_rematches`: bound 16 → 17 ft, since a corner's low man
+    sits 16.1 ft off his man.
+  - `test_a_quick_guard_beats_a_slow_big_off_the_dribble`: margin 2.0 → 1.0. The low man
+    now meets about a third of the drives on the slow big: 12.4 vs 10.7 ft over seeds 0–19
+    (vs 16.6 vs 10.7 without him).
+- **Paired bot runs, same seeds with and without the low man** (`drills/lowsplit.py`):
+  - drop + load up, 2000 seeds × 6 drills: 1.294 vs 1.275 pts (SE about 0.015). Roller
+    rim points 0.266 vs 0.275; pull-up threes 0.080 vs 0.062.
+  - switch + hedge + blitz, 1500 × 9: 1.224 vs 1.226. Open handler rim shots
+    (contest ≥ 8) 0.023 vs 0.028 a trip (−18%).
+  - A first version without the shooter factor cost 1.35 vs 1.28 at 500 seeds, from
+    kicks to the corners it left.
+- Bot, 300 trips per drill (`drills/lowman_both.txt`):
+  - **High PnR:** drop 1.39/1.36/1.25; hedge 1.23/1.26/1.12; blitz 1.32/1.16/1.09;
+    switch 1.20/1.25/1.17.
+  - **Spain:** switch 0.97/1.14/1.11; drop 1.24/1.09/1.04.

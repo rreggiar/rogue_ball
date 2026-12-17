@@ -14,6 +14,7 @@ from rogue_ball.sim.defense import (
     man_target,
     zone_2_3_targets,
 )
+from rogue_ball.sim.lowman import low_men, low_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Pressure, Scheme, Team
@@ -29,10 +30,18 @@ def settle(state, commands, ticks=120):
 
 
 def test_settled_setup_does_not_drift():
+    """Nobody moves but the corners' defenders, two passes away, who slide from their man
+    spots into their low spots (sim/lowman.py)."""
     state = five_out_vs_man()
+    low = {d.id for d in low_men(state)}
+    assert low == {"away-4", "away-5"}
     after = settle(state, [])
     for before, now in zip(state.players, after.players):
-        assert now.position.distance_to(before.position) == pytest.approx(0, abs=1e-6)
+        if before.id in low:
+            spot = low_spot(state, state.player(before.assignment))
+            assert now.position.distance_to(spot) < before.position.distance_to(spot)
+        else:
+            assert now.position.distance_to(before.position) == pytest.approx(0, abs=1e-6)
 
 
 def test_on_ball_defender_follows_the_ball():
@@ -144,7 +153,7 @@ def test_switching_back_to_man_rematches():
     state = settle(zone_settled(), [SetDefense(Team.AWAY, Scheme.MAN)])
     for d in state.team(Team.AWAY):
         man = state.player(d.assignment).position
-        assert d.position.distance_to(man) < 16.0
+        assert d.position.distance_to(man) < 17.0  # a corner's low man: 16.1 ft off him
 
 
 def test_pressure_shapes_the_man_target():

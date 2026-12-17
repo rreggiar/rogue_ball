@@ -9,12 +9,13 @@ the code is doing, not a guess at it:
   help episode, sim/help.py), trap / double / tag (the trap, sim/trap.py), tag roll / split
   (the load behind a hedge or blitz, sim/load.py), on ball (the duel's defender, `contain` while holding the
   handler in), zone, back (no assignment: transition), the screen coverage he is playing
-  (drop / hedge / show: switch), on roll (his man is rolling), nail (sim/nail.py), else
-  guard N.
+  (drop / hedge / show: switch), on roll (his man is rolling), nail (sim/nail.py), low
+  man (sim/lowman.py), else guard N.
 - offense: drive / ball (picked up, trapped, contained) for the handler, screen N / set, roll, else space.
 """
 
 from rogue_ball.sim.defense import screen_coverage_target
+from rogue_ball.sim.lowman import low_men
 from rogue_ball.sim.nail import nail_defender
 from rogue_ball.sim.onball import ball_defender, trap_pair
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Team
@@ -86,6 +87,8 @@ def _defense(state: GameState, d: Player) -> str:
     nailed = nail_defender(state)
     if nailed is not None and nailed.id == d.id:
         return "nail"
+    if any(low.id == d.id for low in low_men(state)):
+        return "low man"
     return f"guard {slot(man.id)}"
 
 
