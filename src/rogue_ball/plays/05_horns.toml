@@ -7,7 +7,7 @@ name = "horns"
 trigger = "start"
 actions = [
     { do = "screen", role = 5, for = 1, side = "right" },
-    { do = "move", role = 4, to = [15.0, -24.0] },
+    { do = "move", role = 4, to = [15.5, -24.0] },
 ]
 
 [[steps]]

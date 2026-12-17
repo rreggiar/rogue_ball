@@ -47,6 +47,7 @@ from rogue_ball.sim.events import (
     StealMissed,
     Switched,
     Tagged,
+    ThreeSeconds,
     Trapped,
 )
 from rogue_ball.sim.step import TICK_HZ
@@ -73,6 +74,8 @@ def describe(event: Event) -> str | None:
             text = f"five seconds on {who(event.inbounder)}: turnover"
         case ShotClockViolation():
             text = f"shot clock violation on {event.team}: turnover"
+        case ThreeSeconds():
+            text = f"three seconds on {who(event.player)}: turnover"
         case DriveStarted():
             text = f"{who(event.player)} drives"
         case PullBackStarted():

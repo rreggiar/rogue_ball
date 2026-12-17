@@ -50,6 +50,7 @@ from rogue_ball.sim.state import (
     ball_position,
 )
 from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.three_seconds import lane_seconds
 
 BACKGROUND = (24, 26, 31)
 FLOOR = (196, 160, 112)
@@ -60,6 +61,8 @@ BALL_OUTLINE = (40, 25, 15)
 TEXT = (235, 235, 235)
 DIM_TEXT = (150, 152, 160)
 KEY_TEXT = (250, 200, 90)
+LANE_TEXT = (240, 60, 45)  # a man's three-second count, shown from LANE_SHOWN seconds
+LANE_SHOWN = 1.0
 TEAM_COLOURS = {Team.HOME: (200, 60, 60), Team.AWAY: (55, 95, 190)}
 
 SPRITE_SCALE = 1.3  # floor-disc radius / body radius: an average body's disc is 1.3 ft
@@ -454,12 +457,16 @@ def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
 
 
 def _draw_label(surface, proj, font, fig: Figure, prev: Player, cur: Player, alpha: float,
-                callout: str | None = None):
+                callout: str | None = None, lane: float = 0.0):
+    """His number; his three-second count (`lane` seconds) once it is LANE_SHOWN along."""
     pos = _player_pos(prev, cur, alpha)
     sx, sy = proj.to_screen(pos, fig.hips.z)
     left = sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6
     label = font.render(cur.id.split("-")[1], True, TEXT)
     surface.blit(label, label.get_rect(midleft=(left, sy)))
+    if lane >= LANE_SHOWN:
+        count = font.render(f"{lane:.1f}", True, LANE_TEXT)
+        surface.blit(count, count.get_rect(midleft=(left + label.get_width() + 6, sy)))
     if callout:
         words = font.render(callout, True, KEY_TEXT)
         surface.blit(words, words.get_rect(topleft=(left, sy + label.get_height() / 2)))
@@ -544,7 +551,8 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
-        _draw_label(surface, proj, font, figures[c.id], p, c, alpha, hud.callouts.get(c.id))
+        _draw_label(surface, proj, font, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
+                    lane_seconds(cur, c, TICK_HZ))
     _draw_basket_pop(surface, proj, fx)
     hint = font.render(hud.hint, True, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))

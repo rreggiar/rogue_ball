@@ -35,7 +35,7 @@ def test_a_cutter_who_catches_it_finishes_at_the_rim_instead_of_heading_back_out
     for _ in range(10):
         state = step(state, [], rng).state
     state = step(state, [Pass("home-1", "home-4")], rng).state
-    for _ in range(80):
+    for _ in range(40):  # 2 s: then his three seconds in the lane run out
         state = step(state, [], rng).state
     cutter = state.player("home-4")
     assert cutter.route == ()

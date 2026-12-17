@@ -7,32 +7,48 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, PullBack
 from rogue_ball.sim.driving import DRIVE_STOP, PULL_BACK
+from rogue_ball.sim.events import ThreeSeconds
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import OPEN_AT, shot_odds
 from rogue_ball.sim.state import BallHeld, Help, Team
 from rogue_ball.sim.step import TICK_HZ, step
+from rogue_ball.sim.three_seconds import in_lane
 
 
-def drive(seconds: float = 3.0, driver: str = "home-1"):
+def drive(seconds: float = 3.0, driver: str = "home-1", on_ball_d: float | None = None):
     state = five_out_vs_man()
+    if on_ball_d is not None:  # his man's
+        state = replace(state, players=tuple(
+            replace(p, profile=replace(p.profile, on_ball_d=on_ball_d)) if p.id == "away-1" else p
+            for p in state.players))
     rng = random.Random(0)
     result = step(state, [Drive(driver)], rng)
-    events = result.events
+    events = list(result.events)
     state = result.state
     for _ in range(int(seconds * TICK_HZ)):
-        state = step(state, [], rng).state
+        result = step(state, [], rng)
+        state = result.state
+        events.extend(result.events)
     return state, events
 
 
-def test_driver_reaches_the_rim_zone():
-    """Even against an average defender who contains him all the way (he gives ground at
-    the contain pace, sim/onball.py), the driver gets there; it just takes longer."""
-    state, (event,) = drive(seconds=8.0)
-    assert event.kind == "DriveStarted"
+def test_driver_who_beats_his_man_reaches_the_rim_zone():
+    state, events = drive(seconds=2.75, on_ball_d=0.0)  # a weak man: he gets by
+    assert events[0].kind == "DriveStarted"
     driver = state.player("home-1")
     assert driver.position.distance_to(state.basket) <= DRIVE_STOP + 0.2
     assert shot_odds(state, "home-1").zone == "rim"
+
+
+def test_a_driver_contained_all_the_way_runs_out_of_lane_time_short_of_the_rim():
+    """Spec change (2026-12-17, three seconds): against an average defender who contains
+    him all the way (he gives ground at the contain pace, sim/onball.py) the driver used to
+    get there, only later; now his three seconds in the lane run out first: he has to
+    move it."""
+    state, events = drive(seconds=8.0)
+    (called,) = [e for e in events if isinstance(e, ThreeSeconds)]
+    assert called.player == "home-1" and state.offense is Team.AWAY
 
 
 def test_on_ball_defender_follows_the_drive():
@@ -125,12 +141,12 @@ def test_pulling_back_opens_a_gap_while_the_defender_reacts():
     assert widest > start + 0.5
 
 
-def test_a_stalled_driver_pulls_back_out_of_the_paint():
-    state, _ = drive(seconds=8.0)
-    assert shot_odds(state, "home-1").zone == "rim"
-    state, _ = _pull_back(state, seconds=2.0)
-    assert state.player("home-1").position.distance_to(state.basket) > DRIVE_STOP + PULL_BACK - 1
-    assert shot_odds(state, "home-1").zone != "rim"
+def test_a_stalled_driver_pulls_back_out_of_the_lane_in_time():
+    state, _ = drive(seconds=4.0)  # contained, into the lane
+    assert in_lane(state, state.player("home-1").position)
+    state, _ = _pull_back(state, seconds=1.5)
+    assert state.offense is Team.HOME  # no call
+    assert not in_lane(state, state.player("home-1").position)
 
 
 def test_pulling_back_stays_in_the_frontcourt_and_in_bounds():

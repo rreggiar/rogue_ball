@@ -98,6 +98,7 @@ from rogue_ball.sim.state import (
     Team,
 )
 from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.three_seconds import clear_after, lane_seconds
 from rogue_ball.sim.transition import ball_man, driving_at_rim
 from rogue_ball.sim.vision import plays_man
 
@@ -156,14 +157,15 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
     if _hurried(state) and in_frontcourt(state, holder):
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
-    pressed = state.ball.picked_up or trap_pair(state) is not None
+    pressed = (state.ball.picked_up or trap_pair(state) is not None
+               or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
     if not moment and state.tick == since:
         return []  # nobody acts on the catch itself: the Reader fires after his reaction
     held = state.tick - (since or 0)
     if not moment and (state.tick % NUMBERS_EVERY if pressed else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     options = holder_options(state, holder, rng, surveying=moment and not pressed)
-    if pressed:  # he has to move it: shoot or pass, read as any other time
+    if pressed:  # he has to move it (dead dribble, trap, his three seconds): shoot or pass
         options = {o: v for o, v in options.items() if isinstance(o, Shoot | Pass)}
         if not options:  # every lane read: he throws it somewhere
             mates = [p.id for p in state.team(team) if p.id != holder.id]

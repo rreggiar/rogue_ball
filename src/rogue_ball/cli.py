@@ -19,6 +19,7 @@ from rogue_ball.sim.events import (
     ShotClockViolation,
     ShotMade,
     ShotTaken,
+    ThreeSeconds,
 )
 from rogue_ball.sim.setup import (
     five_out_vs_man,
@@ -114,6 +115,8 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
                     turnovers[state.player(e.inbounder).team] += 1
                 elif isinstance(e, ShotClockViolation):
                     turnovers[state.player(e.holder).team] += 1
+                elif isinstance(e, ThreeSeconds):
+                    turnovers[state.player(e.player).team] += 1
                 elif isinstance(e, PlayCalled):
                     plays[e.play] += 1
     return Summary(state, events, possessions, shots_vs, points_vs, turnovers,

@@ -53,6 +53,14 @@ class ShotClockViolation(Event):
 
 
 @dataclass(frozen=True)
+class ThreeSeconds(Event):
+    """`player` stayed in the lane three seconds while `team` had the ball: a turnover."""
+
+    team: str
+    player: str
+
+
+@dataclass(frozen=True)
 class DriveStarted(Event):
     player: str
     target_x: float

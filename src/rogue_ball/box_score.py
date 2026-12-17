@@ -6,7 +6,8 @@ Only what the event stream records is counted:
   REB                            Rebound, offensive or defensive
   STL                            PassStolen and BallStripped, to the defender
   TO                             PassStolen (the passer), BallStripped (the holder),
-                                 ShotClockViolation (the holder), FiveSeconds (the inbounder)
+                                 ShotClockViolation (the holder), FiveSeconds (the inbounder),
+                                 ThreeSeconds (the man in the lane)
 There is no assist event, so there is no AST column.
 """
 
@@ -22,6 +23,7 @@ from rogue_ball.sim.events import (
     ShotClockViolation,
     ShotMade,
     ShotTaken,
+    ThreeSeconds,
 )
 from rogue_ball.sim.state import GameState, Team
 
@@ -79,6 +81,8 @@ class BoxScore:
                 return self._credit(defender, stl=1)._credit(holder, to=1)
             case ShotClockViolation(holder=holder):
                 return self._credit(holder, to=1)
+            case ThreeSeconds(player=player):
+                return self._credit(player, to=1)
             case FiveSeconds(inbounder=inbounder):
                 return self._credit(inbounder, to=1)
         return self

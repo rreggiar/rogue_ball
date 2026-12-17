@@ -23,7 +23,7 @@ FT_EXT_R, FT_EXT_L = (24.5, 53.0), (24.5, -53.0)  # wing at the free-throw line 
 DEEP_WING_R, DEEP_WING_L = (24.5, 68.0), (24.5, -68.0)  # wing dropped toward the corner
 CORNER_R, CORNER_L = (23.0, 90.0), (23.0, -90.0)
 HIGH_POST = (14.0, 0.0)  # middle of the free-throw line
-ELBOW_R, ELBOW_L = (15.0, 24.0), (15.0, -24.0)
+ELBOW_R, ELBOW_L = (15.5, 24.0), (15.5, -24.0)  # just outside the lane (three seconds)
 BLOCK_R, BLOCK_L = (9.0, 80.0), (9.0, -80.0)
 STACK_R, STACK_L = (12.5, 62.0), (12.5, -62.0)  # on the lane line, just above the block
 
