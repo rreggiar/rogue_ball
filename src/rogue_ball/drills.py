@@ -1,9 +1,12 @@
-"""Coverage drills: half-court trips against each pick-and-roll coverage, with bigs of
-three qualities, so the user can feel how a coverage plays with the big who runs it.
+"""Defense drills: half-court trips against each defense, with bigs of three qualities,
+so the user can feel how a defense plays with the big who anchors it.
 
-DRILLS is every pair of the computer's screen coverage (drop, hedge, blitz) and the
-quality of its big (bad, medium, great), coverage-major: 9 drills, and after the 9th the
-sequence loops back to the 1st (the tally keeps counting). Each drill is one possession:
+DEFENSES are the computer's drill defenses (`DrillDefense`: a scheme, a screen coverage
+and a help call): the four pick-and-roll coverages in man (drop, hedge, blitz, switch),
+the 2-3 zone, and "load up" (man, drop, help off anyone: the help against drives and
+isolations). DRILLS is every pair of a defense and the quality of its big (bad, medium,
+great), defense-major: 18 drills, and after the last the sequence loops back to the first
+(the tally keeps counting). `drills_for` picks a subset of the defenses, by name. Each drill is one possession:
 the user's team (HOME) has the ball with its point guard against a set man defense,
 and runs whatever it likes. The first drill opens in DRILL_ALIGNMENT, mid screen left:
 the 5 starts up top, so his walk to the screen, and the big's with him, is the same
@@ -30,8 +33,8 @@ trap), motor (how often he attacks the ball) and rebounding (finishing the trip)
 offensive ratings stay as sampled. His height, weight and turn rate are the slot-5
 archetype's (6'11.5", 252 lb) at every level: he is always a big.
 
-The computer's coach is a `DrillCoach`: man, normal pressure, normal help, no double or
-deny, and the drill's coverage, held for the whole drill. Defense still auto-switches a
+The computer's coach is a `DrillCoach`: normal pressure, no double or deny, and the
+drill defense's scheme, coverage and help, held for the whole drill. Defense still auto-switches a
 screen whose matchups have crossed under any coverage but blitz (`defense.switches`).
 """
 
@@ -73,7 +76,6 @@ from rogue_ball.sim.step import TICK_HZ
 USER = Team.HOME  # the user's team, always on offense in a drill
 COMPUTER = USER.opponent
 BIG_SLOT = 5  # the screener in the ball-screen plays; the computer's big guards him
-COVERAGES = (Coverage.DROP, Coverage.HEDGE, Coverage.BLITZ)
 DEFENDING = ("awareness", "on_ball_d", "discipline", "hands", "motor", "rebounding")
 DRILL_ALIGNMENT = "mid screen left"  # the first drill's set; the user may call another
 OPEN_FROM = 8.0  # feet of contest: an open look (as in harness.py)
@@ -90,18 +92,52 @@ BIG_LEVELS = (BigLevel("bad", -1.65), BigLevel("medium", 0.0), BigLevel("great",
 
 
 @dataclass(frozen=True)
+class DrillDefense:
+    """The computer's calls in a drill: its scheme, its screen coverage and its help."""
+
+    name: str
+    scheme: Scheme = Scheme.MAN
+    coverage: Coverage = Coverage.DROP
+    help: Help = Help.NORMAL
+
+    def __str__(self) -> str:
+        return self.name
+
+
+DEFENSES = (
+    DrillDefense("drop"),
+    DrillDefense("hedge", coverage=Coverage.HEDGE),
+    DrillDefense("blitz", coverage=Coverage.BLITZ),
+    DrillDefense("switch", coverage=Coverage.SWITCH),
+    DrillDefense("2-3 zone", scheme=Scheme.ZONE_2_3),
+    DrillDefense("load up", help=Help.LOAD),
+)
+
+
+@dataclass(frozen=True)
 class Drill:
-    coverage: Coverage
+    defense: DrillDefense
     big: BigLevel
 
 
-DRILLS = tuple(Drill(c, b) for c in COVERAGES for b in BIG_LEVELS)
+def drills_for(names: list[str] | None = None) -> tuple[Drill, ...]:
+    """Every big level against each defense named (all of DEFENSES if None), in
+    DEFENSES order, defense-major."""
+    known = {d.name for d in DEFENSES}
+    unknown = set(names or ()) - known
+    if unknown:
+        raise ValueError(f"unknown drill defenses {sorted(unknown)}; known: {sorted(known)}")
+    return tuple(Drill(d, b) for d in DEFENSES if names is None or d.name in names
+                 for b in BIG_LEVELS)
 
 
-def drill_label(index: int) -> str:
-    """'drill 4/9 - hedge - bad big' for DRILLS[index]."""
-    d = DRILLS[index]
-    return f"drill {index + 1}/{len(DRILLS)} - {d.coverage} - {d.big.name} big"
+DRILLS = drills_for()
+
+
+def drill_label(drills: tuple[Drill, ...], index: int) -> str:
+    """'drill 4/18 - hedge - bad big' for drills[index]."""
+    d = drills[index]
+    return f"drill {index + 1}/{len(drills)} - {d.defense} - {d.big.name} big"
 
 
 def big_at(player: Player, level: BigLevel) -> Player:
@@ -137,14 +173,14 @@ def drill_state(roster: GameState, drill: Drill, after: GameState | None = None)
                         glass=after.glass, inbound=after.inbound, handlers=after.handlers,
                         alignment=after.alignment, pace=after.pace)
     state = _at_spots(state)
-    return replace(state, calls=drill_calls(state.calls, drill.coverage))
+    return replace(state, calls=drill_calls(state.calls, drill.defense))
 
 
-def drill_calls(calls: DefenseCalls, coverage: Coverage) -> DefenseCalls:
-    """`calls` with the computer in man, normal pressure and help, no double or deny,
-    and `coverage` on screens."""
-    return (calls.set(COMPUTER, Scheme.MAN).set_pressure(COMPUTER, Pressure.NORMAL)
-            .set_coverage(COMPUTER, coverage).set_help(COMPUTER, Help.NORMAL)
+def drill_calls(calls: DefenseCalls, defense: DrillDefense) -> DefenseCalls:
+    """`calls` with the computer in `defense` (its scheme, coverage and help), normal
+    pressure, no double or deny."""
+    return (calls.set(COMPUTER, defense.scheme).set_pressure(COMPUTER, Pressure.NORMAL)
+            .set_coverage(COMPUTER, defense.coverage).set_help(COMPUTER, defense.help)
             .set_double(COMPUTER, None).set_deny(COMPUTER, None))
 
 
@@ -164,20 +200,20 @@ def _at_spots(state: GameState) -> GameState:
 
 @dataclass
 class DrillCoach:
-    """The computer's defensive coach in a drill: man, normal pressure, normal help, no
-    double or deny, and `coverage`, held. He reads nothing; if a call is ever off the
+    """The computer's defensive coach in a drill: `defense`'s scheme, coverage and help,
+    normal pressure, no double or deny, held. He reads nothing; if a call is ever off the
     drill's, he puts it back."""
 
     team: Team
-    coverage: Coverage
+    defense: DrillDefense
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
-        calls, me = state.calls, self.team
+        calls, me, d = state.calls, self.team, self.defense
         wanted: list[tuple[object, object, Command]] = [
-            (calls[me], Scheme.MAN, SetDefense(me, Scheme.MAN)),
+            (calls[me], d.scheme, SetDefense(me, d.scheme)),
             (calls.pressure(me), Pressure.NORMAL, SetPressure(me, Pressure.NORMAL)),
-            (calls.coverage(me), self.coverage, SetCoverage(me, self.coverage)),
-            (calls.help(me), Help.NORMAL, SetHelp(me, Help.NORMAL)),
+            (calls.coverage(me), d.coverage, SetCoverage(me, d.coverage)),
+            (calls.help(me), d.help, SetHelp(me, d.help)),
             (calls.double(me), None, SetDouble(me, None)),
             (calls.deny(me), None, SetDeny(me, None)),
         ]
@@ -187,7 +223,7 @@ class DrillCoach:
 def drill_computer(drill: Drill) -> Computer:
     """The normal computer with a `DrillCoach` on defense: a fresh one each drill, so no
     read carries over."""
-    return Computer(COMPUTER, defense=DrillCoach(COMPUTER, drill.coverage))
+    return Computer(COMPUTER, defense=DrillCoach(COMPUTER, drill.defense))
 
 
 @dataclass
@@ -206,27 +242,37 @@ class Tally:
 
 @dataclass
 class Drills:
-    """Where the user is in DRILLS, and what each drill has given up so far.
+    """Where the user is in `drills` (DRILLS, or a subset from `drills_for`), and what
+    each drill has given up so far.
 
     `watch` every step's events; when the drill's possession has ended and RESET_SECONDS
     have passed it returns True, and the caller loads `drill_state(roster, drills.drill,
     state)` after calling `advance`."""
 
+    drills: tuple[Drill, ...] = DRILLS
     index: int = 0
     possession: int = 1  # the possession the current drill is played in
     ended_at: int | None = None  # tick the drill's possession ended
-    tallies: list[Tally] = field(default_factory=lambda: [Tally() for _ in DRILLS])
+    tallies: list[Tally] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.tallies = self.tallies or [Tally() for _ in self.drills]
 
     @property
     def drill(self) -> Drill:
-        return DRILLS[self.index]
+        return self.drills[self.index]
+
+    @property
+    def label(self) -> str:
+        return drill_label(self.drills, self.index)
 
     def start(self, state: GameState) -> dict:
         """Mark `state` as the current drill's start; its record for the event log."""
         self.possession, self.ended_at = state.possession, None
         d = self.drill
         return {"kind": "DrillStarted", "tick": state.tick, "drill": self.index + 1,
-                "of": len(DRILLS), "coverage": str(d.coverage), "big": d.big.name,
+                "of": len(self.drills), "coverage": str(d.defense), "scheme": str(d.defense.scheme),
+                "help": str(d.defense.help), "big": d.big.name,
                 "big_z": d.big.z, "possession": state.possession}
 
     def watch(self, state: GameState, events: list[Event]) -> bool:
@@ -251,13 +297,13 @@ class Drills:
         """The finished drill's running tally, for the event log."""
         t = self.tallies[self.index]
         return {"kind": "DrillEnded", "tick": state.tick, "drill": self.index + 1,
-                "coverage": str(self.drill.coverage), "big": self.drill.big.name,
+                "coverage": str(self.drill.defense), "big": self.drill.big.name,
                 "runs": t.runs, "points": t.points, "open": t.open, "contested": t.contested}
 
     def advance(self) -> None:
         """On to the next drill; after the last, back to the first."""
-        self.index = (self.index + 1) % len(DRILLS)
+        self.index = (self.index + 1) % len(self.drills)
 
     def hud_lines(self) -> list[str]:
         """The drill and its tally, for the top of the coach panel."""
-        return [drill_label(self.index), self.tallies[self.index].line()]
+        return [self.label, self.tallies[self.index].line()]

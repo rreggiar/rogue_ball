@@ -7,6 +7,7 @@ from rogue_ball.drills import (
     BIG_LEVELS,
     COMPUTER,
     DEFENDING,
+    DEFENSES,
     DRILL_ALIGNMENT,
     DRILLS,
     RESET_SECONDS,
@@ -16,6 +17,7 @@ from rogue_ball.drills import (
     drill_computer,
     drill_label,
     drill_state,
+    drills_for,
 )
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
@@ -40,13 +42,27 @@ def _opening(seed: int = 3):
     return with_sampled_bodies(with_sampled_profiles(five_out_vs_man(USER), rng), rng)
 
 
-def test_nine_drills_coverage_major():
-    assert len(DRILLS) == 9
-    assert [(str(d.coverage), d.big.name) for d in DRILLS[:4]] == [
+def test_eighteen_drills_defense_major():
+    assert len(DRILLS) == 18
+    assert [(str(d.defense), d.big.name) for d in DRILLS[:4]] == [
         ("drop", "bad"), ("drop", "medium"), ("drop", "great"), ("hedge", "bad")]
-    assert {d.coverage for d in DRILLS} == {Coverage.DROP, Coverage.HEDGE, Coverage.BLITZ}
-    assert drill_label(3) == "drill 4/9 - hedge - bad big"
-    assert drill_label(8) == "drill 9/9 - blitz - great big"
+    assert {d.defense.coverage for d in DRILLS if d.defense.scheme is Scheme.MAN} == {
+        Coverage.DROP, Coverage.HEDGE, Coverage.BLITZ, Coverage.SWITCH}
+    assert {d.defense.scheme for d in DRILLS} == {Scheme.MAN, Scheme.ZONE_2_3}
+    assert {d.defense.help for d in DRILLS} == {Help.NORMAL, Help.LOAD}
+    assert drill_label(DRILLS, 3) == "drill 4/18 - hedge - bad big"
+    assert drill_label(DRILLS, 17) == "drill 18/18 - load up - great big"
+
+
+def test_a_subset_of_defenses_by_name():
+    drills = drills_for(["blitz", "hedge"])
+    assert [(str(d.defense), d.big.name) for d in drills] == [
+        (n, b.name) for n in ("hedge", "blitz") for b in BIG_LEVELS]  # in DEFENSES order
+    assert Drills(drills).label == "drill 1/6 - hedge - bad big"
+    assert len(Drills(drills).tallies) == 6
+    with pytest.raises(ValueError):
+        drills_for(["press"])
+    assert {d.name for d in DEFENSES} >= {"drop", "hedge", "blitz", "switch", "2-3 zone"}
 
 
 def test_next_drill_after_possession_ends_and_loops():
@@ -66,7 +82,7 @@ def test_next_drill_after_possession_ends_and_loops():
     for _ in range(len(DRILLS)):
         drills.advance()
         seen.append(drills.index)
-    assert seen == [1, 2, 3, 4, 5, 6, 7, 8, 0]  # after the 9th, back to the 1st
+    assert seen == [*range(1, len(DRILLS)), 0]  # after the last, back to the first
 
 
 def test_computer_shots_and_later_events_do_not_count():
@@ -101,13 +117,15 @@ def test_only_the_big_changes_between_drills():
     opening = _opening()
     states = [drill_state(opening, d) for d in DRILLS]
     for s, d in zip(states, DRILLS):
-        assert s.calls.coverage(COMPUTER) is d.coverage
+        assert s.calls.coverage(COMPUTER) is d.defense.coverage
+        assert s.calls[COMPUTER] is d.defense.scheme
         assert s.offense is USER and s.ball.holder == f"{USER}-1"
         others = [p for p in s.players if p.id != BIG]
         assert others == [p for p in states[0].players if p.id != BIG]  # same spots too
         assert [(p.profile, p.body) for p in others] == [
             (p.profile, p.body) for p in opening.players if p.id != BIG]
     assert len({s.player(BIG).profile.awareness for s in states}) == 3
+    assert len({s.calls for s in states}) == len(DEFENSES)
 
 
 def test_next_drill_keeps_the_users_calls_and_count():
@@ -126,10 +144,11 @@ def _held(state, drill):
     calls = state.calls
     return (calls[COMPUTER], calls.pressure(COMPUTER), calls.coverage(COMPUTER),
             calls.help(COMPUTER), calls.double(COMPUTER), calls.deny(COMPUTER)) == (
-        Scheme.MAN, Pressure.NORMAL, drill.coverage, Help.NORMAL, None, None)
+        drill.defense.scheme, Pressure.NORMAL, drill.defense.coverage, drill.defense.help,
+        None, None)
 
 
-@pytest.mark.parametrize("drill", DRILLS, ids=lambda d: f"{d.coverage}-{d.big.name}")
+@pytest.mark.parametrize("drill", DRILLS, ids=lambda d: f"{d.defense}-{d.big.name}")
 def test_coach_holds_the_drill_through_possessions(drill):
     """The user's side is played by the normal computer (it calls ball screens and reads
     like the computer does); the drill's defense never leaves its calls."""
