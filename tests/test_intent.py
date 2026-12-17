@@ -44,15 +44,17 @@ def test_hedge_reads_as_hedge():
 
 
 def test_the_helper_says_help_when_the_1_drives_off_spain():
-    """The user's pattern: drive off the 5's screen; under drop the help comes (seed 2).
-    Spec (2026-12-16): the app roster's away-1 is now an elite on-ball defender (0.95) who
-    contains the drive himself, so he is made average here: this is about the label."""
+    """The user's pattern: drive off the 5's screen; under drop the help comes.
+    Spec (2026-12-16): the app roster's away-1 is an elite on-ball defender (0.95) who
+    contains the drive himself, and which seed beats an average one moves with every
+    roster or spacing change, so he is made a poor one (0.1, beaten on seeds 0-9): this
+    is about the label, not the duel."""
     roster = app_roster()
     roster = replace(roster, players=tuple(
-        replace(p, profile=replace(p.profile, on_ball_d=0.5)) if p.id == "away-1" else p
+        replace(p, profile=replace(p.profile, on_ball_d=0.1)) if p.id == "away-1" else p
         for p in roster.players))
-    state = spain_until_the_screen_is_set(Coverage.DROP, seed=2, roster=roster)
-    rng = random.Random(2)
+    state = spain_until_the_screen_is_set(Coverage.DROP, seed=1, roster=roster)
+    rng = random.Random(1)
     for t in range(60):
         state = step(state, [Drive("home-1")] if t == 17 else [], rng).state
         if state.helping is not None and state.helping.helper is not None:

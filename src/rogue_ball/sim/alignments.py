@@ -18,8 +18,9 @@ see sim/playrunner.py).
 TOP = (25.0, 0.0)
 SLOT_R, SLOT_L = (24.0, 22.0), (24.0, -22.0)  # guard spots either side of the top
 WING_R, WING_L = (24.5, 45.0), (24.5, -45.0)
-FT_EXT_R, FT_EXT_L = (22.5, 53.0), (22.5, -53.0)  # wing at the free-throw line extended
-DEEP_WING_R, DEEP_WING_L = (22.5, 68.0), (22.5, -68.0)  # wing dropped toward the corner
+# Perimeter spots stand behind the arc (23.75 ft; 22 ft in the corner), at 24-25 ft:
+FT_EXT_R, FT_EXT_L = (24.5, 53.0), (24.5, -53.0)  # wing at the free-throw line extended
+DEEP_WING_R, DEEP_WING_L = (24.5, 68.0), (24.5, -68.0)  # wing dropped toward the corner
 CORNER_R, CORNER_L = (23.0, 90.0), (23.0, -90.0)
 HIGH_POST = (14.0, 0.0)  # middle of the free-throw line
 ELBOW_R, ELBOW_L = (15.0, 24.0), (15.0, -24.0)

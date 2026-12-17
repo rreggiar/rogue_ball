@@ -2095,3 +2095,23 @@ before); GLASS_PAR 0.08, TRIP_SD 0.48, GLASS_SD 0.70 still match (0.084, 0.480, 
 Before -> after: drives a trip 2.05 -> 1.68, seconds a trip 14.8 -> 12.4, pts a trip 1.108 ->
 1.112 (se 0.015). Early-offense share (shot within 3 s of the defense settling) 0.19 -> 0.36:
 early looks (1.17 xP) now beat a half-court trip worth ~1.04, so they are taken.
+
+Kick-outs from a collapsed paint (user playtest refit.jsonl, 2026-12-16: still slow contained
+paint approaches). The log: the computer's handler crept 12 ft -> 3 ft at 2-4 ft/s with 4-5
+defenders in the paint while two teammates stood 13 ft from anyone, and then dunked into the
+crowd. Two causes, neither the rest par:
+- Spacing spots inside the arc: FT_EXT and DEEP_WING were 22.5 ft (long twos; "one four
+  high", "two-three high", "one three one", "four out one in"). Now 24.5 ft, tested against
+  `court.is_three_point`. Mid-range share 0.07 -> 0.04, threes 0.36 -> 0.42.
+- `closed_out` had every defender converge on the catch: a kick-out to a shooter 8+ ft open
+  from a collapsed paint priced 0.65 against 0.96 on the catch when actually thrown (fork
+  test, 64 games, 2066 kick-outs; 0.9 defenders within 8 ft at the catch, median gap 3.4 ft).
+  Now only the defender nearest the catch spot closes (prices them 0.86).
+Computer v computer, 128 games, before -> after both: drives a trip 1.60 -> 1.32, seconds a
+trip 12.1 -> 11.3, catch-and-shoot share 0.61 -> 0.72, pts a trip 1.092 -> 1.122 (se 0.014).
+Pass (set) now predicts 1.133 against 1.072 realized: one closer is slightly optimistic away
+from a collapsed paint. OWN_PAR 1.12 (measured 1.122), GOOD_LOOK 1.24.
+Open: in a collapsed paint (4+ defenders) a drive is still chosen half the time, since a
+kick-out really yields only ~0.96 on the catch (the closer gets there, ~3.4 ft) against ~1.0
+for going on. In the NBA such kick-outs are among the best looks and only 16.5% of threes
+are within 4 ft (sim ~38%): closeouts may be too effective. Mechanics, not yet touched.

@@ -354,14 +354,19 @@ def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
 
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
-    """The defense when `mate`, caught at `at`, can get his shot off: each defender has
-    run at `at` for the ball's flight and the receiver's read (his reaction plus
-    DECIDE_TIME), less his own reaction, at his top speed, stopping GUARD_DISTANCE off.
-    One who arrived is set there; one still running is caught closing at full tilt
-    (unset, sim/readiness.py)."""
+    """The defense when `mate`, caught at `at`, can get his shot off: the defender nearest
+    `at` has run at it for the ball's flight and the receiver's read (his reaction plus
+    DECIDE_TIME), less his own reaction, at his top speed, stopping GUARD_DISTANCE off;
+    the rest stay where they are. One closes out (measured: 0.9 defenders within 8 ft
+    of a kick-out on the catch); everyone converging priced a kick-out at 0.65 against
+    0.96 on the catch, so a collapsed paint was never kicked out of. One who arrived is
+    set there; one still running is caught closing at full tilt (unset, sim/readiness.py)."""
     flight = passer.position.distance_to(at) / pass_speed(passer)
     read = (reaction_ticks(mate, TICK_HZ) + round(DECIDE_TIME * TICK_HZ)) / TICK_HZ
-    return closed_in(state, mate, at, flight + read)
+    closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(at))
+    closed = closed_in(state, mate, at, flight + read).player(closer.id)
+    return replace(state, players=tuple(closed if p.id == closer.id else p
+                                        for p in state.players))
 
 
 def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
@@ -434,7 +439,7 @@ NO_PLAY = "no play"  # the play family's option of calling none
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
 MEMORY = 3  # the last this many trips of a play against one coverage
 READ_PATIENCE = 2  # good looks among them that burn the coverage for that play
-GOOD_LOOK = 1.22  # expected points: a trip at or above this hurt (OWN_PAR + 0.12)
+GOOD_LOOK = 1.24  # expected points: a trip at or above this hurt (OWN_PAR + 0.12)
 LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on it
 
 
@@ -644,7 +649,7 @@ def alignment_set(name: str) -> str:
     return name.removesuffix(" left")
 
 
-OWN_PAR = 1.10  # expected points per own possession (computer vs computer, measured)
+OWN_PAR = 1.12  # expected points per own possession (computer vs computer, measured)
 GLASS_PAR = 0.08  # a glass net in the same games (measured)
 TRIP_SD = 0.48  # one possession's expected points (see `Scout`; measured)
 GLASS_SD = 0.70  # one glass net (see `glass_tally`; measured)

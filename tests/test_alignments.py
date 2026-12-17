@@ -130,3 +130,16 @@ def test_a_slot_spot_in_a_play_is_where_that_slot_stands_in_the_set(alignment):
     state, _ = call(state, CallPlay(Team.HOME, to_corner))
     corner = spot_from_rim(state.basket, *ALIGNMENTS[alignment][2])
     assert state.player("home-2").target == corner
+
+
+def test_every_perimeter_spot_is_behind_the_arc():
+    """Spec (user playtest, 2026-12-16): spacers at the wing spots stood at 22.5 ft, inside
+    the arc, so a kick-out to them was a long two and the computer kept driving instead."""
+    from rogue_ball import court
+    from rogue_ball.court import Point
+    from rogue_ball.sim import alignments as A
+    from rogue_ball.sim.setup import spot_from_rim
+    rim = Point(88.75, 25.0)
+    for name in ("TOP", "SLOT_R", "SLOT_L", "WING_R", "WING_L", "FT_EXT_R", "FT_EXT_L",
+                 "DEEP_WING_R", "DEEP_WING_L", "CORNER_R", "CORNER_L"):
+        assert court.is_three_point(spot_from_rim(rim, *getattr(A, name)), rim), name
