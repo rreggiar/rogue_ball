@@ -16,6 +16,7 @@ as after a make.
 import math
 from dataclasses import replace
 
+from rogue_ball.court import Point
 from rogue_ball.sim.events import Event, PossessionStarted, ShotClockViolation
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
@@ -54,13 +55,19 @@ def run_shot_clock(before: GameState, after: GameState,
 def violation(state: GameState) -> tuple[GameState, list[Event]]:
     """Time ran out on `state.offense` holding the ball: the other team takes it out."""
     holder = state.player(state.ball.holder)
-    rim, offense = state.basket, state.offense.opponent
     called = ShotClockViolation(state.tick, str(state.offense), holder.id)
-    inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(holder.position))
+    state, started = dead_ball_turnover(state, holder.position)
+    return state, [called, started]
+
+
+def dead_ball_turnover(state: GameState, at: Point) -> tuple[GameState, PossessionStarted]:
+    """A violation on `state.offense` with the ball at `at`: it goes dead there, and the
+    other team's man nearest it takes it out under the rim the offense was attacking."""
+    rim, offense = state.basket, state.offense.opponent
+    inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
     to = receiver_for(state, offense, inbounder.id)
-    side = 1.0 if holder.position.y >= rim.y else -1.0
+    side = 1.0 if at.y >= rim.y else -1.0
     state = change_possession(state, offense, inbounder.id)
-    ball = BallDead(holder.position, holder.position, state.tick, state.tick + 1, inbounder.id,
-                    to, inbound_spot(rim, side))
+    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id, to, inbound_spot(rim, side))
     state = replace(state, ball=ball, shot_clock_ends=None)
-    return state, [called, PossessionStarted(state.tick, str(offense), state.possession)]
+    return state, PossessionStarted(state.tick, str(offense), state.possession)
