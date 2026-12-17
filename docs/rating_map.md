@@ -1,0 +1,95 @@
+# Rating map and representation audit (2026-12-17)
+
+Base: main 4710954 (after the catch gather). Branches with the measuring tools:
+`feature/act-bench` (`src/rogue_ball/bench.py`, `scripts/act_bench.py`) and
+`feature/matched-pairs` (`src/rogue_ball/pairs.py`, `scripts/matched_pairs.py`).
+
+## Thesis, restated
+
+The sim makes basketball out of acts: contain, fight a screen, close out, contest, help,
+pass, shoot, rebound. Each act is decided by the rating a scout would name for it, plus the
+body, inside the shape a coach's call gives it. The act's outcome then has to cost what it
+costs on a real floor: a blow-by is expensive, a held drive is cheap.
+
+A realistic spread of game outcomes is not evidence for this. A 12-minute game is about 31
+trips a side and swings sd ~14 xP/100 on the sim's own randomness alone (within one
+roster, sd 9-13), as in the NBA, where team quality explains only ~5% of one game's
+defense. We validate in three layers, in this order:
+
+1. **Act**: does the rating move the act? Act bench: one rating on one player at
+   0.2 / 0.5 / 0.8, everyone else average, 2000 reps.
+2. **Consequence**: is the act's outcome priced like basketball? Trip value by outcome.
+3. **Game**: how much reaches points allowed? Matched pairs, ±0.15 on one rating for five
+   players, 300-400 pairs for se 0.5/100.
+
+## What we found
+
+### Layer 1: the acts (act bench)
+
+| Act | Strong | Weak | None |
+|---|---|---|---|
+| Containment (beaten per drive) | on_ball_d (.84 / .62 / .37), handle, discipline | speed, acceleration, motor (**inverted**) | wingspan, awareness |
+| Pickup | on_ball_d (.11 / .31 / .57), handle | | |
+| Screen hold | awareness (28 / 21 / 15 ticks), screening | weight | on_ball_d, speed, acceleration |
+| Closeout from 12 ft | nothing: every closer arrives ~3.2 ft off; p(make) .25-.27 | discipline, acceleration | on_ball_d, motor |
+| Closeout from 20 ft | acceleration, awareness (via readiness); p(make) moves ~2 pts | speed, wingspan | on_ball_d, motor |
+| Drive the closeout | on_ball_d, discipline | speed, acceleration, motor (**inverted**) | awareness, wingspan |
+
+The code survey agrees. In code, on_ball_d enters three things: beaten odds, pickup odds
+and contain pace. Awareness enters about 13. No defender skill enters the shot contest
+(reach, position and readiness only). Inside 2 ft the dunk pulls every body type 60-100%
+of the way to 0.99, whatever its finishing. Passing only sets ball speed (±4.6%/sd).
+
+### Layer 2: consequences (56 computer games, 3501 trips)
+
+| Trip | Share | xP | pts |
+|---|---|---|---|
+| all | 1.00 | 1.110 | 1.108 |
+| no drive | .17 | 0.995 | 1.082 |
+| drive held (no beat, no pickup) | .23 | 1.118 | 1.104 |
+| defender beaten at least once | .58 | 1.148 | 1.127 |
+| pickup, never beaten | .06 | 1.079 | 1.005 |
+
+Duels are common, but **a beat is worth about +0.03 xP over a held drive** and about
++0.07 over a pickup. A strong act times a near-zero consequence gives a small game effect.
+
+### Layer 3: the game (matched pairs and pooled regression, 4800 games)
+
+Effect per +0.1 of team-mean rating on xP allowed per 100 (pooled, possession-level, se
+clustered by team-game):
+
+| on_ball_d | awareness | hands | motor | discipline |
+|---|---|---|---|---|
+| −1.16 ± .17 | −1.69 ± .17 | −1.89 ± .17 | −0.41 ± .17 | −0.21 ± .17 |
+
+- At the sampled team-mean spread (sd 0.067), all five together move a defense by about
+  ±1.9/100. The NBA spread is ~±2.5. **The total is near right; the distribution is not.**
+  hands, mostly through lane steals, outweighs on_ball_d.
+- motor, wingspan and awareness also change the team's own offense (a placebo check on
+  points the *other* team allowed), so they are not clean defensive levers.
+- Physical traits: the paired run gives max_speed −0.55 ± .63 per ft/s, against about −6
+  from regression on sampled rosters. Speed and wingspan travel with size in the sampler,
+  so the earlier claim that "bodies matter twice as much as skill" was mostly confounding.
+- Paired games diverge within 1-30 s: one random stream feeds everything. So pairing only
+  removes roster noise (about 2× precision).
+
+## Re-evaluation: what to fix, in order
+
+1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
+   beaten freeze (0.5 s), or the offense pricing every option alike. Measure what follows a
+   `BeatenOnBall` (time to shot, zone, contest, help arrival) against held drives, then fix
+   the absorber. This is the lever for on_ball_d and handle both, and isolation plays are
+   only worth adding once a beat is worth something.
+2. **Contest skill.** Contesting a shot needs a defender skill, not reach and position
+   alone. Fix the dunk so it no longer erases finishing at the rim.
+3. **Split the overloaded ratings.** Add a chase rating (screen navigation and trailing
+   shooters), separate from one-on-one on_ball_d. Unburden awareness. Fix motor so it is
+   effort (incidence and recovery) without adding chances to be beaten.
+4. **Measurement standard.**
+   - Merge the act bench and matched pairs.
+   - Per mechanic, keep a bench curve as a regression test.
+   - For game effects, randomly assign ±0.15 to each rating per team-game and regress
+     (projected 150-200 games for se 0.5 on every rating at once). Optional later: one
+     random stream per mechanic, so paired games stay in sync.
+5. **More plays** (iso, post entry, staggers and flares, drive-and-kick), after 1 and 3,
+   so each play's value comes from the acts it creates.
