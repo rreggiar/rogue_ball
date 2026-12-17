@@ -67,8 +67,10 @@ src/rogue_ball/
     passes.py     passes drawn hand to hand: ball shown at visual time, chest-to-chest homing flight (pure)
     clock_hud.py  the HUD shot clock: drains smoothly, tenths and red pulse under 5 s, white flash on a (re)start
     ratings.py    draws the pause screen's ratings overview: graded numbers over bars, team colours
+    box_score.py  draws the box score bottom-right: small font, translucent panel, both teams
   input.py        rebindable keymap: key name → action → sim command / app action (pure)
   options.py      on-ball choices + hint line, labelled from the keymap (pure)
+  box_score.py    box score folded from sim events: PTS, FG, 3P, REB, STL, TO per player (pure)
   ratings.py      pause-screen ratings overview: every profile rating (0-99) and body measure for all 10 players, grouped by what they drive, graded against the league; layout (pure)
   shot_clock.py   24 s shot clock (`GameState.shot_clock_ends`); on the first hold of a live ball, 14 s after an OREB; off while loose or dead; `ShotClockViolation` -> dead ball where held, the other team takes it out
   intent.py       debug callouts: each player's current intent in a word, the coach-calls panel (pure)
@@ -1995,3 +1997,12 @@ at any depth inside PICKUP_WITHIN. Now the pickup odds grow with depth, to 1 + D
 composure. After: contained drives with no help 22% of shots, xP 1.01, 33% at the rim or short;
 12% of all shots come within 3 s of a pickup. Their rim shot is still xP 1.13: a contained
 finish against a body in front (verticality) is the next lever if play still shows it.
+
+Box score (feature/box-score, user, 2026-12-16: "a boxscore in the bottom-right corner, somewhat
+minimal"). `box_score.BoxScore` folds the events the app already receives: PTS, FG and 3P from
+ShotTaken (blocked shots count as attempts) and ShotMade, REB from Rebound, STL from PassStolen
+and BallStripped, TO from those two plus ShotClockViolation and FiveSeconds. No assist event
+exists, so no AST column; blocks are left out to keep it small. `render/box_score.py` draws
+both teams in one 250 x 210 px translucent panel at font 18 in the bottom-right corner;
+`=` toggles it (`ToggleBoxScore`, rebindable), on by default. **Spec change**:
+`test_hint_line_follows_the_keymap` now expects "= box score".
