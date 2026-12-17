@@ -53,6 +53,24 @@ of the way to 0.99, whatever its finishing. Passing only sets ball speed (±4.6%
 Duels are common, but **a beat is worth about +0.03 xP over a held drive** and about
 +0.07 over a pickup. A strong act times a near-zero consequence gives a small game effect.
 
+#### Does the defense behind the beat explain it? No.
+
+960 computer games, 54,352 half-court drives. Each team's five got a random
+{-0.15, 0, +0.15} shift on every defensive rating per game. y = xP of the rest of the trip
+from the drive on; se clustered by game.
+
+- A beat is worth **+0.018 ± .005** over a held drive in every context: drop +.018,
+  hedge +.012, switch +.022, zone +.008; stay home +.003, load up +.014; weakest helpers'
+  tercile +.024, strongest +.010. With all controls and interactions, beaten +.018 ± .005
+  and no interaction differs from 0 by more than 1.4 se.
+- **Unhelped beats are worth no more** (xP 1.116, against 1.107 helped; help came on 32%).
+  So the help is not absorbing the beat.
+- A pickup does cost: −.089 ± .007.
+- What follows a beat (next shot within 3 s): held 37% / beaten 35%; at the rim 28% /
+  32%; p .49 / .54. **The beaten driver does not get downhill to a better shot**. The
+  absorber is the beat itself (freeze length, recovery, the driver's decision lag), not
+  the defense behind it.
+
 ### Layer 3: the game (matched pairs and pooled regression, 4800 games)
 
 Effect per +0.1 of team-mean rating on xP allowed per 100 (pooled, possession-level, se
