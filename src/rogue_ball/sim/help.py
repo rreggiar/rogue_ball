@@ -41,9 +41,10 @@ from rogue_ball.sim.commands import SetHelp
 from rogue_ball.sim.defense import denied, no_deeper
 from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.leaving import leave_cost
+from rogue_ball.sim.load import scramble
 from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.reaction import reaction_ticks
-from rogue_ball.sim.state import BallHeld, GameState, Helping, Player
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Helping, Player
 from rogue_ball.sim.swaps import saving
 from rogue_ball.sim.transition import driving_at_rim
 
@@ -168,12 +169,16 @@ def end_help(state: GameState) -> tuple[GameState, list[Event]]:
 
 def trade(state: GameState, left: str | None, rotator: str | None) -> tuple[GameState, list[Event]]:
     """The defender who `left` his man and the `rotator` who picked him up trade men, if
-    that saves them time (`swaps.saving`)."""
+    that saves them time (`swaps.saving`). On a pass to one of their men it is a race
+    instead (`load.scramble`): the nearer takes the catch; size is sorted out later."""
     if left is None or rotator is None:
         return state, []
     a, b = state.player(left), state.player(rotator)
-    if a.team is state.offense or a.assignment is None or b.assignment is None \
-            or saving(state, a, b) <= 0.0:
+    if a.team is state.offense or a.assignment is None or b.assignment is None:
+        return state, []
+    if isinstance(state.ball, BallInFlight) and state.ball.receiver in (a.assignment, b.assignment):
+        return scramble(state, [a.id, b.id], state.ball.receiver)  # on a pass, the race
+    if saving(state, a, b) <= 0.0:
         return state, []
     traded = {a.id: replace(a, assignment=b.assignment, man_seen=None),
               b.id: replace(b, assignment=a.assignment, man_seen=None)}

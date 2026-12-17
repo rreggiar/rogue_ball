@@ -4,6 +4,7 @@ import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.sim.defense import READ_HZ, low_man, tag_spot
+from rogue_ball.sim.help import trade
 from rogue_ball.sim.load import load_the_roll, scramble, split_spot
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import five_out_vs_man
@@ -232,3 +233,29 @@ def test_a_back_cutter_with_a_trailing_defender_is_tagged():
                                          if p.id == "home-2" else p for p in state.players))
     state, events = load_the_roll(state)
     assert [e.kind for e in events] == ["Tagged"] and state.loading.screener == "home-2"
+
+
+def test_the_traps_trade_on_the_pass_is_the_race_too():
+    """The trapping big and his rotator, a guard by the roller, on the pocket pass to the
+    roller: the guard keeps him, though the big would rather (the mismatch)."""
+    state = _place(screen_for_the_ball(Coverage.BLITZ), home_5=Point(10.0, 27.0),
+                   away_2=Point(11.0, 27.0), away_5=Point(28.0, 27.0))
+    state = replace(state, players=tuple(
+        replace(p, assignment="home-5") if p.id == "away-2"
+        else replace(p, assignment="home-2") if p.id == "away-5" else p for p in state.players))
+    assert trade(state, "away-5", "away-2")[0].player("away-2").assignment == "home-2"
+    flight = replace(state, ball=BallInFlight("home-1", "home-5", BALL, Point(10.0, 27.0), 0, 10))
+    assert trade(flight, "away-5", "away-2")[0].player("away-2").assignment == "home-5"
+
+
+def test_a_load_that_ends_races_the_two_back_to_the_men_they_left():
+    """The tag ends with the low man and the splitter crossed: each takes the nearer."""
+    state, _ = load_the_roll(loose_roll())
+    low, split = state.loading.low, state.loading.splitter
+    his, theirs = state.player(low).assignment, state.player(split).assignment
+    crossed = _place(state, away_5=Point(9.0, 26.5),
+                     **{low.replace("-", "_"): state.player(theirs).position,
+                        split.replace("-", "_"): state.player(his).position})
+    after, events = _tick(crossed)
+    assert after.loading is None and [e.kind for e in events] == ["Rotated", "Rotated"]
+    assert after.player(low).assignment == theirs and after.player(split).assignment == his

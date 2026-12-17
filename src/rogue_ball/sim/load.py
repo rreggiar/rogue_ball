@@ -22,8 +22,10 @@ because the strong side is one pass from the ball.
   men left, least run between them):
   typically the splitter closes out the catch, the low man keeps the roller and the big
   takes the man left. A mismatch it leaves is traded back later in the half court, like
-  any other (sim/swaps.py). A shot, or the
-  roll covered, sends each back to his own man.
+  any other (sim/swaps.py). The trap's own trade on that pass is the same race
+  (`help.trade`), so it cannot undo the X-out. Any other end (the trap beaten, the roll
+  covered) races the low man and the splitter back to the two men they left: the
+  nearer takes the nearer, not each his own.
 
 The tag. In any man coverage, in the half court, the same low man and splitter cover a
 man loose to the rim: an off-ball man within LOOSE_FROM of it, rolling or cutting at it
@@ -220,10 +222,11 @@ def load_the_roll(state: GameState) -> tuple[GameState, list[Event]]:
     loading, events = state.loading, []
     if loading is not None and not holds(state, loading):
         state = replace(state, loading=None)
-        if isinstance(state.ball, BallInFlight) and state.ball.passer == loading.holder:
-            ids = [i for i in (_on(state, loading.screener), state.player(loading.low),
-                               loading.splitter and state.player(loading.splitter)) if i]
-            state, events = scramble(state, [d.id for d in ids], state.ball.receiver)
+        passed = isinstance(state.ball, BallInFlight) and state.ball.passer == loading.holder
+        ids = [d.id for d in (_on(state, loading.screener) if passed else None,
+                              state.player(loading.low),
+                              loading.splitter and state.player(loading.splitter)) if d]
+        state, events = scramble(state, ids, state.ball.receiver if passed else None)
         loading = None
     if loading is None:
         loading = start(state)

@@ -1862,3 +1862,19 @@ Open: the blitz is 0.1–0.2 pts/trip worse than baseline for medium and great b
     corner; drop 1.29/1.12/1.06; hedge 1.26/1.09/1.23; blitz 1.22/1.03/1.15.
 - Standard error is about 0.07 pts at n = 300: the tag reshuffles shots more than it
   changes the totals.
+
+### Two leaks behind the X-out (user log drills_xout.jsonl, 6 trips, pre-tag build)
+
+- The X-out itself worked: the swings found contested looks (hedge bad: three at
+  contest 12 after 1→4→2). Two of the three blitz scores came from re-sorts that undid a race:
+  - **Blitz medium, second trap.** On the pocket pass, the X-out put the guard (2 ft from the
+    roller) on him. The trap's end-of-trap `trade` then swapped him back by size
+    (`swaps.saving`), and the roller dunked at contest 14.6. Fix: on a pass to one of the
+    two men, `help.trade` is the race (`load.scramble`, catch first).
+  - **Blitz great, beaten trap.** The load ended before the pass, and each defender went
+    back to his own man: the low man had 25 ft to the corner, while the splitter (11 ft from
+    the corner) went back to his wing. Result: an open corner three. Fix: any load release
+    races the low man and the splitter back to the two men they left.
+- Bot, 300 trips per drill (`drills/race_both.txt`): every drill within noise of the tag
+  build, e.g. high blitz 1.34/1.21/1.11, Spain blitz 1.16/1.02/1.20. The bot rarely
+  re-blitzes, so it rarely reaches these states.
