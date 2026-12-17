@@ -1924,3 +1924,28 @@ User: "picture perfect x out should require good defensive players and good coac
   - **High PnR:** drop 1.39/1.36/1.25; hedge 1.23/1.26/1.12; blitz 1.32/1.16/1.09;
     switch 1.20/1.25/1.17.
   - **Spain:** switch 0.97/1.14/1.11; drop 1.24/1.09/1.04.
+
+### The low man holds on the drive (user log drills_lowman.jsonl, 18 trips)
+
+- **Hedge and blitz:** the X-out held. Kicks found threes at contest 12–26 ft, and the
+  only open rim looks came after a second trap.
+- **Switch still leaked:** three drives from the top at contest 18, 16 and 12 ft
+  (p 0.75), with no `Helped`. In two of them the low men were at their spots, away-3 at
+  (11,17) and away-4 at (11,34). As the ball came inside, away-3 walked back out to his
+  corner, (11,17) → (7,10) → (5,9). The job was gated on the ball being out
+  (`OUT_FROM`) and his man being two passes away, so it switched off exactly when the
+  drive arrived. By the time he noticed, he beat the driver to no point of the lane.
+- **Fix:** while the handler drives at the rim, every defender of a low man (the
+  strong-side corner's too) holds or sinks to his low spot, by the same factors: the
+  call, his awareness, his pressure, and his man's shot.
+- **Spec changes** (`tests/test_driving.py`):
+  - The quick guard vs slow big duel test now runs under stay home, so it measures the
+    duel alone: 17.9 vs 10.7 ft. Margin restored to 2.0.
+  - New `test_help_covers_the_slow_bigs_beaten_drive`: 8.3 ft under normal help vs 17.9 ft
+    under stay home.
+- **Paired bot, high PnR, 1000 seeds × 15 drills, with vs without the low man**
+  (`drills/lowsplit_drive.txt`):
+  - pts 1.255 vs 1.246;
+  - open handler rim shots 0.016 vs 0.026 a trip (−38%), open shorts 0.016 vs 0.027;
+  - open corner threes 0.033 vs 0.012.
+  The drive now draws help, and the kick to the corner is the answer.

@@ -1,5 +1,6 @@
 from dataclasses import replace
 
+from rogue_ball.court import Point
 from rogue_ball.sim.defense import update_defense_targets
 from rogue_ball.sim.lowman import low_man_help, low_men, low_spot
 from rogue_ball.sim.setup import five_out_vs_man
@@ -70,3 +71,17 @@ def test_he_stays_home_on_a_shooter_and_sags_off_a_poor_one():
             replace(p, profile=replace(p.profile, three=level)) if p.id == "home-5" else p
             for p in state.players))
     assert _gap(corner(0.2)) < _gap(_state()) < _gap(corner(0.9))
+
+
+def test_on_a_drive_the_low_men_hold_their_spots_as_the_ball_comes_inside():
+    """The handler drives to 12 ft: with the ball inside, both corners' defenders, the
+    strong side's too, stay low instead of going back out to their men."""
+    state = _state()
+    holder = replace(state.player("home-1"), position=Point(15.0, 22.0),
+                     target=state.basket)
+    state = update_defense_targets(replace(state, players=tuple(
+        holder if p.id == "home-1" else p for p in state.players)))
+    assert {d.id for d in low_men(state)} == {"away-4", "away-5"}
+    walked = replace(state, players=tuple(replace(p, target=p.position) if p.id == "home-1"
+                                          else p for p in state.players))
+    assert low_men(walked) == []

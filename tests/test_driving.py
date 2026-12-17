@@ -10,7 +10,7 @@ from rogue_ball.sim.driving import DRIVE_STOP, PULL_BACK
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import OPEN_AT, shot_odds
-from rogue_ball.sim.state import BallHeld
+from rogue_ball.sim.state import BallHeld, Help, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -41,11 +41,12 @@ def test_on_ball_defender_follows_the_drive():
     assert odds.contest < OPEN_AT
 
 
-def _drive_at(slot: int, seed: int) -> float | None:
+def _drive_at(slot: int, seed: int, help_: Help = Help.STAY_HOME) -> float | None:
     """Contest on home-1's drive, when he reaches the rim zone, with his on-ball defender
     built like slot `slot`; None if he never gets there (stripped)."""
     kind = ARCHETYPES[slot]
     state = five_out_vs_man()
+    state = replace(state, calls=state.calls.set_help(Team.AWAY, help_))
     state = replace(state, players=tuple(
         replace(p, body=kind.body, max_speed=kind.max_speed, acceleration=kind.acceleration,
                 turn_rate=kind.turn_rate) if p.id == "away-1" else p for p in state.players))
@@ -61,16 +62,22 @@ def _drive_at(slot: int, seed: int) -> float | None:
     return None
 
 
-def _mean_contest(slot: int, seeds: int = 20) -> float:
-    contests = [c for c in (_drive_at(slot, k) for k in range(seeds)) if c is not None]
+def _mean_contest(slot: int, seeds: int = 20, help_: Help = Help.STAY_HOME) -> float:
+    contests = [c for c in (_drive_at(slot, k, help_) for k in range(seeds)) if c is not None]
     return sum(contests) / len(contests)
 
 
 def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
     """The duel's odds, not a rule: a slow big is beaten more often, so on average the
-    driver arrives at the rim more open than against a guard his size. The weak corner's
-    low man (sim/lowman.py) meets about a third of those drives: 12.4 vs 10.7 ft, seeds 0-19."""
-    assert _mean_contest(5) > _mean_contest(1) + 1.0
+    driver arrives at the rim more open than against a guard his size (help kept home, so
+    the duel alone: 17.9 vs 10.7 ft, seeds 0-19)."""
+    assert _mean_contest(5) > _mean_contest(1) + 2.0
+
+
+def test_help_covers_the_slow_bigs_beaten_drive():
+    """Under normal help the low men sink on the drive and meet it: the slow big's beaten
+    drive arrives far less open than with help kept home (8.3 vs 17.9 ft, seeds 0-19)."""
+    assert _mean_contest(5, help_=Help.NORMAL) < _mean_contest(5) - 5.0
 
 
 def test_only_the_ball_handler_can_drive():

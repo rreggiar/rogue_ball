@@ -13,6 +13,11 @@ hugs his man, an aware one sits in the paint. By his pressure, as his sag is
 him in it. And by his man's shot from his spot (`leaving.shot_rating`, which prices every
 help): off a poor shooter he sits in the paint, on a great one he stays home.
 
+A drive at the rim (`transition.driving_at_rim`) keeps them there: while the handler
+drives, every defender of a low man, the strong-side corner's included, holds or sinks to
+his spot, wherever the ball is, instead of drifting back out to his man as the ball comes
+inside. He goes back out on the kick, a closeout like any other.
+
 That is all the call does. When the handler beats his man, the help episode
 (sim/help.py) sends the cheapest helper, and the low man is often near enough to meet the
 drive. The price is his man: the skip to him meets a long closeout (sim/readiness.py).
@@ -31,6 +36,7 @@ from rogue_ball.sim.leaving import shot_rating
 from rogue_ball.sim.nail import OUT_FROM, _busy, nail_defender
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.state import BallHeld, GameState, Help, Player, Scheme
+from rogue_ball.sim.transition import driving_at_rim
 
 LOW_X = 14.0  # feet out from the baseline's rim line: below the free-throw line extended
 TWO_PASSES = 28.0  # feet from the ball: his man is two passes away
@@ -48,14 +54,16 @@ def low_spot(state: GameState, man: Player) -> Point:
 
 
 def low_men(state: GameState) -> list[Player]:
-    """The defenders in their low spots now, if the call and the floor put any there."""
+    """The defenders in their low spots now, if the call and the floor put any there:
+    with the ball out, those two passes away; on a drive, all whose man is low."""
     defending = state.offense.opponent
     if state.transition or state.calls[defending] is not Scheme.MAN \
             or SHARE[state.calls.help(defending)] == 0.0 or not isinstance(state.ball, BallHeld):
         return []
     holder = state.player(state.ball.holder)
     rim = state.basket
-    if holder.position.distance_to(rim) < OUT_FROM:
+    drive = driving_at_rim(state)
+    if not drive and holder.position.distance_to(rim) < OUT_FROM:
         return []
     nailed = nail_defender(state)
     busy = _busy(state) | ({nailed.id} if nailed is not None else set())
@@ -66,7 +74,7 @@ def low_men(state: GameState) -> list[Player]:
         man = state.player(d.assignment)
         return (not man.rolling and man.screen_for is None
                 and abs(man.position.x - rim.x) <= LOW_X
-                and man.position.distance_to(holder.position) >= TWO_PASSES
+                and (drive or man.position.distance_to(holder.position) >= TWO_PASSES)
                 and man.position.distance_to(rim) > low_spot(state, man).distance_to(rim))
 
     return [d for d in state.team(defending) if low(d)]
