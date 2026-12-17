@@ -1753,3 +1753,20 @@ The lane-read subagent found that the drop from 17.4 to 11.8 half-court Screened
 Fix: `Player.screened_by` is a tuple of every screener who caught him, and a held defender meets no other screen until he moves.
 Measured: half-court Screened is about 10 a game, worst game 26, against 445–556 before. cvc unchanged (1.191 → 1.195, 1.226 → 1.230).
 Not taken: the lane clip (b176f12). It changes `test_cli`'s per-game possessions floor (seed 5: 19 against ≥ 20); that spec question is still open. The Spain play can still stall at step 2.
+
+#### Hedge and blitz shows, drop opens the jumper (bug/hedge-blitz, feature/drill-mid-screen)
+Playtest (drills, sessions 1–3): drop gave the roller a clean roll, the hedge was beaten clean by the handler, blitz only held with a great big.
+- **Shows buy time** (`defense.showing`, `guard_back`): a screened guard behind a hedge or blitz is warned (SCREEN_HOLD, not the blindside hold). A big beaten while showing only slows the handler (`contained_until` at his `contain_pace`) instead of a clean blow-by.
+- **Hedge**: the big shows beside the screen (SWITCH_SHOW off the screener, on the handler's exit), then recovers to the roller once the guard is back. Meanwhile the low man, the defender deepest to the rim apart from the hedger and the ball's man, tags the roller at `tag_spot` (GUARD_DISTANCE in front of him, no deeper than DROP_DEPTH) until the hedger is between the roller and the rim.
+- **Blitz**: the guard jumps the screen (`screens.jumped`), so the trap can form. The rotator tags the roll from the paint (`tag_spot`) instead of meeting the roller at the screen.
+- **Drop**: DROP_DEPTH 12 → 10. The Spain back screen moved to the roll step so it still frees the roller (Spain leads: drop 6.2, hedge 11.0, switch −1.8 pts per 100 over plain).
+- Drills open in "mid screen left" (DRILL_ALIGNMENT): the 5 starts up top, so the walk to the screen is the same each trip.
+
+Measured:
+- User drills, points per trip / expected points per trip by session (S1 main, S4 this build; 9–12 trips a coverage, small samples):
+  - drop 1.23 / 0.81 → 1.25 / 1.17. The roller shoots most (11 of 15 shots), contested at 3–5 ft (p 0.26–0.59). In S3 the pull-up was 6 of 10.
+  - hedge 1.00 / 1.30 → 1.40 / 1.17. Handler at the rim 9 of 12 → 1 of 10; 6 of 10 looks still had the nearest defender 10–16 ft away.
+  - blitz 1.33 / 1.34 → 1.00 / 1.23. 7 of 9 shots were kick-out corner threes, contest 14–27 ft, p 0.44: the blitz gives up the corner, as a blitz should; no second rotation (X-out) exists yet.
+- Computer vs computer, 192 games, seeds 192+: 1.216 → 1.226 pts/trip, open .281 → .275. Neutral.
+- PnR harness (48 games, five out and four out one in, sampled and shooting bigs; ±0.05): xP within ±0.06 everywhere. Drop pts down in 3 of 4 sets, hedge −0.05/−0.07 in five out and +0.07/+0.10 in four out one in. Shots against 3+ in the paint: FG .443 → .507 (watch).
+User verdict: blitz working (has to hit the corner), hedge so-so, drop good (can't drive it).
