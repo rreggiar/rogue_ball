@@ -78,6 +78,7 @@ src/rogue_ball/
   app.py          pygame window, input → commands, main loop
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
   harness.py      PnR harness: computer games with both offenses forced to ball screens, one alignment held, sampled rosters or shooting bigs; tables + pickled shot/trip rows
+  drills.py       coverage drills (`rogue-ball --drills`): drop/hedge/blitz x bad/medium/great big, one half-court trip each, held coach (`DrillCoach`), per-drill tally
 tests/
 ```
 
@@ -1728,3 +1729,11 @@ Other findings from the same log and the computer offense:
   - The user beats a man 1.5–2.3 times a trip (computer 0.8–1.1) and screens 0.6–1.15 a trip (computer 0.08–0.45).
   - PLAY_RATE 0.5 → 0.9 gives 1.191 → 1.206 pts, open .274 → .260 (screens/trip .39 → .68).
   - Letting a catcher attack an unset closeout (`_closing_out` by readiness) gives 1.191 → 1.245 and 1.226 → 1.217 (mixed). Shelved.
+
+#### Coverage drills (feature/coverage-drills)
+User: feel how each pick-and-roll coverage plays with bigs of different quality. `uv run rogue-ball --drills` (`src/rogue_ball/drills.py`):
+- 9 drills, coverage-major: drop, hedge, blitz × bad, medium, great big. One possession each, the user (HOME) five out with the ball, the computer set in man. When `GameState.possession` moves on, RESET_SECONDS (1.5 s) later the next drill loads; after the 9th it loops to the 1st, the tally carrying on.
+- The big is AWAY-5 (he guards the 5, the screener in the ball-screen plays). Rosters are sampled once from the roster seed; only he changes. Levels are one z per level (-1.65 / 0 / +1.65, about the 5th / 50th / 95th percentile) on the sampler's own spreads: awareness, on_ball_d, discipline, hands, motor, rebounding at 0.25 / 0.50 / 0.75; speed, burst and wingspan by the athleticism and wingspan spreads; the slot-5 archetype's height, weight and turn rate. The table is in the module docstring.
+- The computer's coach is `DrillCoach`: man, normal pressure, normal help, no double or deny and the drill's coverage, put back if ever off; it reads nothing. Its on-ball and off-ball play is the normal computer's. `defense.switches` still switches crossed matchups under drop and hedge.
+- The user's own calls (alignment, pace, glass, handlers, inbounder) carry from drill to drill; his men start at his alignment's spots.
+- The log gets `DrillStarted` (drill, coverage, big, z) and `DrillEnded` (running tally: runs, points, open / contested shots, open = contest ≥ 8 ft as in the harness) records.
