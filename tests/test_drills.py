@@ -7,6 +7,7 @@ from rogue_ball.drills import (
     BIG_LEVELS,
     COMPUTER,
     DEFENDING,
+    DRILL_ALIGNMENT,
     DRILLS,
     RESET_SECONDS,
     USER,
@@ -103,7 +104,9 @@ def test_only_the_big_changes_between_drills():
         assert s.calls.coverage(COMPUTER) is d.coverage
         assert s.offense is USER and s.ball.holder == f"{USER}-1"
         others = [p for p in s.players if p.id != BIG]
-        assert others == [p for p in opening.players if p.id != BIG]
+        assert others == [p for p in states[0].players if p.id != BIG]  # same spots too
+        assert [(p.profile, p.body) for p in others] == [
+            (p.profile, p.body) for p in opening.players if p.id != BIG]
     assert len({s.player(BIG).profile.awareness for s in states}) == 3
 
 
@@ -142,3 +145,10 @@ def test_coach_holds_the_drill_through_possessions(drill):
             ticks += 1
             assert ticks < 40 * TICK_HZ  # the shot clock ends every trip
         state = drill_state(opening, drill, state)
+
+
+def test_first_drill_opens_in_mid_screen_left():
+    state = drill_state(_opening(), DRILLS[0])
+    assert state.alignment[USER] == DRILL_ALIGNMENT == "mid screen left"
+    five = state.player(f"{USER}-5")
+    assert five.position.distance_to(slot_spot(state, USER, 5)) < 1e-6

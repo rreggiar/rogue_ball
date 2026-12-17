@@ -4,8 +4,10 @@ three qualities, so the user can feel how a coverage plays with the big who runs
 DRILLS is every pair of the computer's screen coverage (drop, hedge, blitz) and the
 quality of its big (bad, medium, great), coverage-major: 9 drills, and after the 9th the
 sequence loops back to the 1st (the tally keeps counting). Each drill is one possession:
-the user's team (HOME) has the ball with its point guard, five out against a set man
-defense (`setup.five_out_vs_man`), and runs whatever it likes. When the possession ends
+the user's team (HOME) has the ball with its point guard against a set man defense,
+and runs whatever it likes. The first drill opens in DRILL_ALIGNMENT, mid screen left:
+the 5 starts up top, so his walk to the screen, and the big's with him, is the same
+every trip; after that the user's own alignment call carries. When the possession ends
 (`GameState.possession` moves on: a make, a defensive rebound, a turnover, a violation)
 the app waits RESET_SECONDS so the result shows, then loads the next drill.
 
@@ -73,6 +75,7 @@ COMPUTER = USER.opponent
 BIG_SLOT = 5  # the screener in the ball-screen plays; the computer's big guards him
 COVERAGES = (Coverage.DROP, Coverage.HEDGE, Coverage.BLITZ)
 DEFENDING = ("awareness", "on_ball_d", "discipline", "hands", "motor", "rebounding")
+DRILL_ALIGNMENT = "mid screen left"  # the first drill's set; the user may call another
 OPEN_FROM = 8.0  # feet of contest: an open look (as in harness.py)
 RESET_SECONDS = 1.5  # after the possession ends, before the next drill loads
 
@@ -126,12 +129,14 @@ def drill_state(roster: GameState, drill: Drill, after: GameState | None = None)
     big = f"{COMPUTER}-{BIG_SLOT}"
     players = tuple(big_at(p, drill.big) if p.id == big else p for p in roster.players)
     state = replace(roster, players=players)
-    if after is not None:
+    if after is None:
+        state = replace(state, alignment=state.alignment.set(USER, DRILL_ALIGNMENT))
+    else:
         state = replace(state, tick=after.tick, score=after.score,
                         possession=after.possession + 1, calls=after.calls,
                         glass=after.glass, inbound=after.inbound, handlers=after.handlers,
                         alignment=after.alignment, pace=after.pace)
-        state = _at_spots(state)
+    state = _at_spots(state)
     return replace(state, calls=drill_calls(state.calls, drill.coverage))
 
 
