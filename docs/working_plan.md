@@ -2157,3 +2157,11 @@ handler +0.010 and helps no one else; surveying a pass at rest (k 0) gains nothi
 lookahead does order pass-minus-hold for the handler (lookahead edge 0 -> -0.05, +0.5 ->
 +0.13) but overstates it ~3x. Not adopted: the read prices are within ~0.03 of what 8
 rollouts can tell apart; the computer's gap to the user is elsewhere.
+
+Rim contest (feature/rim-contest, 2026-12-17; user: contested rim shots too easy, help and
+low men should contest and block). New `contest` rating; the dunk needs an open rim; blocks
+calibrated to NBA rim rates (9.7%) with a per-man ceiling; a two's contest 0.62 (threes
+0.55); a small posterize chance for big, athletic, skilled finishers. Rim FG .639 -> .635,
+blocked 4.6% -> 8.3%, dunk share 87% -> 22%. Contest ±0.15: -1.73 / +2.31 xP allowed per
+100 (600 pairs). Pars: REST_PAR 1.07, OWN_PAR 1.11, GOOD_LOOK 1.23, GLASS_PAR 0.10. Details
+in rating_map.md.

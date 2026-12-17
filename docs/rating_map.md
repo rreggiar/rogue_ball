@@ -167,6 +167,39 @@ clustered by team-game):
 - Paired games diverge within 1-30 s: one random stream feeds everything. So pairing only
   removes roster noise (about 2× precision).
 
+### Rim contest (feature/rim-contest, 2026-12-17)
+
+User: contested rim shots too easy; help and competent low men should contest and block.
+NBA 2022-23, shots 0-4 ft from the play-by-play: FG .654, blocked 9.7%; layups .609 /
+11.3%; dunks 18% of attempts, .899 / 4.4%.
+
+| 0-4 ft, 256 games | Before | After |
+|---|---|---|
+| FG | .639 | .635 |
+| Blocked | 4.6% | 8.3% |
+| Dunk share / FG | 87% / .636 | 22% / .846 |
+| Set defender in front within 3 ft: FG / blocked | .499 / 8.5% | .452 / 15.0% |
+| Nearest defender contest < .4 → .6+ (blocked) | none (no rating) | 10.2% → 15.1% |
+
+- **The dunk erased finishing.** Any player who cleared the rim was a .99 shooter before
+  the contest, so 87% of rim shots were "dunks". Now the dunk needs an open rim: the
+  nearest contest takes it away and the shot is a finish (finishing rating).
+- **A contest rating** (verticality, hand up in time; bigs lean high): it scales how much a
+  defender's contest costs the shot (CONTEST_K 0.8) and times his blocks (BLOCK_K 1.0,
+  replacing awareness, which unburdens awareness).
+- **Blocks** x3 (BASE_BLOCK 0.6) with a per-man ceiling MAX_BLOCK 0.5 (the old lift
+  exponential let a big block a guard with certainty). A two's full contest eases to 0.62
+  (threes keep 0.55, the user's spec), since blocks now carry part of a rim contest.
+- **Posterize** (user): a contested big may still dunk through the man: ~2% for an average
+  big on a big, ~14% for an elite finisher with 8 in of jump reach over a guard (cap 0.3).
+- Game effect, 600 matched pairs, xP allowed per 100: contest +0.15 −1.73 ± .53, −0.15
+  +2.31 ± .56 (on_ball_d +0.15 in the same games: −1.08 ± .57). It is now the largest
+  single defensive lever measured by pairs.
+- Pars refit: REST_PAR 1.07, OWN_PAR 1.11, GOOD_LOOK 1.23, GLASS_PAR 0.10 (blocks make
+  more loose balls). Threes .36 (NBA .360).
+- Still short: rim FG .635 v .654; dunks blocked 3% v 4%; 5-9 ft blocked 5% v 12% (NBA
+  describes many blocked layups at 5-9 ft).
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
