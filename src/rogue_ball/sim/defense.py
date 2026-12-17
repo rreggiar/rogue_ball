@@ -209,14 +209,17 @@ def tag_roll(state: GameState, defenders: tuple[Player, ...],
              targets: dict[str, Point]) -> dict[str, Point]:
     """While the hedge is still out on the ball, the low man (the defender deepest toward
     the rim, the hedger and the ball's own defender aside) leaves his man to tag the
-    roller (`tag_spot`), until the hedger recovers to him."""
-    if not isinstance(state.ball, BallHeld) or guard_back(state):
+    roller (`tag_spot`), until the hedger has recovered to him: is nearer the rim than
+    he is."""
+    if not isinstance(state.ball, BallHeld):
         return targets
     hedger = next((d for d in state.team(state.offense.opponent) if d.assignment is not None
                    and state.player(d.assignment).rolling and showing(state, d)), None)
     if hedger is None or state.calls.coverage(hedger.team) is not Coverage.HEDGE:
         return targets
-    roller = state.player(hedger.assignment)
+    roller, rim = state.player(hedger.assignment), state.basket
+    if hedger.position.distance_to(rim) < roller.position.distance_to(rim):
+        return targets  # he is back between the roller and the rim
     others = [d for d in defenders if d.id != hedger.id and d.assignment is not None
               and d.assignment != state.ball.holder]
     low = min(others, key=lambda d: d.position.distance_to(state.basket), default=None)
