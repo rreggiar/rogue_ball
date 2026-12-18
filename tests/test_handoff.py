@@ -3,8 +3,10 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.command_menu import OpenMenu, panel, plays_menu, press
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, Drive, HandOff
+from rogue_ball.input import DEFAULT_PLAYBOOK, PassTo, RunPlay, action_to_command
+from rogue_ball.sim.commands import CallPlay, Drive, HandOff, Pass
 from rogue_ball.sim.handoff import (
     REACH,
     bobble_chance,
@@ -140,3 +142,27 @@ def test_bad_hand_offs_fail_loudly(data, message):
 def test_hand_off_triggers_parse():
     assert [s.trigger.kind for s in DHO.steps] == ["start", "arrived", "handed_off"]
     assert DHO.screener_roles == ()  # the P menu calls it at once
+
+
+def test_the_user_calls_it_from_the_plays_menu_and_hands_off_with_the_number_key():
+    state, rng = five_out_vs_man(), random.Random(0)
+    root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
+    menu = press(OpenMenu("plays"), root, "p")
+    key = next(r.key for r in panel(menu.menu, root)[1] if r.label == "wing hand-off")
+    pressed = press(menu.menu, root, key)
+    assert pressed.action == RunPlay("wing hand-off", ())
+    commands, kinds = [action_to_command(state, pressed.action, Team.HOME)], []
+    for _ in range(120):
+        result = step(state, commands, rng)
+        state, commands = result.state, []
+        kinds.extend(e.kind for e in result.events)
+        if state.player("home-2").handoff_from == "home-1" and "HandedOff" not in kinds:
+            key = action_to_command(state, PassTo(2), Team.HOME)
+            assert key == HandOff("home-1", "home-2")
+            commands = [key]
+    assert "HandedOff" in kinds and "PassStarted" not in kinds
+
+
+def test_the_number_key_still_passes_to_a_man_not_coming_for_it():
+    state = five_out_vs_man()
+    assert action_to_command(state, PassTo(3), Team.HOME) == Pass("home-1", "home-3")

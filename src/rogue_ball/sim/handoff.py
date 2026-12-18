@@ -115,6 +115,13 @@ def approach(state: GameState) -> GameState:
     return state
 
 
+def can_hand_off(state: GameState, giver: str, receiver: str) -> bool:
+    """`receiver` is running at `giver` for a hand-off, or is in reach of it."""
+    r, g = state.player(receiver), state.player(giver)
+    return r.team is g.team and r.id != g.id and (
+        r.handoff_from == g.id or r.position.distance_to(g.position) <= REACH)
+
+
 def request_handoff(state: GameState, cmd: HandOff) -> tuple[GameState, Event | None]:
     """Hand it off now if the receiver is in reach, else when he gets there."""
     ball = state.ball
@@ -122,12 +129,9 @@ def request_handoff(state: GameState, cmd: HandOff) -> tuple[GameState, Event | 
         return state, CommandRejected(state.tick, repr(cmd), "giver does not have the ball")
     if ball.shot_at is not None:
         return state, CommandRejected(state.tick, repr(cmd), "giver is gathering a shot")
-    giver, receiver = state.player(cmd.giver), state.player(cmd.receiver)
-    if receiver.team is not giver.team or receiver.id == giver.id:
-        return state, CommandRejected(state.tick, repr(cmd), "receiver is not a teammate")
-    if receiver.position.distance_to(giver.position) > REACH and receiver.handoff_from != giver.id:
+    if not can_hand_off(state, cmd.giver, cmd.receiver):
         return state, CommandRejected(state.tick, repr(cmd), "receiver is not coming for it")
-    return replace(state, ball=replace(ball, handoff_to=receiver.id)), None
+    return replace(state, ball=replace(ball, handoff_to=cmd.receiver)), None
 
 
 def keep_it(state: GameState, cmd: Command) -> GameState:
