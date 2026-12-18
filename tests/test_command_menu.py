@@ -81,7 +81,7 @@ def levels(menu: Menu) -> list[Menu]:
 
 def test_the_keymap_opens_the_menus_and_keeps_k_drive_and_j_pull_back():
     assert DEFAULT_KEYMAP["/"] == OpenCalls()
-    assert DEFAULT_KEYMAP["P"] == OpenPlays()
+    assert DEFAULT_KEYMAP["p"] == OpenPlays()
     assert DEFAULT_KEYMAP["k"] == AttackRim() and DEFAULT_KEYMAP["j"] == PullOut()
     for key in ("h", "l", "up", "down", "left", "right"):
         assert key not in DEFAULT_KEYMAP

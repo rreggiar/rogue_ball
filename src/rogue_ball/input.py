@@ -270,7 +270,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "s": TakeShot(),
     "d": AttackRim(),
     "/": OpenCalls(),
-    "P": OpenPlays(),
+    "p": OpenPlays(),
     "space": TogglePause(),
     "tab": ToggleRatings(),  # the overview on the pause screen
     "escape": Quit(),
