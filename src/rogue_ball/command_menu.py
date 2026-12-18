@@ -5,8 +5,9 @@
                d defense   s scheme, p pressure, c screens, h help, t transition,
                            d double, n deny
                v view      r ratings, c callouts, b box score
-    P  plays   p pnr, o off ball, i iso; then the play (1-9); then its screeners (1-5);
-               then who comes for its hand-offs (1-5, or d: as the play has it)
+    P  plays   p pnr, o off ball, i iso; then the play (1-9); then who comes for its
+               hand-offs or off its off-ball screens (1-5, or d: as the play has it);
+               then its screeners (1-5)
 
 Each level lists its keys in the HUD panel, the call on now marked. Backspace or escape
 backs out a level (out of the top level: closes). Taking a call closes the menu. The game

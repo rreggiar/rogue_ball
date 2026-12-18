@@ -1,5 +1,6 @@
-# Floppy: the 2 goes under the rim, the 4 and the 5 set screens on either block, and the 2
-# comes off one of them and out to the arc. The play sends him off the 4; which side he
+# Floppy: the 2 goes under the rim, the 4 and the 5 set screens on either block (just off
+# the lane, so neither stands in it while he waits), and the 2 comes off one of them and
+# out to the arc. The play sends him off the 4; which side he
 # takes, and how he comes off it, is his read. Then both screeners pop to the corners.
 name = "floppy"
 category = "off ball"
@@ -11,8 +12,8 @@ actions = [{ do = "move", role = 2, to = [4.0, 0.0] }]
 [[steps]]
 trigger = { after = 0.4 }
 actions = [
-    { do = "screen", role = 4, for = 2, to = [9.0, 70.0] },
-    { do = "screen", role = 5, for = 2, to = [9.0, -70.0] },
+    { do = "screen", role = 4, for = 2, to = [10.0, 72.0] },
+    { do = "screen", role = 5, for = 2, to = [10.0, -72.0] },
 ]
 
 [[steps]]

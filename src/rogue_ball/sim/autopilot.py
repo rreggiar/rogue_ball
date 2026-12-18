@@ -243,7 +243,7 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
 
 
 READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
-CUTTER_LANDS = (23.0, 50.0)  # feet from the rim, degrees off the baseline line: where a pin-down frees him
+CUTTER_LANDS = (25.0, 50.0)  # feet from the rim, degrees off the baseline line: where a pin-down frees him
 STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
 
 
