@@ -1,5 +1,6 @@
 """pygame drawing of the court, players and ball. Reads state, never changes it."""
 
+import itertools
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -35,7 +36,7 @@ from rogue_ball.render.figure import (
     stride_amount,
 )
 from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
-from rogue_ball.render.iso import IsoProjection
+from rogue_ball.render.iso import IsoProjection, box_faces
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.sim.facing import wrap_angle
@@ -85,7 +86,10 @@ FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
 SHADOW = (150, 118, 82)
-STANCHION = (70, 72, 80)
+STANCHION = (96, 100, 110)
+PADDING = (62, 70, 92)  # the stanchion's base and post pads, the board's bottom edge
+NET = (232, 232, 236)
+RIM_BACK_SHADE = 0.75  # the far half of the rim, behind the net
 BOARD_GLASS = (235, 240, 245, 90)  # translucent: you can see play behind it
 
 # hoop geometry, feet (heights from the floor)
@@ -93,9 +97,16 @@ RIM_RADIUS = 0.75
 BOARD_BEHIND_RIM = 1.25  # backboard plane behind the rim centre
 BOARD_HALF_WIDTH = 3.0
 BOARD_BOTTOM, BOARD_TOP = 9.5, 13.0
-STANCHION_BEHIND = 3.0  # stanchion base behind the baseline
+STANCHION_BEHIND = 6.0  # the post behind the baseline, on the apron
+BASE_DEPTH, BASE_HALF_WIDTH, BASE_HEIGHT = 4.0, 2.5, 3.0  # the padded base around it
+POST_FT = 0.7  # the post's thickness
+POST_PAD_TOP = 6.5  # the post is padded up to here
 ARM_HEIGHT = 12.5
+ARM_DEPTH = 1.5  # between the arm's two beams
+BOARD_PAD = 0.15  # the padding along the board's bottom edge, above and below it
 NET_DROP = 1.5
+NET_ROWS = 4
+NET_STRANDS = 12
 NET_PULL = 0.6  # extra drop of the net, as a share of NET_DROP, at full stretch
 NET_SQUEEZE = 0.25  # the net's bottom narrows by this share of the rim radius
 NET_LAG = 0.4  # on a shaken rim the net's bottom moves this share as far
@@ -163,19 +174,42 @@ def _hoop_base(rim: Point) -> Point:
     return Point(rim.x - (court.RIM_FROM_BASELINE + STANCHION_BEHIND) * _toward(rim), rim.y)
 
 
+def _draw_box(surface, proj: IsoProjection, faces: dict, colour) -> None:
+    """A solid box: its sides shaded darker than its lit top."""
+    for name, k in (("side", 0.62), ("end", 0.8), ("top", 1.0)):
+        pygame.draw.polygon(surface, _shade(colour, k), [proj.to_screen(p, z) for p, z in faces[name]])
+
+
+def _draw_stanchion(surface, proj: IsoProjection, rim: Point, board_x: float) -> None:
+    """The padded base on the apron, the post rising from it and the arm out to the board."""
+    toward, base = _toward(rim), _hoop_base(rim)
+    bx, by = base.x, base.y
+    half, post = BASE_DEPTH / 2, POST_FT / 2
+    _draw_box(surface, proj, box_faces(bx - half, bx + half, by - BASE_HALF_WIDTH,
+                                       by + BASE_HALF_WIDTH, 0.0, BASE_HEIGHT), PADDING)
+    _draw_box(surface, proj, box_faces(bx - post, bx + post, by - post, by + post, BASE_HEIGHT,
+                                       ARM_HEIGHT), STANCHION)
+    _draw_box(surface, proj, box_faces(bx - 2 * post, bx + 2 * post, by - 2 * post, by + 2 * post,
+                                       BASE_HEIGHT, POST_PAD_TOP), PADDING)
+    width = max(2, round(0.3 * proj.scale))
+    back = Point(board_x - 0.3 * toward, rim.y)
+    top, low = (proj.to_screen(base, ARM_HEIGHT), proj.to_screen(base, ARM_HEIGHT - ARM_DEPTH))
+    board_top, board_low = (proj.to_screen(back, BOARD_BOTTOM + ARM_DEPTH + 0.5),
+                            proj.to_screen(back, BOARD_BOTTOM + 0.5))
+    for a, b in ((top, board_top), (low, board_low), (low, board_top)):  # two beams, a brace
+        pygame.draw.line(surface, STANCHION, a, b, width)
+
+
 def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0,
                shake: float = 0.0, glow: float = 0.0, spark: float = 0.0) -> None:
     """Stanchion, backboard, rim and net, raised to their real heights. `stretch` (0..1)
     pulls the net down and in as a make drops through it, and `glow` (0..1) lights the rim
     for it; `shake` (feet) knocks the rim and net sideways off a miss, and `spark` (0..1)
-    flashes where it hit."""
+    flashes where it hit. The rim's far half is drawn before the net and its near half
+    after, so the net hangs inside it."""
     toward = _toward(rim)
     board_x = rim.x - BOARD_BEHIND_RIM * toward
-    base = _hoop_base(rim)
-    width = max(2, round(0.4 * proj.scale))
-    pygame.draw.line(surface, STANCHION, proj.to_screen(base), proj.to_screen(base, ARM_HEIGHT), width)
-    pygame.draw.line(surface, STANCHION, proj.to_screen(base, ARM_HEIGHT),
-                     proj.to_screen(Point(board_x, rim.y), BOARD_BOTTOM + 1.0), width)
+    _draw_stanchion(surface, proj, rim, board_x)
 
     def board_quad(half: float, bottom: float, top: float) -> list[tuple[float, float]]:
         lo, hi = Point(board_x, rim.y - half), Point(board_x, rim.y + half)
@@ -187,26 +221,55 @@ def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0,
     glass = pygame.Surface((max(xs) - min(xs) + 1, max(ys) - min(ys) + 1), pygame.SRCALPHA)
     pygame.draw.polygon(glass, BOARD_GLASS, [(x - min(xs), y - min(ys)) for x, y in outline])
     surface.blit(glass, (min(xs), min(ys)))
-    pygame.draw.polygon(surface, LINE, outline, 2)
+    pygame.draw.polygon(surface, LINE, outline, max(2, round(0.15 * proj.scale)))
     pygame.draw.polygon(surface, LINE, board_quad(1.0, RIM_HEIGHT, RIM_HEIGHT + 1.5), 2)
+    pygame.draw.polygon(surface, PADDING, board_quad(BOARD_HALF_WIDTH, BOARD_BOTTOM - BOARD_PAD,
+                                                     BOARD_BOTTOM + BOARD_PAD))
     pygame.draw.line(surface, RIM, proj.to_screen(Point(board_x, rim.y), RIM_HEIGHT),
-                     proj.to_screen(Point(rim.x - RIM_RADIUS * toward, rim.y), RIM_HEIGHT), 2)
+                     proj.to_screen(Point(rim.x - RIM_RADIUS * toward, rim.y), RIM_HEIGHT), 3)
     centre = Point(rim.x, rim.y + shake)
-    ring = _arc(centre, RIM_RADIUS, 0, 2 * math.pi, 16)
-    swing = Point(rim.x, rim.y + shake * NET_LAG)  # the net's bottom trails the rim
-    bottom = _arc(swing, RIM_RADIUS * (0.6 - NET_SQUEEZE * stretch), 0, 2 * math.pi, 16)
-    drop = NET_DROP * (1.0 + NET_PULL * stretch)
-    for top_p, low_p in zip(ring[::2], bottom[::2], strict=True):
-        pygame.draw.line(surface, LINE, proj.to_screen(top_p, RIM_HEIGHT),
-                         proj.to_screen(low_p, RIM_HEIGHT - drop), 1)
+    ring = _arc(centre, RIM_RADIUS, 0, 2 * math.pi, NET_STRANDS)
     on_screen = [proj.to_screen(p, RIM_HEIGHT) for p in ring]
+    far = [p.x - p.y < centre.x - centre.y for p in ring]
     if glow > 0.0:
         halo = _arc(centre, RIM_RADIUS * (1.0 + HALO_GROWTH * (1.0 - glow)), 0, 2 * math.pi, 16)
         pygame.draw.lines(surface, GLOW, True, [proj.to_screen(p, RIM_HEIGHT) for p in halo], 2)
         pygame.draw.lines(surface, GLOW, True, on_screen, 3 + round(4 * glow))
-    pygame.draw.lines(surface, RIM, True, on_screen, 3)
+    _draw_rim_half(surface, on_screen, far, True)
+    _draw_net(surface, proj, rim, shake, stretch)
+    _draw_rim_half(surface, on_screen, far, False)
     if spark > 0.0:
         _draw_spark(surface, proj, Point(rim.x + RIM_RADIUS * toward, rim.y + shake), spark)
+
+
+def _draw_rim_half(surface, on_screen, far: list[bool], back: bool) -> None:
+    """The segments of the rim on its far (`back`) or near side."""
+    n = len(on_screen)
+    for i in range(n):
+        if far[i] == back or far[(i + 1) % n] == back:
+            colour = _shade(RIM, RIM_BACK_SHADE) if back else RIM
+            pygame.draw.line(surface, colour, on_screen[i], on_screen[(i + 1) % n], 3)
+
+
+def _draw_net(surface, proj: IsoProjection, rim: Point, shake: float, stretch: float) -> None:
+    """A diamond mesh: NET_ROWS rings narrowing and trailing the rim's shake as they drop,
+    each turned half a strand from the one above, every knot tied to the two below it."""
+    drop = NET_DROP * (1.0 + NET_PULL * stretch)
+    bottom_r = RIM_RADIUS * (0.6 - NET_SQUEEZE * stretch)
+    rings = []
+    for k in range(NET_ROWS + 1):
+        f = k / NET_ROWS
+        centre = Point(rim.x, rim.y + shake * (1.0 - (1.0 - NET_LAG) * f))
+        radius = RIM_RADIUS + (bottom_r - RIM_RADIUS) * f
+        turn = math.pi / NET_STRANDS * k
+        rings.append([proj.to_screen(Point(centre.x + radius * math.cos(a + turn),
+                                           centre.y + radius * math.sin(a + turn)),
+                                     RIM_HEIGHT - drop * f)
+                      for a in (2 * math.pi * i / NET_STRANDS for i in range(NET_STRANDS))])
+    for upper, lower in itertools.pairwise(rings):
+        for i, knot in enumerate(upper):
+            for j in (i - 1, i):
+                pygame.draw.line(surface, NET, knot, lower[j % NET_STRANDS], 1)
 
 
 def _draw_spark(surface, proj: IsoProjection, at: Point, left: float) -> None:

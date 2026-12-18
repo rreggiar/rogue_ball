@@ -44,3 +44,17 @@ class IsoProjection:
         cx = (centre.x + centre.y) * scale
         cy = (centre.x - centre.y) * scale / 2
         return cls(scale=scale, origin_x=width / 2 - cx, origin_y=height / 2 - cy)
+
+
+Corner = tuple[Point, float]  # a floor point and a height, feet
+
+
+def box_faces(x0: float, x1: float, y0: float, y1: float, z0: float,
+              z1: float) -> dict[str, list[Corner]]:
+    """The faces of an upright box that the viewer sees, back to front: its near side
+    (y = y0, toward the near sideline), its +x end and its top. Nearer is larger x - y."""
+    return {
+        "side": [(Point(x0, y0), z0), (Point(x1, y0), z0), (Point(x1, y0), z1), (Point(x0, y0), z1)],
+        "end": [(Point(x1, y0), z0), (Point(x1, y1), z0), (Point(x1, y1), z1), (Point(x1, y0), z1)],
+        "top": [(Point(x0, y0), z1), (Point(x1, y0), z1), (Point(x1, y1), z1), (Point(x0, y1), z1)],
+    }

@@ -43,3 +43,16 @@ def test_height_goes_straight_up_the_screen():
     floor, raised = proj.to_screen(court.LEFT_RIM), proj.to_screen(court.LEFT_RIM, 10.0)
     assert raised[0] == pytest.approx(floor[0])
     assert raised[1] == pytest.approx(floor[1] - 100.0)
+
+
+def test_a_box_shows_the_faces_nearest_the_viewer_and_its_top():
+    from rogue_ball.render.iso import box_faces
+
+    proj = IsoProjection(10.0, 0.0, 0.0)
+    faces = box_faces(0.0, 2.0, 0.0, 2.0, 0.0, 1.0)
+    centre_y = proj.to_screen(Point(1.0, 1.0))[1]
+    for name in ("side", "end"):
+        corners = faces[name]
+        mid = Point(sum(p.x for p, _ in corners) / 4, sum(p.y for p, _ in corners) / 4)
+        assert proj.to_screen(mid)[1] > centre_y  # nearer the viewer than the box's middle
+    assert all(z == 1.0 for _, z in faces["top"])
