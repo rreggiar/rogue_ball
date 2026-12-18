@@ -122,6 +122,7 @@ MISS_VALUE = {  # expected points of a miss by the shooting team's glass call: t
     Glass.BACK: 0.11,
 }
 RESET_COST = 0.05  # a catch with no look has to go back to a handler (measured)
+SCREEN_EDGE = 0.1  # expected points holding for a ball screen adds (fit: flat 1.21 xP a trip at 0 to 0.25)
 DRIVE_DUELS = 2.0  # on-ball duels in one drive, for its odds (measured: a third of drives beat a man)
 CLOSEOUT_GAP = 6.0  # feet: a non-handler drives only past a defender this far off him
 READ_TEMP = 0.03  # softmax temperature in expected points, an average reader (0.1 cost 0.06 a trip)
@@ -234,6 +235,12 @@ def rest_value(state: GameState) -> float:
     return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / LATE_CLOCK)
 
 
+def screened_for(state: GameState, holder: Player) -> bool:
+    """A teammate is on his way to screen for the holder, or has set it and he has not yet
+    come off it: holding it is running the play."""
+    return any(p.screen_for == holder.id for p in state.team(holder.team))
+
+
 def holder_options(state: GameState, holder: Player, rng: random.Random,
                    surveying: bool = False) -> dict[Command | None, float]:
     """What each thing the holder could do is worth, in expected points, as the user's
@@ -245,7 +252,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       rim as the gather lets him (`turned`: the heading he releases with), or, caught going at
       the rim, from where his steps take him (`stride_spot`), against the nearest defender
       closing for the rest of the gather (`close_one`).
-    - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
+    - hold (a handler; anyone `surveying`, on a moment; anyone a ball screen is coming
+      for): `rest_value`, plus SCREEN_EDGE while a teammate screens for him (`screened_for`):
+      holding is running the play. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read. Driving past his man, holding is keeping the drive going: at
       least `loose_drive_value`.
@@ -263,8 +272,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     front = in_frontcourt(state, holder)
     outlet = wants_outlet(state)
     values: dict[Command | None, float] = {}
-    if handling or outlet or surveying:
-        values[None] = rest
+    screened = screened_for(state, holder)
+    if handling or outlet or surveying or screened:
+        values[None] = rest + (SCREEN_EDGE if screened else 0.0)
         if driving_at_rim(state) and beaten(state, holder):
             values[None] = max(rest, loose_drive_value(state, holder))
     if front:
