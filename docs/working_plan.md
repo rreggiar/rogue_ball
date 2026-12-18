@@ -2474,5 +2474,6 @@ basket, shoot through the basket from behind."
 
 xP per trip is unchanged, so the pars (REST_PAR 1.15, OWN_PAR 1.25, GOOD_LOOK 1.37) stand.
 Strips rose about 0.2 per 100 (holders no longer escape a duel by running over a line).
-Backcourt episodes that are not called are a loose ball recovered in the backcourt (status lost).
+Uncalled backcourt episodes (0.24) should be legal ones: the ball recovered there after a shot or a
+loose ball (the script does not tell them apart; not traced).
 Not modelled: the 8-second count; sideline throw-ins (every throw-in is from the baseline).
