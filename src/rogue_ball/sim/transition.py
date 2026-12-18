@@ -18,7 +18,8 @@ is past him, leaves it to the cheapest stopper, priced by how late he is to it (
 times), the mismatch and what he leaves (`leaving.leave_cost`, as help is). While any
 defender is behind the play the defense is outnumbered, and one of those back plays his man
 from the paint (the low man, `_protector`: cheapest by his run to the rim plus what he
-leaves); once nobody is behind, he goes back to his man. Defenders with nobody yet take the
+leaves, less his `rim_value`, so the big takes the rim when he can); once nobody is
+behind, he goes back to his man. Defenders with nobody yet take the
 unguarded men still in front of them; with none, they sprint to the rim. A matched
 defender guards his man as in the half court, reading the lane he runs
 (`defense.read_man`) so he beats him to the corner, but does not run out to meet him: he
@@ -62,12 +63,13 @@ from itertools import permutations
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
-from rogue_ball.sim.defense import GUARD_DISTANCE, denied, man_targets, no_deeper
+from rogue_ball.sim.defense import GUARD_DISTANCE, denied, help_sense, man_targets, no_deeper
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.mismatch import mismatch
 from rogue_ball.sim.possession import in_frontcourt, settled
+from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.state import (
     BallDead,
     BallHeld,
@@ -88,6 +90,8 @@ BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half
 PRESS_GAP = 3.0  # feet: a pressing defender picks up the ball this far in front of it
 DENY_GAP = 3.0  # feet: the outlet man's denier stands this far off him, toward the ball
 AT_SPOT = 3.0  # feet from his target: a defender this close has got back and stops sprinting
+PROTECT_REACH = 2.0  # placeholder seconds a foot of reach over his team's: the big protects
+PROTECT_CONTEST = 1.0  # placeholder seconds a unit of contest rating over average
 
 
 def protect_spot(rim: Point, ball: Point) -> Point:
@@ -245,12 +249,22 @@ def get_back(state: GameState) -> GameState:
     return _retarget(state, targets, {})
 
 
+def rim_value(state: GameState, defender: Player) -> float:
+    """Seconds: what having `defender` at the rim is worth over an average teammate there,
+    by his reach over his team's (PROTECT_REACH a foot) and his contest (PROTECT_CONTEST),
+    as far as he reads it (`help_sense`, awareness): a big's place is at the rim."""
+    team = state.team(defender.team)
+    reach = defender.body.reach - sum(p.body.reach for p in team) / len(team)
+    edge = PROTECT_REACH * reach + PROTECT_CONTEST * (defender.profile.contest - AVERAGE)
+    return help_sense(defender) * edge
+
+
 def _protector(state: GameState, candidates: list[Player], home: Point) -> Player | None:
     """The low man: of those back and not on the ball, the cheapest by his run to the rim
-    and what he leaves (`leave_cost`): usually whoever guards the man farthest behind the
-    play, or a defender with nobody yet."""
+    and what he leaves (`leave_cost`), less what he is worth there (`rim_value`): usually
+    the big, else whoever guards the man farthest behind the play."""
     return min(candidates, key=lambda d: d.position.distance_to(home) / d.max_speed
-               + leave_cost(state, d), default=None)
+               + leave_cost(state, d) - rim_value(state, d), default=None)
 
 
 def _stopper(state: GameState, back: list[Player], ball_man: Player) -> Player | None:
