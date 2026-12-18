@@ -78,7 +78,7 @@ from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fouls import carom_odds, expected_points
 from rogue_ball.sim.gather import expected_gather, gathering_left, in_stride, stride_spot
 from rogue_ball.sim.handlers import primary, secondary
-from rogue_ball.sim.handoff import bobble_chance, corner
+from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
@@ -319,6 +319,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     for mate in state.team(holder.team):
         if mate.id == holder.id:
             continue
+        if front and mate.handoff_from == holder.id:  # only to a man running at him for it
+            # not a pass through a lane: the exchange's own risk is in its value
+            values[HandOff(holder.id, mate.id)] = handoff_value(state, holder, mate, rest)
         going_on = rest if mate.id in handlers else rest - RESET_COST
         if surveying or (outlet and mate.id != handlers[0]):
             going_on = 0.0  # only for a look: surveying, or the outlet is on and he is ahead
@@ -329,8 +332,6 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         spot = catch_spot(state, holder, mate)
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
         values[Pass(holder.id, mate.id)] = max(look, going_on)
-        if front and mate.handoff_from == holder.id:  # only to a man running at him for it
-            values[HandOff(holder.id, mate.id)] = handoff_value(state, holder, mate, rest)
     return values
 
 
@@ -339,9 +340,10 @@ def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -
     against the defense closed in for his run there and his gather, the defender trailing
     him held by the giver's screen for the hold it would get (`screens.hold_ticks`); or the
     possession going on with him coming off a ball screen (`rest` + SCREEN_EDGE, as a
-    holder waiting on one). Less the chance the exchange is bobbled, priced as the trip."""
-    clean = 1.0 - bobble_chance(holder, mate, None)
-    return clean * max(handoff_look(state, holder, mate), rest + SCREEN_EDGE)
+    holder waiting on one). Less what a bobble costs: the trip if it is taken (TAKE, the
+    defender beside the exchange at even hands), else a dead pick-up to reset (RESET_COST)."""
+    value = max(handoff_look(state, holder, mate), rest + SCREEN_EDGE)
+    return value - bobble_chance(holder, mate, None) * (TAKE * value + RESET_COST)
 
 
 def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
