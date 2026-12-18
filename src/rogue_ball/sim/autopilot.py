@@ -32,7 +32,8 @@ they fail: each alignment is weighted by what it is worth to the roster in point
 measured spacing, and a little for how well the players fit its spots: shooters beyond the
 arc, finishers and rebounders inside), the push by the team's motor and speed.
 Every coach commits: a call changes only for a reason, never on a fresh draw.
-Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts.
+Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts; one
+coming off an off-ball screen reads his man (`off_screen_reads`).
 `Computer` is everything one team decides: both coaches and the on-ball play. The headless
 runner gives one to each team; the app gives one to the user's opponent only.
 """
@@ -51,6 +52,7 @@ from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
+    ComeOff,
     Command,
     Cut,
     Drive,
@@ -77,6 +79,7 @@ from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
 from rogue_ball.sim.passing import pass_speed
 from rogue_ball.sim.periods import game_seconds_left
@@ -208,6 +211,76 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
             log.debug("tick %d %s back-cuts: %s lost him", state.tick, mate.id, man.id)
             return [Cut(mate.id)]  # one at a time: his cut takes the paint
     return cuts
+
+
+READ_AT = 5.0  # feet from his screener: a cutter reads his man as he gets this near
+STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
+
+
+def off_screen_reads(state: GameState, team: Team, rng: random.Random) -> list[Command]:
+    """The cutter's read off an off-ball screen (sim/offscreens.py), as the user's
+    `ComeOff`: as he gets within READ_AT of one of the last screens set for him
+    (no other is STAGGER_STEP farther out: the top of a stagger, either block of a floppy),
+    he prices coming off that one each way (`read_values`) and picks by softmax, sharper
+    the more aware he is (`choose`). Before that, the play runs him. Which block a floppy
+    cutter takes is the play's (its `use_screen ... off`), or the user's."""
+    if state.offense is not team or not isinstance(state.ball, BallHeld):
+        return []
+    for cutter in state.team(team):
+        screeners = [p for p in state.team(team) if p.screen_for == cutter.id
+                     and p.screen_set and p.screen_at is not None]
+        if cutter.id == state.ball.holder or not screeners:
+            continue
+        out = max(s.position.distance_to(state.basket) for s in screeners)
+        last = [s for s in screeners
+                if s.position.distance_to(state.basket) > out - STAGGER_STEP]
+        before = Point(cutter.position.x - cutter.velocity.x / TICK_HZ,
+                       cutter.position.y - cutter.velocity.y / TICK_HZ)
+        at = next((s for s in last if cutter.position.distance_to(s.position) <= READ_AT
+                   < before.distance_to(s.position)), None)
+        if at is None:
+            continue
+        values = read_values(state, cutter, at)
+        temp = READ_TEMP / tilt(cutter.profile.awareness, READ_K)
+        pick = _softmax(values, temp, rng)
+        log.debug("tick %d %s reads off the screen: %s", state.tick, cutter.id,
+                  {repr(o): round(v, 3) for o, v in values.items()})
+        return [pick]
+    return []
+
+
+def read_values(state: GameState, cutter: Player, screener: Player) -> dict[Command, float]:
+    """Each read off `screener`, priced as his squared-up look where it takes him,
+    against his man as he can get there (`chased_to`). Not the back-cut: a look at the
+    rim prices as a layup whoever is there, so it stays with `off_ball` (his man has
+    lost him) and the user's cut key."""
+    options: dict[Command, float] = {}
+    hip = past_hip(cutter, screener)
+    for read in READS:
+        spot = read_spot(state, screener, read)
+        run = (cutter.position.distance_to(spot) if read == "curl"
+               else cutter.position.distance_to(hip) + hip.distance_to(spot))
+        options[ComeOff(cutter.id, read, screener.id)] = chased_to(state, cutter, spot, run)
+    return options
+
+
+def chased_to(state: GameState, cutter: Player, spot: Point, run: float) -> float:
+    """His squared-up look at `spot`, `run` feet away at his top speed, with his man
+    gone after it: still held on a screen, then reacting, then at his top speed for what
+    is left of that time, to goal side of it (`closed_in`, his man alone). The help stays
+    where it is."""
+    time = run / cutter.max_speed
+    man = next((d for d in state.team(cutter.team.opponent) if d.assignment == cutter.id),
+               None)
+    moved = replace(cutter, position=spot)
+    state = replace(state, players=tuple(moved if p.id == cutter.id else p
+                                         for p in state.players))
+    if man is not None:
+        held = max(0, man.held_until - state.tick) / TICK_HZ
+        closed = closed_in(state, cutter, spot, max(0.0, time - held)).player(man.id)
+        state = replace(state, players=tuple(closed if p.id == man.id else p
+                                             for p in state.players))
+    return value_at(state, cutter.id, spot)
 
 
 def _paint_taken(state: GameState, team: Team) -> bool:
@@ -1390,7 +1463,8 @@ class Computer:
                 + self.offense.call(state, rng)
                 + run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
-                + off_ball(state, self.team))
+                + off_ball(state, self.team)
+                + off_screen_reads(state, self.team, rng))
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
