@@ -81,7 +81,7 @@ from rogue_ball.sim.events import (
     ShotTaken,
 )
 from rogue_ball.sim.facing import wrap_angle
-from rogue_ball.sim.fouls import shoot_free_throws
+from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, shoot_free_throws
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, tilt
 from rogue_ball.sim.readiness import readiness
@@ -119,7 +119,6 @@ FOUL_AT = {"rim": 0.47, "short": 0.30, "mid": 0.14, "corner3": 0.03, "three": 0.
 # rim .22, short .15, mid .05, three .012 of attempts (NBA 2022-23: .21/.14/.05/.011)
 FOUL_K = 1.0  # discipline: x1.65 for the least disciplined defender ... x0.61 the most
 DRAW_K = 0.5  # finishing, near the rim: x0.78 ... x1.28
-FOULED_MAKE = 0.5  # a fouled shot's odds of going in, x
 FINISH_THROUGH_K = 1.0  # finishing: what a contest costs at the rim, as CONFIDENCE_K
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
@@ -381,7 +380,8 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
                     3 if odds.three else 2, odds.fouler if fouled else None)
     event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
-                      round(odds.probability, 4), made, arrival, odds.dunk, fouled)
+                      round(odds.probability, 4), made, arrival, odds.dunk, fouled,
+                      round(expected_points(odds, state.player(cmd.shooter)), 4))
     foul = [ShootingFoul(state.tick, cmd.shooter, odds.fouler)] if fouled else []
     return replace(state, ball=ball), [event, *foul]
 
@@ -403,7 +403,8 @@ def _blocked(state: GameState, shooter_id: str, odds: ShotOdds, blocker: str,
                      shooter_id, odds.distance, blocker)
     taken = ShotTaken(state.tick, shooter_id, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
-                      round(odds.probability, 4), False, state.tick, odds.dunk)
+                      round(odds.probability, 4), False, state.tick, odds.dunk, False,
+                      round(expected_points(odds, state.player(shooter_id)), 4))
     return replace(state, ball=ball), [taken, ShotBlocked(state.tick, shooter_id, blocker)]
 
 

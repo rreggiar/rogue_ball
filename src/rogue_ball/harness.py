@@ -30,6 +30,7 @@ from rogue_ball.sim.alignments import ALIGNMENTS, LEFT
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach, Scout
 from rogue_ball.sim.commands import SetAlignment
 from rogue_ball.sim.events import CoverageSet, DefenseSet, HelpSet, ShotTaken
+from rogue_ball.sim.fouls import expected_points
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man, with_sampled_profiles
 from rogue_ball.sim.shooting import shot_odds
@@ -55,7 +56,7 @@ GAME_TICKS = 12 * 60 * TICK_HZ
 
 @dataclass(frozen=True)
 class ShotRow:
-    """One shot. `xp` is its expected points at release (make odds x value), as the
+    """One shot. `xp` is its expected points at release (make odds x value, with the free throws a foul brings), as the
     defending scout values it; `kind` the damage the scout would name it if it were the
     trip's first good look. Calls are those in force at the release."""
 
@@ -211,12 +212,13 @@ def _shot_row(seed: int, alignment: str, roster: str, before: GameState, shot: S
     shooter = before.player(shot.shooter)
     defense = shooter.team.opponent
     value = 3 if shot.zone in ("corner3", "three") else 2
-    probability = shot_odds(before, shot.shooter).probability  # unrounded, as the scout
+    odds = shot_odds(before, shot.shooter)  # unrounded, as the scout
+    probability = odds.probability
     kind = computers[defense].scout._damage(before, shot.shooter, value)
     return ShotRow(seed, alignment, roster, str(shooter.team), before.possession, shot.tick,
                    shot.shooter, shot.zone, shot.distance, shot.contest,
                    _crowd(before, shooter), probability, value, shot.made,
-                   probability * value, str(kind), plays.get(before.possession),
+                   expected_points(odds, shooter), str(kind), plays.get(before.possession),
                    **_calls(before, defense))
 
 

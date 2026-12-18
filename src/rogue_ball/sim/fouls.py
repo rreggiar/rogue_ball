@@ -24,12 +24,25 @@ from rogue_ball.sim.state import BallHeld, BallShot, GameState, Player
 
 log = logging.getLogger(__name__)
 
+FOULED_MAKE = 0.5  # a fouled shot's odds of going in, x (sim/shooting.py rolls it)
 FT_OREB = 0.13  # the offense's share of missed last free throws
 
 
-def free_throw_value(shooter: Player, shots: int) -> float:
-    """Expected points from `shots` free throws (the rebound of a miss left out)."""
-    return shots * free_throw_odds(shooter)
+def expected_points(odds, shooter: Player) -> float:
+    """Expected points of a shot with these `ShotOdds` (sim/shooting.py), free throws
+    included: a clean make is worth its points; a fouled make (FOULED_MAKE of the odds)
+    its points and one free throw; a fouled miss two or three. A miss off the rim, and the
+    rebound of a missed last free throw, are left out."""
+    points = 3 if odds.three else 2
+    ft = free_throw_odds(shooter)
+    made = odds.probability * FOULED_MAKE
+    fouled = made * (points + ft) + (1.0 - made) * points * ft
+    return (1.0 - odds.foul) * odds.probability * points + odds.foul * fouled
+
+
+def carom_odds(odds) -> float:
+    """That the shot comes off the rim live: missed and not fouled."""
+    return (1.0 - odds.foul) * (1.0 - odds.probability)
 
 
 def shoot_free_throws(state: GameState, ball: BallShot, rng: random.Random,

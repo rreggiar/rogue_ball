@@ -428,7 +428,6 @@ def test_the_scout_records_each_possession_by_the_calls_in_force():
     points (from the event log) and to the finished possessions, per side of the ball."""
     from rogue_ball.sim.autopilot import ALIGNMENT, PLAY, SCHEME, Computer
     from rogue_ball.sim.events import ShotTaken
-    from rogue_ball.sim.shooting import shot_launched
     from rogue_ball.sim.step import step
 
     rng, state = random.Random(3), five_out_vs_man()
@@ -439,8 +438,7 @@ def test_the_scout_records_each_possession_by_the_calls_in_force():
         result = step(state, commands, rng)
         for e in result.events:
             if isinstance(e, ShotTaken):  # in the air, or blocked
-                _, points = shot_launched(result.state.ball, result.state.tick)
-                expected[state.offense] += e.probability * points
+                expected[state.offense] += e.expected
         if result.state.possession != state.possession:
             finished[state.offense] += 1
         state = result.state
@@ -544,6 +542,7 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     the glass call in force at the miss, valued at its expected points minus those of the
     other team's next possession."""
     from rogue_ball.sim.autopilot import GLASS, Computer
+    from rogue_ball.sim.fouls import expected_points
     from rogue_ball.sim.shooting import shot_launched, shot_odds
     from rogue_ball.sim.state import BallLoose
     from rogue_ball.sim.step import step
@@ -557,7 +556,8 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
         new = step(state, commands, rng).state
         if (shot := shot_launched(new.ball, new.tick)) is not None:  # in the air, or blocked
             # odds on the shot's own tick, as the step takes it (a hold may end on it)
-            expected += shot_odds(replace(state, tick=new.tick), shot[0]).probability * shot[1]
+            expected += expected_points(shot_odds(replace(state, tick=new.tick), shot[0]),
+                                        state.player(shot[0]))
         if isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose):
             glass = glass or new.glass[new.offense]
         if new.possession != state.possession:

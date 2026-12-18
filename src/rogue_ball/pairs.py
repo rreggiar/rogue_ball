@@ -132,7 +132,7 @@ class _Game:
         elif isinstance(e, ShotTaken):
             t = self.trips[-1]
             self.trips[-1] = replace(t, shots=t.shots + 1,
-                                     xp=t.xp + e.probability * shot_points(e.zone))
+                                     xp=t.xp + e.expected)
         elif isinstance(e, ShotMade):
             t = self.trips[-1]
             self.trips[-1] = replace(t, points=t.points + e.points)

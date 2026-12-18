@@ -69,7 +69,7 @@ from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
-from rogue_ball.sim.free_throw import free_throw_odds
+from rogue_ball.sim.fouls import carom_odds, expected_points
 from rogue_ball.sim.gather import expected_gather, gathering_left, in_stride, stride_spot
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import beaten, reaction_ticks
@@ -81,7 +81,7 @@ from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.shooting import FOULED_MAKE, shot_launched, shot_odds
+from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.state import (
     BallHeld,
@@ -477,12 +477,7 @@ def shot_value(state: GameState, player_id: str, squared: bool = False) -> float
     odds = shot_odds(state, player_id)
     shooter = state.player(player_id)
     miss = MISS_VALUE[state.glass[shooter.team]]
-    points = 3 if odds.three else 2
-    clean = odds.probability * points + (1.0 - odds.probability) * miss
-    fouled_make = odds.probability * FOULED_MAKE
-    ft = free_throw_odds(shooter)
-    fouled = fouled_make * (points + ft) + (1.0 - fouled_make) * points * ft
-    return (1.0 - odds.foul) * clean + odds.foul * fouled
+    return expected_points(odds, shooter) + carom_odds(odds) * miss
 
 
 def _can_drive(state: GameState, holder: Player) -> bool:
@@ -600,7 +595,8 @@ class Scout:
     seen (`DefensiveCoach`), and the play's `trips` in order, for the coach's short memory.
 
     A possession's yield is its expected points: for every shot taken in it, the make odds
-    at release (`shot_odds`) times its value. A turnover yields 0. Its mean is the points
+    at release (`shot_odds`) times its value, with the free throws a foul brings
+    (`expected_points`). A turnover yields 0. Its mean is the points
     scored, without the luck of the make or miss, which a game is too short to average out
     (measured: sd 0.49 per possession against 1.25 for points). The calls in force are read
     from the state when the possession ends; the play is the one run in it, or NO_PLAY if
@@ -640,7 +636,8 @@ class Scout:
         if shot is not None:
             shooter, points = shot
             # the step takes the shot on its own tick (a screen's hold may end on it)
-            look = shot_odds(replace(before, tick=state.tick), shooter).probability * points
+            look = expected_points(shot_odds(replace(before, tick=state.tick), shooter),
+                                   before.player(shooter))
             self.expected += look
             if state.offense is not self.team and look >= GOOD_LOOK and self.damage is None:
                 self.damage = (self._damage(before, shooter, points), shooter)

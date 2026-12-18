@@ -270,6 +270,7 @@ class ShotTaken(Event):
     arrival_tick: int
     dunk: bool = False
     fouled: bool = False  # a shooting foul on it (ShootingFoul): a fouled miss is no attempt
+    expected: float = 0.0  # expected points at release, free throws included (sim/fouls.py)
 
 
 @dataclass(frozen=True)
