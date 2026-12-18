@@ -340,6 +340,12 @@ def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -
     him held by the giver's screen for the hold it would get (`screens.hold_ticks`); or the
     possession going on with him coming off a ball screen (`rest` + SCREEN_EDGE, as a
     holder waiting on one). Less the chance the exchange is bobbled, priced as the trip."""
+    clean = 1.0 - bobble_chance(holder, mate, None)
+    return clean * max(handoff_look(state, holder, mate), rest + SCREEN_EDGE)
+
+
+def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
+    """`mate`'s look off a hand-off from `holder`, where he turns the corner."""
     top, past = corner(state, mate, holder)
     run = (mate.position.distance_to(top) + top.distance_to(past)) / mate.max_speed
     there = replace(state, players=tuple(replace(p, position=past) if p.id == mate.id else p
@@ -348,9 +354,19 @@ def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -
     closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(past))
     if closer.id == guarding(state, mate).id:
         time -= hold_ticks(closer, holder) / TICK_HZ
-    look = value_at(close_one(state, mate, past, max(time, 0.0)), mate.id, past)
-    clean = 1.0 - bobble_chance(holder, mate, None)
-    return clean * max(look, rest + SCREEN_EDGE)
+    return value_at(close_one(state, mate, past, max(time, 0.0)), mate.id, past)
+
+
+def pick_receivers(state: GameState, play: Play) -> tuple[str, ...]:
+    """Who comes for the play's hand-offs: the teammates with the best look off one from
+    the ball handler (`handoff_look`), best first; none (the play's own) without a holder."""
+    ball = state.ball
+    if not play.receiver_roles or not isinstance(ball, BallHeld):
+        return ()
+    holder = state.player(ball.holder)
+    mates = sorted((m for m in state.team(holder.team) if m.id != holder.id),
+                   key=lambda m: -handoff_look(state, holder, m))
+    return tuple(m.id for m in mates[:len(play.receiver_roles)])
 
 
 def choose(values: dict[Command | None, float], awareness: float,
@@ -850,7 +866,8 @@ GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # pla
 @dataclass
 class OffensiveCoach:
     """Calls a half-court play (not a transition one) from `playbook`, or none, once per
-    `team` possession, when the ball has been brought up. The tendency is a `play_rate`
+    `team` possession, when the ball has been brought up; who comes for a hand-off in it is
+    picked by his look off it (`pick_receivers`), as the user picks him. The tendency is a `play_rate`
     share of possessions with a play, spread evenly over the plays; with a `scout` it is
     leaned by what each choice has yielded in this game (`Scout.lean`).
 
@@ -887,7 +904,8 @@ class OffensiveCoach:
         weights = _lean(self.scout, PLAY, weights)
         plays = {name: w for name, w in weights.items() if name != NO_PLAY}
         if rng.random() < sum(plays.values()) / sum(weights.values()):
-            calls.append(CallPlay(self.team, half_court[_pick(plays, rng)]))
+            play = half_court[_pick(plays, rng)]
+            calls.append(CallPlay(self.team, play, receivers=pick_receivers(state, play)))
         return calls
 
     def glass(self, state: GameState, rng: random.Random) -> Glass | None:

@@ -289,3 +289,17 @@ def test_bad_receivers_are_rejected(receivers, reason):
                   random.Random(0))
     assert result.state.play is None
     assert any(e.kind == "CommandRejected" and reason in e.reason for e in result.events)
+
+
+def test_the_computer_picks_the_receiver_with_the_best_look_off_it():
+    from rogue_ball.sim.autopilot import handoff_look, pick_receivers
+    state = five_out_vs_man()
+    state = _with(state, "home-4", profile=Profile(three=0.95, mid=0.95, finishing=0.95,
+                                                   handle=0.95, moving=0.95))
+    (receiver,) = pick_receivers(state, DHO)
+    holder = state.player("home-1")
+    looks = {m.id: handoff_look(state, holder, m) for m in state.team(Team.HOME) if m.id != "home-1"}
+    assert receiver == max(looks, key=looks.get)
+    assert receiver == "home-4"
+    called = step(state, [CallPlay(Team.HOME, DHO, receivers=(receiver,))], random.Random(0)).state
+    assert called.player("home-4").handoff_from == "home-1"
