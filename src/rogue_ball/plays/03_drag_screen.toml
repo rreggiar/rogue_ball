@@ -10,9 +10,5 @@ trigger = "start"
 actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
 
 [[steps]]
-trigger = { screen_set = 5 }
-actions = [{ do = "use_screen", role = 1 }]
-
-[[steps]]
 trigger = { screen_used = 5 }
 actions = [{ do = "roll", role = 5 }]

@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, SetCoverage
 from rogue_ball.sim.defense import (
@@ -21,14 +22,14 @@ HIGH = load_playbook()["high pick and roll"]
 
 
 def _screen_window(coverage):
-    """Run the high PnR against `coverage`; yield each state while home-5's screen is set,
-    with the events seen so far."""
+    """Run the high PnR against `coverage`, the handler driving off it as the user would;
+    yield each state while home-5's screen is set, with the events seen so far."""
     state, rng = five_out_vs_man(), random.Random(0)
     commands = [SetCoverage(Team.AWAY, coverage), CallPlay(Team.HOME, HIGH)]
-    events = []
+    events, user = [], ScreenUser()
     for _ in range(120):
         result = step(state, commands, rng)
-        state, commands = result.state, []
+        state, commands = result.state, user(result.state, result.events)
         events.extend(result.events)
         if state.player("home-5").screen_set:
             yield state, events

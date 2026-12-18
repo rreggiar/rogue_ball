@@ -11,6 +11,5 @@ actions = [{ do = "screen", role = 4, for = 1, side = "right" }]
 [[steps]]
 trigger = { screen_set = 4 }
 actions = [
-    { do = "use_screen", role = 1 },
     { do = "pop", role = 4, to = { slot = 1 } },
 ]

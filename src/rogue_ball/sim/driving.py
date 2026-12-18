@@ -3,7 +3,11 @@
 Drive: the ball-handler's target becomes a spot at the rim; finishing is a separate
 `Shoot` decision. Out of a face-up (standing, his man set in front of him within REACH:
 `faced_up`) the first step is a move, a jab or a rip through sized up (sim/onball.py `point`):
-the first duel goes to his handle against the defender's on-ball D. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
+the first duel goes to his handle against the defender's on-ball D. With a ball screen set
+for him that he has not yet come level with (sim/screens.py `set_ball_screen`), a drive
+comes off it: through `off_the_hip` (tight or wide by his feel), then on at the rim. That
+is how he uses a screen: when he chooses to (the user's key, or the autopilot). A drive
+before the screen is set rejects it, and so, with free control, does a steer away. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
 at the rim, on a drive: the same target, so help reads it as one). Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
 in bounds and in the frontcourt), to make space; the on-ball duel can still strip him on
 the way but neither holds nor beats him (sim/onball.py). Cut: an off-ball player runs to a spot beside the rim and, on arrival,
@@ -28,6 +32,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.onball import ON_THE_MOVE, REACH, point
+from rogue_ball.sim.screens import off_the_hip, set_ball_screen
 from rogue_ball.sim.spacing import cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
@@ -78,8 +83,14 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     if state.ball.picked_up:
         return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     driver = state.player(cmd.player)
-    target = drive_target(driver.position, state.basket)
-    pointed = point(driver, target, state.tick)
+    screener = set_ball_screen(state, driver)
+    if screener is None:
+        target, route = drive_target(driver.position, state.basket), ()
+    else:  # off his screener's hip, then downhill
+        hip = off_the_hip(state, driver, screener)
+        target, route = hip, (drive_target(hip, state.basket),)
+        log.debug("tick %d %s drives off %s's screen", state.tick, driver.id, screener.id)
+    pointed = replace(point(driver, target, state.tick), route=route)
     if faced_up(state, driver):
         pointed = replace(pointed, moved_at=state.tick)
     players = tuple(pointed if p.id == driver.id else p for p in state.players)

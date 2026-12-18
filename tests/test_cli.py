@@ -76,5 +76,9 @@ def test_game_runs_plays_and_mixes_coverages(tmp_path):
             "slip screen", "short roll", "ghost screen", "wing iso", "top iso", "elbow iso",
             "post entry", "pin down", "floppy", "stagger"}
     assert set(summary.plays) <= book and len(summary.plays) >= 3  # one game: most of the book
-    assert summary.events["ScreenSet"] > 0 and summary.events["Screened"] > 0
+    assert summary.events["ScreenSet"] > 0
+    # Screens caught over two games: one game can have none, by the draw (2026-12-18, 12
+    # seeds: 0 to 10 a game, one zero both before and after the handler-anchored screen)
+    _, other = run(tmp_path, 2, "b.jsonl")
+    assert summary.events["Screened"] + other.events["Screened"] > 0
     assert len(summary.shots_by_coverage) >= 2  # the coach commits, then changes on damage
