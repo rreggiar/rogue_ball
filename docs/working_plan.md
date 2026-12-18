@@ -2438,3 +2438,5 @@ P plays (on offense)
   test_command_menu (every standing call reachable, unique keys per level, key paths).
   Checked in the real app with scripted keys: `/ d c h` queues "coverage: hedge";
   `P p 2 4` shows "plays > pnr > spain pick and roll > 4 screens".
+With the command menu merged, h/j/k/l and the arrows are unbound in live play: `--steer`
+no longer costs any call (drive is `d`, pull back `a`).
