@@ -30,6 +30,17 @@ it is shooting confidence (CONFIDENCE_K); at the rim it is finishing (FINISH_THR
 scoring through a hand, the body and the angle is what sets elite finishers apart. A short
 shot blends them by distance, as its skill does.
 
+The last step. A shot is released where his last step takes him, not where he planted it:
+a finish goes up at the end of a stride toward the rim (FINAL_STEP), so a drive that stops 3
+ft out, or an open man 5 ft out, lays it in from about 2 ft (FINISH_AT, the rim's open
+rate). The step shortens as the shot becomes a jumper (the whole stride inside
+STEP_FROM, none from SHORT_WITHIN out) and as a defender closes on him (`release_spot`):
+an open man takes his stride, a man with a hand on him gets it up from where he is (a
+floater, a hook), so the step changes open finishes and leaves contested ones alone. Nor
+does he step into a man in his path: he stops STEP_BODY short of him. The odds,
+contest, traffic, blocks and dunk are all taken from the release; the event's distance is
+the release's, as the NBA's shot charts record it.
+
 On the move. A jumper (mid-range or three) released while the shooter is still running
 loses odds in proportion to his speed, as a share of his top speed: MOVE_COST at a full
 sprint for an average moving shooter (`moving` rating), less for a better one. A pull-up
@@ -69,6 +80,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from rogue_ball import court
+from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
     CommandRejected,
@@ -132,6 +144,11 @@ TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) t
 UNSET_STRETCH = 0.5  # a defender not set at all contests as if (1 + this) times as far
 CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
 TRAFFIC_FACTOR = 0.7  # multiplier per body in the paint after the first
+FINAL_STEP = 3.0  # placeholder feet: the stride a finish is released at the end of
+FINISH_AT = 2.0  # feet from the rim: a step takes him no closer (OPEN_TWO's first point)
+STEP_FROM = 8.0  # feet: from here out to SHORT_WITHIN the step shortens to none (a jumper)
+STEP_PATH = 2.5  # feet either side of his line to the rim: a defender here is in his path
+STEP_BODY = 3.0  # feet: his step stops this far short of a defender in his path (his space)
 MOVE_COST = 0.35  # placeholder: share of a jumper's odds an average shooter loses at top speed
 MOVING_K = 1.0  # moving rating: x0.61 of the cost for the best, x1.65 for the worst
 JUMPERS = ("mid", "three", "corner3")
@@ -241,7 +258,44 @@ def moving_factor(shooter: Player, zone: str) -> float:
     return max(0.0, 1.0 - MOVE_COST * pace * tilt(shooter.profile.moving, -MOVING_K))
 
 
+def release_spot(state: GameState, shooter_id: str) -> Point:
+    """Where his shot goes up: FINAL_STEP toward the rim, shortened as the shot becomes a
+    jumper and as a defender closes on him (`closeness` of the nearest contest), stopping
+    at FINISH_AT, or STEP_BODY short of a defender in his path."""
+    shooter = state.player(shooter_id)
+    spot, rim = shooter.position, state.basket
+    distance = spot.distance_to(rim)
+    if distance >= SHORT_WITHIN or court.is_three_point(spot, rim):
+        return spot
+    defense = state.team(shooter.team.opponent)
+    fade = min(1.0, (SHORT_WITHIN - distance) / (SHORT_WITHIN - STEP_FROM))
+    contest = min(contest_distance(shooter, d, rim) for d in defense)
+    step = min(FINAL_STEP * fade * (1.0 - closeness(contest)), distance - FINISH_AT)
+    a = spot.angle_to(rim)
+    ux, uy = math.cos(a), math.sin(a)
+    for d in defense:
+        ahead = (d.position.x - spot.x) * ux + (d.position.y - spot.y) * uy
+        aside = abs((d.position.y - spot.y) * ux - (d.position.x - spot.x) * uy)
+        if ahead > 0.0 and aside <= STEP_PATH:
+            step = min(step, ahead - STEP_BODY)
+    if step <= 0.0:
+        return spot
+    return Point(spot.x + step * ux, spot.y + step * uy)
+
+
+def at_release(state: GameState, shooter_id: str) -> GameState:
+    """The state with the shooter at his release spot."""
+    shooter = state.player(shooter_id)
+    spot = release_spot(state, shooter_id)
+    if spot == shooter.position:
+        return state
+    stepped = replace(shooter, position=spot)
+    return replace(state, players=tuple(stepped if p.id == shooter_id else p
+                                        for p in state.players))
+
+
 def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
+    state = at_release(state, shooter_id)
     shooter = state.player(shooter_id)
     zone, distance, three = zone_of(state, shooter_id)
     if three:
@@ -294,8 +348,8 @@ def jump_reach(player: Player) -> float:
 
 
 def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
-    """Each defender's odds of blocking the shot `shooter_id` would take now (only those
-    who can); see the module docstring."""
+    """Each defender's odds of blocking the shot `shooter_id` would take from where he
+    stands (only those who can); see the module docstring. Pass the state `at_release`."""
     shooter = state.player(shooter_id)
     if zone_of(state, shooter_id)[2]:
         return {}
@@ -369,7 +423,7 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
         goes_in = odds.poster_make
     else:
         if odds.block > 0.0 and rng.random() < odds.block:
-            by = blocks(state, cmd.shooter)
+            by = blocks(at_release(state, cmd.shooter), cmd.shooter)
             return _blocked(state, cmd.shooter, odds, max(by, key=by.get), rng, tick_hz)
         goes_in = finish_odds(odds)
     fouled = odds.foul > 0.0 and rng.random() < odds.foul

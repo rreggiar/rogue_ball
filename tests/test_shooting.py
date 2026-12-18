@@ -263,7 +263,10 @@ def test_lift_decides_how_sure_the_dunk_is():
 
 
 def test_no_dunk_away_from_the_rim():
-    assert not shot_odds(_alone_at(6.0, "home-5"), "home-5").dunk
+    """Alone 6 ft out a big steps in and dunks (the last step); 9 ft out his release is
+    still past DUNK_WITHIN."""
+    assert shot_odds(_alone_at(6.0, "home-5"), "home-5").dunk
+    assert not shot_odds(_alone_at(9.0, "home-5"), "home-5").dunk
 
 
 def test_shooting_confidence_shrinks_what_a_contest_costs():
@@ -443,3 +446,18 @@ def test_an_average_shooter_makes_a_league_average_three():
     assert shot_odds(rate(s, "home-1", three=0.2), "home-1").probability < 0.30
     hand = _contested_at(25.0, {"away-1": (1, Point(rim.x + 22.0, rim.y))})
     assert shot_odds(hand, "home-1").probability == pytest.approx(0.25, abs=0.01)
+
+
+def test_an_open_man_steps_in_and_finishes_from_the_rim():
+    """The last step: open 5 ft out, he lays it in from FINISH_AT, at the rim's open rate
+    for his finishing; a set man on top of him keeps him where he is."""
+    from rogue_ball.sim.shooting import FINISH_AT
+
+    alone = shot_odds(_alone_at(5.0), "home-1")
+    assert alone.zone == "rim" and alone.distance == pytest.approx(FINISH_AT)
+    assert alone.probability == pytest.approx(shot_odds(_alone_at(FINISH_AT), "home-1").probability)
+    poor = shot_odds(rate(_alone_at(5.0), "home-1", finishing=0.2), "home-1").probability
+    assert poor < alone.probability
+    rim = _alone_at(5.0).basket
+    blocked = _contested_at(5.0, {"away-1": (1, Point(rim.x + 4.0, rim.y))})
+    assert shot_odds(blocked, "home-1").distance == pytest.approx(5.0)

@@ -2308,3 +2308,26 @@ low man .275, xP 1.2165), and a deeper help sag for protectors (`help_depth` x (
 rim_value): beyond the arc .067, low man .282, xP 1.210; it also broke two back-cut
 fixtures). The rest of the transition gap is the big being last back, from the offensive
 glass: a crash call and get-back question, not the matchup.
+
+Open layups: the last step (fix/open-layups, 2026-12-17; user log clock.jsonl: "still missing
+wide open layups too frequently"). The log has two home shots inside 8 ft (4.9 ft open at p
+.59, made; 3.0 ft contested and fouled, p .50); across their recent logs the open misses are
+4.9-6.2 ft shots at p .64-.66. Cause: a shot was priced where the shooter planted, and the
+open two falls .86 -> .48 from 2 to 8 ft (OPEN_TWO, the NBA curve, which is mostly contested
+floaters). Drives stop 3 ft out and cuts 4 ft, so even open finishes were priced .73-.80 and an
+open man 5 ft out shot a floater. Now a short shot is released at the end of a last stride
+toward the rim (sim/shooting.py `release_spot`): FINAL_STEP 3 ft, to FINISH_AT 2 ft at most,
+shortened by closeness of the hardest contest (a man with a hand on him floats it from where he
+is), fading out from STEP_FROM 8 ft to SHORT_WITHIN, stopping STEP_BODY 3 ft short of a man in
+his path. Odds, contest, traffic, blocks and dunk are taken from the release; finishing still
+sets the open odds. Spec change (tests): `test_no_dunk_away_from_the_rim` - a big alone 6 ft out
+now steps in and dunks; from 9 ft he does not.
+Computer vs computer, 256 games, main -> branch: pts/trip 1.189 -> 1.219 (se .010), xP/trip
+1.209 -> 1.248 (se .005); open close shots (nearest defender 6+ ft at the plant) FG .755 ->
+.838 (<4 ft .862 -> .885, 4-8 ft .615 -> .638); contested (nearest < 3 ft) p .476 -> .524;
+half-court rim FG .558 -> .602. By release distance: 0-4 ft FG .645 -> .709 (NBA .654; the bin
+now holds shots stepped in from 4-8 ft), dunk share .24 -> .44 (NBA ~.18): dunks are now likely
+too common, DUNK_WITHIN (5 ft) is measured from the release. A step that ignored the contest
+(path check only) gave xP 1.256 and contested p .545; tempered as above.
+Pars: OWN_PAR 1.20 -> 1.25 (measured xP 1.248), GOOD_LOOK 1.32 -> 1.37. REST_PAR (1.15) not
+re-measured: the hold calibration was not re-run.
