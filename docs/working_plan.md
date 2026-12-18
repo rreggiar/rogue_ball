@@ -2191,3 +2191,8 @@ a technical, one free throw by the best shooter, offense keeps the ball. Defende
 at `clear_paint_after` (discipline) to the side or goal side of a man no higher, holding for
 an arriving roll. Calls .18 a team-game (NBA ~.04), unguarded stays 3.92 -> .06, pts a trip
 1.107 -> 1.097 (se .013), offensive calls unchanged. Details in rating_map.md.
+
+Game structure (feature/game-quarters, 2026-12-17; user: a simple game of 4 two-minute quarters).
+sim/periods.py: four 2-minute quarters, 1-minute overtimes on a tie, a throw-in to open each
+period (opener gets the 1st and 4th), a shot in the air at the buzzer counts. The app plays
+a game; harnesses and drills have no game clock and run as before. No clock stoppages.
