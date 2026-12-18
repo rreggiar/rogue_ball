@@ -25,7 +25,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.state import BallHeld, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player
 
 log = logging.getLogger(__name__)
 
@@ -52,8 +52,15 @@ def still_cast(state: GameState) -> set[str]:
     return {running.cast[r - 1] for r in roles if r <= len(running.cast)}
 
 
+def _has_ball(state: GameState, p: Player) -> bool:
+    """He holds it, or is taking it out to throw it in."""
+    ball = state.ball
+    return ((isinstance(ball, BallHeld) and ball.holder == p.id)
+            or (isinstance(ball, BallOut) and ball.inbounder == p.id))
+
+
 def _busy(state: GameState, p: Player) -> bool:
-    return (p.id in still_cast(state) or p.id == state.ball.holder or p.screen_for is not None or p.rolling
+    return (p.id in still_cast(state) or _has_ball(state, p) or p.screen_for is not None or p.rolling
             or bool(p.route) or p.position.distance_to(p.target) > ON_SPOT)
 
 

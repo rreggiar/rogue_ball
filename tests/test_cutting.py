@@ -11,7 +11,7 @@ from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.possession import slot_spot, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.spacing import ON_SPOT
-from rogue_ball.sim.state import AlignmentCalls, Team
+from rogue_ball.sim.state import AlignmentCalls, BallOut, Team
 from rogue_ball.sim.step import step
 
 
@@ -124,3 +124,12 @@ def test_a_cut_through_runs_under_the_rim_without_stopping():
         v = state.player("home-2").velocity
         speeds.append(math.hypot(v.x, v.y))
     assert min(speeds) > 6.0
+
+
+def test_cutting_through_during_an_inbound_leaves_the_inbounder_be():
+    start = five_out_vs_man()
+    inbounder = start.player("home-4")
+    state = replace(start, ball=BallOut("home-4", "home-1", inbounder.position, start.tick))
+    result = step(state, [Cut("home-2", through=True)], random.Random(0))
+    assert [(e.kind, e.through) for e in result.events] == [("CutStarted", True)]
+    assert result.state.player("home-4").target == inbounder.target
