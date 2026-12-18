@@ -80,8 +80,10 @@ Post shots. A posting holder (sim/post.py) shoots a hook inside HOOK_WITHIN and 
 turnaround beyond it. The move turns him, so his back to the basket costs nothing (no
 facing factor); its skill is his post rating (POST_SHOT_K), the turnaround's half that
 and half his mid-range (the geometric mean of the two multipliers), and his poise through
-the contest is his post rating too. The move makes its own room: every contest counts as
-(1 + POST_SHIELD) times as far, for the blocks too. Height tells through reach, on the contest and the blocks.
+the contest is his post rating too. The move makes its own room (`post_room`): every
+contest counts as (1 + POST_SHIELD x his post against that defender's on-ball D (POST_ROOM_K)
+x (height ratio)^2) times as far, for the blocks too: a good, big post defender gives little
+room, a small or poor one a lot. Height tells through reach too, on the contest and the blocks.
 """
 
 import math
@@ -105,7 +107,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, to_the_line
 from rogue_ball.sim.inbound import dead_ball
-from rogue_ball.sim.profile import Profile, tilt
+from rogue_ball.sim.profile import Profile, edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Player
@@ -152,7 +154,8 @@ CONTEST_SHAPE = 2.0  # 1: the contest fades evenly to OPEN_AT; more: it holds up
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
 HOOK_WITHIN = 10.0  # feet: a post shot inside this is a hook, beyond it a turnaround
 POST_SHOT_K = 0.9  # post rating on a post shot's odds, as SHOOTING_K on a jumper's
-POST_SHIELD = 0.5  # placeholder: a post move stretches every contest (1 + this) times
+POST_SHIELD = 0.5  # placeholder: a post move stretches an even contest (1 + this) times
+POST_ROOM_K = 2.0  # post against on-ball D on that room, as post against it in the back-down
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
 UNSET_STRETCH = 0.5  # a defender not set at all contests as if (1 + this) times as far
 CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
@@ -271,6 +274,16 @@ def post_skill(profile: Profile, distance: float) -> float:
     return math.sqrt(hook * tilt(profile.mid, SHOOTING_K))
 
 
+def post_room(shooter: Player, defender: Player) -> float:
+    """How many times as far `defender`'s contest counts on a post shot; see the module
+    docstring. 1.0 for anyone else's shot."""
+    if not shooter.posting:
+        return 1.0
+    size = (shooter.body.height_in / defender.body.height_in) ** 2
+    return 1.0 + POST_SHIELD * edge(shooter.profile.post, defender.profile.on_ball_d,
+                                    POST_ROOM_K) * size
+
+
 def post_poise(profile: Profile) -> float:
     """The multiplier on what a contest costs a post shot."""
     return tilt(profile.post, -FINISH_THROUGH_K)
@@ -335,7 +348,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
         rate = open_two(distance)
     defense = state.team(shooter.team.opponent)
     post = shooter.posting and not three
-    contests = [contest_distance(shooter, d, state.basket) * (1.0 + POST_SHIELD * post)
+    contests = [contest_distance(shooter, d, state.basket) * (post_room(shooter, d) if post else 1.0)
                 for d in defense]
     contest = min(contests)
     full = CONTESTED_FACTOR if three else TWO_CONTESTED_FACTOR
@@ -391,7 +404,7 @@ def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
     to_rim = shooter.position.angle_to(state.basket)
     odds = {}
     for d in state.team(shooter.team.opponent):
-        gap = d.position.distance_to(shooter.position) * (1.0 + POST_SHIELD * shooter.posting)
+        gap = d.position.distance_to(shooter.position) * post_room(shooter, d)
         if gap > BLOCK_REACH or d.held_until > state.tick:
             continue
         behind = 0.0 if gap == 0.0 else \

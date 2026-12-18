@@ -131,6 +131,17 @@ def test_a_post_shot_is_squared_by_the_move_and_rides_on_the_post_rating():
         > shot_odds(far, "home-5").probability
 
 
+def test_a_good_big_post_defender_contests_the_post_shot_harder():
+    state = _set(post_up_state(), "home-5", posting=True)
+    hook = shot_odds(state, "home-5").probability
+    stopper = rated(state, "away-5", on_ball_d=0.9)
+    assert shot_odds(stopper, "home-5").probability < hook
+    assert shot_odds(rated(state, "away-5", on_ball_d=0.1), "home-5").probability > hook
+    small = _set(state, "away-5", body=Body(height_in=75.0, weight_lb=190.0, wingspan_in=78.0))
+    tall = _set(state, "away-5", body=Body(height_in=86.0, weight_lb=260.0, wingspan_in=90.0))
+    assert shot_odds(small, "home-5").probability > hook > shot_odds(tall, "home-5").probability
+
+
 def back_down(seed, defender_weight, ticks=40):
     state = post_up_state()
     state = _set(state, "away-5", body=replace(state.player("away-5").body,
