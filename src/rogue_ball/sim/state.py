@@ -63,6 +63,7 @@ class Player:
     # or behind: the rim side of the screened player's defender
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
     screen_at: Point | None = None  # offense: an off-ball screen set at this floor spot
+    came_off: str | None = None  # offense: the off-ball screener whose screen he has read
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)

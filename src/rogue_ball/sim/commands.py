@@ -66,8 +66,7 @@ class HandOff(Command):
 
 @dataclass(frozen=True)
 class ComeOff(Command):
-    """A cutter's read coming off an off-ball screen: curl, straight or fade (a back-cut is
-    a `Cut`). `screener` names the screen (floppy has two), else the nearest set for him
+    """A cutter's read coming off an off-ball screen: curl, straight, fade or back (cut). `screener` names the screen (floppy has two), else the nearest set for him
     (sim/offscreens.py)."""
 
     player: str

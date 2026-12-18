@@ -160,5 +160,7 @@ def end_screen(state: GameState, screener_id: str) -> GameState:
             p = replace(p, screen_for=None, screen_set=False, screen_at=None)
         elif screener_id in p.screened_by:
             p = replace(p, screened_by=tuple(i for i in p.screened_by if i != screener_id))
+        elif p.came_off == screener_id:
+            p = replace(p, came_off=None)
         players.append(p)
     return replace(state, players=tuple(players))

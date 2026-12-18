@@ -203,7 +203,9 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
         if not screeners:
             log.debug("%s has no set screen to use", pid)
             return state
-        if screeners[0].screen_at is not None:  # off the ball: off his hip, out straight
+        if screeners[0].screen_at is not None:  # off the ball: off his hip, out straight,
+            if me.came_off == screeners[0].id:  # unless he has made his own read of it
+                return state
             return come_off(state, pid, screeners[0], "straight")
         at = screeners[0].position
         d = me.position.distance_to(at) or 1.0

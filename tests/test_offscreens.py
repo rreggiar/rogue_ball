@@ -3,11 +3,13 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, action_to_command, off_screen_cutter
 from rogue_ball.options import command_label, on_ball_options
 from rogue_ball.sim import chase
-from rogue_ball.sim.autopilot import off_screen_reads
+from rogue_ball.sim.autopilot import chaser_at, off_screen_reads
 from rogue_ball.sim.commands import CallPlay, ComeOff
+from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.offscreens import READS, read_spot, rim_polar
 from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 from rogue_ball.sim.profile import Profile
@@ -80,6 +82,26 @@ def test_the_cutter_reads_his_screen_and_comes_off_it():
     assert (came.player, came.screener) == ("home-2", "home-4") and came.read in READS
 
 
+def test_the_back_cut_goes_to_the_rim_and_each_screen_is_read_once():
+    state, rng = five_out_vs_man(), random.Random(0)
+    four = replace(state.player("home-4"), screen_at=spot_from_rim(state.basket, 13, 66))
+    assert read_spot(state, four, "back").distance_to(state.basket) == pytest.approx(CUT_STOP)
+    state, events = _run(state, rng, 120, [CallPlay(Team.HOME, BOOK["pin down"])], read=True)
+    assert [e.kind for e in events].count("CameOff") == 1
+
+
+def test_the_cutter_reads_his_chaser_by_his_lean_not_his_ratings():
+    state = five_out_vs_man()
+    man = replace(state.player("away-2"), position=Point(20.0, 30.0))
+    route = [Point(18.0, 32.0), Point(12.0, 28.0)]
+    toward, away = (replace(man, velocity=Point(vx, 0.0)) for vx in (-12.0, 12.0))
+    gap = {v: chaser_at(state, m, route, 0.6, None).distance_to(route[-1])
+           for v, m in (("toward", toward), ("away", away))}
+    assert gap["away"] > gap["toward"] + 2.0
+    sharp = replace(toward, profile=Profile(awareness=1.0, on_ball_d=1.0))
+    assert chaser_at(state, sharp, route, 0.6, None) == chaser_at(state, toward, route, 0.6, None)
+
+
 def test_coming_off_needs_an_off_ball_screen():
     state, rng = five_out_vs_man(), random.Random(0)
     result = step(state, [ComeOff("home-2", "curl")], rng)
@@ -88,19 +110,22 @@ def test_coming_off_needs_an_off_ball_screen():
     assert "CommandRejected" in {e.kind for e in result.events}
 
 
-def _picks(profile, n=2000):
+def _picks(defender, shooter, n=2000):
     rng = random.Random(1)
-    d = replace(five_out_vs_man().player("away-2"), profile=profile)
-    return [chase.pick(d, rng) for _ in range(n)]
+    d = replace(five_out_vs_man().player("away-2"), profile=defender)
+    man = replace(five_out_vs_man().player("home-2"), profile=shooter)
+    return [chase.pick(d, man, rng) for _ in range(n)]
 
 
-def test_gambling_under_is_indiscipline_and_top_locking_is_awareness():
-    base = _picks(Profile())
-    wild = _picks(Profile(discipline=0.2))
-    sharp = _picks(Profile(awareness=0.8))
-    assert wild.count("under") > 1.5 * base.count("under")
-    assert sharp.count("lock") > 1.5 * base.count("lock")
-    assert base.count("trail") > base.count("under") + base.count("lock")
+def test_the_chaser_reads_the_shooter_and_reads_him_better_when_aware():
+    shooter, slasher = Profile(three=0.9, moving=0.9, finishing=0.2), Profile(
+        three=0.2, moving=0.3, finishing=0.9)
+    assert _picks(Profile(), slasher).count("under") > 2 * _picks(Profile(), shooter).count("under")
+    assert _picks(Profile(), shooter).count("lock") > 2 * _picks(Profile(), slasher).count("lock")
+    sharp = Profile(awareness=0.9, discipline=0.9)
+    dull = Profile(awareness=0.1, discipline=0.1)
+    assert _picks(sharp, slasher).count("under") > _picks(dull, slasher).count("under")
+    assert _picks(dull, Profile()).count("under") < 0.5 * 2000  # no free gamble
 
 
 def test_the_user_reads_his_screen_with_a_key():
@@ -111,7 +136,7 @@ def test_the_user_reads_his_screen_with_a_key():
     while off_screen_cutter(state, Team.HOME) is None:
         state, commands = step(state, commands, rng).state, []
     assert action_to_command(state, curl, Team.HOME) == ComeOff("home-2", "curl")
-    assert "2 off the screen: curl/straight/fade" in [
+    assert "2 off the screen: curl/straight/fade/back" in [
         o.label for o in on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
     fade = action_to_command(state, DEFAULT_KEYMAP["z"], Team.HOME)
     assert command_label(fade) == "2 off the screen: fade"

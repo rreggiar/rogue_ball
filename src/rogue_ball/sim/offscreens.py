@@ -10,7 +10,8 @@ autopilot's), against where his defender is:
     straight  on out to the arc: beats a defender held up on the screen
     fade      away from the screen, toward the corner, the screener between him and his
               man: beats a defender who cheated under it
-    back-cut  (`Cut`, as anywhere) to the rim: beats a defender who top-locked him
+    back      a back-cut: turns back to the rim behind his man, before the screen: beats
+              a defender who top-locked him
 
 Every read spot is set off the screener's spot from the rim (`read_spot`), so a read works
 the same on either side of the floor and at either end.
@@ -30,7 +31,7 @@ from rogue_ball.sim.state import GameState, Player
 
 log = logging.getLogger(__name__)
 
-READS = ("curl", "straight", "fade")
+READS = ("curl", "straight", "fade", "back")
 ARC = 23.5  # feet from the rim: straight and fade end behind the three-point line
 CURL_IN = 4.0  # feet a curl comes in from the screener, toward the rim...
 CURL_TURN = 40.0  # ... and degrees toward the middle
@@ -52,6 +53,8 @@ def read_spot(state: GameState, screener: Player, read: str) -> Point:
     if read == "curl":
         return spot_from_rim(state.basket, max(distance - CURL_IN, CUT_STOP + 2.0),
                              angle - side * CURL_TURN)
+    if read == "back":
+        return spot_from_rim(state.basket, CUT_STOP, angle)
     if read == "fade":
         return spot_from_rim(state.basket, max(distance + PAST, ARC),
                              side * min(abs(angle) + FADE_TURN, 90.0))
@@ -75,10 +78,11 @@ def off_ball_screener(state: GameState, cutter: Player) -> Player | None:
 
 def come_off(state: GameState, cutter_id: str, screener: Player, read: str) -> GameState:
     """Send the cutter off `screener` on `read`: a curl straight to its spot round the
-    screener's hip, a straight or fade off his hip first, then on to the spot."""
+    screener's hip, a back-cut straight to the rim, a straight or fade off his hip first,
+    then on to the spot."""
     cutter = state.player(cutter_id)
     spot = read_spot(state, screener, read)
-    if read == "curl":
+    if read in ("curl", "back"):
         target, route = spot, ()
     else:
         target, route = past_hip(cutter, screener), (spot,)
@@ -98,5 +102,7 @@ def launch_come_off(state: GameState, cmd: ComeOff) -> tuple[GameState, Event]:
     if screener is None or screener.screen_for != cutter.id or screener.screen_at is None:
         return state, CommandRejected(state.tick, repr(cmd), "no off-ball screen to come off")
     log.debug("tick %d %s comes off %s: %s", state.tick, cutter.id, screener.id, cmd.read)
-    return (come_off(state, cutter.id, screener, cmd.read),
+    state = come_off(state, cutter.id, screener, cmd.read)
+    read = replace(state.player(cutter.id), came_off=screener.id)  # his read is made
+    return (replace(state, players=tuple(read if p.id == read.id else p for p in state.players)),
             CameOff(state.tick, cutter.id, screener.id, cmd.read))
