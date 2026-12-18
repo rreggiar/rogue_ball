@@ -53,7 +53,11 @@ def outlet_man(state: GameState, team: Team) -> str:
 
 def outlet_spot(state: GameState, side_y: float) -> Point:
     """The outlet spot at the offense's backcourt end, on the side of `side_y`."""
-    rim = BASKETS[state.offense.opponent]  # the end the offense is coming from
+    return outlet_spot_at(BASKETS[state.offense.opponent], side_y)  # the end it comes from
+
+
+def outlet_spot_at(rim: Point, side_y: float) -> Point:
+    """The outlet spot at `rim`'s end, on the side of `side_y`."""
     toward_center = 1.0 if rim.x < court.HALF_LENGTH else -1.0
     baseline = rim.x - court.RIM_FROM_BASELINE * toward_center
     x = baseline + court.FREE_THROW_LINE_FROM_BASELINE * toward_center
@@ -108,11 +112,15 @@ def _lane(state: GameState, p: Player, holder: str | None) -> Point | None:
     if slot == rim_runner:
         return spot_from_rim(state.basket, *RIM_LANE)
     spot = spot_for(state, p)
-    side_y = spot.y if spot.y != state.basket.y else p.position.y
+    return corner_lane(state.basket, spot.y if spot.y != state.basket.y else p.position.y)
+
+
+def corner_lane(rim: Point, side_y: float) -> Point:
+    """The corner lane at `rim`'s end on the side of `side_y`."""
     distance, angle = CORNER_LANE
-    corner = spot_from_rim(state.basket, distance, angle)
-    if (corner.y > state.basket.y) != (side_y > state.basket.y):
-        corner = spot_from_rim(state.basket, distance, -angle)
+    corner = spot_from_rim(rim, distance, angle)
+    if (corner.y > rim.y) != (side_y > rim.y):
+        corner = spot_from_rim(rim, distance, -angle)
     return corner
 
 
