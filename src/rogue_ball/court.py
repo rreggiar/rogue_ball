@@ -43,9 +43,14 @@ LEFT_RIM = Point(RIM_FROM_BASELINE, WIDTH / 2)
 RIGHT_RIM = Point(LENGTH - RIM_FROM_BASELINE, WIDTH / 2)
 
 
+def to_lines(at: Point) -> float:
+    """Feet from `at` to the nearest sideline or baseline (negative: out past it)."""
+    return min(at.x, LENGTH - at.x, at.y, WIDTH - at.y)
+
+
 def inside_lines(at: Point, by: float = 0.0) -> bool:
     """More than `by` feet inside both sidelines and both baselines."""
-    return by < at.x < LENGTH - by and by < at.y < WIDTH - by
+    return to_lines(at) > by
 
 
 def out_of_bounds(at: Point) -> bool:

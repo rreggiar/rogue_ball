@@ -3,9 +3,11 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive
 from rogue_ball.sim.contact import BLIND_KEEP, separate
+from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Team
@@ -36,6 +38,29 @@ def test_overlapping_opponents_are_pushed_apart_the_lighter_more():
     light_moved = a.distance_to(light.position)
     heavy_moved = b.distance_to(heavy.position)
     assert light_moved / heavy_moved == pytest.approx(heavy.body.weight_lb / light.body.weight_lb)
+
+
+def test_a_man_with_his_back_to_a_line_is_not_pushed_over_it():
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 1.0), away_5=Point(40.0, 2.0))
+    state = _facing(state, "away-5", Point(40.0, 1.0))
+    after = separate(state)
+    assert after.player("home-1").position == Point(40.0, 1.0)  # he gives none
+    assert not court.out_of_bounds(after.player("home-1").position)
+    a, b = after.player("home-1"), after.player("away-5")
+    assert a.position.distance_to(b.position) == pytest.approx(a.body.radius + b.body.radius)
+
+
+def test_sliding_off_a_man_does_not_run_him_over_a_line():
+    # running down the sideline 1.5 ft in, into a defender ahead and to the inside: the
+    # slide off him would send him at the sideline faster than he can stop
+    state = _place(five_out_vs_man(), home_1=Point(40.0, court.WIDTH - 1.5),
+                   away_5=Point(41.2, court.WIDTH - 2.4))
+    state = _facing(state, "away-5", Point(40.0, court.WIDTH - 1.5))
+    state = replace(state, players=tuple(
+        replace(p, velocity=Point(14.0, 0.0)) if p.id == "home-1" else p for p in state.players))
+    one = separate(state).player("home-1")
+    can_stop = (2 * one.acceleration * (1.5 - INSIDE_LINES)) ** 0.5
+    assert one.velocity.y <= can_stop + 1e-9
 
 
 def test_contact_removes_velocity_into_the_opponent_only():

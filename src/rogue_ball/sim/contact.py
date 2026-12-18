@@ -17,13 +17,22 @@ gives all the overlap, and the offensive man slides past, keeping BLIND_KEEP of 
 into him (the bump) instead of none. A screened (held) defender is still planted, and a
 screener has no bump: his contact is the screen, which may not move.
 
+A line is a wall to a push: a man whose share of the overlap would push him nearer a
+sideline or baseline than INSIDE_LINES, the room players keep from them (sim/movement.py),
+has his back to it and gives none; the other gives it all. Otherwise a scrum under the
+rim would shove a rebounder to the baseline faster than he can stop there (sim/bounds.py
+makes a holder pay for a foot over).
+
 Teammates do not collide yet: plays route the ball-handler straight past his screener's
 spot, and spacing between teammates is a later concern.
 """
 
+import math
 from dataclasses import replace
 
+from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team
 from rogue_ball.sim.vision import sees
 
@@ -39,11 +48,33 @@ def _unit(a: Point, b: Point) -> Point:
     return Point((b.x - a.x) / d, (b.y - a.y) / d)
 
 
-def _without_push(v: Point, n: Point, keep: float = 0.0) -> Point:
-    """Velocity with its component along `n` (toward the opponent) cut to `keep` of it."""
+def _without_push(p: Player, n: Point, keep: float = 0.0) -> Point:
+    """`p`'s velocity with its component along `n` (toward the opponent) cut to `keep` of
+    it. Sliding off him does not speed his run at the nearer line on either axis past
+    what he can stop from short of it (`_no_faster_out`)."""
+    v = p.velocity
     into = v.x * n.x + v.y * n.y
+    if into <= 0.0:
+        return v
     cut = into * (1.0 - keep)
-    return Point(v.x - n.x * cut, v.y - n.y * cut) if into > 0.0 else v
+    slid = Point(v.x - n.x * cut, v.y - n.y * cut)
+    at, a = p.position, p.acceleration
+    return Point(_no_faster_out(v.x, slid.x, at.x, court.LENGTH, a),
+                 _no_faster_out(v.y, slid.y, at.y, court.WIDTH, a))
+
+
+def _no_faster_out(before: float, after: float, at: float, across: float, a: float) -> float:
+    """`after`, the velocity on one axis after sliding off a man at `at` on a floor
+    `across` long, unless it runs at the nearer line faster than both his run at it
+    `before` and the speed he can stop from INSIDE_LINES short of it: then the faster
+    of those two."""
+    low = at < across / 2
+    out = -1.0 if low else 1.0
+    room = (at if low else across - at) - INSIDE_LINES
+    can_stop = math.sqrt(2.0 * a * max(room, 0.0))
+    if after * out <= max(before * out, can_stop):
+        return after
+    return out * max(before * out, can_stop)
 
 
 def _blind(defender: Player, man: Player, offense: Team, tick: int) -> bool:
@@ -62,6 +93,13 @@ def _shares(a: Player, b: Player, tick: int) -> tuple[float, float]:
     return wb / (wa + wb), wa / (wa + wb)
 
 
+def _against_the_line(p: Player, away: Point, overlap: float) -> bool:
+    """Pushed `overlap` along `away`, `p` would go nearer a line, within INSIDE_LINES of it."""
+    pushed = Point(p.position.x + away.x * overlap, p.position.y + away.y * overlap)
+    room = court.to_lines(pushed)
+    return room < INSIDE_LINES and room < court.to_lines(p.position)
+
+
 def _going_by(a: Player, b: Player, tick: int, holder: str | None) -> bool:
     """One of them has the ball and has just beaten the other on it: frozen, his duelist."""
     return any(x.id == holder and x.dueled_by == y.id and y.held_until > tick
@@ -77,11 +115,15 @@ def _resolve(a: Player, b: Player, tick: int, offense: Team) -> tuple[Player, Pl
     overlap = reach - gap
     a_bumps, b_bumps = _blind(b, a, offense, tick), _blind(a, b, offense, tick)
     a_share, b_share = (0.0, 1.0) if a_bumps else (1.0, 0.0) if b_bumps else _shares(a, b, tick)
+    a_wall = _against_the_line(a, Point(-n.x, -n.y), overlap * a_share)
+    b_wall = _against_the_line(b, n, overlap * b_share)
+    if a_wall != b_wall:
+        a_share, b_share = (0.0, 1.0) if a_wall else (1.0, 0.0)
     a_gives, b_gives = overlap * a_share, overlap * b_share
     a = replace(a, position=Point(a.position.x - n.x * a_gives, a.position.y - n.y * a_gives),
-                velocity=_without_push(a.velocity, n, BLIND_KEEP if a_bumps else 0.0))
+                velocity=_without_push(a, n, BLIND_KEEP if a_bumps else 0.0))
     b = replace(b, position=Point(b.position.x + n.x * b_gives, b.position.y + n.y * b_gives),
-                velocity=_without_push(b.velocity, Point(-n.x, -n.y), BLIND_KEEP if b_bumps else 0.0))
+                velocity=_without_push(b, Point(-n.x, -n.y), BLIND_KEEP if b_bumps else 0.0))
     return a, b
 
 
