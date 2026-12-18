@@ -224,3 +224,13 @@ def test_a_denied_man_running_ahead_is_picked_up_not_left_for_the_rim():
     assert shadow.target.distance_to(corner) < 5.0
     assert all(d.target == protect_spot(RIM, BALL) for d in denied.team(Team.HOME)
                if d.id != shadow.id and d.assignment is None)
+
+
+def test_of_two_back_in_time_the_big_protects_the_rim():
+    """Outnumbered, the low man is the big when he is as near as the guard: his reach and
+    contest are worth more at the rim (`rim_value`), though the guard is faster there."""
+    state = get_back(turned_over({"home-1": Point(82.0, 21.0), "home-5": Point(82.0, 29.0)}))
+    home = protect_spot(RIM, BALL)
+    assert state.player("home-1").body.height_in < state.player("home-5").body.height_in
+    assert state.player("home-5").target == home
+    assert state.player("home-1").assignment is not None  # the guard takes a man instead

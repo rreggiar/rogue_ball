@@ -2285,3 +2285,26 @@ lane and three seconds cleared him (85% of step-2 breaks). Now:
 - a shot's logged expected points are its look before the posterize roll, not after it.
 Main -> branch, 512 games: pts a trip 1.190 -> 1.211, xP 1.210 -> 1.216, trips a game
 62.3 -> 60.4. OWN_PAR (1.20) still holds; no refit.
+
+The big gets back (fix/big-gets-back, 2026-12-17; user log clock.jsonl: "not having my big be
+the low man and getting stuck in coverage past the 3pt line hurts, hurts the computer too").
+Log: away's big (away-3, 84 in) guarded home-4 at the arc on 8 shots; home-5 (82 in) guarded
+perimeter men 23-50 ft out on 5; several shots had no defender within 6 ft of the rim.
+Computer vs computer (main, 256 games), ball held within 30 ft: half court, the tallest
+defender is beyond the arc .072 of ticks, the low man (nearest the rim) .266; in transition
+beyond the arc .330, low man .156, and on transition rim shots beyond the arc .195. Why, in
+transition (64 games): of the ticks with the big beyond the arc, 89% he is behind the play
+(last back): half of those he has no man and is already sprinting to the rim, half he is
+chasing his man goal side. When the defense is outnumbered the low man (`_protector`) was the
+cheapest by run time and what he leaves, so the faster guard got there and the big ran out.
+Now `rim_value` (seconds: PROTECT_REACH 2.0 a foot of reach over his team's, PROTECT_CONTEST
+1.0 a unit of contest, by `help_sense` awareness) is taken off his cost: the big protects when
+he is back in time. 256 games, main -> branch: transition low man .156 -> .260, big beyond
+15 ft .603 -> .548, beyond the arc .330 -> .314; half court unchanged (.071 / .277); pts/trip
+1.220 -> 1.200 (se .010), xP/trip 1.218 -> 1.211 (se .005). Pars unchanged within noise.
+Tried and dropped (no measurable change, so not kept): a `rim_cost` in `matchup_cost` (a big
+priced out of guarding shooters, which drives swap-backs: half-court big beyond the arc .074,
+low man .275, xP 1.2165), and a deeper help sag for protectors (`help_depth` x (1 + 0.5 x
+rim_value): beyond the arc .067, low man .282, xP 1.210; it also broke two back-cut
+fixtures). The rest of the transition gap is the big being last back, from the offensive
+glass: a crash call and get-back question, not the matchup.
