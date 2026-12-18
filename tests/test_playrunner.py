@@ -82,28 +82,20 @@ def test_handler_gets_a_step_on_his_defender():
     assert played > base + 2.0
 
 
-def test_pass_mid_play_is_accepted_and_the_play_goes_on():
+@pytest.mark.parametrize("to", ["home-2", "home-3", "home-5"])
+def test_passing_it_on_before_the_ball_screen_breaks_the_play(to):
+    """Spec (user, 2026-12-17: plays ran to completion without the ball handler). It was:
+    the cast holds and the passer still came off the screen without the ball. Now a catch
+    by a teammate before the ball screen is used ends the play and releases its screens."""
     state, rng = five_out_vs_man(), random.Random(0)
     state, _ = _run(state, rng, 5, [CallPlay(Team.HOME, HIGH)])
     assert state.play is not None
-    result = step(state, [Pass("home-1", "home-3")], rng)
-    assert result.events[0].kind == "PassStarted"
-    state, events = _run(result.state, rng, 80)
-    assert "PlayEnded" in [e.kind for e in events]
-
-
-@pytest.mark.parametrize("to", ["home-2", "home-5"])
-def test_after_passing_out_the_original_handler_still_uses_the_screen(to):
-    """The cast holds: the pass does not recast role 1, so the screen is set for the
-    passer, he comes off it without the ball, and the play runs to its end."""
-    state, rng = five_out_vs_man(), random.Random(0)
-    state, _ = _run(state, rng, 5, [CallPlay(Team.HOME, HIGH)])
-    state, events = _run(state, rng, 100, [Pass("home-1", to)])
-    (screen,) = [e for e in events if e.kind == "ScreenSet"]
-    assert screen.screened_for == "home-1"
-    assert [e.step for e in events if e.kind == "PlayStepped"] == [2, 3]
-    assert "PlayEnded" in [e.kind for e in events]
-    assert not isinstance(state.ball, BallHeld) or state.ball.holder != "home-1"
+    state, events = _run(state, rng, 40, [Pass("home-1", to)])
+    (broken,) = [e for e in events if isinstance(e, PlayBroken)]
+    assert (broken.play, broken.step) == ("high pick and roll", 2)
+    assert "PlayEnded" not in [e.kind for e in events] and state.play is None
+    assert state.ball.holder == to
+    assert all(p.screen_for is None for p in state.team(Team.HOME))
 
 
 def test_a_play_stalled_on_a_screen_is_broken_and_its_screens_released():

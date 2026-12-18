@@ -11,7 +11,8 @@ is set, `screen_used` once the player he screens for has come level with him (no
 from the rim) or has picked up his dribble short of it (the screen is spent: the play
 moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before. A step whose
 screen trigger has not held within its PATIENCE (the screen never got there, or was never
-used: the ball went elsewhere) breaks the play (`PlayBroken`): its screens are released and
+used), or whose ball screen the handler gave up by passing it on (a teammate has caught it:
+user, 2026-12-17, plays ran on without the ball), breaks the play (`PlayBroken`): its screens are released and
 the floor is spaced again (sim/spacing.py), rather than a cast left standing where the
 play put them. The play only moves players; every other
 command stays available while it runs. It ends after its last step,
@@ -198,6 +199,18 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
                                                  -angle if mirrored else angle), route=())
 
 
+def _abandoned(state: GameState, running: RunningPlay, trigger: Trigger) -> bool:
+    """The step waits on a ball screen for the play's handler (role 1), and a teammate has
+    caught the ball from him: he moved it on instead of using the screen."""
+    if trigger.by is None:
+        return False
+    handler = running.cast[0]
+    screener = state.player(running.cast[trigger.by - 1])
+    ball = state.ball
+    return (screener.screen_for == handler and isinstance(ball, BallHeld)
+            and ball.holder != handler and state.player(ball.holder).team is state.offense)
+
+
 def _break(state: GameState, running: RunningPlay) -> tuple[GameState, list[Event]]:
     """The play has stalled on a screen: release its screens and end it."""
     log.debug("tick %d: %s broken at step %d", state.tick, running.play.name, running.index + 1)
@@ -214,6 +227,8 @@ def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]
     if running is None:
         return state, []
     step = running.play.steps[running.index]
+    if _abandoned(state, running, step.trigger):
+        return _break(state, running)
     if not _triggered(state, running, step.trigger, tick_hz):
         patience = PATIENCE.get(step.trigger.kind)
         if patience is not None and state.tick - running.step_tick >= round(patience * tick_hz):
