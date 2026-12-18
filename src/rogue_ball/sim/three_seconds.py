@@ -29,9 +29,12 @@ throw-in here (the NBA keeps what was left, at least 14).
 
 Defenders keep the count too. Help at the nail, the low man's foot in the paint, a tag on
 the roll and a drop big are legal because they are brief or attached to a man; a
-defender whose count reaches `clear_after` (as on offense) goes to the nearest legal spot
-(`clear_the_paint`): out of the lane, or ATTACH goal side of a man. His help is back
-in the lane as soon as his count has started over.
+defender whose count reaches `clear_paint_after` (discipline) goes to the nearest legal
+spot (`clear_the_paint`): just off the side of the lane at his depth, or ATTACH goal side
+of a man no farther from the rim than he is (never up toward the ball, which would give a
+roller a lead). He holds his ground while a man is `arriving`, about to run into arm's
+length within ARRIVING (a roll or a cut at him): he is about to guard him. His help is
+back in the lane as soon as his count has started over.
 """
 
 import logging
@@ -72,7 +75,10 @@ ARMS_LENGTH = 4.0  # feet, centre to centre: a defender this near a man is guard
 # man's chest about 4.4 ft away (body radius 1 ft); a referee's arm's length is a little
 # shorter than a full reach. Covers a man defender at normal pressure (3 ft goal side,
 # sim/defense.py) but not packing it in (4.5 ft)
-CLEAR_PAINT_AFTER = 1.5  # seconds: as CLEAR_AFTER, for a defender (placeholder)
+# seconds, for an average defender (1.93 to 1.17 s by discipline). 128 computer games,
+# 1.25 / 1.5: .08 / .18 calls a team-game (NBA ~.04 a 12 min); below 1.5 the drop big
+# leaves the lane before the roll reaches him and the roller gets a lead (playrunner tests)
+CLEAR_PAINT_AFTER = 1.5
 ATTACH = 2.5  # feet goal side of a man a defender attaches to, well inside ARMS_LENGTH
 ARRIVING = 0.5  # seconds: a defender holds his ground for a man running into arm's length
 # within this long (a roll or a cut by him): he is about to be guarding him
