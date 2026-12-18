@@ -37,6 +37,16 @@ class PullBack(Command):
 
 
 @dataclass(frozen=True)
+class Steer(Command):
+    """The ball-handler runs where he is pointed: (dx, dy) is a direction on the court,
+    (0, 0) stops him. Free control by the user (sim/driving.py)."""
+
+    player: str
+    dx: float
+    dy: float
+
+
+@dataclass(frozen=True)
 class Cut(Command):
     """An off-ball offensive player back-cuts to the rim, then returns to his alignment
     spot; cutting `through`, he comes out on the far side and the outs rotate to fill."""

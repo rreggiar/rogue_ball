@@ -1,7 +1,8 @@
 """Attacking the rim with or without the ball.
 
 Drive: the ball-handler's target becomes a spot at the rim; finishing is a separate
-`Shoot` decision. Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
+`Shoot` decision. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
+at the rim, on a drive: the same target, so help reads it as one). Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
 in bounds and in the frontcourt), to make space; the on-ball duel can still strip him on
 the way but neither holds nor beats him (sim/onball.py). Cut: an off-ball player runs to a spot beside the rim and, on arrival,
 back to where he started. Both use the normal steering; defenders react through their
@@ -14,13 +15,14 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import Cut, Drive, PullBack
+from rogue_ball.sim.commands import Cut, Drive, PullBack, Steer
 from rogue_ball.sim.events import (
     CommandRejected,
     CutStarted,
     DriveStarted,
     Event,
     PullBackStarted,
+    Steered,
 )
 from rogue_ball.sim.spacing import cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, GameState
@@ -31,6 +33,8 @@ DRIVE_STOP = 3.0  # feet from the rim, on the side the driver comes from
 CUT_STOP = 4.0  # feet from the rim, on the side the cutter comes from
 PULL_BACK = 8.0  # feet a pull back retreats
 INSIDE_LINES = 1.0  # feet a pull back stops short of a sideline, baseline or half court
+DRIVE_CONE = 20.0  # degrees: steered this close to straight at the rim, he is driving
+RESTEER = 0.5  # feet: a steer that moves the target less than this is no new event
 
 
 def drive_target(start: Point, rim: Point, stop: float = DRIVE_STOP) -> Point:
@@ -73,6 +77,41 @@ def launch_pull_back(state: GameState, cmd: PullBack) -> tuple[GameState, Event]
     players = tuple(replace(p, target=target, route=()) if p.id == handler.id else p
                     for p in state.players)
     event = PullBackStarted(state.tick, handler.id, round(target.x, 2), round(target.y, 2))
+    return replace(state, players=players), event
+
+
+def steer_target(start: Point, dx: float, dy: float, rim: Point) -> Point:
+    """Where a handler pointed (dx, dy) from `start` runs: the drive's stop if he is pointed
+    within DRIVE_CONE of the rim, else as far as the lines (INSIDE_LINES short of them)."""
+    norm = math.hypot(dx, dy)
+    if norm == 0.0:
+        return start
+    ux, uy = dx / norm, dy / norm
+    to_rim = start.angle_to(rim)
+    off = math.degrees(abs(math.atan2(math.sin(math.atan2(uy, ux) - to_rim),
+                                      math.cos(math.atan2(uy, ux) - to_rim))))
+    if off <= DRIVE_CONE:
+        return drive_target(start, rim)
+    lo_x, hi_x = INSIDE_LINES, court.LENGTH - INSIDE_LINES
+    lo_y, hi_y = INSIDE_LINES, court.WIDTH - INSIDE_LINES
+    reach = min(((hi_x - start.x) / ux if ux > 0 else (lo_x - start.x) / ux if ux < 0 else math.inf),
+                ((hi_y - start.y) / uy if uy > 0 else (lo_y - start.y) / uy if uy < 0 else math.inf))
+    reach = max(reach, 0.0)
+    return Point(start.x + reach * ux, start.y + reach * uy)
+
+
+def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]:
+    if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.player):
+        return state, CommandRejected(state.tick, repr(cmd), "only the ball-handler is steered")
+    if state.ball.picked_up:
+        return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
+    handler = state.player(cmd.player)
+    target = steer_target(handler.position, cmd.dx, cmd.dy, state.basket)
+    if target.distance_to(handler.target) < RESTEER and not handler.route:
+        return state, None  # still running where he was pointed
+    players = tuple(replace(p, target=target, route=()) if p.id == handler.id else p
+                    for p in state.players)
+    event = Steered(state.tick, handler.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
 
 

@@ -26,6 +26,7 @@ from rogue_ball.sim.commands import (
     SetPace,
     SetPressure,
     Shoot,
+    Steer,
 )
 from rogue_ball.sim.contact import separate
 from rogue_ball.sim.defense import (
@@ -36,7 +37,7 @@ from rogue_ball.sim.defense import (
     switch_on_screens,
     update_defense_targets,
 )
-from rogue_ball.sim.driving import launch_cut, launch_drive, launch_pull_back
+from rogue_ball.sim.driving import launch_cut, launch_drive, launch_pull_back, launch_steer
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
 from rogue_ball.sim.fouls import line_up, resolve_free_throws
@@ -119,6 +120,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = launch_drive(state, cmd)
         elif isinstance(cmd, PullBack):
             state, event = launch_pull_back(state, cmd)
+        elif isinstance(cmd, Steer):
+            state, event = launch_steer(state, cmd)
         elif isinstance(cmd, Cut):
             state, event = launch_cut(state, cmd)
         elif isinstance(cmd, SetDefense):
@@ -149,7 +152,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_play_call(state, cmd)
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
-        events.append(event)
+        if event is not None:
+            events.append(event)
     state, released = release(state, rng, TICK_HZ)
     events.extend(released)
     state, steal_events = resolve_steal(state, rng)

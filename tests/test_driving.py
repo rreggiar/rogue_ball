@@ -5,8 +5,8 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import Drive, PullBack
-from rogue_ball.sim.driving import DRIVE_STOP, PULL_BACK
+from rogue_ball.sim.commands import Drive, PullBack, Steer
+from rogue_ball.sim.driving import DRIVE_STOP, INSIDE_LINES, PULL_BACK, steer_target
 from rogue_ball.sim.events import ThreeSeconds
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
@@ -166,3 +166,41 @@ def test_pulling_back_stays_in_the_frontcourt_and_in_bounds():
 def test_only_the_ball_handler_can_pull_back():
     _, (event,) = _pull_back(five_out_vs_man(), player="home-2")
     assert event.kind == "CommandRejected"
+
+
+def steer(dx: float, dy: float, seconds: float = 1.0, state=None):
+    state = state or five_out_vs_man()
+    rng = random.Random(0)
+    events = []
+    for _ in range(int(seconds * TICK_HZ)):
+        result = step(state, [Steer("home-1", dx, dy)], rng)
+        state = result.state
+        events.extend(result.events)
+    return state, events
+
+
+def test_a_steered_handler_runs_where_he_is_pointed_and_stops_when_let_go():
+    start = five_out_vs_man().player("home-1").position
+    state, events = steer(0.0, 1.0)
+    moved = state.player("home-1").position
+    assert moved.y - start.y > 5.0 and abs(moved.x - start.x) < 1.0
+    assert sum(e.kind == "Steered" for e in events) == 1  # held, not re-sent as news
+    state, _ = steer(0.0, 0.0, seconds=1.0, state=state)
+    assert state.player("home-1").velocity.distance_to(Point(0.0, 0.0)) < 0.5
+
+
+def test_steered_at_the_rim_he_is_driving():
+    state = five_out_vs_man()
+    handler, rim = state.player("home-1").position, state.basket
+    state, _ = steer(rim.x - handler.x, rim.y - handler.y, seconds=0.1)
+    assert state.player("home-1").target.distance_to(rim) <= DRIVE_STOP + 0.5
+
+
+def test_steer_target_stops_inside_the_lines():
+    target = steer_target(Point(40.0, 25.0), 0.0, -1.0, court.RIGHT_RIM)
+    assert target == Point(40.0, INSIDE_LINES)
+
+
+def test_only_the_handler_is_steered():
+    result = step(five_out_vs_man(), [Steer("home-2", 1.0, 0.0)], random.Random(0))
+    assert result.events[0].kind == "CommandRejected"
