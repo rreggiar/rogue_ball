@@ -2513,3 +2513,63 @@ Crossed 4.2 / 100 trips (only Drive redirects; the computer does not steer), Bea
 8-minute seed fell to 4 credited possessions under the new rolls (sample guard, not behaviour).
 Open: computer steering parity (moves only via Drive); the 0.6 s zigzag edge for a low handle
 (1.217 xP, below straight) is noise-sized at n ~460.
+
+## Isolation offense (`feature/iso-refine`, 2026-12-18)
+
+Three iso plays (category "iso", `P` then `i`; the computer's coach draws them like any play):
+wing iso (handler to the right wing, strong corner kept filled, the wing above lifts to the weak
+slot, the 5 to the weak dunker spot), top iso (wings sink to the deep wings, corners hold), elbow
+iso (face-up at the elbow extended, strong corner filled). Plays mirror to the ball's side as usual.
+
+- New trigger `{ attack = r }` (plays.py, playrunner.py, additive): fires once role r drives at
+  the rim with the ball; if the ball leaves him first (pass, pull-up) the play ends (`PlayEnded`,
+  not broken); PATIENCE["attack"] 8 s (placeholder) breaks an iso never attacked. Step 2 names
+  every off-ball role so none is refilled to the set during the size-up.
+- Autopilot: `clearing_for` adds CLEAR_EDGE (= SCREEN_EDGE, placeholder) to holding while the
+  holder's iso waits on his attack and anyone in the cast is > CLEARED (3 ft) off his spot. Without
+  it the handler drove at 1.8 s, before the floor was clear.
+- Size-up (driving.py `faced_up`): a Drive from a standstill (< ON_THE_MOVE) with a defender goal
+  side within REACH, not frozen, sets `moved_at`: the first duel uses onball `move_odds` (handle vs
+  on-ball D, CROSS_K). Onball untouched. Applies to every face-up drive, not just isos.
+- Rejected geometry: the strong corner clearing along the baseline to the weak dunker spot. Man
+  defense trails a baseline runner under the rim (his defender's target lags; nearest defender
+  ~12 ft at the catch): wing iso 1.66-1.75 xP a trip against stay home, 1.49-1.54 doubled.
+  Corner-to-corner instead took 3.4 s. Open for whoever owns off-ball defense.
+
+Lab (`scripts/iso_lab.py`, five out vs man, drop + normal help unless noted, xP per trip, 800
+trips a cell for the handler grid, 600 otherwise; se ~0.03; poor/avg/good = z -1.65/0/+1.65):
+
+| play | handler poor / avg / good | his man poor / avg / good | helpers poor / avg / good |
+|---|---|---|---|
+| none (freelance from the top) | 1.197 / 1.300 / 1.347 | | |
+| high pick and roll | 1.238 / 1.282 / 1.357 | 1.353 / 1.270 / 1.229 | 1.253 / 1.270 / 1.193 |
+| wing iso | 1.148 / 1.220 / 1.569 | 1.286 / 1.210 / 1.120 | 1.320 / 1.210 / 1.177 |
+| elbow iso | 1.225 / 1.262 / 1.541 | 1.450 / 1.285 / 1.159 | 1.399 / 1.285 / 1.135 |
+| top iso | 1.158 / 1.222 / 1.251 | 1.263 / 1.230 / 1.138 | 1.309 / 1.230 / 1.125 |
+
+(The his-man and helper columns for elbow, top and pick and roll were run before the wing-iso
+fix; those plays did not change.) A poor or average handler's iso is worse than the pick and
+roll; an elite one's wing or elbow iso is the best look in the lab (+0.2 over his pick and roll).
+Top iso stays flat: beating his man 25 ft out leaves help time from both sides (Helped 0.62 a
+trip for the good handler vs 0.28 on the wing). Iso is about twice as sensitive as the pick and
+roll to the on-ball defender (wing span 0.17, elbow 0.29 vs 0.12) and to the helpers.
+
+Doubling the handler (wing iso, xP): poor 1.160 -> 1.221, avg 1.220 -> 1.333, good 1.569 ->
+1.305. Doubling pays only against the elite handler. Elite handler, helpers poor / avg / good:
+undoubled 1.503 / 1.584 / 1.415, doubled 1.235 / 1.305 / 1.235: good helpers cut the iso, but
+under the double helper quality is flat within noise (rotations not yet skill-driven enough).
+Size-up A/B (1000 trips a cell, SIZEUP=0 vs on, old wing geometry): good handler wing 1.345 ->
+1.418, elbow 1.503 -> 1.541, top 1.285 -> 1.250, freelance 1.387 -> 1.356; poor and avg within
+0.02. An early beat far from the rim gives help time; the move pays for an elite handle near it.
+
+Computer games, 512 (seeds as main): pts / trip 1.2606 -> 1.2475 (se 0.0072), xP 1.2646 ->
+1.2662; per 100 trips BeatenOnBall 107.9 -> 108.8, Crossed 4.2 -> 26.6 (face-up drives),
+BallStripped 1.53 -> 1.51, PickedUp 18.1 -> 16.0, PassStolen 4.29 -> 4.41, ShotTaken 101.6 ->
+101.8. Iso called on 6,708 of 15,882 plays (the coach draws uniformly); iso trips 1.275 pts /
+1.281 xP, other called plays 1.270 / 1.301. xP is unchanged, so the pars stand (not refit).
+Tests changed by spec: the shipped-book and menu lists include the isos; the weak-man drive test
+keeps help home (an immediate face-up beat 20 ft out now lets normal help meet it).
+
+Open: the coach picks iso regardless of who has the ball (a lean by handler quality, as the
+scout leans coverages, would make the computer iso with stars only); the baseline-runner lag in
+man defense; the double's helpers barely matter; PATIENCE["attack"] and CLEAR_EDGE are unfit.
