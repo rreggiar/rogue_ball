@@ -116,6 +116,7 @@ class BallShot:
     made: bool
     points: int
     fouled_by: str | None = None  # a shooting foul (sim/fouls.py): free throws on arrival
+    dunk: bool = False  # thrown down, not shot (ShotTaken.dunk): for the renderer
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,7 @@ class BallLoose:
     shot_distance: float = 0.0  # feet he shot it from
     blocked_by: str | None = None  # a blocked shot: it never reached the rim
     free_throw: bool = False  # a missed last free throw, off a lined-up lane
+    dunk: bool = False  # a missed or blocked dunk: for the renderer
 
 
 @dataclass(frozen=True)

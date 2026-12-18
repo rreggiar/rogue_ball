@@ -73,7 +73,8 @@ def carom(state: GameState, shot: BallShot | BallFreeThrow, rng: random.Random, 
                 min(max(rim.y + length * math.sin(angle), EDGE), court.WIDTH - EDGE))
     hang = CAROM_HANG + rim.distance_to(end) / CAROM_SPEED
     return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)), shot.shooter,
-                     shot.start.distance_to(rim), free_throw=isinstance(shot, BallFreeThrow))
+                     shot.start.distance_to(rim), free_throw=isinstance(shot, BallFreeThrow),
+                     dunk=isinstance(shot, BallShot) and shot.dunk)
 
 
 def grab_distance(p: Player, spot: Point) -> float:

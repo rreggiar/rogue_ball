@@ -405,6 +405,7 @@ def test_a_dunk_through_the_contest_is_called_a_dunk_and_is_not_blocked():
     result = step(s, [Shoot("home-5")], _Lowest())
     (taken,) = [e for e in result.events if isinstance(e, ShotTaken)]
     assert taken.dunk and taken.made
+    assert result.state.ball.dunk  # the renderer throws it down
 
 def test_no_one_man_blocks_more_than_half_of_the_shots():
     from rogue_ball.sim.shooting import MAX_BLOCK, blocks

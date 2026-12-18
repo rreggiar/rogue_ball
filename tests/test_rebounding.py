@@ -39,6 +39,13 @@ def loose_at(state, spot, down_at=0):
     return replace(state, ball=BallLoose(RIM, spot, down_at - 10, down_at))
 
 
+def test_a_missed_dunk_comes_off_the_rim_marked_as_one():
+    state, rng = five_out_vs_man(), random.Random(0)
+    shot = replace(miss_from(Point(RIM.x + 2.0, RIM.y)), dunk=True)
+    assert carom(state, shot, rng, 20).dunk
+    assert not carom(state, miss_from(Point(15.0, 45.0)), rng, 20).dunk
+
+
 def test_caroms_go_long_and_longer_from_further_out():
     state, rng = five_out_vs_man(), random.Random(0)
     wing = Point(15.0, 45.0)  # above the rim: the long side is below it
