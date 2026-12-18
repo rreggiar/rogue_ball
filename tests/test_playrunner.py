@@ -163,11 +163,14 @@ def test_spain_back_screen_catches_the_rollers_defender_from_behind():
     assert back.defender == "away-5" and back.hold_ticks == round(BLINDSIDE_HOLD * weight)
 
 
-@pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE])
-def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage):
+@pytest.mark.parametrize(("coverage", "margin"), [(Coverage.DROP, 1.5), (Coverage.HEDGE, 0.5)])
+def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage, margin):
+    """(Spec change, 2026-12-18, tight vs wide: a handler coming off his screener's hip
+    strings a hedging big out wider, so the plain roll already gets more of a lead on him
+    and Spain's back screen adds less; 16 seeds: plain 4.7 -> 5.9 ft, Spain 7.4 -> 7.0.)"""
     plain, _ = _roller_lead(HIGH, coverage)
     spain, _ = _roller_lead(SPAIN, coverage)
-    assert spain > plain + 1.5
+    assert spain > plain + margin
 
 
 def test_a_switching_defense_takes_most_of_spains_edge():
@@ -355,3 +358,30 @@ def test_an_iso_never_attacked_is_broken():
         PATIENCE["attack"] * TICK_HZ)))
     after, events = advance_play(stalled, TICK_HZ)
     assert events == [PlayBroken(after.tick, "wing iso", 2)]
+
+
+def test_a_short_roll_stops_in_the_pocket_and_a_slip_leaves_before_contact():
+    from rogue_ball.sim.playrunner import SHORT_ROLL
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, events = _run(state, rng, 120, [CallPlay(Team.HOME, BOOK["short roll"])])
+    assert [e.step for e in events if e.kind == "PlayStepped"] == [1, 2, 3]
+    roller = state.player("home-5")
+    assert roller.position.distance_to(state.basket) == pytest.approx(SHORT_ROLL, abs=0.75)
+    state, events = _run(five_out_vs_man(), random.Random(0), 100,
+                         [CallPlay(Team.HOME, BOOK["slip screen"])])
+    assert "ScreenSet" in [e.kind for e in events]
+    assert "Screened" not in [e.kind for e in events]
+
+
+def test_the_handler_can_reject_a_set_ball_screen_and_drive_away_from_it():
+    """Reject: a Drive (the user's key, or the autopilot's choice) before he has used the
+    screen takes him at the rim, not over the screener, and nobody catches his man on it."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 1, [CallPlay(Team.HOME, HIGH)])
+    while state.play.index < 2:  # until the screen is set and he is sent over it
+        state, _ = _run(state, rng, 1)
+    state, events = _run(state, rng, 2, [Drive("home-1")])
+    assert "DriveStarted" in [e.kind for e in events]
+    assert state.player("home-1").target.distance_to(state.basket) < CUT_STOP + 1.0
+    state, events = _run(state, rng, 20)
+    assert not [e for e in events if e.kind == "Screened" and e.defender == "away-1"]

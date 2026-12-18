@@ -29,7 +29,8 @@ DRIVE_TRAITS = [("defender", t) for t in ("on_ball_d", "speed", "acceleration", 
     + [("handler", "handle")]
 SCREEN_TRAITS = [("guard", t) for t in ("awareness", "on_ball_d", "speed", "acceleration",
                                          "weight")] \
-    + [("screener", "screening"), ("screener", "weight")]
+    + [("screener", "screening"), ("screener", "weight")] \
+    + [("handler", "handle"), ("handler", "awareness")]
 CLOSEOUT_TRAITS = [("closer", t) for t in ("awareness", "on_ball_d", "discipline", "motor",
                                             "speed", "acceleration", "wingspan")]
 CHUNK = 250  # reps per worker task

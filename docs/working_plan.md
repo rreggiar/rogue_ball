@@ -2729,3 +2729,93 @@ keeps help home (an immediate face-up beat 20 ft out now lets normal help meet i
 Open: the coach picks iso regardless of who has the ball (a lean by handler quality, as the
 scout leans coverages, would make the computer iso with stars only); the baseline-runner lag in
 man defense; the double's helpers barely matter; PATIENCE["attack"] and CLEAR_EDGE are unfit.
+
+## feature/pnr-options (2026-12-18)
+
+Roll options, the screen used tight or wide, and the reject. Baseline: main 78ad08b.
+
+Roll options are plays (src/rogue_ball/plays), so they are in the `p` menu and in the
+computer's book; the catch and what follows are the autopilot's usual decisions:
+- slip screen: the 5 rolls the moment the screen is set, before contact.
+- short roll: the 5 rolls to SHORT_ROLL (14 ft, the pocket; new action `short_roll`).
+- ghost screen: the 4 comes up as if to screen and pops to slot 1 at the set.
+
+Tight vs wide (sim/playrunner.py `berth`, `off_the_hip`; sim/screens.py `squeeze`):
+- The handler runs at a point `berth` feet off his screener's hip, away from his own man:
+  0 ft for handle + awareness of 1.0, BERTH 3 ft for none.
+- On a ball screen, the hold on his man scales with the room his line leaves: full within
+  SHOULDER 1.5 ft of the screener, none past SHOULDER + ROOM (3.5 ft).
+
+Reject: a Drive before the handler has used a set screen (the user's Drive key or the
+autopilot's drive option). No new code path; a test pins it.
+
+Fix found on the way (sim/gather.py): a stride gather whose run would carry the shooter
+behind the board now stops him instead, so the release is not rejected.
+
+Spec change in tests: Spain's margin over the plain roll vs hedge is now 0.5 ft (was 1.5).
+A wider handler strings the hedging big out, so the plain roll gains on him. 16 seeds:
+plain 4.7 -> 5.9 ft, Spain 7.4 -> 7.0.
+
+Screen bench, drop, 300 reps, handler doses (low / avg / high):
+
+| dose | hold ticks | caught | guard back, s (drive) |
+|---|---|---|---|
+| handle | 8.8 / 10.0 / 10.0 | 0.96 / 0.87 / 0.73 | 0.73 / 0.96 / 1.14 |
+| awareness | 8.7 / 10.0 / 10.0 | 0.95 / 0.87 / 0.85 | 0.79 / 0.96 / 1.02 |
+
+The caught share by handle is the pre-screen duel, as on main. A tight handler keeps his
+man on the screen longer.
+
+Roll options sweep (scratchpad roll_sweep.py): bench drill start, play called, autopilot
+both ways, 400 reps a cell. Measure: xP of the trip's first shot in 8 s (0 if none).
+
+| play, coverage | screener dose | low / avg / high |
+|---|---|---|
+| slip, drop | finishing | 0.20 / 0.31 / 0.52 |
+| slip, switch | finishing | 0.34 / 0.43 / 0.49 |
+| slip, any | screening | flat (no contact) |
+| ghost, drop | three | 0.29 / 0.29 / 0.34 |
+| ghost, switch | three | 0.40 / 0.40 / 0.53 |
+| ghost, any | mid | about flat |
+| short roll, all | passing, finishing | flat, 0.16 - 0.30 |
+| high pnr, drop | finishing | 0.21 / 0.24 / 0.41 |
+
+Forced reject (scratchpad rej2.py): Drive 2 ticks after the set, drop, 300 reps.
+
+| dose | beat in 1.5 s | xP |
+|---|---|---|
+| handler handle | 0.21 / 0.35 / 0.55 | 0.45 / 0.52 / 0.69 |
+| handler acceleration | 0.27 / 0.35 / 0.41 | 0.49 / 0.52 / 0.58 |
+| guard on_ball_d | 0.48 / 0.35 / 0.21 | 0.65 / 0.52 / 0.42 |
+
+Computer games, 512, main 78ad08b -> branch:
+
+| measure | main | branch |
+|---|---|---|
+| pts / trip | 1.2455 | 1.2464 (se 0.0072) |
+| xP / trip | 1.2626 | 1.2635 |
+| BeatenOnBall / 100 trips | 107.8 | 105.9 |
+| Crossed / 100 trips | 4.11 | 4.36 |
+| BallStripped / 100 trips | 1.50 | 1.46 |
+| PickedUp / 100 trips | 18.1 | 17.3 |
+| PassStolen / 100 trips | 4.22 | 4.30 |
+| ShotTaken / 100 trips | 101.7 | 101.7 |
+
+xP moved 0.001, so the pars stand (not refit).
+
+Open:
+- Jumping the screen. Guards do not top-lock a ball screen. Two tries failed, and both
+  were reverted (diff in scratchpad opts/jump_reject_attempt.diff):
+  - A top-lock as the screen comes: the screener sets on the guard wherever he goes, so the
+    screen spot moved beside the handler. The handler's run then never came level, and
+    pick and pop broke.
+  - A top-lock once the screen is set: the guard was caught moving into the set screen.
+  With either, a forced reject gained about +0.08 xP at average ratings. A real jump needs
+  the screen spot fixed once the screener commits.
+- Flip (re-screen the other way) is not done.
+- The computer almost never rejects. A drive is valued near rest, and holding is worth
+  rest + SCREEN_EDGE while screened for.
+- The short roll rarely reaches the roller: 13 catches in 100 reps vs hedge, against 19
+  for the plain roll. Passing and finishing doses do not move it. The pocket pass read
+  (lane risk with the drop big at 10 ft) needs a look.
+- Ghost pays off the 4's three only modestly vs drop and hedge. It does better vs switch.

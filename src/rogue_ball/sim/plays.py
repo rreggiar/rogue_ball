@@ -29,6 +29,8 @@ Actions:
                 or behind: the rim side of `for`'s defender)
     use_screen  role runs off his screener's hip toward the rim
     roll        role leaves his screen and rolls to the rim
+    short_roll  role leaves his screen and rolls into the middle, SHORT_ROLL feet from the
+                rim (sim/playrunner.py): the catch in the pocket behind a hedge or a trap
     pop         role leaves his screen and pops to `to` ([feet, degrees] or { slot = n })
     handoff     `for` runs at role (the ball handler) for a dribble hand-off: over the top
                 of him and downhill (sim/handoff.py). Handing it off stays the caller's.
@@ -39,7 +41,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-ACTIONS = ("move", "screen", "use_screen", "roll", "pop", "handoff")
+ACTIONS = ("move", "screen", "use_screen", "roll", "pop", "short_roll", "handoff")
 SIDES = ("left", "right", "behind")
 ROLES = range(1, 6)
 CATEGORIES = ("pnr", "off ball", "iso")  # how the plays menu groups the playbook

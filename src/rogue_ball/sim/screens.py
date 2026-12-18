@@ -37,6 +37,8 @@ SET_WITHIN = 0.75  # feet from the spot counts as arrived
 SCREEN_HOLD = 8  # 0.4 s at 20 Hz: he saw it coming and fights through
 BLINDSIDE_HOLD = 16  # 0.8 s: he never saw it
 SCREEN_K = 2.0  # screening vs navigation: x0.55 to x1.8 for 0.8 / 0.2 against an average
+SHOULDER = 1.5  # feet: a run this close by the screener (an average handler's) leaves no way over
+ROOM = 2.0  # feet of room past SHOULDER that let the handler's man slide over untouched
 
 
 def guarding(state: GameState, player: Player) -> Player | None:
@@ -141,11 +143,30 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
                 continue
             if _moving_into(d, s.position):
                 hold = hold_ticks(d, s, warned(state, d, s))
+                ball = state.ball
+                if (d.assignment == s.screen_for and isinstance(ball, BallHeld)
+                        and ball.holder == s.screen_for):  # a ball screen: tight or wide
+                    hold = max(1, round(hold * squeeze(state, s)))
                 players[d.id] = replace(d, held_until=state.tick + hold,
                                         screened_by=d.screened_by + (s.id,),
                                         velocity=Point(0.0, 0.0))
                 events.append(Screened(state.tick, d.id, s.id, hold))
     return replace(state, players=tuple(players[p.id] for p in state.players)), events
+
+
+def squeeze(state: GameState, screener: Player) -> float:
+    """How much of the hold the screened man's run leaves his defender: all of it when he
+    comes off shoulder to shoulder (his line runs within SHOULDER of the screener), less
+    the more room he leaves between them to go over the top, none past SHOULDER + ROOM.
+    His line is his run to his target (intent, as `_moving_into`)."""
+    runner = state.player(screener.screen_for)
+    at, to = runner.position, runner.target
+    length = at.distance_to(to)
+    if length == 0.0:
+        return 1.0
+    across = abs((to.x - at.x) * (screener.position.y - at.y)
+                 - (to.y - at.y) * (screener.position.x - at.x)) / length
+    return max(0.0, 1.0 - max(0.0, across - SHOULDER) / ROOM)
 
 
 def end_screen(state: GameState, screener_id: str) -> GameState:
