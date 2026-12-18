@@ -243,6 +243,7 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
 
 
 READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
+CUTTER_LANDS = (23.0, 50.0)  # feet from the rim, degrees off the baseline line: where a pin-down frees him
 STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
 
 
@@ -547,16 +548,35 @@ def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
     return value_at(close_one(state, mate, past, max(time, 0.0)), mate.id, past)
 
 
+def cutter_look(state: GameState, mate: Player) -> float:
+    """`mate`'s look where an off-ball screen frees him: squared up at CUTTER_LANDS on the
+    arc with no one on him, so his shooting off the catch decides it."""
+    rim = state.basket
+    spot = spot_from_rim(rim, *CUTTER_LANDS)
+    away = Point(court.HALF_LENGTH, rim.y)  # the defense out of the picture
+    open_floor = replace(state, players=tuple(
+        replace(p, position=away) if p.team is not mate.team else p for p in state.players))
+    return value_at(open_floor, mate.id, spot)
+
+
 def pick_receivers(state: GameState, play: Play) -> tuple[str, ...]:
-    """Who comes for the play's hand-offs: the teammates with the best look off one from
-    the ball handler (`handoff_look`), best first; none (the play's own) without a holder."""
+    """Who comes for the play's hand-offs and off its off-ball screens, best first: for a
+    hand-off the teammates with the best look off one from the ball handler (`handoff_look`),
+    off a screen those with the best look where it frees them (`cutter_look`); none (the
+    play's own) without a holder."""
     ball = state.ball
     if not play.receiver_roles or not isinstance(ball, BallHeld):
         return ()
     holder = state.player(ball.holder)
-    mates = sorted((m for m in state.team(holder.team) if m.id != holder.id),
-                   key=lambda m: -handoff_look(state, holder, m))
-    return tuple(m.id for m in mates[:len(play.receiver_roles)])
+    picked: list[str] = []
+    for role in play.receiver_roles:
+        mates = [m for m in state.team(holder.team) if m.id != holder.id and m.id not in picked]
+        if role in play.cutter_roles:
+            best = max(mates, key=lambda m: cutter_look(state, m))
+        else:
+            best = max(mates, key=lambda m: handoff_look(state, holder, m))
+        picked.append(best.id)
+    return tuple(picked)
 
 
 def choose(values: dict[Command | None, float], awareness: float,
