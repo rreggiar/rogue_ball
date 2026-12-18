@@ -34,6 +34,7 @@ from rogue_ball.render.figure import (
     figure,
     stride_amount,
 )
+from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
@@ -52,8 +53,7 @@ from rogue_ball.sim.state import (
 from rogue_ball.sim.step import TICK_HZ
 from rogue_ball.sim.three_seconds import lane_seconds
 
-BACKGROUND = (24, 26, 31)
-FLOOR = (196, 160, 112)
+FLOOR = WOOD
 LINE = (245, 240, 228)
 RIM = (230, 90, 40)
 BALL = (215, 105, 30)
@@ -148,31 +148,8 @@ def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) ->
             for i in range(n + 1)]
 
 
-def _polyline(surface, proj: IsoProjection, pts: list[Point], closed=False, width=2):
-    pygame.draw.lines(surface, LINE, closed, [proj.to_screen(p) for p in pts], width)
-
-
-def _court_end(surface, proj: IsoProjection, rim: Point) -> None:
-    toward = 1.0 if rim.x < court.HALF_LENGTH else -1.0
-    baseline = rim.x - court.RIM_FROM_BASELINE * toward
-    ft_x = baseline + court.FREE_THROW_LINE_FROM_BASELINE * toward
-    lane_lo, lane_hi = rim.y - court.LANE_WIDTH / 2, rim.y + court.LANE_WIDTH / 2
-    _polyline(surface, proj, [Point(baseline, lane_lo), Point(ft_x, lane_lo),
-                              Point(ft_x, lane_hi), Point(baseline, lane_hi)])
-    facing_center = 0.0 if toward > 0 else math.pi
-    _polyline(surface, proj, _arc(Point(ft_x, rim.y), 6.0, facing_center - math.pi / 2,
-                                  facing_center + math.pi / 2))
-    # three-point line: straight corners joined by the arc
-    corner_x = rim.x + court.CORNER_THREE_ALONG * toward
-    half_angle = math.atan2(court.CORNER_THREE_DISTANCE, court.CORNER_THREE_ALONG)
-    arc = _arc(rim, court.THREE_POINT_RADIUS, facing_center - half_angle * toward,
-               facing_center + half_angle * toward)
-    lo, hi = rim.y - court.CORNER_THREE_DISTANCE, rim.y + court.CORNER_THREE_DISTANCE
-    _polyline(surface, proj, [Point(baseline, lo), Point(corner_x, lo)] + arc
-              + [Point(corner_x, hi), Point(baseline, hi)])
-    _polyline(surface, proj, _arc(rim, court.RESTRICTED_AREA_RADIUS, facing_center - math.pi / 2,
-                                  facing_center + math.pi / 2))
-    # the rim's shadow on the floor, straight below the raised hoop
+def _rim_marker(surface, proj: IsoProjection, rim: Point) -> None:
+    """The rim's shadow on the floor, straight below the raised hoop."""
     pygame.draw.polygon(surface, SHADOW, [proj.to_screen(p) for p in _arc(rim, RIM_RADIUS, 0, 2 * math.pi, 16)])
 
 
@@ -266,15 +243,9 @@ def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float,
 
 
 def draw_court(surface: pygame.Surface, proj: IsoProjection) -> None:
-    corners = [Point(0, 0), Point(court.LENGTH, 0), Point(court.LENGTH, court.WIDTH),
-               Point(0, court.WIDTH)]
-    pygame.draw.polygon(surface, FLOOR, [proj.to_screen(p) for p in corners])
-    _polyline(surface, proj, corners, closed=True, width=3)
-    _polyline(surface, proj, [Point(court.HALF_LENGTH, 0), Point(court.HALF_LENGTH, court.WIDTH)])
-    _polyline(surface, proj, _arc(Point(court.HALF_LENGTH, court.WIDTH / 2),
-                                  court.CENTER_CIRCLE_RADIUS, 0, 2 * math.pi), closed=True)
-    _court_end(surface, proj, court.LEFT_RIM)
-    _court_end(surface, proj, court.RIGHT_RIM)
+    draw_floor(surface, proj)
+    _rim_marker(surface, proj, court.LEFT_RIM)
+    _rim_marker(surface, proj, court.RIGHT_RIM)
 
 
 def _lerp(a: Point, b: Point, t: float) -> Point:
