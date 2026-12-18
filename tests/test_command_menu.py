@@ -175,7 +175,7 @@ def test_plays_are_grouped_and_an_empty_category_says_so():
     _, rows = panel(OpenMenu("plays", ("o",)), root)
     assert [r.label for r in rows] == ["pin down", "floppy", "stagger", "back"]
     _, rows = panel(OpenMenu("plays", ("i",)), root)
-    assert [r.label for r in rows] == ["none yet", "back"]
+    assert [r.label for r in rows] == ["wing iso", "top iso", "elbow iso", "back"]
     calls = leaves(root)
     assert {c.name for c in calls if isinstance(c, RunPlay)} == set(DEFAULT_PLAYBOOK)
     assert {c.slot for c in calls if isinstance(c, PostUpMate)} == {2, 3, 4, 5}  # not the handler

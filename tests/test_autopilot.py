@@ -560,7 +560,7 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     computers = [Computer(t) for t in Team]
     rows = []  # (offense, glass at its first miss or None, expected points), per possession
     glass, expected = None, 0.0
-    for _ in range(10 * 60 * 20):
+    for _ in range(14 * 60 * 20):
         commands = [c for computer in computers for c in computer.commands(state, rng)]
         new = step(state, commands, rng).state
         if (shot := shot_launched(new.ball, new.tick)) is not None:  # in the air, or blocked
