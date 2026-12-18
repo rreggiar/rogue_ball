@@ -2385,3 +2385,7 @@ whoever on the user's team holds the ball (screen directions on the isometric co
 rogue_ball/steering.py); those keys stop making their calls (k attack rim, j pull out,
 h hedge, l pack). Not yet: the duel does not read the steering (no crossover burst, no
 re-roll guard); that waits on play feedback.
+Steer session 1 (steer.jsonl): "a direction hit keeps propelling him". Of 107 steers only 14
+were stops: the app (60 fps) kept a pending go and dropped the release that followed it
+before the sim's next step (20 Hz), so a tap ran him to the lines. Stops that arrived held
+him within 0-2 ft (one 11 ft). Fix: the latest steer replaces a pending one (`queue_steer`).
