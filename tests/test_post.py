@@ -244,3 +244,34 @@ def test_the_user_posts_a_teammate_up_from_the_plays_menu():
         menu = press(menu, root, key).menu
     action = press(menu, root, "4").action
     assert action_to_command(state, action, Team.HOME) == PostUp("home-4")
+
+
+def _mismatch(state, pid, defender, post):
+    """`pid` a heavy, skilled post man; `defender` a light, poor post defender."""
+    state = rated(state, pid, post=post)
+    state = _set(state, pid, body=Body(84.0, 270.0, 88.0))
+    state = rated(state, defender, on_ball_d=0.2)
+    return _set(state, defender, body=Body(76.0, 190.0, 79.0))
+
+
+def test_the_autopilot_plays_a_mismatch_in_the_post_and_kicks_out_of_a_bad_one():
+    from rogue_ball.sim.autopilot import holder_options, post_options
+
+    good = _mismatch(post_up_state(), "home-5", "away-5", post=0.9)
+    good, _ = run(good, 1, commands={0: [PostUp("home-5")]})
+    values = holder_options(good, good.player("home-5"), random.Random(0))
+    best = max(values, key=values.get)
+    assert best in post_options(good, good.player("home-5"))  # a post move or the post shot
+    bad = rated(post_up_state(), "home-5", post=0.1)
+    bad, _ = run(bad, 1, commands={0: [PostUp("home-5")]})
+    values = holder_options(bad, bad.player("home-5"), random.Random(0))
+    assert isinstance(max(values, key=values.get), Pass)
+
+
+def test_the_autopilot_posts_up_a_man_with_a_mismatch_off_the_ball():
+    from rogue_ball.sim.autopilot import DECISION_EVERY, post_read
+
+    state = replace(five_out_vs_man(), tick=DECISION_EVERY * 10)
+    assert post_read(state, Team.HOME) == []  # even matchups: the possession goes on
+    state = _mismatch(state, "home-4", "away-4", post=0.9)
+    assert post_read(state, Team.HOME) == [PostUp("home-4")]
