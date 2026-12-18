@@ -1,0 +1,32 @@
+# Stagger: two screens in a line. The 2 goes to the block, the 4 screens low and the 5
+# high on the same side, and the 2 comes off the low one, then the high one, and out to
+# the arc; each screener holds a beat for the man chasing him, then pops.
+name = "stagger"
+category = "off ball"
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "move", role = 2, to = [9.0, 84.0] }]
+
+[[steps]]
+trigger = { after = 0.5 }
+actions = [
+    { do = "screen", role = 4, for = 2, to = [10.0, 72.0] },
+    { do = "screen", role = 5, for = 2, to = [16.0, 60.0] },
+]
+
+[[steps]]
+trigger = { screen_set = 5 }
+actions = [{ do = "use_screen", role = 2, off = 4 }]
+
+[[steps]]
+trigger = { screen_used = 4 }
+actions = [{ do = "use_screen", role = 2, off = 5 }]
+
+[[steps]]
+trigger = { after = 0.6 }
+actions = [{ do = "pop", role = 4, to = { slot = 4 } }]
+
+[[steps]]
+trigger = { after = 0.8 }
+actions = [{ do = "pop", role = 5, to = { slot = 5 } }]

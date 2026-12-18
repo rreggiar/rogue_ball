@@ -1,0 +1,22 @@
+# Pin-down: the 2 goes down to the block, the 4 comes up from the corner and screens at
+# the low wing, and the 2 comes up off it and out to the arc. How he comes off it (curl,
+# straight, fade or back-cut) is his read, not the play's; the 4 holds the screen a beat
+# for the man chasing him, then pops back to the corner.
+name = "pin down"
+category = "off ball"
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "move", role = 2, to = [9.0, 82.0] }]
+
+[[steps]]
+trigger = { after = 0.5 }
+actions = [{ do = "screen", role = 4, for = 2, to = [13.0, 66.0] }]
+
+[[steps]]
+trigger = { screen_set = 4 }
+actions = [{ do = "use_screen", role = 2 }]
+
+[[steps]]
+trigger = { after = 1.2 }
+actions = [{ do = "pop", role = 4, to = { slot = 4 } }]

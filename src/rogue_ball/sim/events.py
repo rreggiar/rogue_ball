@@ -295,6 +295,15 @@ class ScreenSet(Event):
 
 
 @dataclass(frozen=True)
+class CameOff(Event):
+    """A cutter's read off an off-ball screen (sim/offscreens.py)."""
+
+    player: str
+    screener: str
+    read: str  # curl | straight | fade
+
+
+@dataclass(frozen=True)
 class Screened(Event):
     defender: str
     screener: str

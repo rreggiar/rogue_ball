@@ -6,9 +6,11 @@ from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 def test_shipped_plays_load():
     book = load_playbook()
     assert list(book) == ["high pick and roll", "spain pick and roll", "drag screen",
-                          "pick and pop", "horns", "wing hand-off"]
-    assert [p.transition for p in book.values()] == [False, False, True, False, False, False]
-    assert {p.category for p in book.values()} == {"pnr"}  # every shipped play runs a pick
+                          "pick and pop", "horns", "wing hand-off", "pin down", "floppy",
+                          "stagger"]
+    assert [p.transition for p in book.values()] == [False, False, True, False, False, False,
+                                                     False, False, False]
+    assert [p.category for p in book.values()] == ["pnr"] * 6 + ["off ball"] * 3
     assert book["pick and pop"].steps[2].actions[0].to_slot == 1
     assert book["horns"].steps[2].actions[1].to_slot == 1
     high = book["high pick and roll"]

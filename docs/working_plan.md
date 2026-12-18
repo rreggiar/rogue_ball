@@ -2669,3 +2669,56 @@ Open:
 - Over/under navigation is absent.
 - Freelance hand-offs (no play) are not offered to the computer: offering them to anyone
   in reach gave 328 in 713 trips.
+## feature/off-ball-sets (2026-12-18)
+
+Off-ball screens at a spot, the defender's chase and the shooter's read, tied to ratings.
+Plays (category "off ball", in `P` and the computer's book): `20_pin_down`, `21_floppy`
+(both blocks, comes off 4), `22_stagger` (4 then 5).
+
+- Screen at a spot: `screen ... to [x, y]` sets `Player.screen_at`; `use_screen ... off N` picks
+  the screener. The play only moves players.
+- Read (sim/offscreens.py, `ComeOff` / `CameOff`): curl, straight, fade, back-cut. The autopilot
+  (`off_screen_reads`) reads once, crossing READ_AT 5 ft of the screen, by softmax over
+  `read_values`: each read's look after the run plus the pass, with his chaser closed in
+  (temperature by awareness). The user reads with c / v / f (option panel).
+  Back-cut is user-only: priced as a layup regardless of defense, so the autopilot excludes it.
+- Chase (sim/chase.py, `Player.chase`), picked once per screen:
+  - under: odds by low discipline. Waits beneath the screen, then chases.
+  - lock: odds by awareness. Sits on the high side.
+  - trail: otherwise. Pursues with a lead set by on_ball_d.
+  He keeps trailing until his man settles, facing his man throughout. Hold off the ball is
+  ÷ tilt(on_ball_d, CHASE_K 1.5).
+
+Skill tie (scratchpad `offball/sweep.py ... grid`, 60 reps per cell per play): every trait of
+the screener and shooter (screening, awareness, three, mid) and of the chaser (on_ball_d,
+awareness, discipline) is set at 0.2 / 0.5 / 0.8. The ball goes to the cutter near his spot,
+and he shoots on the catch.
+Table: xPts / shot, all plays (se ~0.02). Rows are the offense, columns the chaser.
+
+| offense | chaser low | chaser avg | chaser high |
+|---|---|---|---|
+| low  | 0.527 | 0.543 | 0.591 |
+| avg  | 0.692 | 0.810 | 0.896 |
+| high | 0.950 | 1.200 | 1.155 |
+
+- The offense tie is strong and monotone.
+- The chaser tie is not monotone:
+  - A low-discipline chaser goes under and lowers xPts. Separation does fall with a better
+    chaser (6.7 to 4.8 ft at high offense), but xPts does not.
+  - Forced matrix (avg players, xPts): trail vs curl 0.49 and fade 0.88; under vs curl 0.58;
+    lock 0.68 to 0.78. Fade beats every technique, and the autopilot mostly reads fade.
+
+Computer games, 512, main to branch:
+- pts / trip 1.2606 to 1.2472 (se 0.0071); xP 1.2646 to 1.2577.
+- Per 100 trips: BeatenOnBall 107.9 to 105.8, BallStripped 1.53 to 1.37, PickedUp 18.1 to 17.8,
+  PassStolen 4.29 to 4.43, ShotTaken 101.6 to 101.3.
+- The computer calls the new sets, which yield less than the pars expect. Refit pending (the
+  coordinator's).
+
+Open:
+- Fade dominates and the chaser tie is non-monotone. A chaser should be able to take away the
+  fade: a trailer who sees it, or a switch.
+- Not done: flare, brush, UCLA.
+- The floppy side is set by the play, not read.
+- Pin-down holds only 0.17 to 0.53 for low or average chasers: the trailer often avoids the
+  screen.
