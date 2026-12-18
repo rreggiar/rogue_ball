@@ -1515,3 +1515,21 @@ def test_the_autopilot_never_values_a_shot_from_behind_the_backboard():
     assert shot_value(state, "home-1") == 0.0
     options = holder_options(state, state.player("home-1"), random.Random(0))
     assert Shoot("home-1") not in options
+
+
+def test_the_handler_holds_while_his_iso_clears_out():
+    """Spec (iso refine, 2026-12-18): calling an iso, the handler waits for the floor to
+    clear (CLEAR_EDGE on holding, like a ball screen coming) and is free to go once it has."""
+    from rogue_ball.sim.autopilot import CLEAR_EDGE, clearing_for, holder_options, rest_value
+    from rogue_ball.sim.step import step
+
+    state, rng = five_out_vs_man(), random.Random(0)
+    state = step(state, [CallPlay(Team.HOME, load_playbook()["wing iso"])], rng).state
+    handler = state.player("home-1")
+    assert clearing_for(state, handler)
+    values = holder_options(state, handler, random.Random(0))
+    assert values[None] == pytest.approx(rest_value(state) + CLEAR_EDGE)
+    assert not clearing_for(state, state.player("home-2"))  # not his iso
+    for _ in range(6 * TICK_HZ):
+        state = step(state, [], rng).state
+    assert state.play is not None and not clearing_for(state, state.player("home-1"))
