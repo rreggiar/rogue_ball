@@ -265,11 +265,12 @@ def read_values(state: GameState, cutter: Player, screener: Player) -> dict[Comm
 
 
 def chased_to(state: GameState, cutter: Player, spot: Point, run: float) -> float:
-    """His squared-up look at `spot`, `run` feet away at his top speed, with his man
-    gone after it: still held on a screen, then reacting, then at his top speed for what
-    is left of that time, to goal side of it (`closed_in`, his man alone). The help stays
-    where it is."""
-    time = run / cutter.max_speed
+    """His squared-up look at `spot`, `run` feet away at his top speed, then the pass
+    there from the holder, with his man gone after it: still held on a screen, then
+    reacting, then at his top speed for what is left of that time, to goal side of it
+    (`closed_in`, his man alone). The help stays where it is."""
+    holder = state.player(state.ball.holder)
+    time = run / cutter.max_speed + holder.position.distance_to(spot) / pass_speed(holder)
     man = next((d for d in state.team(cutter.team.opponent) if d.assignment == cutter.id),
                None)
     moved = replace(cutter, position=spot)

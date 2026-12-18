@@ -21,7 +21,7 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import Event, Screened, ScreenSet
-from rogue_ball.sim.profile import edge
+from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.state import GameState, Player
 from rogue_ball.sim.vision import sees
 
@@ -31,6 +31,7 @@ SET_WITHIN = 0.75  # feet from the spot counts as arrived
 SCREEN_HOLD = 8  # 0.4 s at 20 Hz: he saw it coming and fights through
 BLINDSIDE_HOLD = 16  # 0.8 s: he never saw it
 SCREEN_K = 1.0  # screening vs awareness
+CHASE_K = 1.5  # off-ball screens: hold x1.57 to x0.64 by the chaser's on_ball_d, 0.2 to 0.8
 
 
 def guarding(state: GameState, player: Player) -> Player | None:
@@ -60,11 +61,15 @@ def screen_spot(state: GameState, screener: Player) -> Point:
 
 def hold_ticks(defender: Player, screener: Player, warned: bool = False) -> int:
     """How long a screen holds `defender`: longer when he does not see the screener (and
-    was not `warned` of it), when the screener outweighs him, and when the screener's
-    craft beats his awareness."""
-    base = SCREEN_HOLD if warned or sees(defender, screener.position) else BLINDSIDE_HOLD
+    was not `warned` of it, nor is chasing his man off it), when the screener outweighs him, and when the screener's
+    craft beats his awareness; off the ball (a screen at a spot), shorter the better his
+    on_ball_d, chasing through it."""
+    chasing = defender.chase is not None  # reading it off the ball (sim/chase.py): he knows
+    base = SCREEN_HOLD if warned or chasing or sees(defender, screener.position) else BLINDSIDE_HOLD
     weight = screener.body.weight_lb / defender.body.weight_lb
     craft = edge(screener.profile.screening, defender.profile.awareness, SCREEN_K)
+    if screener.screen_at is not None:  # off the ball he is chasing: legs and feet get him through
+        craft /= tilt(defender.profile.on_ball_d, CHASE_K)
     return max(1, round(base * weight * craft))
 
 
