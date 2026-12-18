@@ -91,6 +91,16 @@ class Play:
                     roles.append(action.role)
         return tuple(roles)
 
+    @property
+    def receiver_roles(self) -> tuple[int, ...]:
+        """Roles that come for a hand-off, in the order the play first uses them."""
+        roles: list[int] = []
+        for step in self.steps:
+            for action in step.actions:
+                if action.do == "handoff" and action.screen_for not in roles:
+                    roles.append(action.screen_for)
+        return tuple(roles)
+
 
 def _role(value, where: str) -> int:
     if not isinstance(value, int) or value not in ROLES:

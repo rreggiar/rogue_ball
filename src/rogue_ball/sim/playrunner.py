@@ -2,7 +2,7 @@
 
 Roles are cast when the play is called: role 1 is the ball handler (the receiver if a
 pass is in the air), and the caller's chosen screeners take the play's screener roles in
-order. Every other role goes to its own slot if that player is free, else to whoever is
+order, his chosen hand-off receivers its receiver roles. Every other role goes to its own slot if that player is free, else to whoever is
 left. So a pick and roll always screens for the man with the ball. The cast holds until
 the play ends.
 
@@ -64,7 +64,7 @@ CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
 # a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
 # An isolation's attack: placeholder seconds of size-up before the floor is spaced again.
-PATIENCE = {"screen_set": 6.0, "screen_used": 3.0, "arrived": 6.0, "handed_off": 4.0,
+PATIENCE = {"screen_set": 6.0, "screen_used": 3.0, "arrived": 6.0, "handed_off": 6.0,
             "attack": 8.0}
 ARRIVED = 1.5  # feet from where he was sent: an `arrived` trigger holds
 
@@ -80,10 +80,19 @@ def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
                           or any(state.player(s).team is not cmd.team for s in cmd.screeners)):
         return state, CommandRejected(
             state.tick, repr(cmd), f"needs {len(roles)} different screeners, not the handler")
+    takers = cmd.play.receiver_roles
+    if cmd.receivers and (len(cmd.receivers) != len(takers)
+                          or len(set(cmd.receivers)) != len(cmd.receivers)
+                          or handler in cmd.receivers
+                          or set(cmd.receivers) & set(cmd.screeners)
+                          or any(state.player(r).team is not cmd.team for r in cmd.receivers)):
+        return state, CommandRejected(
+            state.tick, repr(cmd), f"needs {len(takers)} different receivers, not the handler")
     for p in state.team(state.offense):
         if p.screen_for is not None:
             state = end_screen(state, p.id)
     chosen = dict(zip(roles, cmd.screeners, strict=False))
+    chosen.update(zip(takers, cmd.receivers, strict=False))
     running = RunningPlay(cmd.play, index=0, step_tick=state.tick,
                           cast=cast(state, chosen), hand=play_hand(state, handler))
     log.debug("%s cast %s", cmd.play.name, running.cast)

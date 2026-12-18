@@ -6,18 +6,20 @@ import pytest
 from rogue_ball.command_menu import OpenMenu, panel, plays_menu, press
 from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_PLAYBOOK, PassTo, RunPlay, action_to_command
-from rogue_ball.sim.commands import CallPlay, Drive, HandOff, Pass
+from rogue_ball.sim.commands import CallPlay, Drive, HandOff, Pass, SetCoverage, Steer
 from rogue_ball.sim.handoff import (
+    OVER,
     REACH,
     bobble_chance,
     exchange,
     request_handoff,
     start_handoff,
+    take_side,
 )
 from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
 
 DHO = load_playbook()["wing hand-off"]
@@ -41,7 +43,7 @@ def _run(state, rng, ticks, first=(), on=None):
 
 
 def _hand_off_when_sent(e):
-    return [HandOff("home-1", "home-2")] if e.kind == "PlayStepped" and e.step == 2 else []
+    return [HandOff("home-1", "home-2")] if e.kind == "PlayStepped" and e.step == 1 else []
 
 
 def test_wing_hand_off_runs_with_the_callers_hand_off():
@@ -140,8 +142,12 @@ def test_bad_hand_offs_fail_loudly(data, message):
 
 
 def test_hand_off_triggers_parse():
-    assert [s.trigger.kind for s in DHO.steps] == ["start", "arrived", "handed_off"]
-    assert DHO.screener_roles == ()  # the P menu calls it at once
+    assert [s.trigger.kind for s in DHO.steps] == ["start", "handed_off"]
+    assert DHO.screener_roles == () and DHO.receiver_roles == (2,)
+    arrived = parse_play({"name": "t", "steps": [
+        {"trigger": "start", "actions": [{"do": "move", "role": 1, "to": [25.0, 35.0]}]},
+        {"trigger": {"arrived": 1}, "actions": [{"do": "handoff", "role": 1, "for": 3}]}]}, "t")
+    assert arrived.steps[1].trigger.kind == "arrived" and arrived.receiver_roles == (3,)
 
 
 def test_the_user_calls_it_from_the_plays_menu_and_hands_off_with_the_number_key():
@@ -149,8 +155,16 @@ def test_the_user_calls_it_from_the_plays_menu_and_hands_off_with_the_number_key
     root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
     menu = press(OpenMenu("plays"), root, "p")
     key = next(r.key for r in panel(menu.menu, root)[1] if r.label == "wing hand-off")
-    pressed = press(menu.menu, root, key)
-    assert pressed.action == RunPlay("wing hand-off", ())
+    menu = press(menu.menu, root, key)
+    title, rows = panel(menu.menu, root)
+    assert title.endswith("wing hand-off")
+    assert [(r.key, r.label) for r in rows] == [
+        ("2", "hand off to 2"), ("3", "hand off to 3"), ("4", "hand off to 4"),
+        ("5", "hand off to 5"), ("d", "as the play has it"), ("esc", "back")]
+    assert press(menu.menu, root, "1").action is None  # the handler gives it
+    assert press(menu.menu, root, "d").action == RunPlay("wing hand-off", ())
+    pressed = press(menu.menu, root, "2")
+    assert pressed.action == RunPlay("wing hand-off", (), (2,))
     commands, kinds = [action_to_command(state, pressed.action, Team.HOME)], []
     for _ in range(120):
         result = step(state, commands, rng)
@@ -187,3 +201,135 @@ def test_the_receiver_may_drive_off_a_hand_off():
     assert [e.kind for e in events] == ["HandedOff"]
     values = holder_options(state, state.player("home-3"), random.Random(0))
     assert Drive("home-3") in values and None not in values  # a wing, not a handler: no hold
+
+
+def _user_runs(state, receiver, ticks, steer=None):
+    """The user calls the wing hand-off with `receiver` (slot) coming, and presses his
+    number key once he is coming; `steer(state)` may give the giver's commands."""
+    from rogue_ball.command_menu import plays_menu as menu_of
+    root = menu_of(state, Team.HOME, DEFAULT_PLAYBOOK)
+    menu = press(OpenMenu("plays"), root, "p")
+    key = next(r.key for r in panel(menu.menu, root)[1] if r.label == "wing hand-off")
+    menu = press(menu.menu, root, key)
+    action = press(menu.menu, root, str(receiver)).action
+    rng, commands, events = random.Random(0), [action_to_command(state, action, Team.HOME)], []
+    states = []
+    for _ in range(ticks):
+        result = step(state, commands, rng)
+        state, commands = result.state, list(steer(state) if steer else [])
+        states.append(state)
+        events.extend(result.events)
+        coming = state.player(f"home-{receiver}").handoff_from == "home-1"
+        if coming and state.ball.handoff_to is None and "HandedOff" not in [e.kind for e in events]:
+            commands.append(action_to_command(state, PassTo(receiver), Team.HOME))
+    return states, events
+
+
+def test_the_user_picks_who_comes_for_it():
+    states, events = _user_runs(five_out_vs_man(), 3, 160)
+    assert states[0].play.cast[1] == "home-3"
+    assert states[0].player("home-3").handoff_from == "home-1"
+    assert states[0].player("home-2").handoff_from is None
+    handed = [e for e in events if e.kind == "HandedOff"]
+    assert [(e.giver, e.receiver) for e in handed] == [("home-1", "home-3")]
+
+
+def test_calling_it_leaves_the_giver_where_he_is_and_the_receiver_comes_to_him():
+    state = five_out_vs_man()
+    giver = state.player("home-1")
+    called = step(state, [CallPlay(Team.HOME, DHO, receivers=("home-4",))], random.Random(0)).state
+    after = called.player("home-1")
+    assert (after.target, after.route) == (giver.target, giver.route)
+    receiver = called.player("home-4")
+    assert receiver.handoff_from == "home-1"
+    assert receiver.target.distance_to(after.position) == pytest.approx(OVER)
+    states, events = _user_runs(state, 4, 160)
+    handed = next(e.tick for e in events if e.kind == "HandedOff")
+    at = next(s for s in states if s.tick == handed)
+    assert at.player("home-1").position.distance_to(giver.position) < 1.0  # never moved
+    assert at.ball.holder == "home-4"
+
+
+def test_the_receiver_tracks_a_steered_giver():
+    state = five_out_vs_man()
+    start = state.player("home-1").position
+    states, events = _user_runs(state, 2, 40, steer=lambda s: [Steer("home-1", 0.0, 1.0)])
+    tracked = []
+    for s in states:
+        giver, receiver = s.player("home-1"), s.player("home-2")
+        if receiver.handoff_from == "home-1" and receiver.route \
+                and receiver.position.distance_to(giver.position) > REACH:
+            assert receiver.target.distance_to(giver.position) == pytest.approx(OVER, abs=0.75)
+            tracked.append(giver.position.distance_to(start))
+    assert max(tracked) > 3.0  # he kept coming to the giver as the user moved him
+    assert any(e.kind == "HandedOff" for e in events)
+
+
+def test_the_receiver_takes_it_on_the_side_away_from_his_man():
+    state = start_handoff(five_out_vs_man(), "home-1", "home-2")
+    g = state.player("home-1").position
+    sides = []
+    for dy in (6.0, -6.0):
+        moved = _with(state, "away-2", position=Point(g.x, g.y + dy))
+        sides.append(take_side(moved, moved.player("home-2"), moved.player("home-1")))
+    (_, up_y), (_, down_y) = sides
+    assert up_y < 0 < down_y  # the giver between him and his man
+    above = _with(state, "away-2", position=Point(g.x + 3.0, g.y))  # cancels: over the top
+    out = Point(g.x - state.basket.x, g.y - state.basket.y)
+    length = out.distance_to(Point(0.0, 0.0))
+    assert take_side(above, above.player("home-2"), above.player("home-1")) == \
+        pytest.approx((out.x / length, out.y / length))
+
+
+@pytest.mark.parametrize("receivers, reason", [
+    (("home-1",), "receivers"), (("home-2", "home-3"), "receivers"), (("away-2",), "receivers"),
+])
+def test_bad_receivers_are_rejected(receivers, reason):
+    result = step(five_out_vs_man(), [CallPlay(Team.HOME, DHO, receivers=receivers)],
+                  random.Random(0))
+    assert result.state.play is None
+    assert any(e.kind == "CommandRejected" and reason in e.reason for e in result.events)
+
+
+def test_the_computer_picks_the_receiver_with_the_best_look_off_it():
+    from rogue_ball.sim.autopilot import handoff_look, pick_receivers
+    state = five_out_vs_man()
+    state = _with(state, "home-4", profile=Profile(three=0.95, mid=0.95, finishing=0.95,
+                                                   handle=0.95, moving=0.95))
+    (receiver,) = pick_receivers(state, DHO)
+    holder = state.player("home-1")
+    looks = {m.id: handoff_look(state, holder, m) for m in state.team(Team.HOME) if m.id != "home-1"}
+    assert receiver == max(looks, key=looks.get)
+    assert receiver == "home-4"
+    called = step(state, [CallPlay(Team.HOME, DHO, receivers=(receiver,))], random.Random(0)).state
+    assert called.player("home-4").handoff_from == "home-1"
+
+
+def _giver_screen_hold(state):
+    _, events = _run(state, random.Random(0), 120,
+                     [CallPlay(Team.HOME, DHO, receivers=("home-2",))], _hand_off_when_sent)
+    held = [e for e in events if e.kind == "Screened" and e.screener == "home-1"]
+    assert [e.defender for e in held] == ["away-2"]  # he went over: the giver caught him
+    return held[0].hold_ticks
+
+
+def _rated(state, pid, **ratings):
+    p = state.player(pid)
+    return _with(state, pid, profile=replace(p.profile, **ratings))
+
+
+def test_the_givers_screen_holds_by_his_screening_against_the_defenders_navigation():
+    """The giver is a real screen on the receiver's man (screens.hold_ticks): it holds
+    longer from a good screener and shorter on a defender who reads and fights through."""
+    base = five_out_vs_man()
+    even = _giver_screen_hold(base)
+    assert _giver_screen_hold(_rated(base, "home-1", screening=0.9)) > even
+    assert _giver_screen_hold(_rated(base, "away-2", awareness=0.9, on_ball_d=0.9)) < even
+
+
+def test_switching_the_hand_off_takes_the_giver_instead_of_running_into_him():
+    _, events = _run(five_out_vs_man(), random.Random(0), 120,
+                     [SetCoverage(Team.AWAY, Coverage.SWITCH),
+                      CallPlay(Team.HOME, DHO, receivers=("home-2",))], _hand_off_when_sent)
+    assert any(e.kind == "Switched" for e in events)
+    assert not any(e.kind == "Screened" and e.screener == "home-1" for e in events)

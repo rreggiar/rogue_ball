@@ -5,7 +5,8 @@
                d defense   s scheme, p pressure, c screens, h help, t transition,
                            d double, n deny
                v view      r ratings, c callouts, b box score
-    P  plays   p pnr, o off ball, i iso; then the play (1-9); then its screeners (1-5)
+    P  plays   p pnr, o off ball, i iso; then the play (1-9); then its screeners (1-5);
+               then who comes for its hand-offs (1-5, or d: as the play has it)
 
 Each level lists its keys in the HUD panel, the call on now marked. Backspace or escape
 backs out a level (out of the top level: closes). Taking a call closes the menu. The game
@@ -180,12 +181,29 @@ def _screeners(play: Play, handler: int | None, picked: tuple[int, ...] = ()) ->
     """Who sets each screen, in order; the handler and a man already picked cannot."""
     roles = play.screener_roles
     if len(picked) == len(roles):
-        return RunPlay(play.name, picked)
+        return _receivers(play, handler, picked)
     free = [s for s in SLOTS if s != handler and s not in picked]
     title = f"{picked[-1]} screens" if picked else play.name  # a breadcrumb in the panel
     return Menu(title, tuple(Entry(str(s), f"sets screen {len(picked) + 1} of {len(roles)}",
                                    _screeners(play, handler, (*picked, s)))
                              for s in free))
+
+
+def _receivers(play: Play, handler: int | None, screeners: tuple[int, ...],
+               picked: tuple[int, ...] = ()) -> Menu | RunPlay:
+    """Who comes for each hand-off, in order; not the handler (he gives it) nor a screener.
+    Before the first pick, d leaves them as the play names them."""
+    roles = play.receiver_roles
+    if len(picked) == len(roles):
+        return RunPlay(play.name, screeners, picked)
+    free = [s for s in SLOTS if s != handler and s not in screeners and s not in picked]
+    entries = [Entry(str(s), f"hand off to {s}", _receivers(play, handler, screeners, (*picked, s)))
+               for s in free]
+    if not picked:
+        entries.append(Entry("d", "as the play has it", RunPlay(play.name, screeners)))
+    title = (f"hand off to {picked[-1]}" if picked
+             else f"{screeners[-1]} screens" if screeners else play.name)  # breadcrumb
+    return Menu(title, tuple(entries))
 
 
 def _category(title: str, plays: Sequence[Play], handler: int | None,

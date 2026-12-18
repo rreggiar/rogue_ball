@@ -170,8 +170,10 @@ class SetHandlers(Command):
 class CallPlay(Command):
     """The offense starts a play; it replaces any play in progress. Passing, shooting
     and driving stay available throughout. `screeners` (player ids) fill the play's
-    screener roles in order; empty leaves every role to its own slot."""
+    screener roles in order; empty leaves every role to its own slot. `receivers` fill its
+    hand-off receiver roles (`Play.receiver_roles`) the same way."""
 
     team: Team
     play: Play
     screeners: tuple[str, ...] = ()
+    receivers: tuple[str, ...] = ()

@@ -2819,3 +2819,46 @@ Open:
   for the plain roll. Passing and finishing doses do not move it. The pocket pass read
   (lane risk with the drop big at 10 ft) needs a look.
 - Ghost pays off the 4's three only modestly vs drop and hedge. It does better vs switch.
+
+## Hand-off execution (`fix/dho-execution`, 2026-12-18)
+
+User asks: pick who comes for the hand-off, and do not move the ball handler.
+
+- **Receiver pick.** `p` -> play -> (screeners) -> number key 2-5 ("hand off to N"), or
+  `d` for the play's own receiver.
+  - `RunPlay.receivers` -> `CallPlay.receivers` casts `Play.receiver_roles` (the `for`
+    of each `handoff` action). Bad picks are rejected.
+  - The computer uses the same lever: `pick_receivers` takes the mate with the best
+    `handoff_look`.
+- **The giver is not moved.** `06_wing_hand_off.toml` hands off from step 1 with no
+  moves. The receiver aims each tick at the giver's current spot, on the side
+  `take_side` gives (away from the rim and from his own man), so he follows a steered
+  giver.
+  - Verified in the app (`--log` in the scratchpad): p, p, 6, 3 -> PlayCalled; 3 ->
+    HandedOff to home-3, with the giver unmoved.
+- **Execution.** A bobble was priced as losing the whole trip, so HandOff (about 1.21)
+  barely beat holding (1.15), and near-even shots and drives overtook it.
+  - Now the cost is `bobble * (TAKE * value + RESET_COST)`, and HandOff is priced
+    before the passing-lane check.
+  - Called hand-offs made: 139/344 (40%) -> 291/561 (52%) in 48 / 96 computer games.
+  - Most of the rest are the giver's shot or drive at the call, when it beats the
+    hand-off on price.
+- **The giver's screen.** It already goes through `screens.catch_on_screens` and
+  `hold_ticks`:
+  - he holds a defender who goes over (by screening vs navigation);
+  - a defender sagging below the giver goes under;
+  - a switch takes the giver.
+  - Now pinned by tests. Hold a trip, poor -> good: giver 1.11 -> 4.08, receiver's
+    defender 3.73 -> 1.34.
+
+Skill sweep, 1500 trips per row, main -> branch (avg row): bobble .060 -> .034, stolen
+.019 -> .003, xP 1.147 -> 1.192, pts 1.248 -> 1.238 (se .031). Main's sweep called the
+old play.
+
+Computer games, 512, main -> branch: pts / trip 1.2502 -> 1.2501 (se 0.0072), xP 1.2639
+-> 1.2608. Pars were not refit.
+
+Open:
+- The receiver's callout still reads "space".
+- No avoidance path for an under: going under is only a matter of where the defender
+  already is.
