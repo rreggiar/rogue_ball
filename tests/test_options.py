@@ -113,7 +113,7 @@ def test_play_panel_on_offense_marks_the_running_play():
     running = step(state, [CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"])],
                    random.Random(0)).state
     labels = [o.label for o in play_options(running, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == ["plays (shift; running: spain pick and roll)"]
+    assert labels == ["plays (running: spain pick and roll)"]
     assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["high pick and roll"])) \
         == "play: high pick and roll"
     assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"],
