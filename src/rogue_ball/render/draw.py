@@ -13,7 +13,7 @@ from rogue_ball.court import Point
 from rogue_ball.options import Option
 from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
-from rogue_ball.render.clock_hud import draw_shot_clock
+from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
 from rogue_ball.render.effects import (
     POP_RISE_FT,
     POP_SECONDS,
@@ -133,6 +133,13 @@ def _clock_left(state: GameState, now: float) -> float | None:
     if state.shot_clock_ends is None:
         return None
     return min(max(0.0, (state.shot_clock_ends - now) / TICK_HZ), SHOT_CLOCK_SECONDS)
+
+
+def _game_left(state: GameState, now: float) -> float:
+    """Seconds left in the period at visual tick `now` (0 without a game clock)."""
+    if state.game is None or state.game.final:
+        return 0.0
+    return max(0.0, (state.game.ends - now) / TICK_HZ)
 
 
 def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) -> list[Point]:
@@ -566,6 +573,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         colour = TEXT if i == 0 else DIM_TEXT
         surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
     draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
+    draw_game_clock(surface, cur.game, _game_left(cur, fx.now))
     if hud.box_score:
         draw_box_score(surface, hud.box_score)
     if paused:

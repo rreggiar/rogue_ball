@@ -20,6 +20,7 @@ from rogue_ball.sim.events import (
     Event,
     FiveSeconds,
     FreeThrow,
+    GameOver,
     GlassSet,
     HandlersSet,
     Helped,
@@ -31,6 +32,7 @@ from rogue_ball.sim.events import (
     PaceSet,
     PassStarted,
     PassStolen,
+    PeriodEnded,
     PickedUp,
     PlayCalled,
     PossessionStarted,
@@ -85,6 +87,10 @@ def describe(event: Event) -> str | None:
                     f"home {event.home}, away {event.away}")
         case FreeThrow():
             text = f"{who(event.shooter)} misses the free throw"
+        case PeriodEnded():
+            text = f"end of period {event.period}: home {event.home}, away {event.away}"
+        case GameOver():
+            text = f"final: home {event.home}, away {event.away}"
         case DriveStarted():
             text = f"{who(event.player)} drives"
         case PullBackStarted():

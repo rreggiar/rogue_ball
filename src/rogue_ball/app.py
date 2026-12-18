@@ -55,6 +55,7 @@ from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
+from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import (
     five_out_vs_man,
     roster_lines,
@@ -62,7 +63,7 @@ from rogue_ball.sim.setup import (
     with_sampled_profiles,
 )
 from rogue_ball.sim.state import Team
-from rogue_ball.sim.step import DT, step
+from rogue_ball.sim.step import DT, TICK_HZ, step
 from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 
 WINDOW = (1280, 720)
@@ -118,6 +119,7 @@ def main(argv: list[str] | None = None) -> None:
     state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
                                        roster_rng)
     opening = state  # the sampled rosters, five out: every drill starts from it
+    state = prev = start_game(state, TICK_HZ)  # four quarters (sim/periods.py); not in drills
     drills = None
     if args.drills is not None:
         names = None if args.drills == "all" else [n.strip() for n in args.drills.split(",")]

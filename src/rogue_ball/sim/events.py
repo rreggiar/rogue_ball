@@ -70,6 +70,19 @@ class DefensiveThreeSeconds(Event):
 
 
 @dataclass(frozen=True)
+class PeriodEnded(Event):
+    period: int
+    home: int  # score at the buzzer
+    away: int
+
+
+@dataclass(frozen=True)
+class GameOver(Event):
+    home: int
+    away: int
+
+
+@dataclass(frozen=True)
 class FreeThrow(Event):
     shooter: str
     made: bool

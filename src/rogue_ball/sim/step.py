@@ -51,6 +51,7 @@ from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.onball import duel
 from rogue_ball.sim.passing import launch_pass, resolve_flight
+from rogue_ball.sim.periods import run_game_clock
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
@@ -91,9 +92,11 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
-    players turn, the shot clock runs (sim/shot_clock.py), and the three-second counts
+    players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
     run (sim/three_seconds.py), the offense's and then the defense's.
     """
+    if state.game is not None and state.game.final:
+        return StepResult(state, ())  # the game is over
     before = state
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
@@ -192,6 +195,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = update_movement(state, DT)
     state = separate(state)
     state = update_facing(state, DT)
+    state, period_events = run_game_clock(state, TICK_HZ)
+    events.extend(period_events)
     state, clock_events = run_shot_clock(before, state, TICK_HZ)
     events.extend(clock_events)
     state, lane_events = run_three_seconds(state, TICK_HZ)

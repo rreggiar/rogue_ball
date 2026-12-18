@@ -5,6 +5,8 @@ Over URGENT_SECONDS it reads whole seconds, rounded up, as an arena shows them; 
 tenths, in a colour that runs to red, with the box pulsing on every whole second. When the
 clock (re)starts the box flashes white, the digits dark on it, for
 effects.RESET_FLASH_SECONDS. While the clock is off it shows "--", dimmed.
+
+Under it, the game clock: the period and the minutes and seconds left in it, or FINAL.
 """
 
 import math
@@ -12,7 +14,9 @@ import math
 import pygame
 
 from rogue_ball.render.effects import RESET_FLASH_SECONDS, fade
+from rogue_ball.sim.periods import PERIODS
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
+from rogue_ball.sim.state import GameClock
 
 URGENT_SECONDS = 5.0
 CALM = (235, 235, 235)
@@ -77,3 +81,25 @@ def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: fl
     if left is not None:
         share = min(left / SHOT_CLOCK_SECONDS, 1.0)
         pygame.draw.rect(surface, edge, (bar.left, bar.top, round(bar.width * share), bar.height))
+
+
+GAME_SIZE = 26  # font size of the game clock
+
+
+def game_clock_text(game: GameClock, left: float) -> str:
+    """'Q3 1:05', 'OT1 0:42'; tenths in the last minute ('Q4 7.3'); 'FINAL'."""
+    if game.final:
+        return "FINAL"
+    period = f"Q{game.period}" if game.period <= PERIODS else f"OT{game.period - PERIODS}"
+    if left < 60.0:
+        return f"{period} {math.floor(left * 10) / 10:.1f}"
+    whole = math.ceil(left)
+    return f"{period} {whole // 60}:{whole % 60:02d}"
+
+
+def draw_game_clock(surface: pygame.Surface, game: GameClock | None, left: float) -> None:
+    """Draw the game clock centred under the shot clock box, if there is a game."""
+    if game is None:
+        return
+    text = pygame.font.Font(None, GAME_SIZE).render(game_clock_text(game, left), True, CALM)
+    surface.blit(text, text.get_rect(midtop=(surface.get_width() // 2, TOP + BOX[1] + 10)))

@@ -433,6 +433,16 @@ class Loading:
 
 
 @dataclass(frozen=True)
+class GameClock:
+    """The game's periods (sim/periods.py)."""
+
+    period: int  # 1-4, then overtimes
+    ends: int  # tick the period's clock runs out
+    opening: Team  # who had the ball to start the game
+    final: bool = False  # the game is over
+
+
+@dataclass(frozen=True)
 class GameState:
     tick: int
     players: tuple[Player, ...]
@@ -453,6 +463,7 @@ class GameState:
     trapping: Trapping | None = None  # the defense's trap on the ball (sim/trap.py)
     loading: Loading | None = None  # the low man on the roll (sim/load.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
+    game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
 
     def player(self, player_id: str) -> Player:
         for p in self.players:
