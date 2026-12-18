@@ -2196,3 +2196,13 @@ Game structure (feature/game-quarters, 2026-12-17; user: a simple game of 4 two-
 sim/periods.py: four 2-minute quarters, 1-minute overtimes on a tie, a throw-in to open each
 period (opener gets the 1st and 4th), a shot in the air at the buzzer counts. The app plays
 a game; harnesses and drills have no game clock and run as before. No clock stoppages.
+
+Shooting fouls (feature/shooting-fouls, 2026-12-17; drives and finishers paid little with no
+fouls). A shot not blocked is fouled by the defender contesting it hardest with FOUL_AT[zone]
+x closeness x discipline (FOUL_K) x finishing near the rim (DRAW_K); a fouled shot goes in
+x0.5. And-one: one FT; fouled miss: two, three on a three; a missed last FT goes to the
+defense (offense .13). Every valuer (shot_value, the Scout, ShotTaken.expected, pairs xp) now
+counts the free throws. Fit to NBA 2022-23 fouled share of attempts: rim .21/.21, short
+.13/.14, mid .03/.05, three .010/.011; FTA 15 per 100 trips (NBA ~17). Pars refit: REST_PAR
+1.15, OWN_PAR 1.20, GOOD_LOOK 1.32, GLASS_PAR .10, TRIP_SD .50, GLASS_SD .70. Finishing now
+pays (+0.15: pts/100 -0.5 -> +3.3), handle +1.2 -> +5.2. Details in rating_map.md.

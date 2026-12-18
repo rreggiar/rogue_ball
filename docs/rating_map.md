@@ -373,6 +373,38 @@ priced 1.056 realized 1.056: pars unchanged. Rim share .17. Drives are priced ri
 1.049 / 1.070) but pay little: the sim has no shooting fouls, the free throws and and-ones
 that make getting to the rim pay in the NBA.
 
+### Shooting fouls (feature/shooting-fouls, 2026-12-17)
+
+The rating map showed finishing and handle paying almost nothing: with no fouls a drive's
+best outcome was a contested two. A shot is now fouled (rolled at release, sim/shooting.py)
+with FOUL_AT[zone] x `closeness` of the hardest contest x tilt(fouler's discipline, -1.0) x
+tilt(shooter's finishing, 0.5) near the rim (none on a jumper). A fouled shot goes in x0.5;
+free throws follow on arrival (sim/fouls.py). The autopilot and the Scout price the foul
+(`expected_points`).
+
+NBA 2022-23 play-by-play (S.FOUL matched to its free throws) against 256 computer games:
+
+| zone  | fouled / FGA, NBA | sim  | and-one / makes, NBA | sim  |
+|-------|-------------------|------|----------------------|------|
+| rim   | .21               | .21  | .096                 | .097 |
+| short | .14               | .13  | .091                 | .052 |
+| mid   | .05               | .03  | .032                 | .018 |
+| three | .011              | .010 | .007                 | .006 |
+
+Shooting FTA 15 per 100 trips (NBA ~17). The fouled make is x0.5 everywhere; the NBA's is
+nearer x0.6 on short jumpers, so short and mid and-ones run low.
+
+Calibration with free throws counted (128 games): hold set 1.139 priced / 1.157 realized,
+pass set 1.156 / 1.159, shoot set 1.306 / 1.284. Rim share .24 -> .27.
+
+Offensive matched pairs, +0.15 home, 400 pairs, own xP / pts per 100 (before fouls in brackets):
+
+| rating    | xP                 | pts                 |
+|-----------|--------------------|---------------------|
+| three     | +9.0 ± .8 (+11.6)  | +12.0 ± 1.7 (+10.9) |
+| finishing | +2.8 ± .7 (+0.6)   | +3.3 ± 1.5 (-0.5)   |
+| handle    | +1.5 ± .7 (+1.6)   | +5.2 ± 1.5 (+1.2)   |
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
