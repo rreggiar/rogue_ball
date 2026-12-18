@@ -127,7 +127,8 @@ def test_offensive_coach_calls_the_glass_by_its_tendency():
 def _team_of(state, cmd) -> Team:
     if hasattr(cmd, "team"):
         return cmd.team
-    who = getattr(cmd, "passer", None) or getattr(cmd, "shooter", None) or cmd.player
+    who = (getattr(cmd, "passer", None) or getattr(cmd, "shooter", None)
+           or getattr(cmd, "giver", None) or cmd.player)
     return state.player(who).team
 
 

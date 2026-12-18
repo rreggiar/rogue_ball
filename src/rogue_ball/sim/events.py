@@ -163,6 +163,23 @@ class BallStripped(Event):
 
 
 @dataclass(frozen=True)
+class HandedOff(Event):
+    """`giver` handed the ball to `receiver` (sim/handoff.py)."""
+
+    giver: str
+    receiver: str
+
+
+@dataclass(frozen=True)
+class HandoffBobbled(Event):
+    """The hand-off was fumbled; `defender` crowded it (None: nobody did)."""
+
+    giver: str
+    receiver: str
+    defender: str | None
+
+
+@dataclass(frozen=True)
 class Crossed(Event):
     """`holder` made a move on `defender` in an on-ball duel (sim/onball.py)."""
 

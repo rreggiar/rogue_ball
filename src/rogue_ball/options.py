@@ -47,6 +47,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import duel_odds, in_post
@@ -119,7 +120,8 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
     outlet = outlet_man(state, user_team) if wants_outlet(state) else None
-    choices += [_pass_choice(state, holder.id, m.id, "outlet" if m.id == outlet else "pass")
+    choices += [_pass_choice(state, holder.id, m.id, "outlet" if m.id == outlet
+                             else "hand off" if can_hand_off(state, holder.id, m.id) else "pass")
                 for m in mates]
     options = _keyed(keymap, choices)
     cuts = [(key_for(keymap, SendCut(int(m.id.split("-")[1]))), m.id.split("-")[1]) for m in mates]

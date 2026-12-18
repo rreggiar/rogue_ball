@@ -10,7 +10,9 @@ The keymap binds only what must be instant in live play (pass, shoot, drive, pul
 cuts, pause, quit) plus the two menu keys: `/` opens the calls menu and `P` the plays menu
 (`command_menu`); every other call lives there. k drives and j pulls back, as before the
 menu (also d and a); with `--steer` the app reads h/j/k/l as steering first (rogue_ball/steering.py).
-h, l and the arrows are left unbound.
+h, l and the arrows are left unbound. A number key on a teammate running at the holder
+for a hand-off (or in reach of him) hands it off instead of passing (sim/handoff.py); a
+drive keeps it.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except capital
 letters, named by the character they type ("P"; see `key_name`), so a keymap can later be
@@ -26,6 +28,7 @@ from rogue_ball.sim.commands import (
     Command,
     Cut,
     Drive,
+    HandOff,
     Pass,
     PullBack,
     SetAlignment,
@@ -42,6 +45,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.state import (
     BallHeld,
@@ -335,4 +339,6 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if isinstance(action, PullOut):
         return PullBack(holder.id)
     target = f"{user_team}-{action.slot}"
-    return None if target == holder.id else Pass(holder.id, target)
+    if target == holder.id:
+        return None
+    return HandOff(holder.id, target) if can_hand_off(state, holder.id, target) else Pass(holder.id, target)

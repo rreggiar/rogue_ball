@@ -9,7 +9,10 @@ the play ends.
 A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
 is set, `screen_used` once the player he screens for has come level with him (no farther
 from the rim) or has picked up his dribble short of it (the screen is spent: the play
-moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before. A step whose
+moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before,
+`arrived` once that role has reached where he was sent (ARRIVED), `handed_off` once that
+role has handed the ball off and the receiver has turned the corner. A `handoff` action sends
+the receiver at the ball handler (sim/handoff.py); handing it over stays the caller's. A step whose
 screen trigger has not held within its PATIENCE (the screen never got there, or was never
 used), or whose ball screen the handler gave up by passing it on (a teammate has caught it:
 user, 2026-12-17, plays ran on without the ball), breaks the play (`PlayBroken`): its screens are released and
@@ -43,6 +46,7 @@ from rogue_ball.sim.events import (
     PlayEnded,
     PlayStepped,
 )
+from rogue_ball.sim.handoff import handed_off, start_handoff
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.possession import slot_spot, to_spots
 from rogue_ball.sim.screens import end_screen
@@ -55,7 +59,8 @@ PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
 # a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
-PATIENCE = {"screen_set": 6.0, "screen_used": 3.0}
+PATIENCE = {"screen_set": 6.0, "screen_used": 3.0, "arrived": 6.0, "handed_off": 4.0}
+ARRIVED = 1.5  # feet from where he was sent: an `arrived` trigger holds
 
 
 def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
@@ -144,6 +149,11 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
         return state.player(_role_id(state, trigger.by)).screen_set
     if trigger.kind == "screen_used":
         return _screen_used(state, state.player(_role_id(state, trigger.by)))
+    if trigger.kind == "arrived":
+        me = state.player(_role_id(state, trigger.by))
+        return not me.route and me.position.distance_to(me.target) <= ARRIVED
+    if trigger.kind == "handed_off":
+        return handed_off(state, state.player(_role_id(state, trigger.by)))
     return state.tick - running.step_tick >= round(trigger.seconds * tick_hz)
 
 
@@ -177,6 +187,8 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
         return _set(state, pid, screen_for=_role_id(state, action.screen_for),
                     screen_side=_screen_side(state, action, mirrored),
                     screen_set=False, route=())
+    if action.do == "handoff":
+        return start_handoff(state, pid, _role_id(state, action.screen_for))
     if action.do == "use_screen":
         screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set]
         if not screeners:

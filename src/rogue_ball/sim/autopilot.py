@@ -33,6 +33,9 @@ measured spacing, and a little for how well the players fit its spots: shooters 
 arc, finishers and rebounders inside), the push by the team's motor and speed.
 Every coach commits: a call changes only for a reason, never on a fresh draw.
 Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts.
+A teammate running at the holder for a dribble hand-off (sim/handoff.py) is a moment; the
+holder prices handing it to him (`handoff_value`) against keeping it, and once he has
+called it he is committed until it is made or the runner has gone by.
 `Computer` is everything one team decides: both coaches and the on-ball play. The headless
 runner gives one to each team; the app gives one to the user's opponent only.
 """
@@ -54,6 +57,7 @@ from rogue_ball.sim.commands import (
     Command,
     Cut,
     Drive,
+    HandOff,
     Pass,
     SetAlignment,
     SetBreakDefense,
@@ -74,6 +78,7 @@ from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fouls import carom_odds, expected_points
 from rogue_ball.sim.gather import expected_gather, gathering_left, in_stride, stride_spot
 from rogue_ball.sim.handlers import primary, secondary
+from rogue_ball.sim.handoff import bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
@@ -83,6 +88,7 @@ from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
+from rogue_ball.sim.screens import guarding, hold_ticks
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
@@ -155,6 +161,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return []
     if state.ball.shot_at is not None:
         return []  # he is gathering to shoot: committed
+    if state.ball.handoff_to is not None:
+        return []  # he has called a hand-off: committed
     holder = state.player(state.ball.holder)
     outlet = _outlet(state, holder.id)
     if outlet is not None:
@@ -245,11 +253,18 @@ def screened_for(state: GameState, holder: Player) -> bool:
     return any(p.screen_for == holder.id for p in state.team(holder.team))
 
 
+def handed_it(state: GameState, holder: Player) -> bool:
+    """He has just taken a hand-off and its giver still screens for him: he comes off it
+    with his dribble live, as a handler does off a ball screen."""
+    return any(p.handed_off and p.screen_for == holder.id for p in state.team(holder.team))
+
+
 def holder_options(state: GameState, holder: Player, rng: random.Random,
                    surveying: bool = False) -> dict[Command | None, float]:
     """What each thing the holder could do is worth, in expected points, as the user's
     commands (None: hold it, the play running on). Within the handlers call: a handler
-    creates, so he may hold and may always drive; anyone else plays off the catch: he
+    creates, so he may hold and may always drive, as may a man who has just taken a hand-off
+    (`handed_it`); anyone else plays off the catch: he
     shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
 
     - shoot (frontcourt, not behind the backboard): `shot_value`; still gathering off a catch, turned as far toward the
@@ -270,14 +285,15 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       for an average reader, less for a sharp one): then he sees every lane as open.
       While the outlet is on, the rebounder holds for the outlet man and throws it to
       anyone else only for a look.
-    - drive (frontcourt, dribble alive): `drive_value`."""
+    - drive (frontcourt, dribble alive): `drive_value`.
+    - hand off (to a teammate running at him for it): `handoff_value`."""
     rest = rest_value(state)
     handlers = (primary(state, holder.team), secondary(state, holder.team))
     handling = holder.id in handlers
     front = in_frontcourt(state, holder)
     outlet = wants_outlet(state)
     values: dict[Command | None, float] = {}
-    screened = screened_for(state, holder)
+    screened = screened_for(state, holder) and not handed_it(state, holder)  # a hand-off's screen is used
     if handling or outlet or surveying or screened:
         values[None] = rest + (SCREEN_EDGE if screened else 0.0)
         if driving_at_rim(state) and beaten(state, holder):
@@ -296,7 +312,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         else:
             values[Shoot(holder.id)] = shot_value(
                 turned(close_one(state, holder, at, gather), holder.id, gather), holder.id)
-        if _can_drive(state, holder) and (handling or _closing_out(state, holder)):
+        if _can_drive(state, holder) and (handling or handed_it(state, holder)
+                                          or _closing_out(state, holder)):
             values[Drive(holder.id)] = drive_value(state, holder, rest)
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
     for mate in state.team(holder.team):
@@ -312,7 +329,28 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         spot = catch_spot(state, holder, mate)
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
         values[Pass(holder.id, mate.id)] = max(look, going_on)
+        if front and mate.handoff_from == holder.id:  # only to a man running at him for it
+            values[HandOff(holder.id, mate.id)] = handoff_value(state, holder, mate, rest)
     return values
+
+
+def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -> float:
+    """Handing it off to `mate`: his look where he turns the corner (`handoff.corner`),
+    against the defense closed in for his run there and his gather, the defender trailing
+    him held by the giver's screen for the hold it would get (`screens.hold_ticks`); or the
+    possession going on with him coming off a ball screen (`rest` + SCREEN_EDGE, as a
+    holder waiting on one). Less the chance the exchange is bobbled, priced as the trip."""
+    top, past = corner(state, mate, holder)
+    run = (mate.position.distance_to(top) + top.distance_to(past)) / mate.max_speed
+    there = replace(state, players=tuple(replace(p, position=past) if p.id == mate.id else p
+                                         for p in state.players))
+    time = run + expected_gather(there, mate.id)
+    closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(past))
+    if closer.id == guarding(state, mate).id:
+        time -= hold_ticks(closer, holder) / TICK_HZ
+    look = value_at(close_one(state, mate, past, max(time, 0.0)), mate.id, past)
+    clean = 1.0 - bobble_chance(holder, mate, None)
+    return clean * max(look, rest + SCREEN_EDGE)
 
 
 def choose(values: dict[Command | None, float], awareness: float,
@@ -1325,8 +1363,9 @@ class Reader:
     """What the holder's eyes catch between decisions: a change worth acting on at once
     rather than on the cadence. It remembers what it saw on the last tick, as the user
     sees the screen. A moment: the ball has a new holder (the catch, the board), the
-    holder has beaten his man (help is needed), or a teammate has come open, his nearest
-    defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut). He acts on
+    holder has beaten his man (help is needed), a teammate has come open, his nearest
+    defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut), or a
+    teammate has started running at him for a hand-off (sim/handoff.py). He acts on
     it after his reaction time (`help.reaction_ticks`, the defenders' rule) plus
     DECIDE_TIME: a computer holder reads no faster than the human playing him. A catch he
     was shot-ready for (sim/gather.py) he acts on at once: he read it in the air."""
@@ -1334,6 +1373,7 @@ class Reader:
     holder: str | None = None
     helping: Helping | None = None
     open_men: frozenset[str] = frozenset()
+    coming: frozenset[str] = frozenset()  # teammates running at the holder for a hand-off
     seen: int | None = None  # tick of the change not yet acted on
     caught: int | None = None  # tick the holder caught it
 
@@ -1343,13 +1383,16 @@ class Reader:
         open_men = frozenset() if holder is None else frozenset(
             p.id for p in state.team(state.player(holder).team)
             if p.id != holder and _closing_out(state, p))
+        coming = frozenset() if holder is None else frozenset(
+            p.id for p in state.players if p.handoff_from == holder)
         caught = holder is not None and holder != self.holder
         beaten = helping is not None and (before is None or helping.since != before.since)
         opened = not caught and bool(open_men - self.open_men)
-        self.holder, self.helping, self.open_men = holder, helping, open_men
-        if caught or beaten or opened:
-            log.debug("tick %d change: caught=%s beaten=%s opened=%s",
-                      state.tick, caught, beaten, opened)
+        handing = not caught and bool(coming - self.coming)
+        self.holder, self.helping, self.open_men, self.coming = holder, helping, open_men, coming
+        if caught or beaten or opened or handing:
+            log.debug("tick %d change: caught=%s beaten=%s opened=%s handing=%s",
+                      state.tick, caught, beaten, opened, handing)
             self.seen = state.tick if caught or self.seen is None else self.seen
         if caught:
             self.caught = state.tick

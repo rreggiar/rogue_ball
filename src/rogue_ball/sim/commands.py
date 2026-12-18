@@ -56,6 +56,15 @@ class Cut(Command):
 
 
 @dataclass(frozen=True)
+class HandOff(Command):
+    """The ball-handler hands the ball to a teammate: at once if he is in reach, else as
+    soon as the teammate running at him for it gets there (sim/handoff.py)."""
+
+    giver: str
+    receiver: str
+
+
+@dataclass(frozen=True)
 class SetDefense(Command):
     """A team's defensive call; takes effect immediately and lasts until changed."""
 
