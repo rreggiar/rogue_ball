@@ -8,7 +8,9 @@ Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`,
 
 The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
 cuts, pause, quit) plus the two menu keys: `/` opens the calls menu and `P` the plays menu
-(`command_menu`); every other call lives there. h, j, k, l and the arrows are left unbound.
+(`command_menu`); every other call lives there. k drives and j pulls back, as before the
+menu (also d and a); with `--steer` the app reads h/j/k/l as steering first (rogue_ball/steering.py).
+h, l and the arrows are left unbound.
 
 Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except capital
 letters, named by the character they type ("P"; see `key_name`), so a keymap can later be
@@ -262,6 +264,8 @@ DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},  # top row: the ball goes to that number
     **{key: SendCut(n) for n, key in enumerate("qwert", start=1)},  # under each number
+    "k": AttackRim(),  # first, so the panel shows them; --steer reads them as steering
+    "j": PullOut(),
     "a": PullOut(),  # home row, left hand: pull back, shoot, drive
     "s": TakeShot(),
     "d": AttackRim(),

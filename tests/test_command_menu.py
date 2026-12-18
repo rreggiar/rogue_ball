@@ -14,6 +14,7 @@ from rogue_ball.command_menu import (
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
+    AttackRim,
     CallBreakDefense,
     CallCoverage,
     CallDefense,
@@ -26,6 +27,7 @@ from rogue_ball.input import (
     CallPressure,
     OpenCalls,
     OpenPlays,
+    PullOut,
     RunPlay,
     SearchAlignments,
     ToggleBoxScore,
@@ -77,10 +79,11 @@ def levels(menu: Menu) -> list[Menu]:
     return found
 
 
-def test_the_keymap_opens_the_menus_and_leaves_steering_keys_free():
+def test_the_keymap_opens_the_menus_and_keeps_k_drive_and_j_pull_back():
     assert DEFAULT_KEYMAP["/"] == OpenCalls()
     assert DEFAULT_KEYMAP["P"] == OpenPlays()
-    for key in ("h", "j", "k", "l", "up", "down", "left", "right"):
+    assert DEFAULT_KEYMAP["k"] == AttackRim() and DEFAULT_KEYMAP["j"] == PullOut()
+    for key in ("h", "l", "up", "down", "left", "right"):
         assert key not in DEFAULT_KEYMAP
 
 
