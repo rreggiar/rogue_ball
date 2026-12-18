@@ -340,6 +340,31 @@ tilt k 0.4: x0.82 to x1.22; sim/free_throw.py), and the offense keeps the ball.
 - No existing test changed. Pars not refit: pts a trip within one se of main and no odds
   changed.
 
+### Offensive rating map (feature/offense-ratings, 2026-12-17)
+
++0.15 on one rating for the home team, 500 paired games each (scripts/matched_pairs.py);
+change in home's own scoring per 100 trips (`allowed("away")`, offmap/own.py).
+
+| Rating | xP before fixes | pts before | xP after | pts after |
+|---|---|---|---|---|
+| three | +10.5 (.7) | +11.3 (1.5) | +11.6 (.7) | +10.9 (1.5) |
+| confidence | +3.6 | +5.0 | | |
+| passing | +2.9 | +5.2 | +3.2 | +4.6 |
+| awareness | +2.4 | +2.8 | | |
+| mid | +2.2 | +2.5 | | |
+| handle | +2.0 | +3.9 | +1.6 | +1.2 |
+| moving | +1.4 | +2.2 | | |
+| finishing | +1.4 | +2.3 | +0.6 | -0.5 |
+| rebounding | +1.3 | +2.0 | | |
+| screening | +0.7 | +2.3 | -0.3 | -1.9 |
+| composure | +0.6 | +1.1 | | |
+
+"Before" is main 197a00d; "after" adds finishing off the catch and defensive three seconds.
+Three is worth ~4x any other rating. Finishing is flat: FINISHING_K 0.4 against
+SHOOTING_K 0.9, it does nothing against a contest (confidence does that for jumpers only),
+and the diet is ~60% threes. Handle and screening do not create rim attempts.
+Next: finishing through a contest; handle that gets deeper.
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
