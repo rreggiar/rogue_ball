@@ -1,9 +1,9 @@
 from rogue_ball.court import Point
 from rogue_ball.render.iso import IsoProjection
-from rogue_ball.sim.commands import Steer
+from rogue_ball.sim.commands import Pass, Steer
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Team
-from rogue_ball.steering import STEER_KEYS, steer_command, steer_direction
+from rogue_ball.steering import STEER_KEYS, queue_steer, steer_command, steer_direction
 
 
 def test_each_key_moves_the_player_that_way_on_screen():
@@ -28,3 +28,11 @@ def test_control_follows_the_ball_and_letting_go_stops_once():
     assert steer_command(state, Team.HOME, set(), True) == Steer(holder, 0.0, 0.0)
     assert steer_command(state, Team.HOME, set(), False) is None
     assert steer_command(state, Team.AWAY, {"l"}, False) is None
+
+
+def test_a_tap_released_before_the_sim_steps_still_stops_him():
+    go, stop = Steer("home-1", 1.0, 1.0), Steer("home-1", 0.0, 0.0)
+    other = Pass("home-1", "home-2")
+    pending = queue_steer(queue_steer([other], go), stop)
+    assert pending == [other, stop]
+    assert queue_steer(pending, None) == pending

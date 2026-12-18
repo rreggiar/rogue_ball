@@ -53,7 +53,7 @@ from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.effects import Effects
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.commands import Command, Steer
+from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import EventLog
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import (
@@ -65,7 +65,7 @@ from rogue_ball.sim.setup import (
 from rogue_ball.sim.state import Team
 from rogue_ball.sim.step import DT, TICK_HZ, step
 from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
-from rogue_ball.steering import STEER_KEYS, steer_command
+from rogue_ball.steering import STEER_KEYS, queue_steer, steer_command
 
 WINDOW = (1280, 720)
 FPS = 60
@@ -222,8 +222,7 @@ def main(argv: list[str] | None = None) -> None:
                 held = {k for k in STEER_KEYS if pressed_keys[pygame.key.key_code(k)]}
                 cmd = steer_command(state, USER_TEAM, held, steering)
                 steering = bool(held) and cmd is not None
-                if cmd is not None and not any(isinstance(c, Steer) for c in pending):
-                    pending.append(cmd)
+                pending = queue_steer(pending, cmd)
             menu_pause.menu(search is not None)
             for _ in range(sim_clock.advance(elapsed)):
                 commands = pending + computer.commands(state, rng)

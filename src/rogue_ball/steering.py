@@ -6,7 +6,7 @@ follows court x + y, screen y follows court x - y), so each screen direction is 
 diagonal on the court. Control follows the ball: whoever on the user's team holds it.
 """
 
-from rogue_ball.sim.commands import Steer
+from rogue_ball.sim.commands import Command, Steer
 from rogue_ball.sim.state import BallHeld, GameState, Team
 
 STEER_KEYS: dict[str, tuple[float, float]] = {  # key -> court direction of that screen move
@@ -34,3 +34,12 @@ def steer_command(state: GameState, team: Team, held: set[str], was_steering: bo
     if (dx, dy) == (0.0, 0.0):
         return Steer(ball.holder, 0.0, 0.0) if was_steering else None
     return Steer(ball.holder, dx, dy)
+
+
+def queue_steer(pending: list[Command], steer: Steer | None) -> list[Command]:
+    """`pending` with `steer` replacing any Steer still waiting for the sim's next step.
+    The screen runs faster than the sim: a tap's go and its stop can both land before
+    the step, and the latest must win (keeping the first sent a tap to the sideline)."""
+    if steer is None:
+        return pending
+    return [c for c in pending if not isinstance(c, Steer)] + [steer]
