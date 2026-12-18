@@ -1,9 +1,11 @@
 """The dribble hand-off (DHO): a very short pass that doubles as a ball screen.
 
 A teammate runs at the ball handler for it (`Player.handoff_from`, set by a play's
-`handoff` action): he comes over the top of the giver (OVER feet on the far side of him
-from the rim) and turns the corner downhill, PAST feet beyond. Coming over the top puts
-the giver between the receiver and his goal-side defender.
+`handoff` action). The giver is not moved: he stands, or goes where the user steers him,
+and the receiver comes to the ball, re-aimed every tick at where the giver is now. He
+takes it OVER feet off the giver on the side away from the rim and from his own defender
+(`take_side`), so the giver's body is between him and his man, and turns the corner
+downhill, PAST feet beyond.
 
 Handing it off or keeping it is the caller's decision (`HandOff`; sim/autopilot.py, or
 the user's number key). Called before the receiver is in reach, it waits on the ball
@@ -42,7 +44,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.profile import edge, tilt
-from rogue_ball.sim.screens import end_screen
+from rogue_ball.sim.screens import end_screen, guarding
 from rogue_ball.sim.spacing import still_cast
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
@@ -70,17 +72,35 @@ def _set(state: GameState, pid: str, **changes) -> GameState:
 
 
 def corner(state: GameState, receiver: Player, giver: Player) -> tuple[Point, Point]:
-    """The receiver's run: over the top of the giver, then past him at 45 degrees
+    """The receiver's run, from where the giver stands now: to the side of him away from
+    the rim and from the receiver's defender (`take_side`), then past him at 45 degrees
     downhill, carrying on across the way he came (turning the corner)."""
     rim = state.basket
     ux, uy = _unit(giver.position.x - rim.x, giver.position.y - rim.y)
-    top = Point(giver.position.x + OVER * ux, giver.position.y + OVER * uy)
+    sx, sy = take_side(state, receiver, giver)
+    top = Point(giver.position.x + OVER * sx, giver.position.y + OVER * sy)
     ax, ay = _unit(top.x - receiver.position.x, top.y - receiver.position.y)
     bx, by = -ux, -uy  # toward the rim
     along = ax * bx + ay * by
     sx, sy = _unit(ax - along * bx, ay - along * by)  # across: his run, square to the rim line
     tx, ty = _unit(bx + sx, by + sy)
     return top, Point(top.x + PAST * tx, top.y + PAST * ty)
+
+
+def take_side(state: GameState, receiver: Player, giver: Player) -> tuple[float, float]:
+    """Which side of the giver the receiver takes it on, a unit vector from the giver: away
+    from the rim (over the top) and away from the receiver's defender, equally, so the
+    giver's body is between the receiver and his man. Unguarded, or the two cancelling out:
+    over the top."""
+    rim = state.basket
+    ux, uy = _unit(giver.position.x - rim.x, giver.position.y - rim.y)
+    man = guarding(state, receiver)
+    if man is None:
+        return ux, uy
+    dx, dy = _unit(giver.position.x - man.position.x, giver.position.y - man.position.y)
+    if math.hypot(ux + dx, uy + dy) < 0.1:
+        return ux, uy
+    return _unit(ux + dx, uy + dy)
 
 
 def start_handoff(state: GameState, giver: str, receiver: str) -> GameState:

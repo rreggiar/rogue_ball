@@ -98,10 +98,12 @@ class SendCut:
 @dataclass(frozen=True)
 class RunPlay:
     """Input action: the user's team runs this play from the playbook (by name), with
-    these slots (1-5) as its screeners in order (empty: each role plays its own slot)."""
+    these slots (1-5) as its screeners in order (empty: each role plays its own slot), and
+    these as the men coming for its hand-offs (empty: as the play names them)."""
 
     name: str
     screeners: tuple[int, ...] = ()
+    receivers: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -291,7 +293,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         if state.offense is not user_team:
             return None
         screeners = tuple(f"{user_team}-{slot}" for slot in action.screeners)
-        return CallPlay(user_team, playbook[action.name], screeners)
+        receivers = tuple(f"{user_team}-{slot}" for slot in action.receivers)
+        return CallPlay(user_team, playbook[action.name], screeners, receivers)
     if isinstance(action, CallCoverage):
         return SetCoverage(user_team, action.coverage)
     if isinstance(action, CallDefense):
