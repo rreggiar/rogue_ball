@@ -2722,3 +2722,97 @@ Open:
 - The floppy side is set by the play, not read.
 - Pin-down holds only 0.17 to 0.53 for low or average chasers: the trailer often avoids the
   screen.
+
+## fix/off-ball-reads (2026-12-18)
+
+feature/off-ball-sets merged onto main dedae74 (`p` stays the plays menu). Reads are on
+c curl, x straight, z fade, b back-cut, clear of the post-up keys f / g / v.
+
+- Chaser (sim/chase.py `pick`): softmax over what each technique gives up against the shooter.
+  - under gives up his jumper: (three + moving) / 2.
+  - lock gives up his downhill game: (finishing + moving) / 2.
+  - trail gives up the mean of the two, less TRAIL_EDGE × (on_ball_d − 0.5).
+  - Temperature PICK_TEMP / tilt((awareness + discipline) / 2, PICK_K 3). A poor reader
+    picks near random; a sharp one goes under a non-shooter and locks a non-finisher.
+    Low discipline no longer means under.
+- Geometry:
+  - Trail rides his man's heels to the screen, then over the top (TRAIL_HIGH 2 ft). He goes
+    goal-side once his man cuts at the rim.
+  - Under waits goal-side of the curl spot.
+- Cutter (autopilot `off_screen_reads`):
+  - He reads each screen once (`Player.came_off`), at the screen (READ_AT 3 ft), and the play's
+    `use_screen` no longer overrides his read.
+  - `read_values` prices all four reads.
+  - `chaser_at` places the chaser from what the cutter sees:
+    - His position plus LEAN 0.3 s of his velocity. He turns from a standstill (accelerates).
+    - On the cutter's heels on a forward read, he follows the route.
+    - A screener in his path holds him `hold_ticks` as an average defender his size would be.
+      His ratings are never read.
+  - A lane a defender would jump (`lane_risk`) prices 0.
+  - No back-cut into a crowded paint (`_paint_taken`).
+- Also fixed: a stride shot is not priced when his run carries him behind the backboard. This
+  was a latent CommandRejected that test_cli hit.
+
+### Forced matrix (scratchpad `offball2/rps.py matrix 80`, man trips only, n ≈ 220 per cell)
+
+Avg players. The ball goes to the cutter near his spot; after the catch, both Computers play
+the trip out. Cells are trip xP; the best read for each technique is bold.
+
+| chaser | curl | straight | fade | back | auto |
+|---|---|---|---|---|---|
+| trail | **1.154** | 1.141 | 1.109 | 1.092 | 1.090 |
+| under | 1.168 | **1.169** | 1.115 | 1.140 | 1.154 |
+| lock | 1.290 | 1.130 | 1.181 | **1.499** | 1.421 |
+
+se ≈ 0.04.
+
+- Fade no longer dominates (it was the best read against every technique).
+- Curl beats trail, and the back-cut beats lock by 0.2.
+- Fade does *not* beat under: under ties curl and straight.
+- Auto read share hardly moves with the technique: back 48–50%, fade 14–24%, curl 13–19%,
+  straight 8–18%.
+
+### Chaser tie (`rps.py grid 240`, man trips only, n ≈ 500 per cell, se ≈ 0.02–0.03)
+
+Trip xP, all three plays. Every trait of the offense (screening, awareness, three, mid,
+moving, finishing) and of the chaser (on_ball_d, awareness, discipline) is set at
+0.2 / 0.5 / 0.8.
+
+| offense | chaser low | chaser avg | chaser high |
+|---|---|---|---|
+| low | 1.277 | 1.215 | 1.064 |
+| avg | 1.355 | 1.207 | 1.073 |
+| high | 1.510 | 1.371 | 1.228 |
+
+- Monotone in every row, for each play as well. Catch look is monotone everywhere too
+  (all-plays avg row: 1.285 / 1.151 / 1.006).
+- Technique share: low chaser under 33%, lock 38%, trail 29%; high chaser trail 83%.
+- Read share by technique: back 55–65% against every technique.
+
+This grid was measured before the crowded-paint rule. The matrix above includes it.
+
+### Computer games: 512 games, 6 workers, main dedae74 vs this branch
+
+- pts / trip: 1.2502 (se 0.0072) vs 1.2535 (se 0.0071).
+- xP / trip: 1.2639 vs 1.2630.
+- No shift beyond noise.
+
+Per 100 trips, main vs branch:
+
+| event | main | branch |
+|---|---|---|
+| BeatenOnBall | 108.07 | 105.45 |
+| Crossed | 5.05 | 4.40 |
+| BallStripped | 1.54 | 1.50 |
+| PickedUp | 17.60 | 17.70 |
+| PassStolen | 4.22 | 4.35 |
+| ShotTaken | 101.94 | 101.67 |
+
+Open:
+- Fade does not beat under: the arc three is too thin an edge over a contested curl.
+- The autopilot over-reads the back-cut. A contested rim catch prices about 1.2, above an
+  open three. Its realized value against goal-side chasers is about 1.0.
+- So read share barely follows the technique. Pricing the help on a rim catch is the next
+  lever. Closing every defender in (`closed_in`) was too pessimistic and was dropped.
+- The autopilot pars are not refit.
+- Not started: flare, brush, UCLA.
