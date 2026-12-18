@@ -316,7 +316,7 @@ def test_an_aware_player_looks_up_for_his_spot_sooner():
 WING_ISO = BOOK["wing iso"]
 
 
-def test_a_wing_iso_clears_the_strong_side_and_waits_for_the_drive():
+def test_a_wing_iso_clears_his_side_and_waits_for_the_drive():
     state, rng = five_out_vs_man(), random.Random(0)
     state, _ = _run(state, rng, TICK_HZ * 5, [CallPlay(Team.HOME, WING_ISO)])
     assert state.play is not None and state.play.index == 1  # still waiting on the attack
@@ -324,7 +324,9 @@ def test_a_wing_iso_clears_the_strong_side_and_waits_for_the_drive():
     side = 1 if handler.position.y > state.basket.y else -1  # his side of the floor
     mates = [p for p in state.players if p.team is Team.HOME and p.id != handler.id]
     assert still_cast(state) == {p.id for p in state.players if p.team is Team.HOME}
-    assert all((p.position.y - state.basket.y) * side < 6.0 for p in mates)  # one side empty
+    (corner,) = [p for p in mates if (p.position.y - state.basket.y) * side > 6.0]
+    assert corner.id == state.play.cast[3]  # only the strong corner stays on his side
+    assert abs(corner.position.x - state.basket.x) < 6.0  # down in the corner
 
 
 def test_the_iso_ends_once_he_drives():
