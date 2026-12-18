@@ -83,7 +83,7 @@ Raw stats are *outcomes* of skill × role × team context. The sim needs *skill*
   | on-ball duel | onball | handle, on_ball_d, hands, composure, discipline, motor, awareness, wingspan, burst |
   | lane read / steal | lanes | awareness (reaction); hands vs passing, wingspan |
   | pass speed | passing | passing |
-  | screen hold | screens | weight ratio, screening vs awareness |
+  | screen hold | screens | weight ratio, screening vs navigation (awareness, on_ball_d); ball screens talked through |
   | glance for his man | vision | awareness |
   | shot make | shooting | three / mid / finishing by zone; composure on contested shots |
   | rebound | rebounding | body weight, rebounding, motor |

@@ -291,10 +291,28 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if coverage is None and man.rolling:
             targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
             continue
+        if coverage is None and chasing(state, d, man):
+            targets[d.id] = read_man(state, d, man)
+            continue
         targets[d.id] = coverage or man_target(
             read_man(state, d, man), ball, state.basket, defender_pressure(state, d),
             help_depth(state, d))
     return targets
+
+
+def chasing(state: GameState, defender: Player, man: Player) -> bool:
+    """Over and chase: `man` has the ball off a live ball screen (a teammate screening for
+    him or rolling off it) and `defender`, his guard, is behind him, farther from the rim.
+    He trails on the ball's hip to contest from behind, rather than cutting across goal
+    side, through the roller's lane, to get back in front (user log steerplus.jsonl,
+    2026-12-18)."""
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or ball.holder != man.id:
+        return False
+    rim = state.basket
+    if defender.position.distance_to(rim) <= man.position.distance_to(rim):
+        return False
+    return any(p.screen_for == man.id or p.rolling for p in state.team(man.team))
 
 
 def read_man(state: GameState, defender: Player, man: Player) -> Point:

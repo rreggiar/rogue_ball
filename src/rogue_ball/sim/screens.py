@@ -6,12 +6,18 @@ the rim, or behind: the rim side of the defender). On arrival the screen is set 
 who moves into a set screener (within CONTACT, his target beyond him) is held: he cannot move for SCREEN_HOLD
 ticks if he saw the screener, BLINDSIDE_HOLD if he did not, for an average screener on a
 defender his own weight. A heavier screener holds longer (weight ratio), and the screener's
-screening against the defender's awareness (sim/profile.py) moves it either way. Then he
+screening against the defender's navigation (`navigation`: awareness to see it and pick
+his way, on-ball D to fight over it; sim/profile.py) moves it either way: a good defender
+loses a step on an average screen, a poor one loses his man. Then he
 is past it: a screener catches each defender once per screen, and a held defender meets
 no other screen until he moves again (two screens side by side used to trade him back
 and forth every tick and pin him for seconds). The screener's own defender is never held.
 Under a hedge or a blitz the screener's defender is up at the level calling it
 (`defense.showing`): the ball's defender is warned, and fights over it as if he saw it.
+A ball screen is talked through under any man coverage: the screener's defender, if he
+sees the screener coming, calls it ("screen left!"), so the ball's defender is warned of it
+too (user log steerplus.jsonl, 2026-12-18: drop guards were blindsided by every ball screen,
+held a second, and gave up 9-16 ft pull-ups).
 Once a blitz trap is on (sim/trap.py), the screen is jumped: the guard is not caught by it.
 """
 
@@ -22,7 +28,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import Event, Screened, ScreenSet
 from rogue_ball.sim.profile import edge
-from rogue_ball.sim.state import GameState, Player
+from rogue_ball.sim.state import BallHeld, GameState, Player
 from rogue_ball.sim.vision import sees
 
 SCREEN_OFFSET = 3.0  # feet beside the defender being screened (just out of contact)
@@ -30,7 +36,7 @@ CONTACT = 2.5  # feet: body contact with a set screener
 SET_WITHIN = 0.75  # feet from the spot counts as arrived
 SCREEN_HOLD = 8  # 0.4 s at 20 Hz: he saw it coming and fights through
 BLINDSIDE_HOLD = 16  # 0.8 s: he never saw it
-SCREEN_K = 1.0  # screening vs awareness
+SCREEN_K = 2.0  # screening vs navigation: x0.55 to x1.8 for 0.8 / 0.2 against an average
 
 
 def guarding(state: GameState, player: Player) -> Player | None:
@@ -61,15 +67,30 @@ def hold_ticks(defender: Player, screener: Player, warned: bool = False) -> int:
     craft beats his awareness."""
     base = SCREEN_HOLD if warned or sees(defender, screener.position) else BLINDSIDE_HOLD
     weight = screener.body.weight_lb / defender.body.weight_lb
-    craft = edge(screener.profile.screening, defender.profile.awareness, SCREEN_K)
+    craft = edge(screener.profile.screening, navigation(defender), SCREEN_K)
     return max(1, round(base * weight * craft))
+
+
+def navigation(defender: Player) -> float:
+    """How well `defender` gets through a screen, 0..1: his awareness (seeing it, picking
+    the way round) and his on-ball D (fighting over it, staying attached), equally."""
+    return (defender.profile.awareness + defender.profile.on_ball_d) / 2
 
 
 def warned(state: GameState, defender: Player, screener: Player) -> bool:
     """`defender` guards the man `screener` screens for, and the screener's defender is
     showing on it (hedge, blitz), calling it out."""
-    return defender.assignment == screener.screen_for and any(
-        b.assignment == screener.id and showing(state, b) for b in state.team(defender.team))
+    if defender.assignment != screener.screen_for:
+        return False
+    return any(b.assignment == screener.id and (showing(state, b) or talks(state, b, screener))
+               for b in state.team(defender.team))
+
+
+def talks(state: GameState, big: Player, screener: Player) -> bool:
+    """`big` guards `screener`, who is screening for the ball, and sees him: he calls it out."""
+    ball = state.ball
+    return (isinstance(ball, BallHeld) and ball.holder == screener.screen_for
+            and sees(big, screener.position))
 
 
 def jumped(state: GameState, defender: Player, screener: Player) -> bool:

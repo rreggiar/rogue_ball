@@ -2524,3 +2524,75 @@ Crossed 4.2 / 100 trips (only Drive redirects; the computer does not steer), Bea
 8-minute seed fell to 4 credited possessions under the new rolls (sample guard, not behaviour).
 Open: computer steering parity (moves only via Drive); the 0.6 s zigzag edge for a low handle
 (1.217 xP, below straight) is noise-sized at n ~460.
+
+## feature/pnr-refine (2026-12-18)
+
+Evidence: user log `steerplus.jsonl`. The user steered the handler off high and Spain ball screens
+against drop and pulled up from three about 1 s later. On 6 of 8 attempts the contest was 9 to 16 ft.
+
+The traces show three causes:
+- The guard was caught blind (BLINDSIDE_HOLD 16 x weight about 1.37) and frozen for 15 to 19 ticks.
+- `on_ball_d` had no part in the hold.
+- After release he cut goal side through the roller's lane instead of trailing the ball.
+
+Changes:
+1. `screens.warned`: a ball screen is talked through. The screener's defender, seeing the
+   screener while the ball is in the screened man's hands, warns the guard, so the hold starts
+   from SCREEN_HOLD 8. The craft term is now `edge(screening, navigation, SCREEN_K 2.0)`, where
+   `navigation = (awareness + on_ball_d) / 2`. `moving` (shooting on the move) is not a
+   navigation trait and stays out.
+2. `defense.chasing`: over and chase. A guard who is behind the handler (farther from the rim) off
+   a live ball screen goes to his man's read point, on the ball's hip, rather than goal side.
+3. `three_seconds.guarding`: a defender whose man is rolling counts as guarding him. Without it,
+   the count pushed the drop big out of the lane as the roll arrived, and roller leads vs drop
+   were bimodal.
+
+Bench: `act_bench --acts screen`, 300 reps, drop, high pick and roll. Values are main -> branch.
+
+| case | hold ticks (avg) | sep 1.0 s, handler stops | sep 1.0 s, handler drives |
+|---|---|---|---|
+| average guard and screener | 21 -> 10 | 3.8 -> 4.3 | 6.4 -> 3.2 |
+
+Separation 0.5 s after the screen, handler stops: 7.7 -> 3.8.
+
+Holds by rating (ticks, low / avg / high), main -> branch:
+
+| rating | main | branch |
+|---|---|---|
+| guard awareness | 28 / 21 / 15 | 14 / 10 / 8 |
+| guard on_ball_d | 21 / 21 / 21 | 14 / 10 / 8 |
+| screener screening | 16 / 21 / 28 | 6 / 10 / 19 |
+
+Separation at 0.5 s after a drive off the screen, branch (low / avg / high):
+- guard on_ball_d: 7.9 / 5.0 / 3.3
+- screener screening: 4.4 / 5.0 / 9.4
+
+Good players stay attached; poor ones, or a great screener, still break the guard loose.
+
+Roller lead vs drop, mean of 30 jittered starts, main -> branch:
+- plain: 4.18 -> 0.84 (the big now meets the roll)
+- Spain: 6.43 -> 4.48
+
+Hedge and switch are unchanged.
+
+Spec change in tests: the two-screens test reads its first hold from the Screened event.
+
+Computer games, 512, main -> branch:
+
+| measure | main | branch |
+|---|---|---|
+| pts / trip | 1.2606 | 1.2455 (se 0.0072, about 1.5 se of the difference) |
+| xP / trip | 1.2646 | 1.2626 |
+| BeatenOnBall / 100 trips | 107.9 | 107.8 |
+| BallStripped / 100 trips | 1.53 | 1.50 |
+| PickedUp / 100 trips | 18.1 | 18.1 |
+| PassStolen / 100 trips | 4.29 | 4.22 |
+| ShotTaken / 100 trips | 101.6 | 101.7 |
+
+xP moved about 0.002, so the pars stand (not refit).
+
+Open:
+- Not done from the brief: handler tight vs wide use, reject or flip, roll options (short roll,
+  slip, ghost).
+- With the handler stopping off the screen, separation at 1.0 s is 4.3 ft, slightly above main's
+  3.8. The chaser trails rather than closing on a stationary shooter.
