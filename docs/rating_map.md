@@ -365,6 +365,14 @@ SHOOTING_K 0.9, it does nothing against a contest (confidence does that for jump
 and the diet is ~60% threes. Handle and screening do not create rim attempts.
 Next: finishing through a contest; handle that gets deeper.
 
+Finishing through a contest (54f8938): at the rim poise is finishing (FINISH_THROUGH_K 1.0),
+not confidence; a short shot blends them by distance. +0.15 finishing, 500 pairs: xP/100
++0.6 -> +1.8 (.6), pts +0.6 (1.4); +0.15 confidence xP +2.5, pts +0.4. 128 games: pts a trip
+1.142 (se .014); OWN_PAR measured 1.125, TRIP_SD .52, GLASS_PAR .099, GLASS_SD .74; hold set
+priced 1.056 realized 1.056: pars unchanged. Rim share .17. Drives are priced right (1.0 bin
+1.049 / 1.070) but pay little: the sim has no shooting fouls, the free throws and and-ones
+that make getting to the rim pay in the NBA.
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
