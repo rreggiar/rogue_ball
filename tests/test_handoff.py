@@ -166,3 +166,24 @@ def test_the_user_calls_it_from_the_plays_menu_and_hands_off_with_the_number_key
 def test_the_number_key_still_passes_to_a_man_not_coming_for_it():
     state = five_out_vs_man()
     assert action_to_command(state, PassTo(3), Team.HOME) == Pass("home-1", "home-3")
+
+
+def test_the_autopilot_prices_a_hand_off_only_to_a_man_coming_for_it():
+    from rogue_ball.sim.autopilot import holder_options
+    state = five_out_vs_man()
+    holder = state.player("home-1")
+    assert not any(isinstance(c, HandOff) for c in holder_options(state, holder, random.Random(0)))
+    state = start_handoff(state, "home-1", "home-2")
+    values = holder_options(state, state.player("home-1"), random.Random(0))
+    assert 0.0 < values[HandOff("home-1", "home-2")] < 2.0
+
+
+def test_the_receiver_may_drive_off_a_hand_off():
+    from rogue_ball.sim.autopilot import holder_options
+    state = start_handoff(five_out_vs_man(), "home-1", "home-3")
+    state = _with(state, "home-3", position=state.player("home-1").position)
+    state, _ = request_handoff(state, HandOff("home-1", "home-3"))
+    state, events = exchange(state, random.Random(0))
+    assert [e.kind for e in events] == ["HandedOff"]
+    values = holder_options(state, state.player("home-3"), random.Random(0))
+    assert Drive("home-3") in values and None not in values  # a wing, not a handler: no hold
