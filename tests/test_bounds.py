@@ -10,9 +10,10 @@ from rogue_ball.court import Point
 from rogue_ball.sim.bounds import call_the_lines, has_frontcourt
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import Backcourt, OutOfBounds, PossessionStarted
+from rogue_ball.sim.inbound import COUNT_SECONDS
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallLoose, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallLoose, BallOut, Team
+from rogue_ball.sim.step import TICK_HZ, step
 
 
 def _at(state, pid, at):
@@ -110,3 +111,18 @@ def test_status_does_not_carry_into_the_next_possession():
                     ball=BallHeld("home-1"))
     state = _at(state, "home-1", Point(court.HALF_LENGTH + 5.0, 25.0))
     assert call_the_lines(state)[1] == []
+
+
+def test_after_a_violation_the_five_second_count_starts_at_the_inbounder_s_spot():
+    state, rng = _brought_up(five_out_vs_man()), random.Random(0)
+    state = _at(state, "home-1", Point(court.HALF_LENGTH + 0.3, 25.0))  # back over half court
+    out, called = None, None
+    for _ in range(round(4 * COUNT_SECONDS * TICK_HZ)):
+        result = step(state, [], rng)
+        state = result.state
+        if out is None and isinstance(state.ball, BallOut) and state.ball.out is not None:
+            out = state.ball.out
+        called = next((e.tick for e in result.events if e.kind == "FiveSeconds"), called)
+        if called is not None:
+            break
+    assert out is not None and called - out == round(COUNT_SECONDS * TICK_HZ)

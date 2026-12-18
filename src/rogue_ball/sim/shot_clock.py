@@ -62,12 +62,14 @@ def violation(state: GameState) -> tuple[GameState, list[Event]]:
 
 def dead_ball_turnover(state: GameState, at: Point) -> tuple[GameState, PossessionStarted]:
     """A violation on `state.offense` with the ball at `at`: it goes dead there, and the
-    other team's man nearest it takes it out under the rim the offense was attacking."""
+    other team's man nearest it takes it out under the rim the offense was attacking,
+    the referee handing it to him there (the five-second count starts at his spot)."""
     rim, offense = state.basket, state.offense.opponent
     inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
     to = receiver_for(state, offense, inbounder.id)
     side = 1.0 if at.y >= rim.y else -1.0
     state = change_possession(state, offense, inbounder.id)
-    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id, to, inbound_spot(rim, side))
+    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id, to, inbound_spot(rim, side),
+                    handed=True)
     state = replace(state, ball=ball, shot_clock_ends=None)
     return state, PossessionStarted(state.tick, str(offense), state.possession)

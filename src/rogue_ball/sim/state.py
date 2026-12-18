@@ -136,7 +136,8 @@ class BallLoose:
 class BallDead:
     """After a make: the ball drops through the net to the floor under the rim (`end`) on
     `arrival_tick` and lies there until `inbounder` picks it up to throw it in from
-    `spot`, out of bounds, to `receiver`."""
+    `spot`, out of bounds, to `receiver`. After a violation it is dead where it was
+    (`end`), and the referee hands it to the inbounder at his spot (`handed`)."""
 
     start: Point  # the rim
     end: Point  # the floor under it
@@ -145,6 +146,7 @@ class BallDead:
     inbounder: str
     receiver: str
     spot: Point
+    handed: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,7 +154,8 @@ class BallOut:
     """The inbounder has the dead ball and is taking it out to `spot` to throw it in. The
     five-second count runs from `since`, the tick he got it. `out`: the tick he reached his
     spot (None until then). `called`: a throw-in called before he was set, to this teammate;
-    he makes it once he is."""
+    he makes it once he is. `handed`: the referee hands it to him at his spot (after a
+    violation), so the count runs from `out`, the ball first at his disposal there."""
 
     inbounder: str
     receiver: str
@@ -160,6 +163,7 @@ class BallOut:
     since: int
     called: str | None = None
     out: int | None = None
+    handed: bool = False
 
 
 @dataclass(frozen=True)

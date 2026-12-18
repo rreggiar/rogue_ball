@@ -14,7 +14,9 @@ the receiver's lane is covered. If nobody is open it waits, and at FORCE_SECONDS
 the first open man, else to the receiver anyway. Nobody can shoot or drive a dead ball; the
 defense uses the time to get back (sim/transition.py).
 
-The five-second count runs from the moment he has the ball (BallOut). At COUNT_SECONDS
+The five-second count runs from the moment he has the ball (BallOut); after a violation,
+from the moment he is out at his spot, where the referee hands it to him (`handed`; the
+sim has him fetch the dead ball and carry it there). At COUNT_SECONDS
 without a throw it is a turnover (FiveSeconds): the other team takes it out at the same
 spot, by its player nearest it, to its primary handler (the secondary if the primary takes
 it out).
@@ -122,7 +124,7 @@ def resolve_inbound(state: GameState, tick_hz: int) -> tuple[GameState, list[Eve
             and state.tick >= ball.launch_tick + math.ceil(REACH_SECONDS * tick_hz) \
             and state.player(ball.inbounder).position.distance_to(ball.end) <= PICKUP_RANGE:
         return replace(state, ball=BallOut(ball.inbounder, ball.receiver, ball.spot,
-                                           state.tick)), []
+                                           state.tick, handed=ball.handed)), []
     if not isinstance(ball, BallOut):
         return state, []
     if ball.out is None and state.player(ball.inbounder).position.distance_to(ball.spot) <= SET_RANGE:
@@ -151,8 +153,11 @@ def autopilot_throw(state: GameState, tick_hz: int) -> Pass | None:
 
 
 def count(state: GameState, tick_hz: int) -> float:
-    """Seconds on the five-second count (the inbounder has had the ball this long)."""
-    return (state.tick - state.ball.since) / tick_hz
+    """Seconds on the five-second count: the inbounder has had the ball this long, or,
+    handed it at his spot by the referee, has been out there this long."""
+    ball = state.ball
+    start = ball.out if ball.handed else ball.since
+    return 0.0 if start is None else (state.tick - start) / tick_hz
 
 
 def five_seconds(state: GameState) -> tuple[GameState, list[Event]]:
