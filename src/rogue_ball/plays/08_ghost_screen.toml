@@ -1,0 +1,16 @@
+# Ghost: the 4 runs up as if to screen for the ball handler (role 1) and, as he gets
+# there, pops to the spot the handler left (slot 1's) without setting it. His defender,
+# set to help on the screen, is late out to a shooter.
+name = "ghost screen"
+category = "pnr"
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "screen", role = 4, for = 1, side = "right" }]
+
+[[steps]]
+trigger = { screen_set = 4 }
+actions = [
+    { do = "use_screen", role = 1 },
+    { do = "pop", role = 4, to = { slot = 1 } },
+]

@@ -52,6 +52,7 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Runn
 log = logging.getLogger(__name__)
 
 PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
+SHORT_ROLL = 14.0  # feet from the rim a short roll stops: the free-throw line, in the middle
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
 # a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
@@ -191,6 +192,9 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
         state = end_screen(state, pid)
     if action.do == "roll":
         return _set(state, pid, target=drive_target(me.position, state.basket, CUT_STOP),
+                    route=(), rolling=True)
+    if action.do == "short_roll":
+        return _set(state, pid, target=drive_target(me.position, state.basket, SHORT_ROLL),
                     route=(), rolling=True)
     if action.to_slot is not None:  # already on the set's hand: no mirroring
         return _set(state, pid, target=slot_spot(state, state.offense, action.to_slot), route=())

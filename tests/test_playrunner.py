@@ -311,3 +311,16 @@ def test_an_aware_player_looks_up_for_his_spot_sooner():
         return next(t for t in range(1, 10 * TICK_HZ) if looks_up(q, t, TICK_HZ))
 
     assert first_look(sharp) < round(REFILL_EVERY * TICK_HZ) < first_look(slow)
+
+
+def test_a_short_roll_stops_in_the_pocket_and_a_slip_leaves_before_contact():
+    from rogue_ball.sim.playrunner import SHORT_ROLL
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, events = _run(state, rng, 120, [CallPlay(Team.HOME, BOOK["short roll"])])
+    assert [e.step for e in events if e.kind == "PlayStepped"] == [1, 2, 3]
+    roller = state.player("home-5")
+    assert roller.position.distance_to(state.basket) == pytest.approx(SHORT_ROLL, abs=0.75)
+    state, events = _run(five_out_vs_man(), random.Random(0), 100,
+                         [CallPlay(Team.HOME, BOOK["slip screen"])])
+    assert "ScreenSet" in [e.kind for e in events]
+    assert "Screened" not in [e.kind for e in events]

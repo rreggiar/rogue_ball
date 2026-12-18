@@ -1,0 +1,18 @@
+# Short roll: the 5 screens for the ball handler (role 1) and, once the handler is off it,
+# rolls into the pocket at the free-throw line instead of to the rim. Behind a hedge or a
+# blitz he is the release valve, four on three; what he does with the catch (shoot, drive,
+# find the corner) is his own read and his own skill.
+name = "short roll"
+category = "pnr"
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
+
+[[steps]]
+trigger = { screen_set = 5 }
+actions = [{ do = "use_screen", role = 1 }]
+
+[[steps]]
+trigger = { screen_used = 5 }
+actions = [{ do = "short_roll", role = 5 }]

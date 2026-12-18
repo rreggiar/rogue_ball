@@ -1,0 +1,17 @@
+# Slip: the 5 comes up to screen for the ball handler (role 1) and slips to the rim the
+# moment he gets there, before contact. Against a defense that jumps the screen (a hedge
+# or a blitz out early, a switch) the slip is open behind it; against a drop he runs into
+# the big. The handler attacks the space the screen would have made.
+name = "slip screen"
+category = "pnr"
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
+
+[[steps]]
+trigger = { screen_set = 5 }
+actions = [
+    { do = "use_screen", role = 1 },
+    { do = "roll", role = 5 },
+]
