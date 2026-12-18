@@ -156,7 +156,11 @@ def run_three_seconds(state: GameState, tick_hz: int) -> tuple[GameState, list[E
 
 
 def guarding(state: GameState, defender: Player) -> bool:
-    """Within ARMS_LENGTH of an offensive man."""
+    """Within ARMS_LENGTH of an offensive man, or playing the roll of his own man (a drop
+    big waiting in the paint for the roller is guarding him: without this the count sent
+    him out of the lane as the roll came, 2026-12-18)."""
+    if defender.assignment is not None and state.player(defender.assignment).rolling:
+        return True
     return any(defender.position.distance_to(m.position) <= ARMS_LENGTH
                for m in state.team(state.offense))
 
