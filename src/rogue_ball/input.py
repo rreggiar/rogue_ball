@@ -1,13 +1,14 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
-Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
+Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePostMove`,
+`PostUpMate`, `SendCut`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`,
 `CallInbounder`, `CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
 `action_to_command`; app actions (`OpenCalls`, `OpenPlays`, `SearchAlignments`, `TogglePause`,
 `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`) are handled by the app itself.
 
 The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
-cuts, pause, quit) plus the two menu keys: `/` opens the calls menu and `P` the plays menu
+cuts, the post up and post moves on f / g / v, pause, quit) plus the two menu keys: `/` opens the calls menu and `P` the plays menu
 (`command_menu`); every other call lives there. k drives and j pulls back, as before the
 menu (also d and a); with `--steer` the app reads h/j/k/l as steering first (rogue_ball/steering.py).
 h, l and the arrows are left unbound.
@@ -27,6 +28,8 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    PostMove,
+    PostUp,
     PullBack,
     SetAlignment,
     SetBreakDefense,
@@ -80,6 +83,26 @@ class AttackRim:
 @dataclass(frozen=True)
 class PullOut:
     """Input action: the ball-handler pulls back, away from the rim."""
+
+
+@dataclass(frozen=True)
+class PostUpHere:
+    """Input action: the ball-handler posts up where he stands (back to the basket)."""
+
+
+@dataclass(frozen=True)
+class MakePostMove:
+    """Input action: the posting ball-handler's move: "drop step" or "face up"."""
+
+    move: str
+
+
+@dataclass(frozen=True)
+class PostUpMate:
+    """Input action: the teammate wearing this number (1-5) runs to the ball-side block
+    and posts up (the plays menu's post category)."""
+
+    slot: int
 
 
 @dataclass(frozen=True)
@@ -224,7 +247,8 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
+SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
+             | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CallInbounder | CallHelp | CallDouble | CallDeny | CallHandlers)
 AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
@@ -269,6 +293,9 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "a": PullOut(),  # home row, left hand: pull back, shoot, drive
     "s": TakeShot(),
     "d": AttackRim(),
+    "f": PostUpHere(),  # with the ball near the rim; posting, `d` backs down and `s` is a hook
+    "g": MakePostMove("drop step"),
+    "v": MakePostMove("face up"),
     "/": OpenCalls(),
     "p": OpenPlays(),
     "space": TogglePause(),
@@ -318,6 +345,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
         ours = state.offense is user_team and cutter != holder
         return Cut(cutter, action.through) if ours else None
+    if isinstance(action, PostUpMate):
+        return PostUp(f"{user_team}-{action.slot}") if state.offense is user_team else None
     if isinstance(state.ball, BallOut):  # throwing it in: number keys only
         inbounder = state.ball.inbounder
         target = f"{user_team}-{action.slot}" if isinstance(action, PassTo) else inbounder
@@ -334,5 +363,9 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return Drive(holder.id)
     if isinstance(action, PullOut):
         return PullBack(holder.id)
+    if isinstance(action, PostUpHere):
+        return PostUp(holder.id)
+    if isinstance(action, MakePostMove):
+        return PostMove(holder.id, action.move)
     target = f"{user_team}-{action.slot}"
     return None if target == holder.id else Pass(holder.id, target)

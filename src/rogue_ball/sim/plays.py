@@ -3,7 +3,7 @@
 A play only moves players. Passing, shooting and driving stay the caller's decisions.
 
     name = "high pick and roll"
-    category = "pnr"    # optional: pnr, off ball or iso (the P menu groups plays by it)
+    category = "pnr"    # optional: pnr, off ball, iso or post (the P menu groups plays by it)
     transition = true   # optional: a play for the break (a drag screen); default false
 
     [[steps]]
@@ -23,6 +23,7 @@ Actions:
     use_screen  role runs off his screener's hip toward the rim
     roll        role leaves his screen and rolls to the rim
     pop         role leaves his screen and pops to `to` ([feet, degrees] or { slot = n })
+    post        role runs to the ball-side block and posts up (sim/post.py)
 """
 
 import tomllib
@@ -30,10 +31,10 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-ACTIONS = ("move", "screen", "use_screen", "roll", "pop")
+ACTIONS = ("move", "screen", "use_screen", "roll", "pop", "post")
 SIDES = ("left", "right", "behind")
 ROLES = range(1, 6)
-CATEGORIES = ("pnr", "off ball", "iso")  # how the plays menu groups the playbook
+CATEGORIES = ("pnr", "off ball", "iso", "post")  # how the plays menu groups the playbook
 
 
 class PlayError(ValueError):

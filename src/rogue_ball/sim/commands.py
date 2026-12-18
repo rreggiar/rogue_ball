@@ -166,3 +166,22 @@ class CallPlay(Command):
     team: Team
     play: Play
     screeners: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PostUp(Command):
+    """A player posts up (sim/post.py). Off the ball he runs to the ball-side block and
+    seals his defender there for an entry; with the ball (dribble alive, in the frontcourt,
+    within post range) he turns his back to the basket where he stands. A posting holder
+    backs down with `Drive` and shoots a hook or turnaround with `Shoot`."""
+
+    player: str
+
+
+@dataclass(frozen=True)
+class PostMove(Command):
+    """A posting holder's move: `move` is "drop step" (spin baseline past his defender to
+    the rim) or "face up" (turn to face the rim and play from there)."""
+
+    player: str
+    move: str

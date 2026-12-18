@@ -13,6 +13,8 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    PostMove,
+    PostUp,
     PullBack,
     SetAlignment,
     SetBreakDefense,
@@ -57,6 +59,7 @@ from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.periods import run_game_clock
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
+from rogue_ball.sim.post import apply_post_move, apply_post_up, post_duel, seal, update_posts
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import resolve_shot
@@ -117,6 +120,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, shot = gather_shot(state, cmd, rng, TICK_HZ)
             events.extend(shot)
             continue
+        if isinstance(cmd, PostMove):
+            state, moved = apply_post_move(state, cmd, rng)
+            events.extend(moved)
+            continue
         if isinstance(cmd, Drive):
             state, event = launch_drive(state, cmd)
         elif isinstance(cmd, PullBack):
@@ -151,16 +158,22 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_handlers_call(state, cmd)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
+        elif isinstance(cmd, PostUp):
+            state, event = apply_post_up(state, cmd)
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
         if event is not None:
             events.append(event)
     state, released = release(state, rng, TICK_HZ)
     events.extend(released)
+    state = update_posts(state)
     state, steal_events = resolve_steal(state, rng)
     events.extend(steal_events)
     state, duel_events = duel(state, rng)
     events.extend(duel_events)
+    for post_phase in (post_duel, seal):
+        state, post_events = post_phase(state, rng)
+        events.extend(post_events)
     state, flight_events = resolve_flight(state)
     state = ready_up(state, rng)
     events.extend(flight_events)

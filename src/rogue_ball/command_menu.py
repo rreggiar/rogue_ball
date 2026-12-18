@@ -16,7 +16,7 @@ is only the keys pressed so far (`OpenMenu.path`).
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from rogue_ball.input import (
     Action,
@@ -30,6 +30,7 @@ from rogue_ball.input import (
     CallHelp,
     CallInbounder,
     CallPressure,
+    PostUpMate,
     RunPlay,
     SearchAlignments,
     ToggleBoxScore,
@@ -61,7 +62,7 @@ COVERAGE_KEYS = {Coverage.DROP: "d", Coverage.HEDGE: "h", Coverage.SWITCH: "s",
 HELP_KEYS = {Help.STAY_HOME: "s", Help.NORMAL: "n", Help.LOAD: "l"}
 BREAK_KEYS = {BreakDefense.NORMAL: "n", BreakDefense.GET_BACK: "g", BreakDefense.PRESS: "p"}
 GLASS_KEYS = {Glass.CRASH: "c", Glass.BALANCE: "b", Glass.BACK: "g"}
-CATEGORY_KEYS = {"pnr": "p", "off ball": "o", "iso": "i"}
+CATEGORY_KEYS = {"pnr": "p", "off ball": "o", "iso": "i", "post": "b"}  # b: the block
 UNCATEGORISED = ("u", "uncategorised")  # listed only if a play has no category
 
 
@@ -194,6 +195,18 @@ def _category(title: str, plays: Sequence[Play], handler: int | None,
                              for i, p in enumerate(plays[:9], start=1)), empty="none yet")
 
 
+POST_UP_KEY = "m"  # in the post category: post a man up, no play
+
+
+def _with_post_ups(entry: Entry, handler: int | None) -> Entry:
+    """The post category, and under POST_UP_KEY any man but the handler sent to post up."""
+    whom = Menu("post up", tuple(Entry(str(s), f"{s} posts up", PostUpMate(s))
+                                 for s in SLOTS if s != handler))
+    menu = entry.then
+    return replace(entry, then=replace(menu, entries=(
+        *menu.entries, Entry(POST_UP_KEY, "post a man up", whom))))
+
+
 def plays_menu(state: GameState, team: Team, playbook: Mapping[str, Play]) -> Menu:
     """The playbook by category; a category with no plays says so."""
     handler = handler_slot(state, team)
@@ -202,6 +215,7 @@ def plays_menu(state: GameState, team: Team, playbook: Mapping[str, Play]) -> Me
                      _category(c, [p for p in playbook.values() if p.category == c],
                                handler, running))
                for c in CATEGORIES]
+    entries = [_with_post_ups(e, handler) if e.label == "post" else e for e in entries]
     loose = [p for p in playbook.values() if p.category is None]
     if loose:
         key, title = UNCATEGORISED

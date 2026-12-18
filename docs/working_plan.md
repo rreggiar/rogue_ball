@@ -2596,3 +2596,43 @@ Open:
   slip, ghost).
 - With the handler stopping off the screen, separation at 1.0 s is 4.3 ft, slightly above main's
   3.8. The chaser trails rather than closing on a stationary shooter.
+
+## Post-ups (`feature/post-ups`, 2026-12-18)
+
+Model (`sim/post.py`). New rating `post` (default 0.5, in sample_profile, ratings PST, pause view).
+- Seal: holder within POST_RANGE of the block, his man in front; size (height, weight), strength
+  and `post` against the defender's size and on_ball_d. A defender in SetDeny (front / three-quarter)
+  stops the seal; the entry is an ordinary pass and can be stolen.
+- Possession (`Player.posting`, back to the basket): back down (gain odds per duel, BACK_PACE),
+  drop step (drop_odds: burst and `post` vs on_ball_d, size), face up (squares, unposted), and the
+  hook / turnaround (shooting: post_skill and post_poise near the rim, HOOK_WITHIN 10, POST_SHIELD
+  0.5 shields blocks). The on-ball duel skips a posting holder; three seconds and pickup rules are
+  untouched (posting dribble counts as dribbling; `test_post` covers both).
+- Double: the post man's options include passes; a double takes his man off a shooter and the
+  kick-out is valued like any pass.
+
+Keys: `f` post up (holder), `g` drop step, `v` face up, `d` while posting = back down; plays menu
+`b` = post category ("post entry" play, `m` + slot 2-5 posts a teammate).
+
+Autopilot: `post_options` replaces Drive / Shoot for a posting holder (back down, drop step, face
+up, shot, passes, by value); PostUp is offered at `post_value`; a pass to a posting mate is worth
+max(look, post_value); `post_read` posts the best off-ball mismatch on the DECISION_EVERY cadence
+when its value beats rest.
+
+Sweep (`scratchpad/post/sweep.py`, 120 post-ups per cell, good / poor defender = on_ball_d 0.8 / 0.2):
+post 0.8 finishes 48-59 % of post-ups at 1.17-1.32 pts per finish; post 0.2 / 0.5 kick out
+almost always (finish 1-7 %). Size lifts finishing a little (big 0.8: 1.30-1.32 pts / finish vs
+small 1.21-1.26). All cells: 1.294 pts / post-up trip, finish 0.20, 1.224 pts / finish. NBA post
+finishes run ~0.9-1.0; ours are above because the kick-out lands on a rest-par possession.
+
+Computer games, 512, main -> branch: pts / trip 1.2606 -> 1.2451 (se 0.0068, about -1.6 se),
+xP 1.2646 -> 1.2576; per 100 trips BeatenOnBall 107.9 -> 96.5, PickedUp 18.1 -> 15.8,
+BallStripped 1.53 -> 1.45, PassStolen 4.29 -> 4.79, ShotTaken 101.6 -> 99.7. Pars not refit.
+
+Fix along the way: `gather.release` drops a due shot whose holder drifted behind the backboard
+(CommandRejected in test_cli seed 1, pre-existing, surfaced by a new trajectory).
+
+Open: the defender's on_ball_d does not enter the post shot itself; off-ball posting holds all
+possession (no re-post); post entry always posts slot 5; late clock makes posting attractive for
+anyone; weight not in the ratings view; POST_SHIELD / BASE_* uncalibrated; the 13 ft short-zone
+dip; the small pts / trip drop vs main (posting replaces drives that beat their man).
