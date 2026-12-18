@@ -445,7 +445,7 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     arrival = state.tick + max(1, math.ceil(hang * tick_hz))
     start = state.player(cmd.shooter).position
     ball = BallShot(cmd.shooter, start, state.basket, state.tick, arrival, made,
-                    3 if odds.three else 2, odds.fouler if fouled else None)
+                    3 if odds.three else 2, odds.fouler if fouled else None, odds.dunk)
     event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), made, arrival, odds.dunk, fouled,
@@ -468,7 +468,7 @@ def _blocked(state: GameState, shooter_id: str, odds: ShotOdds, blocker: str,
     end = court.Point(min(max(start.x + length * math.cos(angle), 1.0), court.LENGTH - 1.0),
                       min(max(start.y + length * math.sin(angle), 1.0), court.WIDTH - 1.0))
     ball = BallLoose(start, end, state.tick, state.tick + max(1, round(BLOCK_HANG * tick_hz)),
-                     shooter_id, odds.distance, blocker)
+                     shooter_id, odds.distance, blocker, dunk=odds.dunk)
     taken = ShotTaken(state.tick, shooter_id, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), False, state.tick, odds.dunk, False,

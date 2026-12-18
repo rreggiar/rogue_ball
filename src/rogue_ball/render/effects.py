@@ -1,7 +1,8 @@
 """Animation memory and timelines for the renderer. No pygame; never touches GameState.
 
 Most animation is a pure function of the state and the time on screen: a miss shakes the
-rim it came off for CLANK_SECONDS after it comes off, a make flashes the rim for
+rim it came off for CLANK_SECONDS after it comes off (a missed dunk rattles it
+DUNK_RATTLE times as hard), a make flashes the rim for
 FLASH_SECONDS after it drops in. Time on screen is the sim tick interpolated by the
 frame's alpha (`visual_tick`), so animations freeze with the game when it is paused.
 
@@ -14,13 +15,15 @@ gathers a catch before he dribbles), the last basket (to pop its points
 over the rim; the dead ball after a make does not carry them, the score does), and a free
 throw with another still to take: the sim puts the ball straight back in the shooter's
 hands, so the screen drops it through the net (or off the rim) and sends it back to him
-(`FreeThrowBack`).
+(`FreeThrowBack`), and the last dunk: the dunker hangs on the rim and drops from it after
+the sim has moved on (render/dunk.py), and a made dunk shakes the rim (`slam_shake`).
 """
 
 import math
 from dataclasses import dataclass, field
 
 from rogue_ball.court import Point
+from rogue_ball.render.dunk import DunkPose, dunk_pose, dunk_seconds
 from rogue_ball.render.elevation import free_throw_release
 from rogue_ball.render.figure import DRIBBLE_SECONDS, phase_step, stride_amount
 from rogue_ball.render.motion import (
@@ -42,6 +45,7 @@ from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
     BallOut,
+    BallShot,
     GameState,
     Player,
     Score,
@@ -61,6 +65,9 @@ AT_RIM_SECONDS = 0.9  # a free throw with another to come drops or caroms this l
 BACK_SECONDS = 0.6  # ... then goes back to the shooter at the line this long
 MISS_OFF_FT = 4.0  # a missed one comes down this far in front of the rim ...
 MISS_HANG = 0.5  # ... this many seconds after it hits it
+DUNK_RATTLE = 2.0  # a missed dunk shakes the rim this many times as hard as a miss
+SLAM_SHAKE_FT = 0.5  # a made dunk shakes the rim this far ...
+SLAM_SHAKE_SECONDS = 0.7  # ... settling over this long from the slam
 LEAN_EASE = 0.15  # time constants: a lean and a crouch blend in over about this long
 CROUCH_EASE = 0.12
 
@@ -81,8 +88,17 @@ def clank(state: GameState, rim: Point, now: float) -> float:
     if not (isinstance(ball, BallLoose) and ball.start == rim):
         return 0.0
     age = (now - ball.launch_tick) / TICK_HZ
-    left = fade(age, CLANK_SECONDS)
+    left = fade(age, CLANK_SECONDS) * (DUNK_RATTLE if ball.dunk else 1.0)
     return CLANK_SHAKE_FT * left * math.sin(2 * math.pi * CLANK_WOBBLES * age / CLANK_SECONDS)
+
+
+def slam_shake(dunk: BallShot | None, rim: Point, now: float) -> float:
+    """Offset in feet of the rim at `rim`, shaking after the made `dunk` is thrown through it."""
+    if dunk is None or not dunk.made or dunk.end != rim:
+        return 0.0
+    age = (now - dunk.arrival_tick) / TICK_HZ
+    left = fade(age, SLAM_SHAKE_SECONDS)
+    return SLAM_SHAKE_FT * left * math.sin(2 * math.pi * CLANK_WOBBLES * age / SLAM_SHAKE_SECONDS)
 
 
 def clank_flash(state: GameState, rim: Point, now: float) -> float:
@@ -165,6 +181,7 @@ class Effects:
     leans: dict[str, Point] = field(default_factory=dict)  # player id -> eased chest lean, feet
     takeoffs: dict[str, float] = field(default_factory=dict)  # player id -> tick he jumps
     free_throw: FreeThrowBack | None = None  # the last free throw with another to come
+    dunk: BallShot | None = None  # the last dunk thrown (render/dunk.py)
     now: float = 0.0
     _seen: bool = False
 
@@ -175,6 +192,8 @@ class Effects:
         self.now = now
         if isinstance(prev.ball, BallFreeThrow) and isinstance(cur.ball, BallAtLine):
             self.free_throw = free_throw_back(prev.ball, cur.score != prev.score)
+        if isinstance(cur.ball, BallShot) and cur.ball.dunk:
+            self.dunk = cur.ball
         carrier = self.holder(shown_ball(prev, cur), cur)
         if carrier != self.carrier:
             self.carrier, self.carried_since, self.dribble = carrier, self.now, 0.0
@@ -198,7 +217,10 @@ class Effects:
                 lean = Point(ease(was.x, lean.x, dt, LEAN_EASE), ease(was.y, lean.y, dt, LEAN_EASE))
                 crouch = ease(self.crouches[c.id], crouch, dt, CROUCH_EASE)
             self.leans[c.id], self.crouches[c.id] = lean, crouch
-            self._track_jump(cur, c)
+            if self.dunking(c) is None:
+                self._track_jump(cur, c)
+            else:
+                self.takeoffs.pop(c.id, None)  # the dunk is his jump
             if c.id == carrier and self.since(self.carried_since) >= GATHER_SECONDS:
                 # one bounce a stride at a run, the standing rhythm when set
                 self.dribble += (1 - amount) * 2 * math.pi * dt / DRIBBLE_SECONDS + amount * step
@@ -219,6 +241,18 @@ class Effects:
         """Who has the ball in his hands on screen (`ball_carrier`), but nobody while a
         free throw comes back to the shooter."""
         return None if self.coming_back(cur) else ball_carrier(shown, self.now)
+
+    def dunking(self, p: Player) -> DunkPose | None:
+        """`p`'s pose in the last dunk, while he is in it (render/dunk.py)."""
+        dunk = self.dunk
+        if dunk is None or dunk.shooter != p.id:
+            return None
+        flight = (dunk.arrival_tick - dunk.launch_tick) / TICK_HZ
+        height = p.body.height_in / 12.0
+        age = self.since(dunk.launch_tick)
+        if age >= dunk_seconds(flight, height, dunk.made):
+            return None
+        return dunk_pose(age, flight, height, dunk.made)
 
     def _track_jump(self, state: GameState, p: Player) -> None:
         """Remember when `p` jumps, so a jump the state stops reporting (the ball caught

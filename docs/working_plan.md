@@ -2236,6 +2236,17 @@ straight back to the shooter, is drawn dropping through the net ("+1", make flas
 clanking off the front of the rim, then thrown back to the line (effects.FreeThrowBack,
 1.5 s, inside BETWEEN_SECONDS).
 
+Dunk animation (feature/dunk-animation, 2026-12-18). The ball now carries the sim's dunk
+call (`BallShot.dunk`, `BallLoose.dunk` for a missed or blocked one; renderer only, no roll
+changes). render/dunk.py times it on the sim's flight: from the release he floats up and in
+to the rim with the ball over his head (hands DUNK_OVER_RIM 0.6 ft over it), throws it down
+through the middle of the rim in the last SLAM_SECONDS (0.15 s) so it reaches the rim on the
+arrival tick, hangs on the front of the rim 0.3 s on a make (0.08 s on a miss), drops under
+gravity and lands. A made dunk shakes the rim (effects.slam_shake), a missed one rattles it
+twice as hard as a miss, a stuffed one is driven straight down. The gather before the release
+is still a layup's: the dunk is only known at the release. Frames checked headlessly on a
+made, missed and blocked dunk from computer games.
+
 Alignments priced by points (fix/alignment-value, 2026-12-17; user: "the computer offense is
 bogged down again with lots of holding and contained driving"). Their log (freethrow.jsonl):
 the computer opened in single stack left, its coach moved it to double stack when the

@@ -16,6 +16,7 @@ from rogue_ball.options import Option
 from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
 from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
+from rogue_ball.render.dunk import dunk_floor, facing_rim, slam_ball
 from rogue_ball.render.effects import (
     AT_RIM_SECONDS,
     GATHER_SECONDS,
@@ -26,6 +27,7 @@ from rogue_ball.render.effects import (
     clank_flash,
     fade,
     make_flash,
+    slam_shake,
 )
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_floor, ball_height, net_stretch
 from rogue_ball.render.figure import (
@@ -363,6 +365,9 @@ def _pose(state: GameState, shown: Ball, p: Player, fx: Effects) -> tuple[float,
     """How far `p` is off the floor, what his arms do and how far he dips into or out of
     a jump, read from the state (`shown` is the ball on screen, see render/passes.py)."""
     ball, now = state.ball, fx.now
+    dunk = fx.dunking(p)
+    if dunk is not None:
+        return dunk.lift, Arms.UP if dunk.lift > 0.0 else Arms.SWING, dunk.crouch
     takeoff = fx.takeoffs.get(p.id)
     lift, dip = jump_pose((now - takeoff) / TICK_HZ) if takeoff is not None else (0.0, 0.0)
     if lift > 0.0:
@@ -395,6 +400,11 @@ def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
     speed = math.hypot(v.x, v.y)
     move = math.atan2(v.y, v.x) if speed > 0.5 else heading
     lift, arms, dip = _pose(state, shown, cur, fx)
+    dunk = fx.dunking(cur)
+    if dunk is not None:  # in to the rim and back out, facing it
+        rim = fx.dunk.end
+        pos = dunk_floor(pos, rim, cur.body.height_in / 12.0, dunk.reach)
+        heading = facing_rim(pos, rim, heading)
     crouch = max(dip, fx.crouches.get(cur.id, 0.0))
     pose = partial(figure, pos, heading, move, cur.body.height_in / 12.0,
                    fx.strides.get(cur.id, 0.0), stride_amount(speed), lift,
@@ -492,9 +502,8 @@ def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects,
     pushed out to the side on its first way down."""
     floor, height = fig.ball.at, fig.ball.z
     if arms is Arms.UP or raised > 0.0:  # between the hands, resting on them once overhead
-        floor = _lerp(fig.hands[0].at, fig.hands[1].at, 0.5)
-        on_top = 1.0 if arms is Arms.UP else raised
-        height = (fig.hands[0].z + fig.hands[1].z) / 2 + BALL_RADIUS_FT * on_top
+        over = _over_hands(fig, 1.0 if arms is Arms.UP else raised)
+        floor, height = over.at, over.z
     if arms is Arms.DRIBBLE:
         hand = fig.hands[1]
         seconds = max(0.0, fx.since(fx.carried_since) - GATHER_SECONDS)
@@ -504,6 +513,12 @@ def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects,
         height = fig.ball.z + (bounce - fig.ball.z) * out
         _draw_shadow(surface, proj, floor, height)
     _draw_ball(surface, proj, floor, height, fx.now)
+
+
+def _over_hands(fig: Figure, on_top: float = 1.0) -> Joint:
+    """A ball between his hands, `on_top` (0..1) of the way to resting on them."""
+    return Joint(_lerp(fig.hands[0].at, fig.hands[1].at, 0.5),
+                 (fig.hands[0].z + fig.hands[1].z) / 2 + BALL_RADIUS_FT * on_top)
 
 
 def _draw_pass(surface, proj, ball: Joint, now: float) -> None:
@@ -634,9 +649,11 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
              for p, c in pairs]
     items += [(proj.to_screen(_hoop_base(rim))[1],
                partial(_draw_hoop, surface, proj, rim, net_stretch(scene, rim),
-                       clank(scene, rim, fx.now), make_flash(scene, rim, fx.now),
+                       clank(scene, rim, fx.now) + slam_shake(fx.dunk, rim, fx.now),
+                       make_flash(scene, rim, fx.now),
                        clank_flash(scene, rim, fx.now)))
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
+    dunk = fx.dunk
     if holder is not None:
         p, c = next((p, c) for p, c in pairs if c.id == holder)
         _, arms, _ = _pose(cur, shown, c, fx)
@@ -644,6 +661,12 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         raised = set_shot[0] if set_shot is not None else 0.0
         items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
                       partial(_draw_held_ball, surface, proj, figures[holder], arms, fx, raised)))
+    elif dunk is not None and dunk.launch_tick <= fx.now < dunk.arrival_tick:  # thrown down
+        ball = slam_ball(_over_hands(figures[dunk.shooter]), dunk.end,
+                         fx.dunking(cur.player(dunk.shooter)).slam)
+        _draw_shadow(surface, proj, ball.at, ball.z)
+        items.append((_ball_depth(proj, ball.at, proj.to_screen(ball.at)[1]),
+                      partial(_draw_pass, surface, proj, ball, fx.now)))
     elif back is not None and not back.at_rim(fx.now):  # thrown back to the line
         landed = replace(cur, ball=back.ball, tick=back.ball.launch_tick + AT_RIM_SECONDS * TICK_HZ)
         ball = pass_point(Joint(ball_floor(landed), ball_height(landed)),

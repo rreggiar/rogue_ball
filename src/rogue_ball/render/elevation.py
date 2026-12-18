@@ -2,7 +2,9 @@
 
 The sim moves the ball along the floor; the renderer lifts it: a shot arcs from the
 release up over the rim and drops into it, a miss falls off the rim to where it lands,
-a pass travels at chest height. A free throw stays in the shooter's hands through his set
+a pass travels at chest height, and a stuffed dunk (blocked) is driven straight down,
+without the carom's rise. A dunk that is not blocked is thrown down from the dunker's hands
+(render/dunk.py), not arced. A free throw stays in the shooter's hands through his set
 shot (render/motion.py) and flies the rest of its time to the rim. A make drops through the net, stretching it, and bounces
 under the rim until the inbounder picks it up and carries it at chest height. A ball
 dead anywhere else (a violation) lies on the floor.
@@ -75,6 +77,8 @@ def ball_height(state: GameState) -> float:
         return RELEASE_HEIGHT + (RIM_HEIGHT - RELEASE_HEIGHT) * f + 4 * arc * f * (1 - f)
     if isinstance(ball, BallLoose):
         f = _progress(state)
+        if ball.dunk and ball.blocked_by is not None:
+            return RIM_HEIGHT * (1 - f)
         return RIM_HEIGHT * (1 - f) + 4 * CAROM_BOUNCE * f * (1 - f)
     if isinstance(ball, BallInFlight | BallOut):
         return PASS_HEIGHT
