@@ -19,14 +19,16 @@ either end; run out of a left-hand set, a play is mirrored. A spot can instead b
 Actions:
     move        role runs to `to` ([feet, degrees] or { slot = n })
     screen      role screens for `for`, on `side` (left / right as `for` faces the rim,
-                or behind: the rim side of `for`'s defender)
-    use_screen  role runs off his screener's hip toward the rim
+                or behind: the rim side of `for`'s defender); or, given `to`, at that
+                spot on the floor (an off-ball screen: a pin-down, a stagger, floppy)
+    use_screen  role runs off his screener's hip toward the rim; `off = <role>` names
+                which screener (a stagger's second), else the first one set
     roll        role leaves his screen and rolls to the rim
     pop         role leaves his screen and pops to `to` ([feet, degrees] or { slot = n })
 """
 
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
@@ -55,6 +57,7 @@ class PlayAction:
     side: str = "right"
     to: tuple[float, float] | None = None
     to_slot: int | None = None  # instead of `to`: that slot's spot in the alignment
+    off: int | None = None  # use_screen: the screener's role (None: the first one set)
 
 
 @dataclass(frozen=True)
@@ -121,13 +124,24 @@ def _action(raw: dict, where: str) -> PlayAction:
         side = raw.get("side", "right")
         if side not in SIDES:
             raise PlayError(f"{where}: unknown side {side!r} (one of {', '.join(SIDES)})")
+        if "to" in raw:  # an off-ball screen, set at a spot on the floor
+            return replace(_to(raw["to"], do, role, where), screen_for=screen_for, side=side)
         return PlayAction(do, role, screen_for=screen_for, side=side)
     if do in ("move", "pop"):
-        to = raw.get("to")
-        if isinstance(to, dict) and set(to) == {"slot"}:
-            return PlayAction(do, role, to_slot=_role(to["slot"], where))
-        return PlayAction(do, role, to=_spot(to, where))
+        return _to(raw.get("to"), do, role, where)
+    if do == "use_screen" and "off" in raw:
+        off = _role(raw["off"], where)
+        if off == role:
+            raise PlayError(f"{where}: role {role} cannot use his own screen")
+        return PlayAction(do, role, off=off)
     return PlayAction(do, role)
+
+
+def _to(to, do: str, role: int, where: str) -> PlayAction:
+    """An action headed for `to`: [feet, degrees] or { slot = n }."""
+    if isinstance(to, dict) and set(to) == {"slot"}:
+        return PlayAction(do, role, to_slot=_role(to["slot"], where))
+    return PlayAction(do, role, to=_spot(to, where))
 
 
 def parse_play(data: dict, source: str) -> Play:

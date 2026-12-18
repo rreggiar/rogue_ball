@@ -167,8 +167,11 @@ def test_plays_are_grouped_and_an_empty_category_says_so():
     assert [(e.key, e.label) for e in root.entries] == [("p", "pnr"), ("o", "off ball"),
                                                         ("i", "iso")]
     _, rows = panel(OpenMenu("plays", ("p",)), root)
-    assert [r.label for r in rows] == list(DEFAULT_PLAYBOOK) + ["back"]
+    pnr = [n for n, p in DEFAULT_PLAYBOOK.items() if p.category == "pnr"]
+    assert [r.label for r in rows] == pnr + ["back"]
     _, rows = panel(OpenMenu("plays", ("o",)), root)
+    assert [r.label for r in rows] == ["pin down", "floppy", "stagger", "back"]
+    _, rows = panel(OpenMenu("plays", ("i",)), root)
     assert [r.label for r in rows] == ["none yet", "back"]
     assert {c.name for c in leaves(root)} == set(DEFAULT_PLAYBOOK)
 

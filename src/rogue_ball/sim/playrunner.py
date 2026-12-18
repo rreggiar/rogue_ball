@@ -43,6 +43,7 @@ from rogue_ball.sim.events import (
     PlayEnded,
     PlayStepped,
 )
+from rogue_ball.sim.offscreens import come_off
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.possession import slot_spot, to_spots
 from rogue_ball.sim.screens import end_screen
@@ -52,6 +53,7 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Runn
 log = logging.getLogger(__name__)
 
 PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
+RUB_OFF = 3.5  # feet: a cutter this near an off-ball screener has come off him
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
 # a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
@@ -149,9 +151,14 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
 
 def _screen_used(state: GameState, screener: Player) -> bool:
     """The player he screens for has come level with him (no farther from the rim), or
-    holds the ball with his dribble picked up and so can't come any farther."""
+    holds the ball with his dribble picked up and so can't come any farther. An off-ball
+    screen at a spot (a pin-down runs away from the rim) is used once he has come within
+    RUB_OFF of the screener."""
     if not screener.screen_set:
         return False
+    if screener.screen_at is not None:  # off the ball: he has rubbed off the screener
+        return state.player(screener.screen_for).position.distance_to(screener.position) \
+            <= RUB_OFF
     ball = state.ball
     if isinstance(ball, BallHeld) and ball.picked_up and ball.holder == screener.screen_for:
         return True
@@ -174,14 +181,18 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     pid = _role_id(state, action.role)
     me = state.player(pid)
     if action.do == "screen":
+        at = None if action.to is None and action.to_slot is None else _spot(state, action)
         return _set(state, pid, screen_for=_role_id(state, action.screen_for),
                     screen_side=_screen_side(state, action, mirrored),
-                    screen_set=False, route=())
+                    screen_set=False, screen_at=at, route=())
     if action.do == "use_screen":
-        screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set]
+        screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set
+                     and (action.off is None or p.id == _role_id(state, action.off))]
         if not screeners:
             log.debug("%s has no set screen to use", pid)
             return state
+        if screeners[0].screen_at is not None:  # off the ball: off his hip, out straight
+            return come_off(state, pid, screeners[0], "straight")
         at = screeners[0].position
         d = me.position.distance_to(at) or 1.0
         past = Point(at.x + (at.x - me.position.x) / d * PAST_SCREEN,
@@ -192,11 +203,15 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     if action.do == "roll":
         return _set(state, pid, target=drive_target(me.position, state.basket, CUT_STOP),
                     route=(), rolling=True)
+    return _set(state, pid, target=_spot(state, action), route=())
+
+
+def _spot(state: GameState, action: PlayAction) -> Point:
+    """The action's `to` on the floor, mirrored with the play, or its slot's spot."""
     if action.to_slot is not None:  # already on the set's hand: no mirroring
-        return _set(state, pid, target=slot_spot(state, state.offense, action.to_slot), route=())
+        return slot_spot(state, state.offense, action.to_slot)
     distance, angle = action.to
-    return _set(state, pid, target=spot_from_rim(state.basket, distance,
-                                                 -angle if mirrored else angle), route=())
+    return spot_from_rim(state.basket, distance, -angle if state.play.hand < 0 else angle)
 
 
 def _abandoned(state: GameState, running: RunningPlay, trigger: Trigger) -> bool:

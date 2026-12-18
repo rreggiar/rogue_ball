@@ -43,7 +43,10 @@ def guarding(state: GameState, player: Player) -> Player | None:
 
 
 def screen_spot(state: GameState, screener: Player) -> Point:
-    """Beside the defender of the screened player, on the screen side."""
+    """Beside the defender of the screened player, on the screen side; an off-ball screen
+    at a spot (`screen_at`) is set there, for the screened man to run his man into it."""
+    if screener.screen_at is not None:
+        return screener.screen_at
     screened = state.player(screener.screen_for)
     defender = guarding(state, screened)
     at = defender.position if defender is not None else screened.position
@@ -132,7 +135,7 @@ def end_screen(state: GameState, screener_id: str) -> GameState:
     players = []
     for p in state.players:
         if p.id == screener_id:
-            p = replace(p, screen_for=None, screen_set=False)
+            p = replace(p, screen_for=None, screen_set=False, screen_at=None)
         elif screener_id in p.screened_by:
             p = replace(p, screened_by=tuple(i for i in p.screened_by if i != screener_id))
         players.append(p)
