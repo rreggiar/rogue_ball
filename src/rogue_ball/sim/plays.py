@@ -1,6 +1,7 @@
 """Plays as data: TOML files in rogue_ball/plays, loaded into frozen dataclasses.
 
-A play only moves players. Passing, shooting and driving stay the caller's decisions.
+A play only moves players, and never the ball handler. Passing, shooting, driving (and so
+coming off a ball screen: sim/driving.py) stay the caller's decisions.
 
     name = "high pick and roll"
     category = "pnr"    # optional: pnr, off ball or iso (the P menu groups plays by it)
@@ -27,7 +28,6 @@ Actions:
     move        role runs to `to` ([feet, degrees] or { slot = n })
     screen      role screens for `for`, on `side` (left / right as `for` faces the rim,
                 or behind: the rim side of `for`'s defender)
-    use_screen  role runs off his screener's hip toward the rim
     roll        role leaves his screen and rolls to the rim
     short_roll  role leaves his screen and rolls into the middle, SHORT_ROLL feet from the
                 rim (sim/playrunner.py): the catch in the pocket behind a hedge or a trap
@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-ACTIONS = ("move", "screen", "use_screen", "roll", "pop", "short_roll", "handoff")
+ACTIONS = ("move", "screen", "roll", "pop", "short_roll", "handoff")
 SIDES = ("left", "right", "behind")
 ROLES = range(1, 6)
 CATEGORIES = ("pnr", "off ball", "iso")  # how the plays menu groups the playbook

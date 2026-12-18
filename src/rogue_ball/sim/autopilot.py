@@ -88,7 +88,7 @@ from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
-from rogue_ball.sim.screens import guarding, hold_ticks
+from rogue_ball.sim.screens import guarding, hold_ticks, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
@@ -250,9 +250,9 @@ def rest_value(state: GameState) -> float:
 
 
 def screened_for(state: GameState, holder: Player) -> bool:
-    """A teammate is on his way to screen for the holder, or has set it and he has not yet
-    come off it: holding it is running the play."""
-    return any(p.screen_for == holder.id for p in state.team(holder.team))
+    """A teammate is on his way to screen for the holder (not yet set): holding it, for
+    the screen to get to him, is running the play."""
+    return any(p.screen_for == holder.id and not p.screen_set for p in state.team(holder.team))
 
 
 def handed_it(state: GameState, holder: Player) -> bool:
@@ -287,7 +287,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       the rim, from where his steps take him (`stride_spot`), against the nearest defender
       closing for the rest of the gather (`close_one`).
     - hold (a handler; anyone `surveying`, on a moment; anyone a ball screen is coming
-      for): `rest_value`, plus SCREEN_EDGE while a teammate screens for him (`screened_for`)
+      for): `rest_value`, plus SCREEN_EDGE while a teammate is on his way to screen for him
+      (`screened_for`)
       or CLEAR_EDGE while his isolation clears out (`clearing_for`): holding is running
       the play. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
@@ -301,7 +302,10 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       for an average reader, less for a sharp one): then he sees every lane as open.
       While the outlet is on, the rebounder holds for the outlet man and throws it to
       anyone else only for a look.
-    - drive (frontcourt, dribble alive): `drive_value`.
+    - drive (frontcourt, dribble alive): `drive_value`. With a ball screen set for him
+      (`screens.set_ball_screen`) the drive comes off it (sim/driving.py), so it is worth at
+      least what holding for the screen was: `rest_value` + SCREEN_EDGE. Coming off a
+      screen is his choice, priced as his others; the play never moves him.
     - hand off (to a teammate running at him for it): `handoff_value`."""
     rest = rest_value(state)
     handlers = (primary(state, holder.team), secondary(state, holder.team))
@@ -329,9 +333,12 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         else:
             values[Shoot(holder.id)] = shot_value(
                 turned(close_one(state, holder, at, gather), holder.id, gather), holder.id)
-        if _can_drive(state, holder) and (handling or handed_it(state, holder)
+        screen = set_ball_screen(state, holder)
+        if _can_drive(state, holder) and (handling or handed_it(state, holder) or screen
                                           or _closing_out(state, holder)):
             values[Drive(holder.id)] = drive_value(state, holder, rest)
+            if screen is not None:  # the drive comes off it: what holding for it was worth
+                values[Drive(holder.id)] = max(values[Drive(holder.id)], rest + SCREEN_EDGE)
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
     for mate in state.team(holder.team):
         if mate.id == holder.id:
@@ -1402,7 +1409,8 @@ class Reader:
     sees the screen. A moment: the ball has a new holder (the catch, the board), the
     holder has beaten his man (help is needed), a teammate has come open, his nearest
     defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut), or a
-    teammate has started running at him for a hand-off (sim/handoff.py). He acts on
+    teammate has started running at him for a hand-off (sim/handoff.py), or a ball screen
+    has been set for him (he can come off it now). He acts on
     it after his reaction time (`help.reaction_ticks`, the defenders' rule) plus
     DECIDE_TIME: a computer holder reads no faster than the human playing him. A catch he
     was shot-ready for (sim/gather.py) he acts on at once: he read it in the air."""
@@ -1411,6 +1419,7 @@ class Reader:
     helping: Helping | None = None
     open_men: frozenset[str] = frozenset()
     coming: frozenset[str] = frozenset()  # teammates running at the holder for a hand-off
+    screens: frozenset[str] = frozenset()  # teammates with a ball screen set for the holder
     seen: int | None = None  # tick of the change not yet acted on
     caught: int | None = None  # tick the holder caught it
 
@@ -1422,14 +1431,18 @@ class Reader:
             if p.id != holder and _closing_out(state, p))
         coming = frozenset() if holder is None else frozenset(
             p.id for p in state.players if p.handoff_from == holder)
+        screens = frozenset() if holder is None else frozenset(
+            p.id for p in state.players if p.screen_set and p.screen_for == holder)
         caught = holder is not None and holder != self.holder
         beaten = helping is not None and (before is None or helping.since != before.since)
         opened = not caught and bool(open_men - self.open_men)
         handing = not caught and bool(coming - self.coming)
+        screened = not caught and bool(screens - self.screens)
         self.holder, self.helping, self.open_men, self.coming = holder, helping, open_men, coming
-        if caught or beaten or opened or handing:
-            log.debug("tick %d change: caught=%s beaten=%s opened=%s handing=%s",
-                      state.tick, caught, beaten, opened, handing)
+        self.screens = screens
+        if caught or beaten or opened or handing or screened:
+            log.debug("tick %d change: caught=%s beaten=%s opened=%s handing=%s screened=%s",
+                      state.tick, caught, beaten, opened, handing, screened)
             self.seen = state.tick if caught or self.seen is None else self.seen
         if caught:
             self.caught = state.tick
