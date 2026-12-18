@@ -28,8 +28,9 @@ defense and help, and keeps them until it has a reason to change one. The break 
 leans to the press when its defender who would pick up the ball wins the on-ball duel
 against the man who would handle it, and to get back when the other team pushes.
 `StyleCoach` opens with the team's alignment and pace from its roster, and keeps them until
-they fail: each alignment is weighted by how well the players fit its spots (shooters
-beyond the arc, finishers and rebounders inside), the push by the team's motor and speed.
+they fail: each alignment is weighted by what it is worth to the roster in points (the set's
+measured spacing, and a little for how well the players fit its spots: shooters beyond the
+arc, finishers and rebounders inside), the push by the team's motor and speed.
 Every coach commits: a call changes only for a reason, never on a fresh draw.
 Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts.
 `Computer` is everything one team decides: both coaches and the on-ball play. The headless
@@ -1145,7 +1146,16 @@ def _pick(weights: dict, rng: random.Random):
     return rng.choices(options, weights=[weights[o] for o in options])[0]
 
 
-ALIGNMENT_K = 20.0  # weight multiplier e**(k x fit edge): a 0.05 better fit is ~2.7x as likely
+# Expected points a trip against five out, the same roster in each (computer vs computer,
+# both teams held in the set, 128 rosters, se ~.02; docs/working_plan.md). Post spots crowd
+# the drives: a set pays for every man it puts inside.
+ALIGNMENT_VALUE = {"five out": 0.0, "mid screen": -0.002, "one four high": -0.022,
+                   "two-three high": -0.023, "four out one in": -0.035, "horns": -0.037,
+                   "one three one": -0.041, "single stack": -0.063, "three out two in": -0.069,
+                   "overload": -0.072, "one four low": -0.077, "box": -0.115,
+                   "double stack": -0.138}
+FIT_VALUE = 0.1  # points a trip per unit of `alignment_fit` (same games: 0.09 +- 0.13 points, 0.13 +- 0.06 xP)
+ALIGNMENT_K = 20.0  # weight multiplier e**(k x value edge): a set worth 0.05 more is ~2.7x as likely
 POST_WITHIN = 14.0  # feet from the rim: inside this a spot is a post spot, not a jumper
 PACE_K = 6.0  # push weight multiplier e**(k x (team motor - average))
 AVERAGE_SPEED = 16.0  # ft/s: the league average top speed (sim/setup.py archetypes)
@@ -1167,10 +1177,19 @@ def alignment_fit(players: list[Player], name: str) -> float:
     return sum(spot_skill(p.profile, *spot) for p, spot in zip(players, spots, strict=True)) / 5
 
 
+def alignment_value(players: list[Player], name: str) -> float:
+    """What alignment `name` is worth to this roster against five out, in points a trip:
+    the set's own (`ALIGNMENT_VALUE`) and how well the players fit its spots."""
+    return (ALIGNMENT_VALUE[alignment_set(name)]
+            + FIT_VALUE * (alignment_fit(players, name) - AVERAGE))
+
+
 def alignment_weights(players: list[Player]) -> dict[str, float]:
-    """Every alignment, weighted by how well the roster fits it (even for average players)."""
-    return {name: math.exp(ALIGNMENT_K * (alignment_fit(players, name) - AVERAGE))
-            for name in ALIGNMENTS}
+    """Every alignment, weighted by what it is worth to the roster (`alignment_value`); a set
+    with a left twin shares its weight between the two, so it is not called twice as often."""
+    names = Counter(alignment_set(name) for name in ALIGNMENTS)
+    return {name: math.exp(ALIGNMENT_K * alignment_value(players, name))
+            / names[alignment_set(name)] for name in ALIGNMENTS}
 
 
 def pace_weights(players: list[Player]) -> dict[Pace, float]:

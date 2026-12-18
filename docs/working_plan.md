@@ -2235,3 +2235,23 @@ knee dip, no jump, follow-through), the throw flies the rest of its 0.9 s
 straight back to the shooter, is drawn dropping through the net ("+1", make flash) or
 clanking off the front of the rim, then thrown back to the line (effects.FreeThrowBack,
 1.5 s, inside BETWEEN_SECONDS).
+
+Alignments priced by points (fix/alignment-value, 2026-12-17; user: "the computer offense is
+bogged down again with lots of holding and contained driving"). Their log (freethrow.jsonl):
+the computer opened in single stack left, its coach moved it to double stack when the
+offense failed, and the trips slowed (first shot 13.3 s median vs 8.5 s in three_sec.jsonl)
+with the ball handler driving into three men parked at the blocks. The coach weighted a set
+by `alignment_fit` alone (finishers and rebounders on post spots), and the sampled roster's
+shooters were weak, so it leaned to the stacks (double stack .15, the favourite). Measured
+(computer vs computer, both teams held in one set, 128 rosters each, the same rosters in
+every set; team fixed effects): against five out, mid screen -.002, one four high -.022,
+two-three high -.023, four out one in -.035, horns -.037, one three one -.041, single stack
+-.063, three out two in -.069, overload -.072, one four low -.077, box -.115, double stack
+-.138 points a trip (se ~.02); double stack trips run ~13% longer. A unit of fit is worth
+0.09 +- 0.13 points a trip (0.13 +- 0.06 xP): with no post-up play yet, a finisher on the
+block barely pays. Now `alignment_value` = ALIGNMENT_VALUE + FIT_VALUE (0.1) x fit edge,
+weighted e**(20 x value), a set's weight split with its left twin. Spec change (tests):
+a roster of bigs no longer calls double stack first; finishers only make the post sets
+likelier. Free coaches, 256 games: 1.167 -> 1.186 pts a trip, 1.181 -> 1.207 xP, 61.4 ->
+62.1 trips a game. OWN_PAR (1.20) still sits at the measured xP; not refit. Refit
+ALIGNMENT_VALUE and FIT_VALUE when post-ups land.

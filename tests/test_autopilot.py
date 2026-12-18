@@ -173,17 +173,25 @@ def _alignments_called(state, seeds=range(300)):
     return picks
 
 
-def test_shooters_spread_the_floor_and_bigs_go_inside():
+def test_the_coach_spreads_the_floor_and_finishers_lift_the_post_sets():
+    """Sets are called by their measured worth: spaced ones most, a packed paint least;
+    finishers and rebounders make the post sets likelier, not the favourite."""
     from rogue_ball.sim.alignments import ALIGNMENTS
+    from rogue_ball.sim.autopilot import _slot_order, alignment_weights
 
-    shooters = _alignments_called(_with_profiles(five_out_vs_man(), Team.HOME, three=0.8,
-                                                 finishing=0.3, rebounding=0.3))
-    bigs = _alignments_called(_with_profiles(five_out_vs_man(), Team.HOME, three=0.3,
-                                             finishing=0.8, rebounding=0.8))
-    assert shooters.most_common(1)[0][0] == "five out"
-    assert bigs.most_common(1)[0][0] == "double stack"
+    shooters = _with_profiles(five_out_vs_man(), Team.HOME, three=0.8, finishing=0.3,
+                              rebounding=0.3)
+    bigs = _with_profiles(five_out_vs_man(), Team.HOME, three=0.3, finishing=0.8,
+                          rebounding=0.8)
+    assert _alignments_called(shooters).most_common(1)[0][0] == "five out"
     average = _alignments_called(five_out_vs_man())
-    assert len(average) == len(ALIGNMENTS)  # nothing to lean on: every look gets used
+    assert average["five out"] > average["double stack"]
+
+    def post_lean(state):
+        weights = alignment_weights(_slot_order(state, Team.HOME))
+        return weights["double stack"] / weights["five out"]
+    assert post_lean(shooters) < post_lean(bigs) < 1
+    assert len(average) == len(ALIGNMENTS)  # every look still gets used
 
 
 def test_style_coach_decides_once_then_holds_while_nothing_fails():
@@ -200,9 +208,7 @@ def test_style_coach_decides_once_then_holds_while_nothing_fails():
             before = rng.getstate()
             calls = coach.call(state, rng)
             decided.append(rng.getstate() != before)
-            if len(decided) == 1:
-                assert SetAlignment(Team.HOME, "double stack") in calls
-            else:
+            if len(decided) > 1:
                 assert calls == []
             assert coach.call(state, rng) == []  # same possession
             state = change_possession(state, Team.AWAY, "away-1")
@@ -241,11 +247,13 @@ def _style_failing(**ratings):
 
 
 def test_a_failing_stretch_changes_the_alignment_then_the_pace():
-    from rogue_ball.sim.autopilot import ALIGNMENT
+    from rogue_ball.sim.autopilot import ALIGNMENT, _slot_order, alignment_weights
 
     state, coach = _style_failing(three=0.3, finishing=0.9, rebounding=0.9)
     (call,) = coach.call(state, random.Random(0))
-    assert call == SetAlignment(Team.HOME, "double stack")  # the roster's best fit
+    weights = alignment_weights(_slot_order(state, Team.HOME))
+    best = max((n for n in weights if n.removesuffix(" left") != "five out"), key=weights.get)
+    assert call == SetAlignment(Team.HOME, best)  # the set worth most to the roster
     assert coach.call(state, random.Random(0)) == []  # same possession
     state = change_possession(change_possession(state, Team.AWAY, "away-1"),
                               Team.HOME, "home-1")
