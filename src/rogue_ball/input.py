@@ -27,6 +27,8 @@ from rogue_ball.sim.commands import (
     Cut,
     Drive,
     Pass,
+    PostMove,
+    PostUp,
     PullBack,
     SetAlignment,
     SetBreakDefense,
@@ -80,6 +82,18 @@ class AttackRim:
 @dataclass(frozen=True)
 class PullOut:
     """Input action: the ball-handler pulls back, away from the rim."""
+
+
+@dataclass(frozen=True)
+class PostUpHere:
+    """Input action: the ball-handler posts up where he stands (back to the basket)."""
+
+
+@dataclass(frozen=True)
+class MakePostMove:
+    """Input action: the posting ball-handler's move: "drop step" or "face up"."""
+
+    move: str
 
 
 @dataclass(frozen=True)
@@ -224,7 +238,8 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
+SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | SendCut
+             | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CallInbounder | CallHelp | CallDouble | CallDeny | CallHandlers)
 AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
@@ -269,6 +284,9 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "a": PullOut(),  # home row, left hand: pull back, shoot, drive
     "s": TakeShot(),
     "d": AttackRim(),
+    "f": PostUpHere(),  # with the ball near the rim; posting, `d` backs down and `s` is a hook
+    "g": MakePostMove("drop step"),
+    "v": MakePostMove("face up"),
     "/": OpenCalls(),
     "P": OpenPlays(),
     "space": TogglePause(),
@@ -334,5 +352,9 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return Drive(holder.id)
     if isinstance(action, PullOut):
         return PullBack(holder.id)
+    if isinstance(action, PostUpHere):
+        return PostUp(holder.id)
+    if isinstance(action, MakePostMove):
+        return PostMove(holder.id, action.move)
     target = f"{user_team}-{action.slot}"
     return None if target == holder.id else Pass(holder.id, target)

@@ -204,3 +204,19 @@ def seals(deny):
 def test_a_post_man_seals_the_man_behind_him_but_not_one_fronting_him():
     assert seals(deny=False) > 0
     assert seals(deny=True) < seals(deny=False)
+
+
+def test_the_user_posts_up_and_makes_post_moves_from_the_keyboard():
+    from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
+    from rogue_ball.options import on_ball_options
+
+    state = post_up_state()
+    assert action_to_command(state, DEFAULT_KEYMAP["f"], Team.HOME) == PostUp("home-5")
+    labels = [o.label for o in on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    assert "post up" in labels
+    state, _ = run(state, 2, commands={0: [PostUp("home-5")]})
+    assert action_to_command(state, DEFAULT_KEYMAP["g"], Team.HOME) == PostMove("home-5", "drop step")
+    assert action_to_command(state, DEFAULT_KEYMAP["v"], Team.HOME) == PostMove("home-5", "face up")
+    labels = [o.label for o in on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    assert any(label.startswith("drop step") for label in labels)
+    assert any(label.startswith("back down") for label in labels)
