@@ -2636,3 +2636,33 @@ Open: the defender's on_ball_d does not enter the post shot itself; off-ball pos
 possession (no re-post); post entry always posts slot 5; late clock makes posting attractive for
 anyone; weight not in the ratings view; POST_SHIELD / BASE_* uncalibrated; the 13 ft short-zone
 dip; the small pts / trip drop vs main (posting replaces drives that beat their man).
+
+### Post frequency (`fix/post-frequency`, 2026-12-18)
+
+Merged with main (merge/post-ups), the computer posted 87 times per 100 trips; BeatenOnBall fell
+107.9 -> 96.7, pts / trip 1.2536. Who: off-ball `post_read` 75 / 100 (post_value beat REST_PAR
+for most matchups, the best of four mates), the holder 9 / 100; not the late clock (2-9 % of
+calls), not a broad PostedUp. And `post_value` ran ahead of what a post touch realized: catch
+values 1.2 / 1.3 realized 1.25 / 1.20 pts a trip.
+
+Fix:
+- POST_SHADE 0.15 off every post-up's value (holder and off ball); off the ball it must also beat
+  rest by POST_CLOG 0.3 (his man's help in the lane, no spacing, an entry that may not come).
+- Off the ball a post-up lasts his run to the block plus POST_HOLD (3 s); without the entry he
+  gives up the block (free to space, cut, screen or post again). The user's `b m` post-ups too.
+- The post shot's room (`shooting.post_room`): 1 + POST_SHIELD x edge(post, defender on_ball_d,
+  POST_ROOM_K 2.0) x (height ratio)^2 per defender, for the contest and the blocks.
+- The computer posts no one on the tick its holder shoots (a PostUp on a dead ball was rejected).
+
+Computer games, 512, main -> branch: pts / trip 1.2606 -> 1.2628 (se 0.0071), xP 1.2646 -> 1.2748;
+per 100 trips PostedUp 11.9 (off ball 7.5 calls), Sealed 2.2, DropStepped 0.9, FacedUp 0.5,
+BeatenOnBall 107.9 -> 103.5, PickedUp 18.1 -> 16.6, PassStolen 4.29 -> 4.09. Trips with a post-up
+10.5 %, by the offense's best post rating (terciles): 0.34-0.64 2.6 %, 0.64-0.71 5.6 %, 0.72-1.00
+23 %. Post touches by catch value 0.93 / 1.23 / 1.42 / 1.76 realized 1.23 / 1.22 / 1.36 / 1.44.
+Pars not refit (xP +0.010).
+
+Sweep (120 per cell): post 0.8 finishes 47-61 % of post-ups; pts per finish 1.14-1.31 against a
+good post defender, 1.39-1.47 against a poor one (was flat). All: 1.331 pts / post-up trip.
+
+Open: the post_value overestimate is shaded flat, not mapped (slope); a high-post roster posts on
+23 % of trips (a third of rosters drive the total); POST_HOLD, POST_SHADE, POST_CLOG placeholders.
