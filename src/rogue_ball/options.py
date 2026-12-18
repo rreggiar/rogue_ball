@@ -1,7 +1,7 @@
 """The user's choices right now, as key + label lines for the HUD. Pure; no pygame.
 
-The live keys (shoot, drive, pull back, passes, cuts) come first, then the plays and calls
-menu keys with the standing calls on now (`command_menu` lists each level once open).
+The live keys (shoot, drive, pull back, passes, cuts, the read off an off-ball screen) come
+first, then the plays and calls menu keys with the standing calls on now (`command_menu` lists each level once open).
 
 Labels take their key from the keymap, so rebinding a key changes what the panel shows.
 An action with no key bound is left out. A pass a defender would jump is marked
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from rogue_ball.input import (
     Action,
     AttackRim,
+    ComeOffScreen,
     OpenCalls,
     OpenPlays,
     PassTo,
@@ -24,10 +25,12 @@ from rogue_ball.input import (
     ToggleBoxScore,
     ToggleCallouts,
     TogglePause,
+    off_screen_cutter,
 )
 from rogue_ball.sim.breaks import numbers, outlet_man, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
+    ComeOff,
     Command,
     Cut,
     Drive,
@@ -49,6 +52,7 @@ from rogue_ball.sim.commands import (
 )
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.offscreens import READS
 from rogue_ball.sim.onball import duel_odds, in_post
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import BallHeld, BallOut, GameState, Team
@@ -127,6 +131,13 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     if cuts:
         options.append(Option("/".join(k for k, _ in cuts),
                               "back-cut " + "/".join(slot for _, slot in cuts) + " (twice: through)"))
+    cutter = off_screen_cutter(state, user_team)
+    reads = [(key_for(keymap, ComeOffScreen(r)), r) for r in READS]
+    reads = [(k, r) for k, r in reads if k is not None]
+    if cutter is not None and reads:
+        options.append(Option("/".join(k for k, _ in reads),
+                              f"{cutter.split('-')[1]} off the screen: "
+                              + "/".join(r for _, r in reads)))
     return shown + options
 
 
@@ -190,6 +201,8 @@ def command_label(cmd: Command) -> str:
             return "pull back"
         case Cut():
             return f"cut {cmd.player.split('-')[1]}"
+        case ComeOff():
+            return f"{cmd.player.split('-')[1]} off the screen: {cmd.read}"
         case SetDefense():
             return f"defense: {cmd.scheme}"
         case SetPressure():

@@ -3,6 +3,8 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.input import DEFAULT_KEYMAP, action_to_command, off_screen_cutter
+from rogue_ball.options import command_label, on_ball_options
 from rogue_ball.sim import chase
 from rogue_ball.sim.autopilot import off_screen_reads
 from rogue_ball.sim.commands import CallPlay, ComeOff
@@ -99,3 +101,19 @@ def test_gambling_under_is_indiscipline_and_top_locking_is_awareness():
     assert wild.count("under") > 1.5 * base.count("under")
     assert sharp.count("lock") > 1.5 * base.count("lock")
     assert base.count("trail") > base.count("under") + base.count("lock")
+
+
+def test_the_user_reads_his_screen_with_a_key():
+    state, rng = five_out_vs_man(), random.Random(0)
+    curl = DEFAULT_KEYMAP["c"]
+    assert action_to_command(state, curl, Team.HOME) is None  # no screen set for anyone
+    commands = [CallPlay(Team.HOME, BOOK["pin down"])]
+    while off_screen_cutter(state, Team.HOME) is None:
+        state, commands = step(state, commands, rng).state, []
+    assert action_to_command(state, curl, Team.HOME) == ComeOff("home-2", "curl")
+    assert "2 off the screen: curl/straight/fade" in [
+        o.label for o in on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    fade = action_to_command(state, DEFAULT_KEYMAP["f"], Team.HOME)
+    assert command_label(fade) == "2 off the screen: fade"
+    result = step(state, [fade], rng)
+    assert any(e.kind == "CameOff" and e.read == "fade" for e in result.events)
