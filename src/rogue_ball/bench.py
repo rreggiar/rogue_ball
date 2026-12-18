@@ -16,8 +16,8 @@ Acts:
   DRIVE_LIMIT. Measures the outcome, where it ended, and the ground he gained toward the
   rim per second while contained.
 - screen navigation (`screen_rep`): the drill set ("mid screen left", drop), the high pick
-  and roll called; the 1's defender fights over. The handler stops past the screen (the
-  play's run) or drives off it. Measures how long the screen held the guard, the
+  and roll called; the 1's defender fights over. The handler drives off the screen as it
+  is set (the user's key) and stops once past it, or keeps driving at the rim. Measures how long the screen held the guard, the
   handler-guard separation at SEPARATION_AT seconds after the screen is used, and how long
   the guard takes to get back in front (`defense.guard_back`).
 - closeout (`closeout_rep`): five out, the 2's defender starts CLOSEOUT_OFF feet off him
@@ -36,7 +36,7 @@ from dataclasses import dataclass, fields, replace
 
 from rogue_ball.court import Point
 from rogue_ball.drills import BIG_LEVELS, DEFENSES, Drill, drill_state
-from rogue_ball.sim.commands import CallPlay, Drive, Pass, Shoot
+from rogue_ball.sim.commands import CallPlay, Drive, Pass, Shoot, Steer
 from rogue_ball.sim.defense import guard_back
 from rogue_ball.sim.events import (
     BallStripped,
@@ -47,6 +47,7 @@ from rogue_ball.sim.events import (
     PlayBroken,
     PlayStepped,
     Screened,
+    ScreenSet,
     ShotTaken,
 )
 from rogue_ball.sim.plays import load_playbook
@@ -216,9 +217,32 @@ class ScreenRep:
     # nan if not within RECOVER_LIMIT
 
 
+class ScreenUser:
+    """Stands in for the user's ball handler on a ball screen (a play never moves him):
+    the drive key once a screen is set for him, then a steer to a stop once the play steps
+    on (he has used it). Call it with each tick's state and events; it gives the commands
+    for the next tick."""
+
+    def __init__(self):
+        self.coming: str | None = None
+
+    def __call__(self, state: GameState, events) -> list:
+        ball = state.ball
+        if not isinstance(ball, BallHeld):
+            return []
+        if self.coming == ball.holder and any(isinstance(e, PlayStepped) for e in events):
+            self.coming = None
+            return [Steer(ball.holder, 0.0, 0.0)]
+        if any(isinstance(e, ScreenSet) and e.screened_for == ball.holder for e in events):
+            self.coming = ball.holder
+            return [Drive(ball.holder)]
+        return []
+
+
 def screen_rep(dose: Dose, seed: int, drive: bool = False) -> ScreenRep:
-    """One high pick and roll; see the module docstring. `drive`: the handler drives the
-    rim the moment he has used the screen, instead of stopping past it (the play's run)."""
+    """One high pick and roll; see the module docstring. The handler drives off the screen
+    once it is set; `drive`: he keeps going at the rim once he has used it, instead of
+    stopping past it (a Steer to a stop)."""
     rng = random.Random(seed)
     state = screen_scene(dose, rng)
     handler, guard, screener = (SCREEN_ROLES[r] for r in ("handler", "guard", "screener"))
@@ -232,9 +256,11 @@ def screen_rep(dose: Dose, seed: int, drive: bool = False) -> ScreenRep:
         for e in result.events:
             if isinstance(e, Screened) and e.defender == guard and e.screener == screener:
                 hold = e.hold_ticks
-            if isinstance(e, PlayStepped) and e.play == PICK_AND_ROLL and e.step == 3:
+            if isinstance(e, ScreenSet) and e.screener == screener and used_at is None:
+                commands = [Drive(handler)]  # off the screen
+            if isinstance(e, PlayStepped) and e.play == PICK_AND_ROLL and e.step == 2:
                 used_at = state.tick  # the roll fires on screen_used
-                commands = [Drive(handler)] if drive else []
+                commands = [] if drive else [Steer(handler, 0.0, 0.0)]
             if isinstance(e, PlayBroken):
                 return ScreenRep(False, hold > 0, hold, (), math.nan)
         if used_at is None:

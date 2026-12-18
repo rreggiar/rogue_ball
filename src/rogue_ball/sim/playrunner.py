@@ -6,9 +6,13 @@ order, his chosen hand-off receivers its receiver roles. Every other role goes t
 left. So a pick and roll always screens for the man with the ball. The cast holds until
 the play ends.
 
-A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
+A play never moves the ball handler. A ball screen is sent to him, and set wherever he is
+(sim/screens.py); he comes off it when he (the user, or the computer's autopilot) drives,
+or rejects it (user, 2026-12-18: pick and pop scripted the handler's run and its screen did
+not meet him). A step fires when its trigger holds: `start` at once, `screen_set` when that role's screen
 is set, `screen_used` once the player he screens for has come level with him (no farther
-from the rim) or has picked up his dribble short of it (the screen is spent: the play
+from the rim) or has picked up his dribble short of it, or, for a ball screen, has driven
+by it, set or not (rejected) (the screen is spent: the play
 moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before,
 `arrived` once that role has reached where he was sent (ARRIVED), `handed_off` once that
 role has handed the ball off and the receiver has turned the corner. A `handoff` action sends
@@ -54,21 +58,21 @@ from rogue_ball.sim.offscreens import come_off
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.possession import slot_spot, to_spots
 from rogue_ball.sim.post import apply_post_up
-from rogue_ball.sim.screens import end_screen
+from rogue_ball.sim.screens import ball_screen, end_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, RunningPlay
 
 log = logging.getLogger(__name__)
 
-PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
-BERTH = 3.0  # feet wide of his screener's hip a handler with no feel for it comes off (`berth`)
 SHORT_ROLL = 14.0  # feet from the rim a short roll stops: the free-throw line, in the middle
 RUB_OFF = 3.5  # feet: a cutter this near an off-ball screener has come off him
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
 # a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
+# A ball screen's `screen_used` waits from the call: getting there (screen_set's 6 s) and the
+# handler's choosing to come off it (3 s).
 # An isolation's attack: placeholder seconds of size-up before the floor is spaced again.
-PATIENCE = {"screen_set": 6.0, "screen_used": 3.0, "arrived": 6.0, "handed_off": 6.0,
+PATIENCE = {"screen_set": 6.0, "screen_used": 9.0, "arrived": 6.0, "handed_off": 6.0,
             "attack": 8.0}
 ARRIVED = 1.5  # feet from where he was sent: an `arrived` trigger holds
 
@@ -186,20 +190,26 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
 
 def _screen_used(state: GameState, screener: Player) -> bool:
     """The player he screens for has come level with him (no farther from the rim), or
-    holds the ball with his dribble picked up and so can't come any farther. An off-ball
-    screen at a spot (a pin-down runs away from the rim) is used once he has come within
-    RUB_OFF of the screener."""
+    holds the ball with his dribble picked up and so can't come any farther. A ball screen
+    is also spent once the handler drives at the rim without it: before it is set (a
+    reject), or past it. An off-ball screen at a spot (a pin-down runs away from the rim)
+    is used once he has come within RUB_OFF of the screener."""
+    if screener.screen_for is None:
+        return False
+    rim = state.basket
+    runner = state.player(screener.screen_for)
+    level = runner.position.distance_to(rim) <= screener.position.distance_to(rim)
+    ball = state.ball
+    if ball_screen(state, screener) and (level or not screener.screen_set) and \
+            runner.target.distance_to(rim) <= DRIVE_STOP + 0.5:
+        return True
     if not screener.screen_set:
         return False
     if screener.screen_at is not None:  # off the ball: he has rubbed off the screener
-        return state.player(screener.screen_for).position.distance_to(screener.position) \
-            <= RUB_OFF
-    ball = state.ball
+        return runner.position.distance_to(screener.position) <= RUB_OFF
     if isinstance(ball, BallHeld) and ball.picked_up and ball.holder == screener.screen_for:
         return True
-    rim = state.basket
-    return state.player(screener.screen_for).position.distance_to(rim) \
-        <= screener.position.distance_to(rim)
+    return level
 
 
 def _has_ball(state: GameState, pid: str) -> bool:
@@ -236,22 +246,16 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
                     screen_set=False, screen_at=at, route=())
     if action.do == "handoff":
         return start_handoff(state, pid, _role_id(state, action.screen_for))
-    if action.do == "use_screen":
+    if action.do == "use_screen":  # off the ball only: a play never moves the handler
         screeners = [p for p in state.team(state.offense) if p.screen_for == pid and p.screen_set
+                     and p.screen_at is not None
                      and (action.off is None or p.id == _role_id(state, action.off))]
         if not screeners:
-            log.debug("%s has no set screen to use", pid)
+            log.debug("%s has no set off-ball screen to use", pid)
             return state
-        if screeners[0].screen_at is not None:  # off the ball: off his hip, out straight,
-            if me.came_off == screeners[0].id:  # unless he has made his own read of it
-                return state
-            return come_off(state, pid, screeners[0], "straight")
-        at = screeners[0].position
-        d = me.position.distance_to(at) or 1.0
-        hip = off_the_hip(state, me, screeners[0])
-        past = Point(hip.x + (at.x - me.position.x) / d * PAST_SCREEN,  # on, the line he ran
-                     hip.y + (at.y - me.position.y) / d * PAST_SCREEN)
-        return _set(state, pid, target=hip, route=(past,))
+        if me.came_off == screeners[0].id:  # he has made his own read of it
+            return state
+        return come_off(state, pid, screeners[0], "straight")
     if action.do == "post":  # ends his screen; posts where he stands if he has the ball
         posted, event = apply_post_up(state, PostUp(pid))
         log.debug("%s post: %s", pid, event)
@@ -273,30 +277,6 @@ def _spot(state: GameState, action: PlayAction) -> Point:
         return slot_spot(state, state.offense, action.to_slot)
     distance, angle = action.to
     return spot_from_rim(state.basket, distance, -angle if state.play.hand < 0 else angle)
-
-
-def berth(handler: Player) -> float:
-    """Feet wide of his screener's hip the handler comes off: shoulder to shoulder for a
-    handler with the handle to turn the corner tight and the feel to set his man up for it,
-    BERTH wide for one with neither, a lane his man goes over the top through untouched."""
-    use = (handler.profile.handle + handler.profile.awareness) / 2
-    return BERTH * min(1.0, max(0.0, 1.0 - use))
-
-
-def off_the_hip(state: GameState, handler: Player, screener: Player) -> Point:
-    """Where the handler passes his screener: `berth` feet to the side of him, square to
-    his run, on the side away from his own defender (the side the screen walls him off)."""
-    at, me = screener.position, handler.position
-    run = me.distance_to(at)
-    guard = next((d for d in state.team(handler.team.opponent)
-                  if d.assignment == handler.id), None)
-    if guard is None or run == 0.0:
-        return at
-    nx, ny = -(at.y - me.y) / run, (at.x - me.x) / run  # square to his run
-    if nx * (at.x - guard.position.x) + ny * (at.y - guard.position.y) < 0.0:
-        nx, ny = -nx, -ny
-    wide = berth(handler)
-    return Point(at.x + nx * wide, at.y + ny * wide)
 
 
 def _abandoned(state: GameState, running: RunningPlay, trigger: Trigger) -> bool:

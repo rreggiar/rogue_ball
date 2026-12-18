@@ -1,6 +1,7 @@
 """Plays as data: TOML files in rogue_ball/plays, loaded into frozen dataclasses.
 
-A play only moves players. Passing, shooting and driving stay the caller's decisions.
+A play only moves players, and never the ball handler. Passing, shooting, driving (and so
+coming off a ball screen: sim/driving.py) stay the caller's decisions.
 
     name = "high pick and roll"
     category = "pnr"    # optional: pnr, off ball, iso or post (the P menu groups plays by it)
@@ -28,8 +29,9 @@ Actions:
     screen      role screens for `for`, on `side` (left / right as `for` faces the rim,
                 or behind: the rim side of `for`'s defender); or, given `to`, at that
                 spot on the floor (an off-ball screen: a pin-down, a stagger, floppy)
-    use_screen  role runs off his screener's hip toward the rim; `off = <role>` names
-                which screener (a stagger's second), else the first one set
+    use_screen  off the ball only: role runs off his screener's hip; `off = <role>` names
+                which screener (a stagger's second), else the first one set. A ball
+                handler is never moved by a play: he comes off a ball screen himself.
     roll        role leaves his screen and rolls to the rim
     short_roll  role leaves his screen and rolls into the middle, SHORT_ROLL feet from the
                 rim (sim/playrunner.py): the catch in the pocket behind a hedge or a trap

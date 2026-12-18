@@ -1,15 +1,12 @@
-# Pick and pop: the 4 screens for the ball handler (role 1), the handler comes off it, and
-# the 4 pops back to the spot the handler left: slot 1's spot in the current alignment.
+# Pick and pop: the 4 screens for the ball handler (role 1) wherever he is; once the handler
+# comes off it (a drive, when he chooses) or rejects it, the 4 pops to slot 1's spot in the
+# current alignment.
 name = "pick and pop"
 category = "pnr"
 
 [[steps]]
 trigger = "start"
 actions = [{ do = "screen", role = 4, for = 1, side = "right" }]
-
-[[steps]]
-trigger = { screen_set = 4 }
-actions = [{ do = "use_screen", role = 1 }]
 
 [[steps]]
 trigger = { screen_used = 4 }

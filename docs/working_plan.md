@@ -3115,3 +3115,79 @@ choice for the off-ball plays; target changes off a play step):
   the screen is set (`set_screens`); intended.
 - Wing hand-off: with nobody making the hand-off (the scan never presses it; it is the
   caller's), role 2 is sent to a slot spot at ~3 s in every alignment. Cause not traced.
+
+## Ball screens meet the handler (`fix/screen-to-handler`, 2026-12-18)
+
+User: "picknpop has a whole scripted movement from ballhandler and the screen doesn't meet the
+ballhandler". It applied to every ball-screen play (high PnR, spain, drag, pick and pop, horns,
+slip, short roll, ghost). This fix follows the hand-off model: the play never moves the ball
+handler, and the screener comes to him.
+
+Change:
+- `use_screen` is gone (ACTIONS, playrunner `_apply`, PAST_SCREEN, and the step in plays 01-05,
+  07-09). The handler comes off the screen by his own choice:
+  - the user drives (k/d), steers (`--steer`), pulls back, or rejects it;
+  - the computer: `holder_options` prices a drive off a set screen at
+    max(drive, rest + SCREEN_EDGE). A newly set screen is a Reader moment.
+- `screens.screen_spot`, for a ball screen: on the handler's man's top side, measured from the
+  handler (no farther than SCREEN_REACH 4 ft toward his man), then SCREEN_OFFSET to the side.
+  A set ball screen that is more than RESET 3 ft off that spot is lifted and re-set, unless the
+  handler is running at it.
+- `driving.launch_drive`: a Drive with a set ball screen he has not yet come level with runs off
+  the screener's hip first (`off_the_hip`, tight or wide by `berth`), then on to the rim.
+  `berth` and `off_the_hip` moved to screens.py. `squeeze` gives a steered run the same berth.
+- `screen_used` fires on: coming level with the screener; picking up the dribble at the
+  screen; or, for a ball screen, a drive at the rim either before the set (a reject) or past it.
+  PATIENCE["screen_used"] is 3 → 9 s (the wait now runs from the call: 6 s to set plus 3 s to
+  use).
+- Pick and pop: start → screen_used → the 4 pops to slot 1, after a use or a reject.
+- `bench.ScreenUser` stands in for the user's handler in the tests and drills (drive on the
+  set, stop once used).
+
+Spec changes in tests:
+- Step lists lose the scripted-run step.
+- `still_cast` no longer holds the handler.
+- A reject is a drive before the set, and it is spent on that tick.
+- The stalled-play test uses PATIENCE["screen_used"].
+- test_plays step indices changed.
+- Spain's switch edge is now averaged over 8 seeds: 1.7 ft vs a switch, 4.6 vs a drop. Seed 0
+  alone was 3.9 vs 4.7: the back screen now often lands against a switch too.
+- test_cli counts caught screens over two games. Over 12 seeds, one game catches none, on main
+  and on this branch alike.
+
+Measurements (scratchpad/screen2h):
+- Trace: the user's handler steered (stand / left / right / back / at the rim / left then
+  right), DROP and HEDGE, pick and pop and high PnR. Screens set 3.8-5.7 ft from him, or 1.2 ft
+  when he steered into it. The play moved him on 0 ticks. Steering at the rim before the set
+  spends the screen at once.
+- Time to set, handler left alone, 8 seeds: the same as main (2.4-2.8 s).
+- App path, headless: the menu keys `p 4 4` give RunPlay("pick and pop", (4,)), which becomes a
+  CallPlay. The screen sets 4.7 ft from the handler.
+  - `k` drives: the screen catches his man, and the play steps (4 pops) 0.8 s later.
+  - Holding `k` with `--steer` gives the same result.
+- Alignments: the screener's target stays on the screen spot while the screen runs, in every
+  alignment. The roller and the popper follow the play. A roller released mid-Spain goes to an
+  open alignment spot (by design: a running play frees whoever it has no more part for).
+- Sweep: bench screen scene (drop), the computer on both sides, 96 reps per cell, xP per trip
+  at low / avg / high, main → branch:
+  - handle: 1.16/1.16/1.22 → 1.21/1.20/1.25
+  - screening: 1.21/1.16/1.23 → 1.22/1.20/1.20
+  - guard on_ball_d: 1.28/1.16/1.20 → 1.26/1.20/1.23
+  - Each cell's standard error is about 0.04.
+  - Share of reps where the screen caught the guard, by handle: 0.53/0.51/0.43 → 0.58/0.54/0.25.
+    A high-handle computer handler now often drives before the set.
+- Computer games, 512, main 9fddc18 → branch:
+  - pts / trip 1.2533 → 1.2514 (se 0.0071); xP 1.2721 → 1.2709. Pars not refit.
+  - Per 100 trips: ScreenSet 14.2 → 11.6, Screened 6.99 → 5.59, PlayBroken 12.3 → 6.9,
+    BeatenOnBall 103.4 → 102.6, PickedUp 15.5 → 14.9.
+
+Open:
+- Without `--steer`, the user's only way to come off a screen is a drive, and it carries on to
+  the rim. There is no "come off and stop".
+- The computer prices using the screen at a flat rest + SCREEN_EDGE. It rejects more than
+  before (fewer screens set and caught), most of all with a high-handle handler.
+- A reject is only a drive or steer at the rim before the set. Going away from the screen is a
+  re-screen, not a reject.
+- The patience of 9 s from the call is a placeholder.
+- The off-ball cast and alignment fix (fix/off-ball-cast) should be reconciled at the merge.
+  This branch did not change refill.
