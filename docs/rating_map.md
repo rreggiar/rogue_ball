@@ -303,6 +303,42 @@ Off-the-catch shots (32 games), make chance priced at the decision vs at release
   arrives), and the top bins realize ~.2 below price. The shot diet is three-heavy (.64
   of shots against ~.40 in the NBA): pricing the rim protector into drives lowered rim
   share. Getting to the rim is the next lever (see the offensive matched pairs).
+### Defensive three seconds (feature/defensive-three-seconds, 2026-12-17)
+
+Completes three seconds in the key: NBA rule 12A V (sim/three_seconds.py). A defender in
+the lane guarding nobody (no offensive man within ARMS_LENGTH 4.0 ft: half an 82 in
+wingspan reaches a chest ~4.4 ft centre to centre; covers man pressure at 3 ft, not
+packing it in at 4.5) is counted while the offense holds or passes the ball in its
+frontcourt out of transition; suspended for a shot in the air, a loose or dead ball.
+Penalty: a technical, one free throw by the offense's best `mid` shooter (FREE_THROW 0.78,
+tilt k 0.4: x0.82 to x1.22; sim/free_throw.py), and the offense keeps the ball.
+
+| Computer v computer, 128 games x 12 min | Main | No step-out | Branch (1.5 s) |
+|---|---|---|---|
+| Defensive calls a team-game (FT made-att) | - | 8.32 (1779-2130) | .18 (41-47) |
+| Unguarded defender stays > 3 s a team-game | 3.92 | 1.95 | .06 |
+| Offensive calls a team-game | .26 | .22 | .23 |
+| Pts a trip (se ~.013) | 1.107 | 1.320 | 1.097 |
+| Defenders in the lane a tick (unguarded) | 2.41 (1.29) | 2.47 (1.34) | 2.37 (1.24) |
+
+- **Step-out** (`clear_the_paint`, defensive targets): at `clear_paint_after` =
+  CLEAR_PAINT_AFTER 1.5 / tilt(discipline, 0.5) (1.93 to 1.17 s) a defender goes just off
+  the side of the lane at his depth, or ATTACH 2.5 ft goal side of a man no farther from
+  the rim; he holds while a man is `arriving` (closest approach within ARMS_LENGTH in
+  ARRIVING 0.5 s). CLEAR_PAINT_AFTER 1.25 gives .08 calls.
+- **Drop coverage set the constant**: stepping out to the nearest exit (up to the ball or
+  the lane top) at 1.0 s took the drop big out before the roll and gave the roller an 8 ft
+  lead (playrunner drop, Spain and switch tests failed). Side-only, attach-no-higher and
+  `arriving` together pass them at 1.5 s, not at 1.25 or 1.0.
+- **Remaining calls** are ~4x NBA (.04 a 12 min; offense is still ~10x). Of 30 calls in 64
+  games, half had no step-out order in their last 1.5 s: men chasing or rotating through
+  the lane with a target outside it, never ordered out. Left open.
+- **Simplifications**: the ball is thrown in from beside the lane under the offense's rim
+  (no sideline throw-in in the sim); the shot clock restarts at 24 (NBA keeps max(left,
+  14)); the free throw is taken at once with no clock stoppage. The best shooter's FT%
+  measured ~.835 in sampled games (NBA .78 is the league mean, not the takers').
+- No existing test changed. Pars not refit: pts a trip within one se of main and no odds
+  changed.
 
 ## Re-evaluation: what to fix, in order
 

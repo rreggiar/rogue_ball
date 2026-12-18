@@ -2184,3 +2184,9 @@ layups, and only elite shooters matter). A shot off the catch is priced at the h
 releases with; a catch going at the rim gathers in stride; closeouts are priced goal-side.
 Open close shots taken 56% -> 89%; pts a trip 1.116 -> 1.122; pars unchanged. The shot diet
 is three-heavy (.64): next, the offensive matched pairs to find which ratings the sim pays.
+Defensive three seconds (feature/defensive-three-seconds, 2026-12-17; completes three seconds
+in the key). A defender in the lane not within arm's length (4 ft) of a man is called at 3 s:
+a technical, one free throw by the best shooter, offense keeps the ball. Defenders step out
+at `clear_paint_after` (discipline) to the side or goal side of a man no higher, holding for
+an arriving roll. Calls .18 a team-game (NBA ~.04), unguarded stays 3.92 -> .06, pts a trip
+1.107 -> 1.097 (se .013), offensive calls unchanged. Details in rating_map.md.
