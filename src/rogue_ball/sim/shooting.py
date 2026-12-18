@@ -37,7 +37,10 @@ rate). The step shortens as the shot becomes a jumper (the whole stride inside
 STEP_FROM, none from SHORT_WITHIN out) and as a defender closes on him (`release_spot`):
 an open man takes his stride, a man with a hand on him gets it up from where he is (a
 floater, a hook), so the step changes open finishes and leaves contested ones alone. Nor
-does he step into a man in his path: he stops STEP_BODY short of him. The odds,
+does he step into a man in his path: he stops STEP_BODY short of him. In the stride he
+turns to the rim, as far as his turn rate takes him in STEP_TIME (`at_release`): a layup
+off a run past the rim goes up square, as the computer's straight-line drives always did,
+and a man with his back to the basket still pays most of facing away. The odds,
 contest, traffic, blocks and dunk are all taken from the release; the event's distance is
 the release's, as the NBA's shot charts record it.
 
@@ -92,7 +95,7 @@ from rogue_ball.sim.events import (
     ShotMissed,
     ShotTaken,
 )
-from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, to_the_line
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, tilt
@@ -149,6 +152,7 @@ FINISH_AT = 2.0  # feet from the rim: a step takes him no closer (OPEN_TWO's fir
 STEP_FROM = 8.0  # feet: from here out to SHORT_WITHIN the step shortens to none (a jumper)
 STEP_PATH = 2.5  # feet either side of his line to the rim: a defender here is in his path
 STEP_BODY = 3.0  # feet: his step stops this far short of a defender in his path (his space)
+STEP_TIME = 0.25  # placeholder seconds: the last stride, in which a finisher turns to the rim
 MOVE_COST = 0.35  # placeholder: share of a jumper's odds an average shooter loses at top speed
 MOVING_K = 1.0  # moving rating: x0.61 of the cost for the best, x1.65 for the worst
 JUMPERS = ("mid", "three", "corner3")
@@ -284,12 +288,16 @@ def release_spot(state: GameState, shooter_id: str) -> Point:
 
 
 def at_release(state: GameState, shooter_id: str) -> GameState:
-    """The state with the shooter at his release spot."""
+    """The state with the shooter at his release spot, a finisher (inside SHORT_WITHIN)
+    turned toward the rim for STEP_TIME at his turn rate."""
     shooter = state.player(shooter_id)
     spot = release_spot(state, shooter_id)
-    if spot == shooter.position:
+    heading = shooter.heading
+    if spot.distance_to(state.basket) < SHORT_WITHIN and not court.is_three_point(spot, state.basket):
+        heading = turn_toward(heading, spot.angle_to(state.basket), shooter.turn_rate * STEP_TIME)
+    if spot == shooter.position and heading == shooter.heading:
         return state
-    stepped = replace(shooter, position=spot)
+    stepped = replace(shooter, position=spot, heading=heading)
     return replace(state, players=tuple(stepped if p.id == shooter_id else p
                                         for p in state.players))
 

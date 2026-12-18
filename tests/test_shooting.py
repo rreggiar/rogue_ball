@@ -65,6 +65,20 @@ def test_facing_away_lowers_odds():
     assert shot_odds(turned, "home-1").probability < shot_odds(square, "home-1").probability
 
 
+
+def test_a_layup_off_a_run_past_the_rim_goes_up_square():
+    """The last stride turns him to the rim (STEP_TIME at his turn rate): 60 degrees off at 3
+    ft is a layup from the side, priced as a square one; his back to the rim still costs."""
+    s = five_out_vs_man()
+    rim = s.basket
+    at = Point(rim.x + 2.0, rim.y + 2.0)
+    to_rim = at.angle_to(rim)
+    square = shot_odds(move(s, "home-1", at, heading=to_rim), "home-1").probability
+    side = shot_odds(move(s, "home-1", at, heading=to_rim + math.radians(60)), "home-1")
+    back = shot_odds(move(s, "home-1", at, heading=to_rim + math.pi), "home-1")
+    assert side.probability == pytest.approx(square)
+    assert back.probability < 0.9 * square
+
 def run_shot(seed, shooter="home-1", state=None):
     state, rng = state or five_out_vs_man(), random.Random(seed)
     events = []
