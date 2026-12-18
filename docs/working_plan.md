@@ -2266,3 +2266,22 @@ clock and the game clock. Computer vs computer with the four quarters on (256 ga
 pairs harness otherwise plays a clockless 12 minutes): shotless trips at a period's end
 .90 -> .76 a period, points a game 49.9 -> 51.5. The rest are mostly unavoidable: of 128
 games' cut-off trips, 300 had under 3 s, most in the backcourt, out of bounds or in a pass.
+
+Broken plays (fix/broken-plays, 2026-12-17; user: plays break and end in late contested
+corner threes; then: plays ran on without the ball handler, and players should route back to
+the set by awareness). Computer v computer, 128 games: only 17% of called plays got their
+ball screen before the handler acted (passed 1658, drove 647, screen first 675 of ~4000).
+Holding was priced at `rest_value`, exactly what a pass to the other handler was worth, so
+the softmax split evenly and the handler left the play; the screener then chased into the
+lane and three seconds cleared him (85% of step-2 breaks). Now:
+- holding while a teammate screens for him is worth SCREEN_EDGE more, and the man a screen
+  is for may hold even if he is not a handler. Sweep, 512 games each, SCREEN_EDGE 0 / .03 /
+  .06 / .10 / .15 / .25: xP a trip 1.210 / 1.208 / 1.214 / 1.212 / 1.209 / 1.205 (flat), so
+  0.10. Screen first 675 -> 1671, drives before it 647 -> 173.
+- a play whose step waits on a ball screen for its handler breaks once a teammate catches
+  the ball from him (spec change: the cast used to hold and he came off the screen without
+  the ball).
+- idle players look up for a spot on their own clock, REFILL_EVERY / tilt(awareness, 0.5).
+- a shot's logged expected points are its look before the posterize roll, not after it.
+Main -> branch, 512 games: pts a trip 1.190 -> 1.211, xP 1.210 -> 1.216, trips a game
+62.3 -> 60.4. OWN_PAR (1.20) still holds; no refit.
