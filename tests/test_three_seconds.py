@@ -1,4 +1,5 @@
-"""Offensive three seconds (sim/three_seconds.py)."""
+"""Offensive and defensive three seconds (sim/three_seconds.py), and the technical free
+throw (sim/free_throw.py)."""
 
 import random
 from dataclasses import replace
@@ -6,12 +7,21 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import run_offense
-from rogue_ball.sim.commands import Drive, Pass, Shoot
-from rogue_ball.sim.events import ThreeSeconds
+from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
+from rogue_ball.sim.events import DefensiveThreeSeconds, FreeThrow, ThreeSeconds
+from rogue_ball.sim.free_throw import FREE_THROW, best_shooter, free_throw_odds
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
-from rogue_ball.sim.state import BallHeld, BallShot, Team
+from rogue_ball.sim.state import BallDead, BallHeld, BallLoose, BallShot, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
-from rogue_ball.sim.three_seconds import THREE_SECONDS, clear_after, in_lane
+from rogue_ball.sim.three_seconds import (
+    ARMS_LENGTH,
+    THREE_SECONDS,
+    clear_after,
+    clear_paint_after,
+    in_lane,
+    lane_seconds,
+    run_defensive_three_seconds,
+)
 
 
 def _at(state, pid, at):
@@ -115,3 +125,114 @@ def test_the_computer_moves_it_on_when_his_count_runs_long():
     picks = [c for seed in range(20) for c in run_offense(state, random.Random(seed), Team.HOME)]
     assert picks and all(isinstance(c, Shoot | Pass) for c in picks)
     assert not any(isinstance(c, Drive) for c in picks)
+
+
+def _counts(state, ticks, rng):
+    """Run only the defense's count for `ticks` ticks, the players standing still."""
+    events = []
+    for _ in range(ticks):
+        state, called = run_defensive_three_seconds(replace(state, tick=state.tick + 1), rng, TICK_HZ)
+        events.extend(called)
+    return state, events
+
+
+def _free_in_the_lane(state):
+    """away-5 in the lane, out of arm's length of every man (all out on the perimeter)."""
+    return _at(state, "away-5", _in_the_lane(state))
+
+
+def test_a_defender_guarding_nobody_in_the_lane_is_called_at_three_seconds():
+    state, rng = _free_in_the_lane(five_out_vs_man()), random.Random(0)
+    limit = round(THREE_SECONDS * TICK_HZ)
+    state, events = _counts(state, limit, rng)
+    assert not events
+    state, events = _counts(state, 1, rng)
+    called, shot = events
+    assert isinstance(called, DefensiveThreeSeconds) and (called.team, called.player) == ("away", "away-5")
+    assert isinstance(shot, FreeThrow) and shot.shooter == best_shooter(state, Team.HOME).id
+    assert state.score.home == int(shot.made) == shot.home and state.score.away == 0
+
+
+def test_after_the_technical_the_offense_keeps_the_ball():
+    state, rng = _free_in_the_lane(five_out_vs_man()), random.Random(0)
+    possession = state.possession
+    state, _ = _counts(state, round(THREE_SECONDS * TICK_HZ) + 1, rng)
+    assert isinstance(state.ball, BallDead) and state.offense is Team.HOME
+    assert state.player(state.ball.inbounder).team is Team.HOME
+    assert state.possession == possession
+    assert all(p.in_lane_since is None for p in state.players)
+
+
+def test_a_defender_within_arms_length_of_a_man_is_guarding_him():
+    state, rng = five_out_vs_man(), random.Random(0)
+    lane = _in_the_lane(state)
+    state = _at(_at(state, "away-5", lane), "home-5", Point(lane.x, lane.y + ARMS_LENGTH - 0.5))
+    state, events = _counts(state, round(5 * TICK_HZ), rng)
+    assert not events and state.player("away-5").in_lane_since is None
+
+
+def test_the_count_starts_over_when_he_steps_out():
+    state, rng = _free_in_the_lane(five_out_vs_man()), random.Random(0)
+    state, _ = _counts(state, 10, rng)
+    assert state.player("away-5").in_lane_since is not None
+    state, _ = _counts(_at(state, "away-5", Point(state.basket.x + 6.0, state.basket.y + 12.0)), 1, rng)
+    assert state.player("away-5").in_lane_since is None
+
+
+def test_no_defensive_count_in_transition_with_a_shot_up_or_a_loose_ball():
+    rng = random.Random(0)
+    state = _free_in_the_lane(five_out_vs_man())
+    rim = state.basket
+    shot = BallShot("home-1", rim, rim, 0, 30, made=False, points=2)
+    loose = BallLoose(rim, rim, 0, 10)
+    for suspended in (replace(state, transition=True), replace(state, ball=shot),
+                      replace(state, ball=loose)):
+        after, events = _counts(suspended, round(5 * TICK_HZ), rng)
+        assert not events and after.player("away-5").in_lane_since is None
+
+
+def test_no_defensive_count_with_the_ball_in_the_backcourt():
+    state, rng = _free_in_the_lane(five_out_vs_man()), random.Random(0)
+    state = _at(state, "home-1", Point(94.0 - state.basket.x, state.basket.y))
+    state, events = _counts(state, round(5 * TICK_HZ), rng)
+    assert not events and state.player("away-5").in_lane_since is None
+
+
+def test_no_technical_while_the_holder_gathers_his_shot():
+    state, rng = _free_in_the_lane(five_out_vs_man()), random.Random(0)
+    state, _ = _counts(state, round(THREE_SECONDS * TICK_HZ) - 1, rng)
+    state = replace(state, ball=BallHeld("home-1", shot_at=state.tick + 10))
+    state, events = _counts(state, 5, rng)
+    assert not events
+
+
+def test_the_best_shooter_takes_it_and_a_better_one_makes_more():
+    state = five_out_vs_man()
+    state = replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, mid=0.8)) if p.id == "home-3" else p
+        for p in state.players))
+    shooter = best_shooter(state, Team.HOME)
+    assert shooter.id == "home-3"
+    assert free_throw_odds(shooter) > FREE_THROW == free_throw_odds(state.player("home-1"))
+
+
+def test_a_help_defender_clears_the_paint_before_his_three_seconds():
+    """A zone's back line sits in the lane against five out: its men keep stepping out (or
+    up to a man) and the count never runs out."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state = step(state, [SetDefense(Team.AWAY, Scheme.ZONE_2_3)], rng).state
+    longest, events = 0.0, []
+    for _ in range(round(10 * TICK_HZ)):
+        result = step(state, [], rng)
+        state = result.state
+        events.extend(result.events)
+        longest = max([longest, *(lane_seconds(state, p, TICK_HZ) for p in state.team(Team.AWAY))])
+    assert not [e for e in events if isinstance(e, DefensiveThreeSeconds)]
+    assert clear_paint_after(state.player("away-5")) <= longest < THREE_SECONDS
+
+
+def test_a_disciplined_defender_clears_the_paint_sooner():
+    p = five_out_vs_man().player("away-5")
+    careful = replace(p, profile=replace(p.profile, discipline=0.9))
+    careless = replace(p, profile=replace(p.profile, discipline=0.1))
+    assert clear_paint_after(careful) < clear_paint_after(p) < clear_paint_after(careless) < THREE_SECONDS

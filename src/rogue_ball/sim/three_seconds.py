@@ -12,18 +12,52 @@ seconds gets out of it (`clear_the_lane`): CLEAR_AFTER for an average player, so
 more disciplined he is (discipline, CLEAR_K: x1.28 to x0.82). With the ball, the same
 count is the holder's to act on: the computer's (sim/autopilot.py) moves it on then,
 shoot or pass, as off a dead dribble; the user's is up to the user.
+
+Defensive three seconds (NBA rule 12A, section V): no defender may stay in the lane more
+than THREE_SECONDS while the offense is set in its half court, unless he is guarding a
+man: within ARMS_LENGTH of one (`guarding`). His count is the same `in_lane_since`. It
+runs while he stands in the lane guarding nobody and the offense has the ball held or
+passed in its frontcourt, out of transition (`run_defensive_three_seconds`); it starts
+over when he steps out or picks up a man, and for everyone while a shot is in the air,
+the ball is loose or dead, or the offense is still bringing it up. A count running out
+while the holder gathers his shot waits for it (the shot going up ends it). Otherwise it
+is a technical foul: the offense's best shooter takes one free throw (sim/free_throw.py)
+and the offense keeps the ball, dead where it is, its man nearest it taking it out beside
+the lane under its rim (the sim throws in only from behind a baseline; the NBA from the
+nearest spot out of bounds). The shot clock starts afresh on the catch, as after every
+throw-in here (the NBA keeps what was left, at least 14).
+
+Defenders keep the count too. Help at the nail, the low man's foot in the paint, a tag on
+the roll and a drop big are legal because they are brief or attached to a man; a
+defender whose count reaches `clear_after` (as on offense) goes to the nearest legal spot
+(`clear_the_paint`): out of the lane, or ATTACH goal side of a man. His help is back
+in the lane as soon as his count has started over.
 """
 
 import logging
 import math
+import random
+from collections.abc import Callable
 from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.events import Event, ThreeSeconds
+from rogue_ball.sim.defense import goal_side
+from rogue_ball.sim.events import DefensiveThreeSeconds, Event, ThreeSeconds
+from rogue_ball.sim.free_throw import free_throw
+from rogue_ball.sim.handlers import receiver_for
+from rogue_ball.sim.inbound import inbound_spot
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.shot_clock import dead_ball_turnover
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, ball_position
+from rogue_ball.sim.state import (
+    BallDead,
+    BallHeld,
+    BallInFlight,
+    GameState,
+    Player,
+    Team,
+    ball_position,
+)
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +67,15 @@ CLEAR_AFTER = 1.0  # seconds in the lane after which an average man gets out: st
 # team per 12 min, 1.0 0.36, 0.5 0.29 (NBA 2019-22: 0.06-0.09 per 48)
 CLEAR_K = 0.5  # discipline: clear_after = CLEAR_AFTER / tilt(discipline, CLEAR_K)
 STEP_OUT = 1.5  # feet past the lane line he steps out to
+ARMS_LENGTH = 4.0  # feet, centre to centre: a defender this near a man is guarding him. Half
+# an average wingspan (82 in) is 3.4 ft from his chest to his fingertips, and those touch a
+# man's chest about 4.4 ft away (body radius 1 ft); a referee's arm's length is a little
+# shorter than a full reach. Covers a man defender at normal pressure (3 ft goal side,
+# sim/defense.py) but not packing it in (4.5 ft)
+CLEAR_PAINT_AFTER = 1.5  # seconds: as CLEAR_AFTER, for a defender (placeholder)
+ATTACH = 2.5  # feet goal side of a man a defender attaches to, well inside ARMS_LENGTH
+ARRIVING = 0.5  # seconds: a defender holds his ground for a man running into arm's length
+# within this long (a roll or a cut by him): he is about to be guarding him
 
 
 def in_lane(state: GameState, at: Point) -> bool:
@@ -62,24 +105,82 @@ def clear_after(p: Player) -> float:
     return CLEAR_AFTER / tilt(p.profile.discipline, CLEAR_K)
 
 
+def _count(state: GameState, team: Team, counting: Callable[[Player], bool]) -> GameState:
+    """Run one tick of `team`'s counts: a man's count starts or keeps running while
+    `counting(p)`, else stops. The other team's are left as they are."""
+    players = []
+    for p in state.players:
+        if p.team is team:
+            since = (state.tick if p.in_lane_since is None else p.in_lane_since) if counting(p) else None
+            p = p if since == p.in_lane_since else replace(p, in_lane_since=since)
+        players.append(p)
+    return replace(state, players=tuple(players))
+
+
+def _ran_out(state: GameState, p: Player, tick_hz: int) -> bool:
+    return p.in_lane_since is not None and state.tick - p.in_lane_since >= math.ceil(THREE_SECONDS * tick_hz)
+
+
+def _shooting(state: GameState) -> str | None:
+    """The holder, while he gathers his shot."""
+    ball = state.ball
+    return ball.holder if isinstance(ball, BallHeld) and ball.shot_at is not None else None
+
+
+def _uncounted(state: GameState) -> GameState:
+    return replace(state, players=tuple(replace(q, in_lane_since=None) for q in state.players))
+
+
+def clear_paint_after(p: Player) -> float:
+    """Seconds into a defender's count at which he acts on it."""
+    return CLEAR_PAINT_AFTER / tilt(p.profile.discipline, CLEAR_K)
+
+
 def run_three_seconds(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
     """Run every offensive man's count one tick, and call the violation."""
     control = _controlled(state)
-    players = []
-    for p in state.players:
-        counting = control and p.team is state.offense and in_lane(state, p.position)
-        since = (state.tick if p.in_lane_since is None else p.in_lane_since) if counting else None
-        players.append(p if since == p.in_lane_since else replace(p, in_lane_since=since))
-    state = replace(state, players=tuple(players))
-    limit = math.ceil(THREE_SECONDS * tick_hz)
-    shooting = state.ball.holder if isinstance(state.ball, BallHeld) and state.ball.shot_at is not None else None
+    state = _count(state, state.offense, lambda p: control and in_lane(state, p.position))
     for p in state.team(state.offense):
-        if p.in_lane_since is not None and state.tick - p.in_lane_since >= limit and p.id != shooting:
+        if _ran_out(state, p, tick_hz) and p.id != _shooting(state):
             log.debug("tick %d three seconds on %s", state.tick, p.id)
             called = ThreeSeconds(state.tick, str(state.offense), p.id)
             state, started = dead_ball_turnover(state, ball_position(state))
-            return replace(state, players=tuple(replace(q, in_lane_since=None) for q in state.players)), [called, started]
+            return _uncounted(state), [called, started]
     return state, []
+
+
+def guarding(state: GameState, defender: Player) -> bool:
+    """Within ARMS_LENGTH of an offensive man."""
+    return any(defender.position.distance_to(m.position) <= ARMS_LENGTH
+               for m in state.team(state.offense))
+
+
+def run_defensive_three_seconds(state: GameState, rng: random.Random,
+                                tick_hz: int) -> tuple[GameState, list[Event]]:
+    """Run every defender's count one tick, and call the technical foul."""
+    set_up = _controlled(state) and not state.transition
+    state = _count(state, state.offense.opponent, lambda p: set_up and in_lane(state, p.position)
+                   and not guarding(state, p))
+    if _shooting(state) is not None:
+        return state, []
+    for p in state.team(state.offense.opponent):
+        if _ran_out(state, p, tick_hz):
+            log.debug("tick %d defensive three seconds on %s", state.tick, p.id)
+            called = DefensiveThreeSeconds(state.tick, str(p.team), p.id)
+            state, shot = free_throw(state, rng)
+            return _uncounted(_offense_keeps(state, ball_position(state))), [called, shot]
+    return state, []
+
+
+def _offense_keeps(state: GameState, at: Point) -> GameState:
+    """The ball is dead at `at` and the offense keeps it: its man nearest it takes it out
+    beside the lane under its rim, as the other team does after a violation."""
+    rim, offense = state.basket, state.offense
+    inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
+    side = 1.0 if at.y >= rim.y else -1.0
+    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id,
+                    receiver_for(state, offense, inbounder.id), inbound_spot(rim, side))
+    return replace(state, ball=ball, play=None, shot_clock_ends=None)
 
 
 def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
@@ -89,8 +190,8 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     players = []
     for p in state.players:
-        if (p.in_lane_since is not None and p.id != holder and in_lane(state, p.target)
-                and lane_seconds(state, p, tick_hz) >= clear_after(p)):
+        if (p.team is state.offense and p.in_lane_since is not None and p.id != holder
+                and in_lane(state, p.target) and lane_seconds(state, p, tick_hz) >= clear_after(p)):
             out = _step_out(state, p.position)
             log.debug("tick %d %s clears the lane to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
             p = replace(p, target=out, route=(), rolling=False, screen_for=None, screen_set=False)
@@ -98,11 +199,54 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     return replace(state, players=tuple(players))
 
 
+def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
+    """Defenders whose count has reached `clear_paint_after` and whose spot is in the lane
+    go to the nearest legal spot instead, giving up no depth: just off the side of the lane
+    (not its top), or ATTACH goal side of a man no farther from the rim than he is (not up
+    to the ball: a drop big stays down for the roll). Not with a man `arriving` at him."""
+    rim = state.basket
+    players = []
+    for p in state.players:
+        if (p.team is not state.offense and p.in_lane_since is not None
+                and in_lane(state, p.target)
+                and lane_seconds(state, p, tick_hz) >= clear_paint_after(p)
+                and not arriving(state, p)):
+            deep = p.position.distance_to(rim)
+            legal = [_off_side(state, p.position),
+                     *(goal_side(m.position, rim, ATTACH) for m in state.team(state.offense)
+                       if m.position.distance_to(rim) <= deep)]
+            out = min(legal, key=p.position.distance_to)
+            log.debug("tick %d %s clears the paint to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
+            p = replace(p, target=out)
+        players.append(p)
+    return replace(state, players=tuple(players))
+
+
+def arriving(state: GameState, defender: Player) -> bool:
+    """An offensive man running by him comes within ARMS_LENGTH in the next ARRIVING
+    seconds (at his closest, at his present velocity)."""
+    at = defender.position
+    for m in state.team(state.offense):
+        v = m.velocity
+        speed2 = v.x * v.x + v.y * v.y
+        t = 0.0 if speed2 == 0.0 else ((at.x - m.position.x) * v.x + (at.y - m.position.y) * v.y) / speed2
+        t = min(max(t, 0.0), ARRIVING)
+        if Point(m.position.x + v.x * t, m.position.y + v.y * t).distance_to(at) <= ARMS_LENGTH:
+            return True
+    return False
+
+
+def _off_side(state: GameState, at: Point) -> Point:
+    """Just off the nearer side of the lane, as deep as `at`."""
+    rim = state.basket
+    side = 1.0 if at.y >= rim.y else -1.0
+    return Point(at.x, rim.y + side * (court.LANE_WIDTH / 2 + STEP_OUT))
+
+
 def _step_out(state: GameState, at: Point) -> Point:
     """The nearest spot just outside the lane: off its side, or above the free-throw line."""
     rim = state.basket
-    side = 1.0 if at.y >= rim.y else -1.0
-    off_side = Point(at.x, rim.y + side * (court.LANE_WIDTH / 2 + STEP_OUT))
+    off_side = _off_side(state, at)
     toward = 1.0 if rim.x < court.HALF_LENGTH else -1.0
     baseline = 0.0 if toward > 0 else court.LENGTH
     off_top = Point(baseline + toward * (court.FREE_THROW_LINE_FROM_BASELINE + STEP_OUT), at.y)

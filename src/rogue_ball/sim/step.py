@@ -60,7 +60,12 @@ from rogue_ball.sim.shot_clock import run_shot_clock
 from rogue_ball.sim.spacing import refill_spots
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.swaps import swap_back
-from rogue_ball.sim.three_seconds import clear_the_lane, run_three_seconds
+from rogue_ball.sim.three_seconds import (
+    clear_the_lane,
+    clear_the_paint,
+    run_defensive_three_seconds,
+    run_three_seconds,
+)
 from rogue_ball.sim.transition import apply_break_call, get_back, press_break
 from rogue_ball.sim.trap import apply_double_call, trap_the_ball
 from rogue_ball.sim.vision import update_memory
@@ -84,10 +89,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve (a catch is shot-ready or not), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots, men long in the lane step out of it,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
+    targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball), players move, opponents in contact are pushed apart,
     players turn, the shot clock runs (sim/shot_clock.py), and the three-second counts
-    run (sim/three_seconds.py).
+    run (sim/three_seconds.py), the offense's and then the defense's.
     """
     before = state
     state = replace(state, tick=state.tick + 1)
@@ -177,6 +182,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(trap_events)
     state, help_events = help_the_ball(state, TICK_HZ)
     events.extend(help_events)
+    state = clear_the_paint(state, TICK_HZ)
     state = inbound_targets(state)
     state = outlet_targets(state)
     state = fill_lanes(state)
@@ -190,6 +196,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(clock_events)
     state, lane_events = run_three_seconds(state, TICK_HZ)
     events.extend(lane_events)
+    state, paint_events = run_defensive_three_seconds(state, rng, TICK_HZ)
+    events.extend(paint_events)
     for e in events:
         log.debug("%s", e)
     return StepResult(state, tuple(events))
