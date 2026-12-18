@@ -14,6 +14,7 @@ from rogue_ball.render.figure import (
     figure,
     knee,
     phase_step,
+    raise_arms,
     stride_amount,
 )
 
@@ -104,3 +105,13 @@ def test_the_dribble_bounce_matches_the_timed_dribble():
     for s in (0.0, 0.1, 0.25, 0.4):
         assert dribble_bounce(2 * math.pi * s / DRIBBLE_SECONDS, 2.6) == pytest.approx(
             dribble_height(s, 2.6))
+
+
+def test_raising_the_arms_moves_only_the_arms_from_the_chest_to_over_the_head():
+    chest = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, arms=Arms.CHEST)
+    up = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, arms=Arms.UP)
+    assert raise_arms(chest, up, 0.0) == chest
+    assert raise_arms(chest, up, 1.0).hands == up.hands
+    half = raise_arms(chest, up, 0.5)
+    assert chest.hands[0].z < half.hands[0].z < up.hands[0].z
+    assert half.feet == chest.feet and half.head == chest.head

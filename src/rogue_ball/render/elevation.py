@@ -2,7 +2,8 @@
 
 The sim moves the ball along the floor; the renderer lifts it: a shot arcs from the
 release up over the rim and drops into it, a miss falls off the rim to where it lands,
-a pass travels at chest height. A make drops through the net, stretching it, and bounces
+a pass travels at chest height. A free throw stays in the shooter's hands through his set
+shot (render/motion.py) and flies the rest of its time to the rim. A make drops through the net, stretching it, and bounces
 under the rim until the inbounder picks it up and carries it at chest height. A ball
 dead anywhere else (a violation) lies on the floor.
 """
@@ -11,6 +12,7 @@ import math
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.render.motion import SET_SECONDS
 from rogue_ball.sim.state import (
     BallDead,
     BallFreeThrow,
@@ -19,7 +21,9 @@ from rogue_ball.sim.state import (
     BallOut,
     BallShot,
     GameState,
+    ball_position,
 )
+from rogue_ball.sim.step import TICK_HZ
 
 RIM_HEIGHT = 10.0  # feet
 RELEASE_HEIGHT = 8.0  # feet: where a jump shot leaves the hand
@@ -39,11 +43,34 @@ def _progress(state: GameState) -> float:
     return min(max((state.tick - ball.launch_tick) / span, 0.0), 1.0)
 
 
+def free_throw_release(ball: BallFreeThrow) -> float:
+    """The tick a free throw leaves the shooter's hands: the end of his set shot."""
+    return ball.launch_tick + SET_SECONDS * TICK_HZ
+
+
+def free_throw_progress(ball: BallFreeThrow, tick: float) -> float:
+    """0 .. 1 along a free throw's arc: 0 until the release, 1 on its arrival tick."""
+    release = free_throw_release(ball)
+    span = max(1.0, ball.arrival_tick - release)
+    return min(max((tick - release) / span, 0.0), 1.0)
+
+
+def ball_floor(state: GameState) -> Point:
+    """The floor point under the ball at this tick: where the sim has it, but a free throw
+    keeps to its arc's timing (free_throw_progress)."""
+    ball = state.ball
+    if isinstance(ball, BallFreeThrow):
+        f = free_throw_progress(ball, state.tick)
+        return Point(ball.start.x + (ball.end.x - ball.start.x) * f,
+                     ball.start.y + (ball.end.y - ball.start.y) * f)
+    return ball_position(state)
+
+
 def ball_height(state: GameState) -> float:
     """Feet above the floor of the ball at this tick (0 for a held ball)."""
     ball = state.ball
     if isinstance(ball, BallShot | BallFreeThrow):
-        f = _progress(state)
+        f = _progress(state) if isinstance(ball, BallShot) else free_throw_progress(ball, state.tick)
         arc = max(MIN_ARC, ARC_PER_FOOT * ball.start.distance_to(ball.end))
         return RELEASE_HEIGHT + (RIM_HEIGHT - RELEASE_HEIGHT) * f + 4 * arc * f * (1 - f)
     if isinstance(ball, BallLoose):

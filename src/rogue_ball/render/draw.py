@@ -17,17 +17,17 @@ from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
 from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
 from rogue_ball.render.effects import (
+    AT_RIM_SECONDS,
     GATHER_SECONDS,
     POP_RISE_FT,
     POP_SECONDS,
     Effects,
-    ball_carrier,
     clank,
     clank_flash,
     fade,
     make_flash,
 )
-from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
+from rogue_ball.render.elevation import RIM_HEIGHT, ball_floor, ball_height, net_stretch
 from rogue_ball.render.figure import (
     DRIBBLE_SECONDS,
     NO_LEAN,
@@ -36,17 +36,19 @@ from rogue_ball.render.figure import (
     Joint,
     dribble_bounce,
     figure,
+    raise_arms,
     stride_amount,
 )
 from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
 from rogue_ball.render.iso import IsoProjection, box_faces
-from rogue_ball.render.motion import jump_pose
+from rogue_ball.render.motion import jump_pose, set_shot_pose
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import (
     Ball,
+    BallFreeThrow,
     BallHeld,
     BallInFlight,
     BallShot,
@@ -350,6 +352,13 @@ def _shade(colour: tuple[int, int, int], k: float) -> tuple[int, int, int]:
     return tuple(round(c * k) for c in colour)
 
 
+def _set_shot(shown: Ball, p: Player, now: float) -> tuple[float, float] | None:
+    """(arms raised 0..1, knee dip) while `p` shoots the free throw `shown` (render/motion.py)."""
+    if not (isinstance(shown, BallFreeThrow) and shown.shooter == p.id):
+        return None
+    return set_shot_pose((now - shown.launch_tick) / TICK_HZ)
+
+
 def _pose(state: GameState, shown: Ball, p: Player, fx: Effects) -> tuple[float, Arms, float]:
     """How far `p` is off the floor, what his arms do and how far he dips into or out of
     a jump, read from the state (`shown` is the ball on screen, see render/passes.py)."""
@@ -358,7 +367,14 @@ def _pose(state: GameState, shown: Ball, p: Player, fx: Effects) -> tuple[float,
     lift, dip = jump_pose((now - takeoff) / TICK_HZ) if takeoff is not None else (0.0, 0.0)
     if lift > 0.0:
         return lift, Arms.UP, 0.0
-    if ball_carrier(shown) == p.id:
+    set_shot = _set_shot(shown, p, now)
+    if set_shot is not None:
+        raised, knees = set_shot
+        return 0.0, Arms.UP if raised >= 1.0 else Arms.CHEST, knees
+    back = fx.coming_back(state)
+    if back is not None and back.shooter == p.id and back.back(now) >= RECEIVER_READY:
+        return 0.0, Arms.CHEST, dip  # hands up for the ball coming back
+    if fx.holder(shown, state) == p.id:
         throwing = shown is not ball  # the pass leaves his hands at the end of this tick
         gathering = fx.since(fx.carried_since) < GATHER_SECONDS
         held = isinstance(shown, BallHeld) and not shown.picked_up
@@ -380,8 +396,13 @@ def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
     move = math.atan2(v.y, v.x) if speed > 0.5 else heading
     lift, arms, dip = _pose(state, shown, cur, fx)
     crouch = max(dip, fx.crouches.get(cur.id, 0.0))
-    return figure(pos, heading, move, cur.body.height_in / 12.0, fx.strides.get(cur.id, 0.0),
-                  stride_amount(speed), lift, arms, crouch, fx.leans.get(cur.id, NO_LEAN))
+    pose = partial(figure, pos, heading, move, cur.body.height_in / 12.0,
+                   fx.strides.get(cur.id, 0.0), stride_amount(speed), lift,
+                   crouch=crouch, lean=fx.leans.get(cur.id, NO_LEAN))
+    set_shot = _set_shot(shown, cur, fx.now)
+    if set_shot is not None and 0.0 < set_shot[0] < 1.0:  # carrying the ball up
+        return raise_arms(pose(arms=Arms.CHEST), pose(arms=Arms.UP), set_shot[0])
+    return pose(arms=arms)
 
 
 def _skin(player_id: str):
@@ -463,15 +484,17 @@ def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: f
     _draw_figure(surface, proj, fig, colour, _skin(cur.id))
 
 
-def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects) -> None:
-    """The carrier's ball: at his chest, over his head as he rises to shoot, or on a
-    dribble bouncing off the floor beside him in time with his steps. The dribble starts
-    from the chest (where a catch arrives) and is pushed out to the side on its first way
-    down."""
+def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects,
+                    raised: float = 0.0) -> None:
+    """The carrier's ball: at his chest, over his head as he rises to shoot (`raised` of
+    the way there in a set shot), or on a dribble bouncing off the floor beside him in
+    time with his steps. The dribble starts from the chest (where a catch arrives) and is
+    pushed out to the side on its first way down."""
     floor, height = fig.ball.at, fig.ball.z
-    if arms is Arms.UP:
+    if arms is Arms.UP or raised > 0.0:  # between the hands, resting on them once overhead
         floor = _lerp(fig.hands[0].at, fig.hands[1].at, 0.5)
-        height = (fig.hands[0].z + fig.hands[1].z) / 2 + BALL_RADIUS_FT
+        on_top = 1.0 if arms is Arms.UP else raised
+        height = (fig.hands[0].z + fig.hands[1].z) / 2 + BALL_RADIUS_FT * on_top
     if arms is Arms.DRIBBLE:
         hand = fig.hands[1]
         seconds = max(0.0, fx.since(fx.carried_since) - GATHER_SECONDS)
@@ -600,7 +623,9 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     surface.fill(BACKGROUND)
     draw_court(surface, proj)
     shown = shown_ball(prev, cur)
-    holder = ball_carrier(shown)
+    holder = fx.holder(shown, cur)
+    back = fx.coming_back(cur)  # a free throw with another to come, on its way back
+    scene = cur if back is None or not back.at_rim(fx.now) else replace(cur, ball=back.ball)
     pairs = list(zip(prev.players, cur.players, strict=True))
     figures = {c.id: _figure_for(cur, shown, p, c, alpha, fx) for p, c in pairs}
     # (depth, draw): farther things (smaller screen y of their floor point) first
@@ -608,15 +633,29 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
               partial(_draw_player, surface, proj, figures[c.id], p, c, alpha, c.id == holder))
              for p, c in pairs]
     items += [(proj.to_screen(_hoop_base(rim))[1],
-               partial(_draw_hoop, surface, proj, rim, net_stretch(cur, rim),
-                       clank(cur, rim, fx.now), make_flash(cur, rim, fx.now),
-                       clank_flash(cur, rim, fx.now)))
+               partial(_draw_hoop, surface, proj, rim, net_stretch(scene, rim),
+                       clank(scene, rim, fx.now), make_flash(scene, rim, fx.now),
+                       clank_flash(scene, rim, fx.now)))
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
     if holder is not None:
         p, c = next((p, c) for p, c in pairs if c.id == holder)
         _, arms, _ = _pose(cur, shown, c, fx)
+        set_shot = _set_shot(shown, c, fx.now)
+        raised = set_shot[0] if set_shot is not None else 0.0
         items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
-                      partial(_draw_held_ball, surface, proj, figures[holder], arms, fx)))
+                      partial(_draw_held_ball, surface, proj, figures[holder], arms, fx, raised)))
+    elif back is not None and not back.at_rim(fx.now):  # thrown back to the line
+        landed = replace(cur, ball=back.ball, tick=back.ball.launch_tick + AT_RIM_SECONDS * TICK_HZ)
+        ball = pass_point(Joint(ball_floor(landed), ball_height(landed)),
+                          figures[back.shooter].ball, back.back(fx.now))
+        _draw_shadow(surface, proj, ball.at, ball.z)
+        items.append((proj.to_screen(ball.at)[1], partial(_draw_pass, surface, proj, ball, fx.now)))
+    elif isinstance(scene.ball, BallFreeThrow) or scene is not cur:  # timed on screen
+        then = replace(scene, tick=max(fx.now, scene.ball.launch_tick))
+        floor, height = ball_floor(then), ball_height(then)
+        _draw_shadow(surface, proj, floor, height)
+        items.append((_ball_depth(proj, floor, proj.to_screen(floor)[1]),
+                      partial(_draw_loose_ball, surface, proj, scene, floor, height, fx.now)))
     elif isinstance(shown, BallInFlight):
         ball = _pass_ball(shown, cur, prev.tick, alpha, fx.now, figures)
         _draw_shadow(surface, proj, ball.at, ball.z)

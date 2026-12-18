@@ -14,6 +14,8 @@ pose the figure needs (render/figure.py):
   just before his release, the defender contesting him just after, a blocker and the
   blocked shooter with the block at the top, the rebounders with the miss's landing at
   the top;
+- `set_shot_pose`: a free throw's set shot, the ball carried from the chest to a release
+  over his head with a knee dip on the way and no jump, then a follow-through;
 - `ease`: exponential smoothing, so poses read from one tick to the next blend.
 """
 
@@ -47,6 +49,10 @@ CONTEST_DELAY = 0.08  # ... this many seconds after him
 REBOUNDERS = 2  # this many players nearest a miss go up for it ...
 REBOUND_FT = 6.0  # ... if this close to where it lands
 
+SET_SECONDS = 0.35  # a free throw: the ball goes from the chest to the release this long ...
+SET_DIP = 0.35  # ... the knees dipping this deep (a crouch) on the way
+FOLLOW_SECONDS = 0.5  # the arms stay up this long after the release
+
 
 def jump_pose(age: float) -> tuple[float, float]:
     """(feet off the floor, crouch) `age` seconds after he leaves the floor (negative:
@@ -58,6 +64,19 @@ def jump_pose(age: float) -> tuple[float, float]:
     if JUMP_SECONDS <= age < JUMP_SECONDS + LAND_SECONDS:
         return 0.0, LAND * (1.0 - (age - JUMP_SECONDS) / LAND_SECONDS)
     return 0.0, 0.0
+
+
+def set_shot_pose(age: float) -> tuple[float, float] | None:
+    """(arms raised: 0 at the chest .. 1 over the head, crouch) `age` seconds after a free
+    throw is launched (negative: before it); None once the follow-through is over."""
+    if age < 0.0:
+        return 0.0, 0.0
+    if age < SET_SECONDS:
+        f = age / SET_SECONDS
+        return f * f * (3.0 - 2.0 * f), SET_DIP * math.sin(math.pi * f)
+    if age < SET_SECONDS + FOLLOW_SECONDS:
+        return 1.0, 0.0
+    return None
 
 
 def lean_target(accel: Point, height_ft: float) -> Point:

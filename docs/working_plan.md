@@ -2223,3 +2223,15 @@ share .096 of player rebounds, .118 with team rebounds (n 5707); sim (1024 compu
 edge 1.0 .139, 1.25 .107, 1.15 .107 (n 1014, se .010); kept 1.15. pts/poss 1.193, FTA 14.7
 per 100 trips; a trip to the line takes ~6 s of play. No par refit: valuers leave the FT
 rebound out, and its rate moved .13 -> .11 (~.002 pts a trip).
+
+Free-throw animation (feature/free-throw-animation, 2026-12-17; user: shooter positioned
+wrong at the left basket). Cause: sim/facing.py had everyone watch the ball, and at the line
+the shooter holds it, so he looked at his own position (angle 0, +x): toward the right rim,
+away from the left one. Now everyone faces the rim while BallAtLine / BallFreeThrow (the
+only sim change; heading does not enter the free-throw roll). Render: the shooter keeps the
+ball through a set shot (render/motion.py `set_shot_pose`: chest to over the head in 0.35 s,
+knee dip, no jump, follow-through), the throw flies the rest of its 0.9 s
+(elevation.free_throw_progress); a free throw with another to come, which the sim hands
+straight back to the shooter, is drawn dropping through the net ("+1", make flash) or
+clanking off the front of the rim, then thrown back to the line (effects.FreeThrowBack,
+1.5 s, inside BETWEEN_SECONDS).

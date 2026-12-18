@@ -10,14 +10,18 @@ each player's stride phase (advanced by the distance he covers, so the legs neve
 his eased crouch and lean (render/motion.py), the carrier's dribble phase (a bounce per
 stride at a run, so ball and feet keep time),
 when the shot clock last started (to flash it), who has had the ball since when (he
-gathers a catch before he dribbles), and the last basket (to pop its points
-over the rim; the dead ball after a make does not carry them, the score does).
+gathers a catch before he dribbles), the last basket (to pop its points
+over the rim; the dead ball after a make does not carry them, the score does), and a free
+throw with another still to take: the sim puts the ball straight back in the shooter's
+hands, so the screen drops it through the net (or off the rim) and sends it back to him
+(`FreeThrowBack`).
 """
 
 import math
 from dataclasses import dataclass, field
 
 from rogue_ball.court import Point
+from rogue_ball.render.elevation import free_throw_release
 from rogue_ball.render.figure import DRIBBLE_SECONDS, phase_step, stride_amount
 from rogue_ball.render.motion import (
     JUMP_SECONDS,
@@ -29,10 +33,12 @@ from rogue_ball.render.motion import (
     takeoff_tick,
 )
 from rogue_ball.render.passes import shown_ball
+from rogue_ball.sim.inbound import DROP_SECONDS
 from rogue_ball.sim.state import (
     Ball,
     BallAtLine,
     BallDead,
+    BallFreeThrow,
     BallHeld,
     BallLoose,
     BallOut,
@@ -51,6 +57,10 @@ POP_SECONDS = 1.2  # the "+2" over the rim rises and fades over this long
 POP_RISE_FT = 4.0  # how far it rises
 RESET_FLASH_SECONDS = 0.6  # the shot clock flashes this long after it starts
 GATHER_SECONDS = 0.2  # a catch is held at the chest this long before the dribble
+AT_RIM_SECONDS = 0.9  # a free throw with another to come drops or caroms this long ...
+BACK_SECONDS = 0.6  # ... then goes back to the shooter at the line this long
+MISS_OFF_FT = 4.0  # a missed one comes down this far in front of the rim ...
+MISS_HANG = 0.5  # ... this many seconds after it hits it
 LEAN_EASE = 0.15  # time constants: a lean and a crouch blend in over about this long
 CROUCH_EASE = 0.12
 
@@ -92,6 +102,45 @@ def make_flash(state: GameState, rim: Point, now: float) -> float:
 
 
 @dataclass(frozen=True)
+class FreeThrowBack:
+    """A free throw with another still to take, from when it reaches the rim: `ball` is
+    how it comes down there (through the net, or off the front of the rim), for
+    AT_RIM_SECONDS; then it goes back to `shooter` for BACK_SECONDS."""
+
+    ball: BallDead | BallLoose
+    shooter: str
+
+    def age(self, now: float) -> float:
+        return (now - self.ball.launch_tick) / TICK_HZ
+
+    def at_rim(self, now: float) -> bool:
+        return self.age(now) < AT_RIM_SECONDS
+
+    def back(self, now: float) -> float:
+        """0..1 of the way back to the shooter (0 while it is still at the rim)."""
+        return min(max((self.age(now) - AT_RIM_SECONDS) / BACK_SECONDS, 0.0), 1.0)
+
+    def over(self, now: float) -> bool:
+        return self.age(now) >= AT_RIM_SECONDS + BACK_SECONDS
+
+
+def free_throw_back(ft: BallFreeThrow, made: bool) -> FreeThrowBack:
+    """How the free throw `ft` comes down at the rim when the sim does not say (another is
+    still to take): as a make or a miss would, from its arrival."""
+    rim, t = ft.end, ft.arrival_tick
+    if made:
+        ball = BallDead(rim, rim, t, t + math.ceil(DROP_SECONDS * TICK_HZ), ft.shooter,
+                        ft.shooter, rim)
+        return FreeThrowBack(ball, ft.shooter)
+    away = ft.start.distance_to(rim)
+    off = Point(rim.x + (ft.start.x - rim.x) * MISS_OFF_FT / away,
+                rim.y + (ft.start.y - rim.y) * MISS_OFF_FT / away)
+    ball = BallLoose(rim, off, t, t + round(MISS_HANG * TICK_HZ), ft.shooter, away,
+                     free_throw=True)
+    return FreeThrowBack(ball, ft.shooter)
+
+
+@dataclass(frozen=True)
 class Basket:
     team: Team
     points: int
@@ -115,6 +164,7 @@ class Effects:
     crouches: dict[str, float] = field(default_factory=dict)  # player id -> eased crouch
     leans: dict[str, Point] = field(default_factory=dict)  # player id -> eased chest lean, feet
     takeoffs: dict[str, float] = field(default_factory=dict)  # player id -> tick he jumps
+    free_throw: FreeThrowBack | None = None  # the last free throw with another to come
     now: float = 0.0
     _seen: bool = False
 
@@ -123,7 +173,9 @@ class Effects:
         now = visual_tick(prev, cur, alpha)
         dt = max(0.0, now - self.now) / TICK_HZ if self._seen else 0.0
         self.now = now
-        carrier = ball_carrier(shown_ball(prev, cur))
+        if isinstance(prev.ball, BallFreeThrow) and isinstance(cur.ball, BallAtLine):
+            self.free_throw = free_throw_back(prev.ball, cur.score != prev.score)
+        carrier = self.holder(shown_ball(prev, cur), cur)
         if carrier != self.carrier:
             self.carrier, self.carried_since, self.dribble = carrier, self.now, 0.0
         ticked = cur.tick > prev.tick
@@ -153,8 +205,20 @@ class Effects:
         if self._seen and cur.shot_clock_ends not in (None, self.clock_ends):
             self.clock_started = self.now
         if self._seen and cur.score != self.score:
-            self.basket = _basket(self.score, cur, self.now)
+            self.basket = _basket(self.score, prev, cur, self.now)
         self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
+
+    def coming_back(self, cur: GameState) -> FreeThrowBack | None:
+        """The free throw on its way down and back to the shooter, while it is."""
+        back = self.free_throw
+        if back is None or not isinstance(cur.ball, BallAtLine) or back.over(self.now):
+            return None
+        return back
+
+    def holder(self, shown: Ball, cur: GameState) -> str | None:
+        """Who has the ball in his hands on screen (`ball_carrier`), but nobody while a
+        free throw comes back to the shooter."""
+        return None if self.coming_back(cur) else ball_carrier(shown, self.now)
 
     def _track_jump(self, state: GameState, p: Player) -> None:
         """Remember when `p` jumps, so a jump the state stops reporting (the ball caught
@@ -175,20 +239,24 @@ class Effects:
         return math.inf if tick is None else (self.now - tick) / TICK_HZ
 
 
-def ball_carrier(ball: Ball) -> str | None:
+def ball_carrier(ball: Ball, now: float | None = None) -> str | None:
     """Who has `ball` in his hands: the holder, the inbounder out of bounds, or a
-    free-throw shooter at the line."""
+    free-throw shooter at the line, and through his set shot until the release (at
+    visual tick `now`)."""
     if isinstance(ball, BallHeld):
         return ball.holder
     if isinstance(ball, BallOut):
         return ball.inbounder
     if isinstance(ball, BallAtLine):
         return ball.shooter
+    if isinstance(ball, BallFreeThrow) and now is not None and now < free_throw_release(ball):
+        return ball.shooter
     return None
 
 
-def _basket(before: Score, cur: GameState, now: float) -> Basket:
+def _basket(before: Score, prev: GameState, cur: GameState, now: float) -> Basket:
     team = Team.HOME if cur.score.home != before.home else Team.AWAY
     points = cur.score[team] - before[team]
-    rim = cur.ball.start if isinstance(cur.ball, BallDead) else None
+    rim = (cur.ball.start if isinstance(cur.ball, BallDead)
+           else prev.ball.end if isinstance(prev.ball, BallFreeThrow) else None)
     return Basket(team, points, rim, now)

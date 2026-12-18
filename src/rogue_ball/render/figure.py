@@ -16,7 +16,7 @@ so a lifted foot or a lowered hip folds the knee forward. On top of that:
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from rogue_ball.court import Point
@@ -213,6 +213,18 @@ def _hand(arms: Arms, i: int, torso_top: Point, side: float, heading: float,
     reach = (-1.0 if i == 0 else 1.0) * swing * ARM_SWING * h * amount
     return Joint(_at(torso_top, reach, side * (SHOULDER_HALF_WIDTH + 0.03) * h, heading),
                  (HAND_DOWN + RUN_FOREARM * amount) * h + rise + abs(reach) * 0.3)
+
+
+def raise_arms(chest: Figure, up: Figure, t: float) -> Figure:
+    """`chest` with its elbows and hands `t` (0..1) of the way to `up`'s: a set shot
+    carrying the ball from the chest over the head (the two figures alike but the arms)."""
+
+    def toward(a: Joint, b: Joint) -> Joint:
+        return Joint(Point(a.at.x + (b.at.x - a.at.x) * t, a.at.y + (b.at.y - a.at.y) * t),
+                     a.z + (b.z - a.z) * t)
+
+    return replace(chest, elbows=tuple(map(toward, chest.elbows, up.elbows)),
+                   hands=tuple(map(toward, chest.hands, up.hands)))
 
 
 def dribble_point(floor: Point, heading: float, height_ft: float) -> Point:

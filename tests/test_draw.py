@@ -134,3 +134,47 @@ def test_the_box_score_sits_in_the_bottom_right_clear_of_the_feed(font):
     draw_frame(boxed, proj, font, state, state, alpha=0.0, paused=False, hud=Hud(box_score=teams))
     inside = (rect.left + 3, rect.top + 3)  # the panel's padding: background only
     assert boxed.get_at(inside) != plain.get_at(inside)
+
+
+def _at_the_line(rim):
+    """home-1 at the line of `rim`, facing it, with the ball at the line."""
+    from rogue_ball.sim.fouls import line
+    from rogue_ball.sim.state import BallAtLine
+
+    state = replace(five_out_vs_man(), basket=rim, tick=100)
+    spot = line(rim)
+    players = tuple(replace(p, position=spot, target=spot, heading=spot.angle_to(rim))
+                    if p.id == "home-1" else p for p in state.players)
+    return replace(state, players=players, ball=BallAtLine("home-1", 2, 100))
+
+
+@pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
+def test_a_free_throw_goes_up_over_his_head_toward_the_rim_then_drops_through(font, rim):
+    from rogue_ball.render.effects import Effects
+    from rogue_ball.render.elevation import free_throw_release
+    from rogue_ball.render.figure import OVERHEAD
+    from rogue_ball.sim.state import BallAtLine, BallFreeThrow, Score
+
+    surface = pygame.Surface((1280, 720))
+    proj = IsoProjection.fit(1280, 720)
+    at_line = _at_the_line(rim)
+    shooter = at_line.player("home-1")
+    ft = BallFreeThrow("home-1", shooter.position, rim, 101, 119, 2)
+    up = replace(at_line, ball=ft, tick=107)
+    fx = Effects()
+    fx.observe(up, up, 0.0)
+    fx.now = free_throw_release(ft) - 0.1  # the set shot at its top
+    draw_frame(surface, proj, font, up, up, 0.0, False, effects=fx)
+    h = shooter.body.height_in / 12.0
+    toward_rim = court.Point(shooter.position.x + (rim.x - shooter.position.x) * 0.04, rim.y)
+    assert BALL in _colours_near(surface, *proj.to_screen(toward_rim, OVERHEAD * h + 0.6))
+
+    arriving = replace(up, tick=118)
+    made = replace(at_line, tick=119, score=Score(1, 0), ball=BallAtLine("home-1", 1, 159))
+    fx.observe(arriving, made, 0.0)
+    fx.observe(arriving, made, 0.9)
+    fx.now = 121.0  # two ticks after it got there
+    draw_frame(surface, proj, font, arriving, made, 0.9, False, effects=fx)
+    assert BALL in _colours_near(surface, *proj.to_screen(rim, RIM_HEIGHT - 0.3))
+    chest = proj.to_screen(shooter.position, 0.7 * h)
+    assert BALL not in _colours_near(surface, *chest, 4)  # not back in his hands yet

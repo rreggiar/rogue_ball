@@ -9,11 +9,22 @@ from rogue_ball.render.elevation import (
     PASS_HEIGHT,
     RELEASE_HEIGHT,
     RIM_HEIGHT,
+    ball_floor,
     ball_height,
+    free_throw_release,
     net_stretch,
 )
+from rogue_ball.render.motion import SET_SECONDS
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallInFlight, BallLoose, BallOut, BallShot
+from rogue_ball.sim.state import (
+    BallDead,
+    BallFreeThrow,
+    BallInFlight,
+    BallLoose,
+    BallOut,
+    BallShot,
+)
+from rogue_ball.sim.step import TICK_HZ
 
 THREE = Point(court.LEFT_RIM.x + 24.0, court.LEFT_RIM.y)
 
@@ -70,3 +81,15 @@ def test_the_net_stretches_only_while_the_make_goes_through_it():
 
 def test_the_inbounder_carries_the_ball_at_chest_height():
     assert ball_height(at(BallOut("away-4", "away-1", Point(-2.0, 34.0), 0), 0)) == PASS_HEIGHT
+
+
+def test_a_free_throw_waits_for_the_set_shot_then_still_reaches_the_rim_on_time():
+    line = Point(court.LEFT_RIM.x + 14.25, court.LEFT_RIM.y)
+    ft = BallFreeThrow("home-1", line, court.LEFT_RIM, 100, 118, 2)
+    assert free_throw_release(ft) == 100 + SET_SECONDS * TICK_HZ
+    held = at(ft, free_throw_release(ft))
+    assert ball_floor(held) == line and ball_height(held) == RELEASE_HEIGHT
+    rising = at(ft, free_throw_release(ft) + 2)
+    assert ball_floor(rising).x < line.x and ball_height(rising) > RELEASE_HEIGHT
+    arrived = at(ft, 118)
+    assert ball_floor(arrived) == court.LEFT_RIM and ball_height(arrived) == pytest.approx(RIM_HEIGHT)

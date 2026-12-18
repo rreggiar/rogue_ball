@@ -7,6 +7,7 @@ from rogue_ball.court import Point
 from rogue_ball.render.motion import (
     DIP,
     DIP_SECONDS,
+    FOLLOW_SECONDS,
     HANDLER_STANCE,
     JUMP_FT,
     JUMP_SECONDS,
@@ -15,10 +16,13 @@ from rogue_ball.render.motion import (
     OFF_BALL_STANCE,
     ON_BALL_STANCE,
     RISE_SECONDS,
+    SET_DIP,
+    SET_SECONDS,
     crouch_target,
     ease,
     jump_pose,
     lean_target,
+    set_shot_pose,
     stance_depth,
     takeoff_tick,
 )
@@ -78,3 +82,12 @@ def test_a_shooter_leaves_the_floor_just_before_his_release():
     assert takeoff_tick(shooting, state.player("home-1")) == pytest.approx(
         state.tick + 4 - RISE_SECONDS * TICK_HZ)
     assert takeoff_tick(state, state.player("home-1")) is None  # not shooting
+
+
+def test_a_set_shot_carries_the_ball_up_with_a_knee_dip_and_follows_through():
+    assert set_shot_pose(-0.1) == (0.0, 0.0)  # at the chest, standing, until it starts
+    raised, crouch = set_shot_pose(SET_SECONDS / 2)
+    assert 0.0 < raised < 1.0 and crouch == pytest.approx(SET_DIP)  # half way up, knees bent
+    assert set_shot_pose(SET_SECONDS) == (1.0, 0.0)  # released over his head
+    assert set_shot_pose(SET_SECONDS + FOLLOW_SECONDS / 2) == (1.0, 0.0)  # follow-through
+    assert set_shot_pose(SET_SECONDS + FOLLOW_SECONDS) is None

@@ -5,17 +5,30 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.render.effects import (
+    AT_RIM_SECONDS,
+    BACK_SECONDS,
     CLANK_SECONDS,
     FLASH_SECONDS,
     Effects,
+    ball_carrier,
     clank,
     clank_flash,
     fade,
     make_flash,
     visual_tick,
 )
+from rogue_ball.render.elevation import free_throw_release
+from rogue_ball.sim.fouls import BETWEEN_SECONDS, line
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallHeld, BallLoose, Score, Team
+from rogue_ball.sim.state import (
+    BallAtLine,
+    BallDead,
+    BallFreeThrow,
+    BallHeld,
+    BallLoose,
+    Score,
+    Team,
+)
 from rogue_ball.sim.step import TICK_HZ
 
 MISS = BallLoose(court.LEFT_RIM, Point(15.0, 20.0), 100, 120)
@@ -133,3 +146,49 @@ def test_a_rebounder_caught_in_the_air_finishes_his_jump():
     landed = replace(held, tick=120)
     fx.observe(held, landed, 1.0)
     assert near.id not in fx.takeoffs
+
+
+FREE_THROW = BallFreeThrow("home-1", line(court.LEFT_RIM), court.LEFT_RIM, 100, 118, 2)
+
+
+def test_the_shooter_holds_a_free_throw_until_his_release():
+    assert ball_carrier(FREE_THROW, 100.0) == "home-1"
+    assert ball_carrier(FREE_THROW, free_throw_release(FREE_THROW)) is None
+    assert ball_carrier(FREE_THROW) is None
+
+
+def _next_free_throw(made: bool):
+    """The free throw at the rim, then the sim's next state: the ball back at the line."""
+    at_rim = replace(five_out_vs_man(), ball=FREE_THROW, tick=117)
+    after = replace(at_rim, tick=118, ball=BallAtLine("home-1", 1, 158),
+                    score=Score(1, 0) if made else Score())
+    fx = Effects()
+    fx.observe(at_rim, at_rim, 0.0)
+    fx.observe(at_rim, after, 0.5)
+    return fx, after
+
+
+def test_a_free_throw_with_another_to_come_drops_through_the_net_and_comes_back():
+    fx, after = _next_free_throw(made=True)
+    back = fx.coming_back(after)
+    assert back is not None and back.shooter == "home-1" and isinstance(back.ball, BallDead)
+    seen = replace(after, ball=back.ball)
+    assert make_flash(seen, court.LEFT_RIM, 119.0) > 0.5
+    assert fx.basket.rim == court.LEFT_RIM and fx.basket.points == 1  # the "+1" pops over it
+    assert fx.holder(after.ball, after) is None  # not in his hands while it comes back
+    fx.now = 118 + (AT_RIM_SECONDS + BACK_SECONDS) * TICK_HZ
+    assert fx.coming_back(after) is None and fx.holder(after.ball, after) == "home-1"
+
+
+def test_a_missed_free_throw_with_another_to_come_clanks_off_the_rim():
+    fx, after = _next_free_throw(made=False)
+    back = fx.coming_back(after)
+    assert isinstance(back.ball, BallLoose) and back.ball.start == court.LEFT_RIM
+    seen = replace(after, ball=back.ball)
+    assert clank_flash(seen, court.LEFT_RIM, 119.0) > 0.5
+    assert back.ball.end.distance_to(FREE_THROW.start) < FREE_THROW.start.distance_to(court.LEFT_RIM)
+    assert fx.basket is None
+
+
+def test_the_ball_is_back_before_the_next_free_throw():
+    assert AT_RIM_SECONDS + BACK_SECONDS < BETWEEN_SECONDS
