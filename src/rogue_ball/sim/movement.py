@@ -13,6 +13,13 @@ cut through the lane is one motion while a cut back out the way he came still st
 A defender far from his spot (over RECOVER_FROM: back to his man after helping, or a
 closeout across the floor) sprints to it, as one getting back does; arriving at full tilt
 leaves him unset (readiness.py), so the sprint buys ground, not a good contest.
+
+Everyone minds the lines (`steer`, `inside`): he heads for his target kept INSIDE_LINES
+inside them, and never runs at a line faster than he could stop INSIDE_LINES short of it
+(the arrive rule again, against the line), so he slides along it rather than over it. A
+foot on a line is out of bounds (court.FOOT): with the ball, a turnover (sim/bounds.py).
+Only the inbounder, taking the ball out, means to cross; and a bump (contact.py) can
+still put a man over.
 """
 
 import math
@@ -21,7 +28,8 @@ from dataclasses import replace
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.breaks import pushing, sprint_multiple
-from rogue_ball.sim.state import BallHeld, GameState, Player
+from rogue_ball.sim.driving import INSIDE_LINES
+from rogue_ball.sim.state import BallDead, BallHeld, BallOut, GameState, Player
 from rogue_ball.sim.transition import getting_back, running_back
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
@@ -70,24 +78,60 @@ def corner_speed(p: Player) -> float:
     return p.max_speed * max(0.0, (ax * bx + ay * by) / (a * b))
 
 
-def steer(p: Player, dt: float, aim: Point | None = None) -> tuple[Point, Point]:
+def _short_of_lines(at: Point, v: Point, acceleration: float, dt: float) -> Point:
+    """`v` with its run at each line cut to the speed from which, after this step's
+    stride, he can still stop INSIDE_LINES short of it (v*dt + v^2/2a = room)."""
+    def cap(room: float) -> float:
+        room = max(room, 0.0)
+        return acceleration * (math.sqrt(dt * dt + 2.0 * room / acceleration) - dt)
+
+    vx = max(v.x, -cap(at.x - INSIDE_LINES)) if v.x < 0 else \
+        min(v.x, cap(court.LENGTH - INSIDE_LINES - at.x))
+    vy = max(v.y, -cap(at.y - INSIDE_LINES)) if v.y < 0 else \
+        min(v.y, cap(court.WIDTH - INSIDE_LINES - at.y))
+    return Point(vx, vy)
+
+
+def _within(dvx: float, dvy: float, max_dv: float,
+            first_x: bool, first_y: bool) -> tuple[float, float]:
+    """The change of velocity (dvx, dvy) cut to max_dv; the axes braking for a line
+    (`first_x`, `first_y`) are served first, so a turn does not eat the braking."""
+    bx, by = (dvx if first_x else 0.0), (dvy if first_y else 0.0)
+    b = math.hypot(bx, by)
+    if b >= max_dv:
+        return bx / b * max_dv, by / b * max_dv
+    rx, ry = dvx - bx, dvy - by
+    r, left = math.hypot(rx, ry), math.sqrt(max_dv * max_dv - b * b)
+    if r > left:
+        rx, ry = rx / r * left, ry / r * left
+    return bx + rx, by + ry
+
+
+def steer(p: Player, dt: float, aim: Point | None = None,
+          inside: bool = False) -> tuple[Point, Point]:
     """Next (position, velocity): head for the target (via `aim`, if going around someone),
-    slowing for his route's next turn, or to stop at its end."""
-    dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
+    slowing for his route's next turn, or to stop at its end. Minding the lines (`inside`),
+    the target and the aim are kept INSIDE_LINES inside them and he runs at no line faster
+    than he can stop short of it (`_short_of_lines`), braking for it before turning."""
+    target = court.keep_inside(p.target, INSIDE_LINES) if inside else p.target
+    dx, dy = target.x - p.position.x, target.y - p.position.y
     dist = math.hypot(dx, dy)
     max_dv = p.acceleration * dt
     if dist <= ARRIVE_EPS and _length(p.velocity) <= max_dv:
-        return p.target, Point(0.0, 0.0)
+        return target, Point(0.0, 0.0)
     # fastest speed from which the player can still brake to a stop within `dist`
     speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
     if aim is not None:
+        aim = court.keep_inside(aim, INSIDE_LINES) if inside else aim
         dx, dy = aim.x - p.position.x, aim.y - p.position.y
         dist = math.hypot(dx, dy)
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
-    dvx, dvy = desired.x - p.velocity.x, desired.y - p.velocity.y
-    dv = math.hypot(dvx, dvy)
-    if dv > max_dv:
-        dvx, dvy = dvx / dv * max_dv, dvy / dv * max_dv
+    braked, going = desired, p.velocity
+    if inside:
+        braked = _short_of_lines(p.position, desired, p.acceleration, dt)
+        going = _short_of_lines(p.position, p.velocity, p.acceleration, dt)
+    dvx, dvy = _within(braked.x - p.velocity.x, braked.y - p.velocity.y, max_dv,
+                       going.x != p.velocity.x, going.y != p.velocity.y)
     vel = Point(p.velocity.x + dvx, p.velocity.y + dvy)
     pos = Point(min(max(p.position.x + vel.x * dt, -court.BASELINE_APRON),
                     court.LENGTH + court.BASELINE_APRON),
@@ -129,12 +173,14 @@ def update_movement(state: GameState, dt: float) -> GameState:
     dribble, does not move, unless he is gathering a shot in stride (`gather.in_stride`); a pushing offense and
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a contained handler gains ground
-    toward the rim only as fast as his defender gives it (`hold_ground`, `onball`)."""
+    toward the rim only as fast as his defender gives it (`hold_ground`, `onball`).
+    Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
     ball = state.ball
     stopped = (ball.holder if isinstance(ball, BallHeld) and ball.picked_up and not ball.stride
                else None)
+    taking_out = ball.inbounder if isinstance(ball, BallDead | BallOut) else None
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.id == stopped:
@@ -143,7 +189,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
         sprints = p.team in sprint or running_back(state, p) or recovering(state, p)
         top = p.max_speed * (sprint_multiple(p) if sprints else 1.0)
         mover = replace(p, max_speed=top)
-        pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)))
+        pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)), inside=p.id != taking_out)
         if p.contained_until > state.tick:
             pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace, dt)
         p = replace(p, position=pos, velocity=vel)

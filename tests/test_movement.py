@@ -6,8 +6,10 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.movement import detour, in_the_way, steer, update_movement
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallOut
 from rogue_ball.sim.step import DT
 
 
@@ -64,6 +66,49 @@ def test_stays_in_bounds(player):
     for t in walk(p, 200):
         assert -court.BASELINE_APRON <= t.position.x <= court.LENGTH + court.BASELINE_APRON
         assert 0.0 <= t.position.y <= court.WIDTH
+
+
+def walk_inside(p, ticks):
+    trail = [p]
+    for _ in range(ticks):
+        pos, vel = steer(p, DT, inside=True)
+        p = replace(p, position=pos, velocity=vel)
+        trail.append(p)
+    return trail
+
+
+def test_minding_the_lines_he_stops_short_of_a_target_past_them(player):
+    p = replace(player, target=Point(player.position.x, court.WIDTH + 10.0))
+    end = walk_inside(p, 300)[-1]
+    assert end.position.y == pytest.approx(court.WIDTH - INSIDE_LINES)
+    assert not court.out_of_bounds(end.position)
+
+
+def test_minding_the_lines_he_brakes_for_a_line_he_is_running_at(player):
+    # full speed straight at the baseline, target just across the lane beyond it: he
+    # bends off rather than running over the line
+    p = replace(player, position=Point(8.0, 25.0), velocity=Point(-player.max_speed, 0.0),
+                target=Point(0.5, 10.0))
+    for t in walk_inside(p, 300):
+        assert not court.out_of_bounds(t.position)
+
+
+def test_minding_the_lines_he_walks_back_in_from_out_of_bounds(player):
+    p = replace(player, position=Point(-2.0, 30.0), velocity=Point(0.0, 0.0),
+                target=Point(6.0, 30.0))
+    assert walk_inside(p, 200)[-1].position == Point(6.0, 30.0)
+
+
+def test_an_inbounder_taking_the_ball_out_crosses_the_line():
+    state = five_out_vs_man()
+    p = state.player("home-2")
+    behind = Point(-court.BASELINE_APRON + 1.0, 25.0)
+    p = replace(p, position=Point(3.0, 25.0), velocity=Point(0.0, 0.0), target=behind)
+    state = replace(state, players=tuple(p if q.id == p.id else q for q in state.players),
+                    ball=BallOut(inbounder=p.id, receiver="home-1", spot=behind, since=0))
+    for _ in range(100):
+        state = update_movement(state, DT)
+    assert state.player(p.id).position == behind
 
 
 def _at(p, pos, target=None):
