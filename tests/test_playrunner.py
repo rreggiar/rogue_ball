@@ -297,3 +297,17 @@ def test_a_roller_clears_out_after_the_pick_and_roll():
     assert state.play is None
     state, _ = _run(state, rng, TICK_HZ * 6)  # he fights through bodies at the rim first
     assert state.player("home-5").target in _spots(state)
+
+
+def test_an_aware_player_looks_up_for_his_spot_sooner():
+    """Spec (user, 2026-12-17): players route back to the set by awareness."""
+    from rogue_ball.sim.spacing import REFILL_EVERY, looks_up
+
+    state = five_out_vs_man()
+    p = state.player("home-1")
+    sharp, slow = (replace(p, profile=replace(p.profile, awareness=a)) for a in (0.9, 0.1))
+
+    def first_look(q):
+        return next(t for t in range(1, 10 * TICK_HZ) if looks_up(q, t, TICK_HZ))
+
+    assert first_look(sharp) < round(REFILL_EVERY * TICK_HZ) < first_look(slow)

@@ -6,8 +6,9 @@ has got (within ON_SPOT) where he was going, away from every spot, heads for an 
 on it, then by the busy or moving teammates, each taking the free spot nearest where he
 is headed; the rest are open, and the idle players take the open spots that make their
 total walk shortest, so they rotate into whatever spot is free rather than each going
-back to his own slot's. They look up only every REFILL_EVERY seconds, so a roller or
-driver lingers a beat where he ended up.
+back to his own slot's. Each looks up on his own clock, every REFILL_EVERY seconds for
+an average player, sooner the more aware he is (awareness, REFILL_K: x1.28 to x0.78), so a
+roller or driver lingers a beat where he ended up, a careless one longer (user, 2026-12-17).
 
 A cutter comes back to the alignment spot nearest where he left (`home_spot`). One who
 cuts through (`cut_through`) comes out instead at the far end of the outs (the perimeter
@@ -23,11 +24,13 @@ from itertools import permutations
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.possession import slot_spot
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
 log = logging.getLogger(__name__)
 
 REFILL_EVERY = 1.0  # seconds between looks
+REFILL_K = 0.5  # awareness: an aware man looks up sooner
 ON_SPOT = 2.0  # feet: this close to a spot is on it, to his target is there
 OUT_FROM = 20.0  # feet from the rim: a spot this far out is on the perimeter
 
@@ -58,12 +61,19 @@ def _claim(spots: list[Point], at: Point) -> None:
     spots.remove(min(spots, key=at.distance_to))
 
 
+def looks_up(p: Player, tick: int, tick_hz: int) -> bool:
+    """This is a tick he looks for a spot: every REFILL_EVERY seconds, sooner if aware."""
+    every = round(REFILL_EVERY * tick_hz / tilt(p.profile.awareness, REFILL_K))
+    return tick % max(1, every) == 0
+
+
 def refill_spots(state: GameState, tick_hz: int) -> GameState:
     """Idle offensive players head for the open spots nearest them (module docstring)."""
-    if (state.transition or not isinstance(state.ball, BallHeld)
-            or state.tick % round(REFILL_EVERY * tick_hz)):
+    if state.transition or not isinstance(state.ball, BallHeld):
         return state
     team = state.team(state.offense)
+    if not any(looks_up(p, state.tick, tick_hz) for p in team):
+        return state
     spots = [slot_spot(state, state.offense, slot) for slot in range(1, len(team) + 1)]
     busy = [p for p in team if _busy(state, p)]
     idle = []
@@ -72,7 +82,7 @@ def refill_spots(state: GameState, tick_hz: int) -> GameState:
             continue
         if min(p.position.distance_to(s) for s in spots) <= ON_SPOT:
             _claim(spots, p.position)
-        else:
+        elif looks_up(p, state.tick, tick_hz):
             idle.append(p)
     for p in busy:
         _claim(spots, p.target)
