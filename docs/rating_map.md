@@ -372,6 +372,9 @@ not confidence; a short shot blends them by distance. +0.15 finishing, 500 pairs
 priced 1.056 realized 1.056: pars unchanged. Rim share .17. Drives are priced right (1.0 bin
 1.049 / 1.070) but pay little: the sim has no shooting fouls, the free throws and and-ones
 that make getting to the rim pay in the NBA.
+The top bins are overpriced, priced / realized: shoot set 1.6 1.594 / 1.440, 1.8 1.786 /
+1.596, 2.0 1.952 / 1.702; drive set 1.4 1.378 / 1.188, 1.6 1.584 / 1.192; pass set 1.4
+1.374 / 1.249. These pars were superseded by the shooting-foul refit below.
 
 ### Shooting fouls (feature/shooting-fouls, 2026-12-17)
 
@@ -396,6 +399,9 @@ nearer x0.6 on short jumpers, so short and mid and-ones run low.
 
 Calibration with free throws counted (128 games): hold set 1.139 priced / 1.157 realized,
 pass set 1.156 / 1.159, shoot set 1.306 / 1.284. Rim share .24 -> .27.
+The top bins are still overpriced, but less: shoot set 1.6 1.584 / 1.518, 1.8 1.784 / 1.660,
+2.0 1.943 / 1.789; drive set 1.4 1.376 / 1.226, 1.6 1.590 / 1.341; pass set 1.4 1.377 / 1.305.
+The best looks the autopilot sees are worth less than it thinks (selection on a noisy price).
 
 Offensive matched pairs, +0.15 home, 400 pairs, own xP / pts per 100 (before fouls in brackets):
 
