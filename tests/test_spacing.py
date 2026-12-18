@@ -3,10 +3,11 @@
 import random
 from dataclasses import replace
 
+from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
-from rogue_ball.sim.spacing import keep_spacing
-from rogue_ball.sim.state import Team
+from rogue_ball.sim.spacing import keep_spacing, still_cast
+from rogue_ball.sim.state import RunningPlay, Team
 from rogue_ball.sim.step import TICK_HZ
 
 # five out: 1 top (ball), 2 right wing, 3 left wing, 4 right corner, 5 left corner
@@ -70,3 +71,16 @@ def test_a_careless_man_sometimes_clogs_the_spot_a_teammate_is_sent_to():
 
     assert not any(stays(1.0, seed) for seed in range(40))
     assert 0 < sum(stays(0.0, seed) for seed in range(40)) < 40
+
+
+def test_a_receiver_holds_for_the_catch_till_the_play_ends():
+    """Coordinator, 2026-12-18: the floppy cutter, once his use_screen step has fired, and the
+    hand-off receiver stay in the play (no refill to a slot before the ball finds him)."""
+    book = load_playbook()
+    state = _floor()
+    cast = ("home-1", "home-2", "home-3", "home-4", "home-5")
+    floppy = replace(state, play=RunningPlay(book["floppy"], 3, state.tick, cast))
+    assert "home-2" in still_cast(floppy)
+    handoff = book["wing hand-off"]
+    done = replace(state, play=RunningPlay(handoff, len(handoff.steps), state.tick, cast))
+    assert {cast[r - 1] for r in handoff.receiver_roles} <= still_cast(done)

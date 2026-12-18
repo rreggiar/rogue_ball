@@ -62,17 +62,15 @@ MISREAD = 0.5  # a look misreads with odds MISREAD x (1 - awareness): placeholde
 
 def still_cast(state: GameState) -> set[str]:
     """Players a running play still has a part for: their role acts, is screened for, or
-    triggers a step yet to come, or comes for a hand-off a step still waits on."""
+    triggers a step yet to come, or receives (comes for a hand-off or off its off-ball
+    screens: he holds where he got to for the catch until the play ends)."""
     running = state.play
     if running is None:
         return set()
-    roles = set()
+    roles = set(running.play.receiver_roles)
     for step in running.play.steps[running.index:]:
         if step.trigger.by is not None:
             roles.add(step.trigger.by)
-        if step.trigger.kind == "handed_off":  # and the man coming for that hand-off
-            roles |= {a.screen_for for s in running.play.steps for a in s.actions
-                      if a.do == "handoff" and a.role == step.trigger.by}
         for action in step.actions:
             roles.add(action.role)
             if action.screen_for is not None:
