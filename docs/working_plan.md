@@ -2554,7 +2554,7 @@ Top iso stays flat: beating his man 25 ft out leaves help time from both sides (
 trip for the good handler vs 0.28 on the wing). Iso is about twice as sensitive as the pick and
 roll to the on-ball defender (wing span 0.17, elbow 0.29 vs 0.12) and to the helpers.
 
-Doubling the handler (wing iso, xP): poor 1.160 -> 1.221, avg 1.220 -> 1.333, good 1.569 ->
+Doubling the handler (wing iso, xP): poor 1.148 -> 1.221, avg 1.220 -> 1.333, good 1.569 ->
 1.305. Doubling pays only against the elite handler. Elite handler, helpers poor / avg / good:
 undoubled 1.503 / 1.584 / 1.415, doubled 1.235 / 1.305 / 1.235: good helpers cut the iso, but
 under the double helper quality is flat within noise (rotations not yet skill-driven enough).
