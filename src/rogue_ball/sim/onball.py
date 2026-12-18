@@ -48,6 +48,15 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   duels go on (a pickup, a beat) and the handler has to stop for a floater or kick; a beaten defender is frozen longer if he is slow to react
   (awareness).
 
+A move: a handler on the move pointed CROSS_TURN or more off where he was headed (a
+crossover, a between-the-legs, a sharp redirect: `point`, by a Steer or a Drive) puts his
+next duel, if it comes within one duel's time, to his handle. His beaten odds rise CROSS_BEATEN times, by his handle against the
+defender's on-ball D (CROSS_K): a great handle wrong-foots his man, a poor one barely moves
+him. His strip odds rise CROSS_STRIP times, more for a poor handle (CROSS_STRIP_K): the ball
+is out in front of the defender. The move costs what the turn costs: speed (movement.py), the ground a
+straight drive would have made. The duel's schedule is the cap: changing direction more
+often does not roll more often.
+
 Trapped (sim/trap.py: the trapper and another defender both within REACH), the duel is a
 trap duel, moving or standing, on the trapper's schedule, from both defenders' odds:
 
@@ -59,12 +68,20 @@ trap duel, moving or standing, on the trapper's schedule, from both defenders' o
 """
 
 import logging
+import math
 import random
 from dataclasses import dataclass, replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.defense import showing
-from rogue_ball.sim.events import BallStripped, BeatenOnBall, Event, PickedUp, PossessionStarted
+from rogue_ball.sim.events import (
+    BallStripped,
+    BeatenOnBall,
+    Crossed,
+    Event,
+    PickedUp,
+    PossessionStarted,
+)
 from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
@@ -94,6 +111,11 @@ MOTOR_K = 1.0  # incidence
 CONTAIN_K = 0.5  # on-ball D tightens the contain pace
 AWARENESS_K = 1.0  # recovery from a beat
 UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times as often
+CROSS_TURN = 60.0  # degrees between where he was headed and where he is pointed: a move
+CROSS_BEATEN = 2.0  # placeholder: a move by an even handle doubles his beaten odds
+CROSS_STRIP = 3.0  # placeholder: and triples his strip odds
+CROSS_K = 3.0  # handle vs on-ball D on the move's beaten odds: x1.1 at 0.3 vs 0.5, x3.6 at 0.7
+CROSS_STRIP_K = 2.0  # handle alone on the move's strip odds: x4.5 at 0.3, x2.0 at 0.7
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
 TRAP_PICKUP = 1.5  # x their pickup odds summed
@@ -171,6 +193,28 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
     strip = min(strip, 1.0)
     beaten = min(beaten, 1.0 - strip)
     return DuelOdds(strip=strip, beaten=beaten, pickup=min(pickup, 1.0 - strip - beaten))
+
+
+def point(holder: Player, target: Point, tick: int) -> Player:
+    """The handler pointed at `target`; a move (`moved_at`) if that turns him CROSS_TURN or
+    more off where he was headed while he is on the move."""
+    ax, ay = holder.target.x - holder.position.x, holder.target.y - holder.position.y
+    bx, by = target.x - holder.position.x, target.y - holder.position.y
+    a, b = math.hypot(ax, ay), math.hypot(bx, by)
+    turned = a > 0.0 and b > 0.0 and \
+        (ax * bx + ay * by) / (a * b) <= math.cos(math.radians(CROSS_TURN))
+    if turned and _speed(holder) >= ON_THE_MOVE:
+        return replace(holder, target=target, moved_at=tick)
+    return replace(holder, target=target)
+
+
+def move_odds(odds: DuelOdds, defender: Player, holder: Player) -> DuelOdds:
+    """A duel on a move (see the module docstring)."""
+    h = holder.profile
+    strip = min(odds.strip * CROSS_STRIP * tilt(h.handle, -CROSS_STRIP_K), 1.0)
+    beaten = min(odds.beaten * CROSS_BEATEN * edge(h.handle, defender.profile.on_ball_d, CROSS_K),
+                 1.0 - strip)
+    return DuelOdds(strip=strip, beaten=beaten, pickup=min(odds.pickup, 1.0 - strip - beaten))
 
 
 def contain_pace(defender: Player) -> float:
@@ -256,6 +300,13 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     state = _update(state, holder)
     odds = duel_odds(defender, holder, in_post(state, holder))
     to_rim = holder.position.distance_to(state.basket)
+    moves: list[Event] = []
+    if holder.moved_at is not None and state.tick - holder.moved_at <= every:
+        state = _update(state, replace(holder, moved_at=None))  # one duel per move
+        holder = state.player(holder.id)
+        if not retreating(state, holder):
+            odds = move_odds(odds, defender, holder)
+            moves = [Crossed(state.tick, holder.id, defender.id)]
     if meeting:
         odds = replace(odds, strip=0.0)
     roll = rng.random()
@@ -264,11 +315,11 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if roll < odds.strip:
         stripped = BallStripped(state.tick, defender.id, holder.id)
         state = change_possession(state, defender.team, defender.id)
-        return state, [stripped, PossessionStarted(state.tick, str(state.offense),
-                                                   state.possession)]
+        return state, [*moves, stripped, PossessionStarted(state.tick, str(state.offense),
+                                                           state.possession)]
     if roll < odds.strip + odds.beaten:
         frozen = replace(defender, held_until=state.tick + beaten_ticks(defender))
-        beaten = [BeatenOnBall(state.tick, holder.id, defender.id)]
+        beaten = [*moves, BeatenOnBall(state.tick, holder.id, defender.id)]
         if showing(state, defender):  # round the show, but wide: time for the guard
             holder = replace(holder, contained_until=state.tick + every,
                              contain_pace=contain_pace(defender) * give_ground(to_rim))
@@ -280,11 +331,11 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
         stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
-        return state, [PickedUp(state.tick, holder.id, defender.id)]
+        return state, [*moves, PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
     held = replace(holder, contained_until=state.tick + every,
                    contain_pace=contain_pace(defender) * give_ground(to_rim))
-    return _update(state, held), []
+    return _update(state, held), moves
 
 
 def give_ground(to_rim: float) -> float:

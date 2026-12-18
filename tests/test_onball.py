@@ -4,8 +4,8 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import Drive, Pass, PullBack, SetBreakDefense
-from rogue_ball.sim.events import CommandRejected, PickedUp
+from rogue_ball.sim.commands import Drive, Pass, PullBack, SetBreakDefense, Steer
+from rogue_ball.sim.events import CommandRejected, Crossed, PickedUp
 from rogue_ball.sim.onball import (
     BASE_BEATEN,
     BASE_PICKUP,
@@ -24,6 +24,8 @@ from rogue_ball.sim.onball import (
     duel_odds,
     give_ground,
     in_post,
+    move_odds,
+    point,
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallInFlight, BreakDefense, Team
@@ -226,7 +228,7 @@ def driving_into(pair, from_rim=15.0):
     state, defender, holder = pair
     toward = -1.0 if state.basket.x < holder.position.x else 1.0
     holder = replace(holder, velocity=Point(10.0 * toward, 0.0),
-                     position=Point(state.basket.x - toward * from_rim, 25.0))
+                     position=Point(state.basket.x - toward * from_rim, 25.0), target=state.basket)
     defender = replace(defender, position=Point(holder.position.x + 3.0 * toward, 25.0))
     return replace(state, tick=DUEL_TICKS * 3, players=tuple(
         {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
@@ -304,3 +306,47 @@ def test_a_catch_is_a_fresh_dribble(pair):
     while not isinstance(state.ball, BallHeld):
         state = step(state, [], rng).state
     assert state.ball.holder == "home-2"
+
+
+def test_a_hard_redirect_on_the_move_is_a_move_and_a_drift_or_a_standing_turn_is_not(pair):
+    _, _, holder = pair
+    running = replace(holder, velocity=Point(-10.0, 0.0), target=Point(holder.position.x - 20.0,
+                                                                         holder.position.y))
+    across = Point(holder.position.x - 5.0, holder.position.y + 15.0)  # 72 degrees off
+    drift = Point(holder.position.x - 20.0, holder.position.y + 5.0)  # 14 degrees off
+    assert point(running, across, 7).moved_at == 7
+    assert point(running, drift, 7).moved_at is None
+    assert point(replace(running, velocity=Point(0.0, 0.0)), across, 7).moved_at is None
+
+
+def test_a_move_puts_the_duel_to_the_handle(pair):
+    _, defender, holder = pair
+    good, poor = rated(holder, handle=0.8), rated(holder, handle=0.2)
+    gain = {h.profile.handle: move_odds(duel_odds(defender, h), defender, h).beaten
+            / duel_odds(defender, h).beaten for h in (good, poor)}
+    risk = {h.profile.handle: move_odds(duel_odds(defender, h), defender, h).strip
+            / duel_odds(defender, h).strip for h in (good, poor)}
+    assert gain[0.8] > 2.0 > gain[0.2]  # a great handle wrong-foots his man, a poor one barely
+    assert risk[0.2] > risk[0.8] > 1.0  # and the ball out front costs the poor handle more
+
+
+def test_a_move_is_spent_on_the_next_duel_and_goes_stale_after_one_duel_time(pair):
+    state = driving_into(pair, from_rim=PICKUP_WITHIN + 5.0)
+    holder = state.player("home-1")
+    fresh = replace(state, players=tuple(replace(p, moved_at=state.tick - 2) if p.id == holder.id
+                                         else p for p in state.players))
+    after, events = duel(fresh, random.Random(pickup_seed(state)))
+    assert events[0] == Crossed(state.tick, "home-1", "away-1")
+    assert after.player("home-1").moved_at is None
+    stale = replace(state, players=tuple(replace(p, moved_at=state.tick - DUEL_TICKS - 1)
+                                         if p.id == holder.id else p for p in state.players))
+    assert not any(isinstance(e, Crossed) for e in duel(stale, random.Random(0))[1])
+
+
+def test_steering_hard_across_a_drive_marks_a_move(pair):
+    state = driving_into(pair, from_rim=PICKUP_WITHIN + 5.0)
+    toward = -1.0 if state.basket.x < state.player("home-1").position.x else 1.0
+    def crossed(steer):  # a duel tick: the move is spent in the same step
+        return any(isinstance(e, Crossed) for e in step(state, [steer], random.Random(0)).events)
+    assert crossed(Steer("home-1", 0.0, 1.0))  # straight across
+    assert not crossed(Steer("home-1", toward, 0.0))  # still at the rim

@@ -163,6 +163,14 @@ class BallStripped(Event):
 
 
 @dataclass(frozen=True)
+class Crossed(Event):
+    """`holder` made a move on `defender` in an on-ball duel (sim/onball.py)."""
+
+    holder: str
+    defender: str
+
+
+@dataclass(frozen=True)
 class BeatenOnBall(Event):
     holder: str
     defender: str

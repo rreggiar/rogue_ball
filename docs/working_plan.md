@@ -2477,3 +2477,39 @@ Strips rose about 0.2 per 100 (holders no longer escape a duel by running over a
 Uncalled backcourt episodes (0.24) should be legal ones: the ball recovered there after a shot or a
 loose ball (the script does not tell them apart; not traced).
 Not modelled: the 8-second count; sideline throw-ins (every throw-in is from the baseline).
+
+## Moves on the ball: crossovers and momentum (`feature/steer-duel`, 2026-12-18)
+
+Steering lets the user change direction at will, so the duel needs to price a change of direction.
+A handler on the move (>= ON_THE_MOVE) whose Steer or Drive points him CROSS_TURN (60 deg) or more
+off where he was headed has made a move (`onball.point`, `Player.moved_at`). His next duel within
+one duel's time is put to his handle (`move_odds`): beaten x CROSS_BEATEN (2.0) x
+edge(handle, on_ball_d, CROSS_K 3.0), strip x CROSS_STRIP (3.0) x tilt(handle, -CROSS_STRIP_K 2.0).
+One duel per move; the cost is the turn's lost speed and the strip. Intent, not velocity: a first
+cut read the move from velocity vs target and fired 4 times / 10 s on straight drives, because
+containment and detours bend the path.
+
+Lab (`scripts/steer_lab.py`, 256 games per policy, ~6,000 scripted half-court handler windows each,
+home handler only): xP / trip by handle (low < 0.4 / mid / high > 0.6)
+
+| policy | moves / 10 s | beats / 10 s | strip % | xP low | xP mid | xP high |
+|---|---|---|---|---|---|---|
+| straight | 0.17 | 2.81 | 1.1 | 1.241 | 1.262 | 1.320 |
+| zigzag every 0.3 s | 8.9 | 3.89 | 2.5 | 1.138 | 1.251 | 1.294 |
+| zigzag every 0.6 s | 6.9 | 3.75 | 2.4 | 1.217 | 1.261 | 1.322 |
+| one 70 deg crossover | 4.0 | 3.47 | 1.7 | 1.270 | 1.288 | 1.326 |
+
+Spam beats more often but strips more and gains nothing (worse for low and mid handles); one
+timed crossover is the best line for every tier, most for those who can beat their man. On main
+(no move) the same policies tied straight within noise, and a 100 deg crossover counts as a
+retreat (strip only), so it lost (xP 0.84). The other gaming lines from main stand: in-and-out
+1.156, hesi 1.307, slide 1.265 pts / trip vs straight 1.265; none beats a plain drive.
+Off a screen to a spot and up: untouched (no duel without a defender goal side within REACH).
+
+Computer games, 512, main -> branch: pts / trip 1.2606 -> 1.2616 (se 0.0072), xP 1.2646 -> 1.2662,
+Crossed 4.2 / 100 trips (only Drive redirects; the computer does not steer), BeatenOnBall
+107.9 -> 108.5, BallStripped 1.53 -> 1.49. xP unchanged: the pars stand.
+`test_the_scout_credits_the_glass_with_both_ends_of_a_miss` now watches 10 minutes: its
+8-minute seed fell to 4 credited possessions under the new rolls (sample guard, not behaviour).
+Open: computer steering parity (moves only via Drive); the 0.6 s zigzag edge for a low handle
+(1.217 xP, below straight) is noise-sized at n ~460.

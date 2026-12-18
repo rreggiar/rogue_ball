@@ -68,6 +68,7 @@ class Player:
     contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while contained (sim/onball.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
+    moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)

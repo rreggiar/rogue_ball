@@ -25,6 +25,7 @@ from rogue_ball.sim.events import (
     Steered,
 )
 from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.onball import point
 from rogue_ball.sim.spacing import cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, GameState
 
@@ -63,7 +64,8 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
         return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     driver = state.player(cmd.player)
     target = drive_target(driver.position, state.basket)
-    players = tuple(replace(p, target=target) if p.id == driver.id else p for p in state.players)
+    pointed = point(driver, target, state.tick)
+    players = tuple(pointed if p.id == driver.id else p for p in state.players)
     event = DriveStarted(state.tick, driver.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
 
@@ -123,8 +125,8 @@ def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]
     target = steer_target(handler.position, cmd.dx, cmd.dy, state.basket)
     if target.distance_to(handler.target) < RESTEER and not handler.route:
         return state, None  # still running where he was pointed
-    players = tuple(replace(p, target=target, route=()) if p.id == handler.id else p
-                    for p in state.players)
+    pointed = replace(point(handler, target, state.tick), route=())
+    players = tuple(pointed if p.id == handler.id else p for p in state.players)
     event = Steered(state.tick, handler.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
 
