@@ -114,8 +114,9 @@ AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype 
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
-FOUL_AT = {"rim": 0.30, "short": 0.20, "mid": 0.08, "corner3": 0.03, "three": 0.03}  # fouled
-# share of shots with a man on top of the shooter (closeness 1); fit below
+FOUL_AT = {"rim": 0.47, "short": 0.30, "mid": 0.14, "corner3": 0.03, "three": 0.03}  # fouled
+# share of shots with a man on top of the shooter (closeness 1); fit so computer games foul
+# rim .22, short .15, mid .05, three .012 of attempts (NBA 2022-23: .21/.14/.05/.011)
 FOUL_K = 1.0  # discipline: x1.65 for the least disciplined defender ... x0.61 the most
 DRAW_K = 0.5  # finishing, near the rim: x0.78 ... x1.28
 FOULED_MAKE = 0.5  # a fouled shot's odds of going in, x
