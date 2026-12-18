@@ -259,7 +259,7 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     if action.do == "short_roll":
         return _set(state, pid, target=drive_target(me.position, state.basket, SHORT_ROLL),
                     route=(), rolling=True)
-    return _set(state, pid, target=_spot(state, action), route=())
+    return _set(state, pid, target=_spot(state, action), route=(), sent=True)  # his part till there
 
 
 def _spot(state: GameState, action: PlayAction) -> Point:

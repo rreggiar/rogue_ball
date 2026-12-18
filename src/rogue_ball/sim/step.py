@@ -69,7 +69,7 @@ from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.screens import catch_on_screens, set_screens
 from rogue_ball.sim.shooting import resolve_shot
 from rogue_ball.sim.shot_clock import run_shot_clock
-from rogue_ball.sim.spacing import refill_spots
+from rogue_ball.sim.spacing import keep_spacing
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.swaps import swap_back
 from rogue_ball.sim.three_seconds import (
@@ -98,7 +98,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a waiting hand-off is made (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, hand-off runners steer at the ball and free-lance givers leave their screens, idle offensive players refill open spots, men long in the lane step out of it,
+    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a waiting hand-off is made (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, hand-off runners steer at the ball and free-lance givers leave their screens, free offensive players re-align to the open spots, men long in the lane step out of it,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
@@ -201,7 +201,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(play_events)
     state = approach(state)
     state = release_givers(state)
-    state = refill_spots(state, TICK_HZ)
+    state = keep_spacing(state, rng, TICK_HZ)
     state = clear_the_lane(state, TICK_HZ)
     state = update_memory(state)
     for phase in (set_screens, switch_on_screens, catch_on_screens):
