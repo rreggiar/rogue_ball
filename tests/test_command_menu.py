@@ -173,6 +173,8 @@ def test_plays_are_grouped_and_an_empty_category_says_so():
     _, rows = panel(OpenMenu("plays", ("b",)), root)
     assert [r.label for r in rows] == ["post entry", "post a man up", "back"]
     _, rows = panel(OpenMenu("plays", ("o",)), root)
+    assert [r.label for r in rows] == ["pin down", "floppy", "stagger", "back"]
+    _, rows = panel(OpenMenu("plays", ("i",)), root)
     assert [r.label for r in rows] == ["none yet", "back"]
     calls = leaves(root)
     assert {c.name for c in calls if isinstance(c, RunPlay)} == set(DEFAULT_PLAYBOOK)

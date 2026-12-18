@@ -65,6 +65,16 @@ class HandOff(Command):
 
 
 @dataclass(frozen=True)
+class ComeOff(Command):
+    """A cutter's read coming off an off-ball screen: curl, straight, fade or back (cut). `screener` names the screen (floppy has two), else the nearest set for him
+    (sim/offscreens.py)."""
+
+    player: str
+    read: str
+    screener: str | None = None
+
+
+@dataclass(frozen=True)
 class SetDefense(Command):
     """A team's defensive call; takes effect immediately and lasts until changed."""
 

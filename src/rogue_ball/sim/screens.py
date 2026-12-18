@@ -51,7 +51,10 @@ def guarding(state: GameState, player: Player) -> Player | None:
 
 
 def screen_spot(state: GameState, screener: Player) -> Point:
-    """Beside the defender of the screened player, on the screen side."""
+    """Beside the defender of the screened player, on the screen side; an off-ball screen
+    at a spot (`screen_at`) is set there, for the screened man to run his man into it."""
+    if screener.screen_at is not None:
+        return screener.screen_at
     screened = state.player(screener.screen_for)
     defender = guarding(state, screened)
     at = defender.position if defender is not None else screened.position
@@ -65,9 +68,10 @@ def screen_spot(state: GameState, screener: Player) -> Point:
 
 def hold_ticks(defender: Player, screener: Player, warned: bool = False) -> int:
     """How long a screen holds `defender`: longer when he does not see the screener (and
-    was not `warned` of it), when the screener outweighs him, and when the screener's
-    craft beats his awareness."""
-    base = SCREEN_HOLD if warned or sees(defender, screener.position) else BLINDSIDE_HOLD
+    was not `warned` of it, nor is chasing his man off it: sim/chase.py), when the screener
+    outweighs him, and when the screener's craft beats his `navigation`."""
+    chasing = defender.chase is not None  # reading it off the ball (sim/chase.py): he knows
+    base = SCREEN_HOLD if warned or chasing or sees(defender, screener.position) else BLINDSIDE_HOLD
     weight = screener.body.weight_lb / defender.body.weight_lb
     craft = edge(screener.profile.screening, navigation(defender), SCREEN_K)
     return max(1, round(base * weight * craft))
@@ -174,8 +178,10 @@ def end_screen(state: GameState, screener_id: str) -> GameState:
     players = []
     for p in state.players:
         if p.id == screener_id:
-            p = replace(p, screen_for=None, screen_set=False)
+            p = replace(p, screen_for=None, screen_set=False, screen_at=None)
         elif screener_id in p.screened_by:
             p = replace(p, screened_by=tuple(i for i in p.screened_by if i != screener_id))
+        elif p.came_off == screener_id:
+            p = replace(p, came_off=None)
         players.append(p)
     return replace(state, players=tuple(players))

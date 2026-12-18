@@ -7,9 +7,11 @@ def test_shipped_plays_load():
     book = load_playbook()
     assert list(book) == ["high pick and roll", "spain pick and roll", "drag screen",
                           "pick and pop", "horns", "wing hand-off", "slip screen", "short roll",
-                          "ghost screen", "wing iso", "top iso", "elbow iso", "post entry"]
-    assert [p.transition for p in book.values()] == [False, False, True] + [False] * 10
-    assert [p.category for p in book.values()] == ["pnr"] * 9 + ["iso"] * 3 + ["post"]
+                          "ghost screen", "wing iso", "top iso", "elbow iso", "post entry",
+                          "pin down", "floppy", "stagger"]
+    assert [p.transition for p in book.values()] == [False, False, True] + [False] * 13
+    assert [p.category for p in book.values()] == (["pnr"] * 9 + ["iso"] * 3 + ["post"]
+                                                   + ["off ball"] * 3)
     assert [s.trigger.kind for s in book["wing iso"].steps] == ["start", "attack"]
     assert book["post entry"].steps[0].actions[0].do == "post"
     assert book["pick and pop"].steps[2].actions[0].to_slot == 1

@@ -30,7 +30,8 @@ def turn_toward(heading: float, target: float, max_delta: float) -> float:
 
 def target_heading(state: GameState, player: Player) -> float:
     """At free throws everyone faces the rim: the shooter holds the ball, so watching it
-    would have him look at himself. Ball-handler looks at the basket; an inbounder at his receiver. A man defender on the ball faces his man; off the
+    would have him look at himself. Ball-handler looks at the basket; an inbounder at his receiver. A man defender on the ball, or chasing his man off a screen (sim/chase.py), faces
+    his man; off the
     ball he keeps ball and remembered man both in view ("pistols") if he can, else watches
     the man if he remembers him nearer the rim than himself (a wing ahead of him on the
     break, a cutter already past), else the ball. A defender who has lost his man for `glance_after` ticks turns to find him.
@@ -47,8 +48,8 @@ def target_heading(state: GameState, player: Player) -> float:
         return player.position.angle_to(state.player(state.ball.receiver).position)
     if plays_man(state, player):
         man = state.player(player.assignment).position
-        if holder == player.assignment:
-            return player.position.angle_to(man)
+        if holder == player.assignment or player.chase is not None:
+            return player.position.angle_to(man)  # on the ball, or chasing him off a screen
         if player.unseen_ticks >= glance_after(player):
             return player.position.angle_to(man)  # the glance finds him where he is now
         remembered = player.man_seen or man

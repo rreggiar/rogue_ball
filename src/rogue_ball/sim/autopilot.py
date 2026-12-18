@@ -32,7 +32,8 @@ they fail: each alignment is weighted by what it is worth to the roster in point
 measured spacing, and a little for how well the players fit its spots: shooters beyond the
 arc, finishers and rebounders inside), the push by the team's motor and speed.
 Every coach commits: a call changes only for a reason, never on a fresh draw.
-Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts.
+Off the ball (`off_ball`), a man whose defender has lost sight of him back-cuts; one
+coming off an off-ball screen reads his man (`off_screen_reads`).
 A teammate running at the holder for a dribble hand-off (sim/handoff.py) is a moment; the
 holder prices handing it to him (`handoff_value`) against keeping it, and once he has
 called it he is committed until it is made or the runner has gone by.
@@ -46,6 +47,7 @@ import random
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
+from itertools import pairwise
 
 from rogue_ball import court
 from rogue_ball.court import Point
@@ -54,6 +56,7 @@ from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
+    ComeOff,
     Command,
     Cut,
     Drive,
@@ -84,6 +87,7 @@ from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
     BASE_BEATEN,
     BASE_STRIP,
@@ -238,6 +242,151 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
     return cuts
 
 
+READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
+STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
+
+
+def off_screen_reads(state: GameState, team: Team, rng: random.Random) -> list[Command]:
+    """The cutter's read off an off-ball screen (sim/offscreens.py), as the user's
+    `ComeOff`: once he is within READ_AT of one of the last screens set for him
+    (no other is STAGGER_STEP farther out: the top of a stagger, either block of a
+    floppy), and has not yet read it (`came_off`), he prices coming off that one each
+    way (`read_values`) and picks by softmax, sharper the more aware he is. Before that, the play runs him. Which block a floppy
+    cutter takes is the play's (its `use_screen ... off`), or the user's."""
+    if state.offense is not team or not isinstance(state.ball, BallHeld):
+        return []
+    for cutter in state.team(team):
+        screeners = [p for p in state.team(team) if p.screen_for == cutter.id
+                     and p.screen_set and p.screen_at is not None]
+        if cutter.id == state.ball.holder or not screeners:
+            continue
+        out = max(s.position.distance_to(state.basket) for s in screeners)
+        last = [s for s in screeners
+                if s.position.distance_to(state.basket) > out - STAGGER_STEP]
+        at = next((s for s in last if cutter.came_off != s.id
+                   and cutter.position.distance_to(s.position) <= READ_AT), None)
+        if at is None:
+            continue
+        values = read_values(state, cutter, at)
+        temp = READ_TEMP / tilt(cutter.profile.awareness, READ_K)
+        pick = _softmax(values, temp, rng)
+        log.debug("tick %d %s reads off the screen: %s", state.tick, cutter.id,
+                  {repr(o): round(v, 3) for o, v in values.items()})
+        return [pick]
+    return []
+
+
+def read_values(state: GameState, cutter: Player, screener: Player) -> dict[Command, float]:
+    """Each read off `screener`, priced as his squared-up look where it takes him, against
+    his man as he sees him (`chased_to`). The back-cut only with the paint clear
+    (`_paint_taken`): a cut into a crowd brings another defender."""
+    options: dict[Command, float] = {}
+    hip = past_hip(cutter, screener)
+    crowded = _paint_taken(state, cutter.team)
+    for read in READS:
+        if read == "back" and crowded:
+            continue
+        spot = read_spot(state, screener, read)
+        route = [cutter.position, spot] if read in ("curl", "back") else [
+            cutter.position, hip, spot]
+        options[ComeOff(cutter.id, read, screener.id)] = chased_to(
+            state, cutter, route, screener)
+    return options
+
+
+LEAN = 0.3  # seconds of his run a chaser is carried on before he can turn, as the cutter reads it
+BODY = 2.0  # feet: a screener this near a chaser's path is in his way
+ON_HEELS = 6.0  # feet: a chaser this near behind a cutter, running his way, trails his route
+
+
+def chased_to(state: GameState, cutter: Player, route: list[Point],
+              screener: Player | None = None) -> float:
+    """His squared-up look at the end of `route`, run at his top speed, then the pass
+    there from the holder, with his man where the cutter sees him getting by then
+    (`chaser_at`), the help where it is; nothing if a defender would jump the pass
+    there (`lane_risk`)."""
+    spot = route[-1]
+    run = sum(a.distance_to(b) for a, b in pairwise(route))
+    holder = state.player(state.ball.holder)
+    time = run / cutter.max_speed + holder.position.distance_to(spot) / pass_speed(holder)
+    man = next((d for d in state.team(cutter.team.opponent) if d.assignment == cutter.id),
+               None)
+    moved = replace(cutter, position=spot)
+    players = [moved if p.id == cutter.id else p for p in state.players]
+    if man is not None:
+        at = chaser_at(state, man, route, time, screener)
+        closed = replace(man, position=at, target=at, velocity=Point(0.0, 0.0))
+        players = [closed if p.id == man.id else p for p in players]
+    there = replace(state, players=tuple(players))
+    if lane_risk(there, holder.id, cutter.id, TICK_HZ) is not None:
+        return 0.0  # a defender would jump the pass there
+    return value_at(there, cutter.id, spot)
+
+
+def chaser_at(state: GameState, man: Player, route: list[Point], time: float,
+              screener: Player | None) -> Point:
+    """Where a cutter running `route` reads his man getting in `time` seconds, from what
+    he sees, not his ratings. From where his lean carries him (LEAN seconds of his run):
+    on the cutter's heels (`on_heels`) on a read that keeps going his way, he follows
+    the route; otherwise he runs straight at goal side of its end (GUARD_DISTANCE toward
+    the rim). If the screener stands on his path (BODY), the screen holds him
+    (`hold_ticks`, as it would an average defender his size); he loses any time he is
+    still stuck on it now."""
+    start = Point(man.position.x + man.velocity.x * LEAN, man.position.y + man.velocity.y * LEAN)
+    spot = route[-1]
+    a = spot.angle_to(state.basket)
+    goal = Point(spot.x + GUARD_DISTANCE * math.cos(a), spot.y + GUARD_DISTANCE * math.sin(a))
+    ahead = Point(route[1].x - route[0].x, route[1].y - route[0].y)
+    path = ([start, *route[:-1], goal] if on_heels(man, route[0], ahead)
+            else [start, goal])
+    held = max(0, man.held_until - state.tick) / TICK_HZ
+    if screener is not None and any(_in_the_way(p, q, screener.position)
+                                    for p, q in pairwise(path)):
+        unread = replace(man, profile=Profile())  # his body he sees; his craft he does not
+        held = max(held, hold_ticks(unread, screener) / TICK_HZ)
+    covered = _reach(man, max(0.0, time - held - LEAN))
+    for p, q in pairwise(path):
+        leg = p.distance_to(q)
+        if covered < leg:
+            frac = covered / leg
+            return Point(p.x + (q.x - p.x) * frac, p.y + (q.y - p.y) * frac)
+        covered -= leg
+    return goal
+
+
+def _reach(player: Player, seconds: float) -> float:
+    """Feet `player` covers in `seconds` from rest, speeding up then braking to a stop
+    (sim/lanes.py `travel_ticks`, turned round)."""
+    a, v = player.acceleration, player.max_speed
+    if seconds <= 2 * v / a:  # never reaches top speed
+        return a * seconds * seconds / 4
+    return v * (seconds - v / a)
+
+
+def on_heels(man: Player, cutter_at: Point, ahead: Point) -> bool:
+    """`man` is within ON_HEELS behind a cutter at `cutter_at`, running his way: `ahead`
+    is the way the cutter's read takes him from there."""
+    gap = man.position.distance_to(cutter_at)
+    norm = math.hypot(ahead.x, ahead.y)
+    if gap > ON_HEELS or norm == 0:
+        return False
+    behind = ((cutter_at.x - man.position.x) * ahead.x
+              + (cutter_at.y - man.position.y) * ahead.y) / norm
+    moving = (man.velocity.x * ahead.x + man.velocity.y * ahead.y) / norm
+    return behind > 0 and moving >= 0
+
+
+def _in_the_way(a: Point, b: Point, body: Point) -> bool:
+    """`body` stands within BODY of the segment from `a` to `b`, between its ends."""
+    dx, dy = b.x - a.x, b.y - a.y
+    if dx == 0 and dy == 0:
+        return False
+    t = ((body.x - a.x) * dx + (body.y - a.y) * dy) / (dx * dx + dy * dy)
+    if not 0.0 < t < 1.0:
+        return False
+    return body.distance_to(Point(a.x + dx * t, a.y + dy * t)) < BODY
+
+
 def _paint_taken(state: GameState, team: Team) -> bool:
     """A teammate is in the paint, or on his way to the rim (cutting, rolling): a cut
     there would only bring another defender into the crowd."""
@@ -342,8 +491,10 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             values[Shoot(holder.id)] = shot_value(state, holder.id)
         elif in_stride(state, holder):
             spot = stride_spot(state, holder, gather)
-            values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, gather),
-                                                holder.id, spot)
+            drift = Point(at.x + holder.velocity.x * gather, at.y + holder.velocity.y * gather)
+            if not court.behind_backboard(drift, state.basket):  # his run takes him past it
+                values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, gather),
+                                                    holder.id, spot)
         else:
             values[Shoot(holder.id)] = shot_value(
                 turned(close_one(state, holder, at, gather), holder.id, gather), holder.id)
@@ -1618,7 +1769,8 @@ class Computer:
                               since=self.reader.caught)
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
         return (calls + on_ball + off_ball(state, self.team)
-                + ([] if shooting else post_read(state, self.team)))
+                + ([] if shooting else post_read(state, self.team))
+                + off_screen_reads(state, self.team, rng))
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""

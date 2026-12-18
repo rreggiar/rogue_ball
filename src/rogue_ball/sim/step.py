@@ -7,8 +7,10 @@ from dataclasses import dataclass, replace
 
 from rogue_ball.sim.bounds import call_the_lines
 from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets
+from rogue_ball.sim.chase import chase_screens
 from rogue_ball.sim.commands import (
     CallPlay,
+    ComeOff,
     Command,
     Cut,
     Drive,
@@ -56,6 +58,7 @@ from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.lowman import low_man_help
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.nail import nail_help
+from rogue_ball.sim.offscreens import launch_come_off
 from rogue_ball.sim.onball import duel
 from rogue_ball.sim.passing import launch_pass, resolve_flight
 from rogue_ball.sim.periods import run_game_clock
@@ -135,6 +138,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = launch_steer(state, cmd)
         elif isinstance(cmd, Cut):
             state, event = launch_cut(state, cmd)
+        elif isinstance(cmd, ComeOff):
+            state, event = launch_come_off(state, cmd)
         elif isinstance(cmd, SetDefense):
             state, event = apply_defense_call(state, cmd)
         elif isinstance(cmd, SetPressure):
@@ -205,6 +210,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, swap_events = swap_back(state, rng, TICK_HZ)
     events.extend(swap_events)
     state = update_defense_targets(state)
+    state = chase_screens(state, rng)
     state = get_back(state)
     state = press_break(state)
     state, load_events = load_the_roll(state)

@@ -62,9 +62,12 @@ class Player:
     screen_side: str = "right"  # left / right of the screened player as he faces the rim,
     # or behind: the rim side of the screened player's defender
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
+    screen_at: Point | None = None  # offense: an off-ball screen set at this floor spot
+    came_off: str | None = None  # offense: the off-ball screener whose screen he has read
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
     screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)
+    chase: str | None = None  # defense: how he plays his man's off-ball screen (sim/chase.py)
     contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while contained (sim/onball.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
