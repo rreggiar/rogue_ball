@@ -106,7 +106,9 @@ def test_end_screen_frees_the_screener():
 
 def test_two_screens_side_by_side_catch_a_defender_once_each():
     """Seed 56 cvc: two set screens half a foot apart traded a defender back and forth every
-    tick (one remembered screener at a time) and pinned him for seven seconds."""
+    tick (one remembered screener at a time) and pinned him for seven seconds. (Spec change,
+    2026-12-18: a ball screen is talked through, so the first hold is the event's own,
+    not a blindside one recomputed here.)"""
     state = five_out_vs_man()
     d = state.player("away-1")
     beyond = Point(d.position.x - 6.0, d.position.y)  # where he is trying to go
@@ -117,7 +119,7 @@ def test_two_screens_side_by_side_catch_a_defender_once_each():
     caught = []
     for tick in range(state.tick, state.tick + 60):
         state, events = catch_on_screens(replace(state, tick=tick))
-        caught += [(e.tick, e.screener) for e in events if e.defender == "away-1"]
-    assert sorted(s for _, s in caught) == ["home-2", "home-5"]
-    first_hold_ends = caught[0][0] + hold_ticks(d, state.player(caught[0][1]))
+        caught += [(e.tick, e.screener, e.hold_ticks) for e in events if e.defender == "away-1"]
+    assert sorted(c[1] for c in caught) == ["home-2", "home-5"]
+    first_hold_ends = caught[0][0] + caught[0][2]
     assert caught[1][0] >= first_hold_ends
