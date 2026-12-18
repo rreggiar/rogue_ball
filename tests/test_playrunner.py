@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, Pass, SetAlignment, SetCoverage
+from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import PlayBroken
 from rogue_ball.sim.playrunner import PATIENCE, advance_play
@@ -327,3 +327,17 @@ def test_a_short_roll_stops_in_the_pocket_and_a_slip_leaves_before_contact():
                          [CallPlay(Team.HOME, BOOK["slip screen"])])
     assert "ScreenSet" in [e.kind for e in events]
     assert "Screened" not in [e.kind for e in events]
+
+
+def test_the_handler_can_reject_a_set_ball_screen_and_drive_away_from_it():
+    """Reject: a Drive (the user's key, or the autopilot's choice) before he has used the
+    screen takes him at the rim, not over the screener, and nobody catches his man on it."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 1, [CallPlay(Team.HOME, HIGH)])
+    while state.play.index < 2:  # until the screen is set and he is sent over it
+        state, _ = _run(state, rng, 1)
+    state, events = _run(state, rng, 2, [Drive("home-1")])
+    assert "DriveStarted" in [e.kind for e in events]
+    assert state.player("home-1").target.distance_to(state.basket) < CUT_STOP + 1.0
+    state, events = _run(state, rng, 20)
+    assert not [e for e in events if e.kind == "Screened" and e.defender == "away-1"]
