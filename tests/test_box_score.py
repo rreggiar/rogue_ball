@@ -4,6 +4,7 @@ from rogue_ball.box_score import COLUMNS, BoxScore, Line, box_table
 from rogue_ball.sim.events import (
     BallStripped,
     FiveSeconds,
+    FreeThrow,
     PassCaught,
     PassStolen,
     Rebound,
@@ -53,6 +54,11 @@ def test_a_game_is_tallied_per_player():
     assert box.line("home-1") == Line(to=1)
     assert box.line("home-2") == Line(stl=1)
     assert box.line("home-4") == Line(to=1)  # the block isn't a column
+
+
+def test_a_made_free_throw_is_a_point_for_its_shooter():
+    box = BoxScore().record_all([FreeThrow(1, "home-2", True, 1, 0), FreeThrow(2, "home-2", False, 1, 0)])
+    assert box.line("home-2") == Line(pts=1)
 
 
 def test_recording_leaves_the_old_box_unchanged():
