@@ -85,7 +85,13 @@ POP_ABOVE_FT = 2.0  # it starts this far over the rim and rises effects.POP_RISE
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
-SHADOW = (150, 118, 82)
+SHADOW = (150, 118, 82)  # the solid spot under each rim
+SHADOW_ALPHA = 110  # the middle of a soft shadow on the floor, at height 0
+SHADOW_SPREAD = 0.08  # a shadow widens by this share per foot its caster is off the floor
+SHADOW_RINGS = 8
+BALL_SHADE = 0.72  # the ball's unlit side
+WEDGE_ALPHA = 150  # the facing wedge is see-through
+_shadows: dict[tuple[int, int, int], pygame.Surface] = {}
 STANCHION = (96, 100, 110)
 PADDING = (62, 70, 92)  # the stanchion's base and post pads, the board's bottom edge
 NET = (232, 232, 236)
@@ -270,18 +276,43 @@ def _draw_spark(surface, proj: IsoProjection, at: Point, left: float) -> None:
                          2)
 
 
-def _draw_shadow(surface, proj: IsoProjection, floor: Point) -> None:
-    bx, by = proj.to_screen(floor)
-    r = BALL_RADIUS_FT * proj.scale
-    pygame.draw.ellipse(surface, SHADOW, (bx - r, by - r / 2, 2 * r, r))
+def _soft_ellipse(rx: int, ry: int, strength: int) -> pygame.Surface:
+    """A shadow sprite: an ellipse darkest at its middle, fading out to its edge."""
+    key = (rx, ry, strength)
+    if key not in _shadows:
+        sprite = pygame.Surface((2 * rx + 1, 2 * ry + 1), pygame.SRCALPHA)
+        for i in range(SHADOW_RINGS):
+            k = 1.0 - i / SHADOW_RINGS
+            ring = pygame.Rect(0, 0, max(1, round(2 * rx * k)), max(1, round(2 * ry * k)))
+            ring.center = (rx, ry)
+            pygame.draw.ellipse(sprite, (0, 0, 0, round(strength * (i + 1) / SHADOW_RINGS)), ring)
+        _shadows[key] = sprite
+    return _shadows[key]
+
+
+def _draw_soft_shadow(surface, proj: IsoProjection, floor: Point, radius_ft: float,
+                      height: float) -> None:
+    """A soft shadow on the floor under something `height` feet up: the higher, the wider
+    and fainter (light from overhead)."""
+    spread = 1.0 + SHADOW_SPREAD * height
+    rx = max(2, round(radius_ft * spread * proj.scale))
+    strength = round(SHADOW_ALPHA / spread ** 2)
+    x, y = proj.to_screen(floor)
+    surface.blit(_soft_ellipse(rx, max(1, rx // 2), strength), (round(x) - rx, round(y) - rx // 2))
+
+
+def _draw_shadow(surface, proj: IsoProjection, floor: Point, height: float = 0.0) -> None:
+    _draw_soft_shadow(surface, proj, floor, BALL_RADIUS_FT * 1.2, height)
 
 
 def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float,
                now: float = 0.0) -> None:
-    """The ball with a seam that turns with time (it spins in flight and on the dribble)."""
+    """A shaded ball, lit from above-left, with a seam that turns with time (it spins in
+    flight and on the dribble)."""
     r = BALL_RADIUS_FT * proj.scale
     bx, by = proj.to_screen(floor, height)
-    pygame.draw.circle(surface, BALL, (bx, by), r)
+    pygame.draw.circle(surface, _shade(BALL, BALL_SHADE), (bx, by), r)
+    pygame.draw.circle(surface, BALL, (bx - 0.12 * r, by - 0.12 * r), 0.85 * r)
     turn = now / TICK_HZ * BALL_SPIN
     off = r * 0.45  # the seam is a chord off the centre, so the centre stays ball-coloured
     cx, cy = bx + off * math.cos(turn + math.pi / 2), by + off * math.sin(turn + math.pi / 2)
@@ -289,6 +320,8 @@ def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float,
     pygame.draw.line(surface, BALL_OUTLINE,
                      (cx - half * math.cos(turn), cy - half * math.sin(turn)),
                      (cx + half * math.cos(turn), cy + half * math.sin(turn)), 1)
+    if r >= 4:
+        pygame.draw.circle(surface, _mix(BALL, LINE, 0.5), (bx - 0.4 * r, by - 0.4 * r), 0.18 * r)
     pygame.draw.circle(surface, BALL_OUTLINE, (bx, by), r, 1)
 
 
@@ -403,13 +436,19 @@ def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: f
     radius_ft = cur.body.radius * SPRITE_SCALE
     r = radius_ft * proj.scale
     cx, cy = proj.to_screen(pos)
+    _draw_soft_shadow(surface, proj, pos, radius_ft * 0.9, fig.feet[0].z)
     wedge = [proj.to_screen(_offset(pos, heading, FACING_LENGTH_FT)),
              proj.to_screen(_offset(pos, heading + FACING_HALF_WIDTH, radius_ft * 0.9)),
              proj.to_screen(_offset(pos, heading - FACING_HALF_WIDTH, radius_ft * 0.9))]
-    pygame.draw.polygon(surface, LINE, wedge)
+    xs, ys = [x for x, _ in wedge], [y for _, y in wedge]
+    left, top = math.floor(min(xs)), math.floor(min(ys))
+    see_through = pygame.Surface((math.ceil(max(xs)) - left + 1, math.ceil(max(ys)) - top + 1),
+                                 pygame.SRCALPHA)
+    pygame.draw.polygon(see_through, (*LINE, WEDGE_ALPHA), [(x - left, y - top) for x, y in wedge])
+    surface.blit(see_through, (left, top))
     disc = pygame.Rect(0, 0, 2 * r, r)  # a floor circle seen at the iso angle
     disc.center = (round(cx), round(cy))
-    pygame.draw.ellipse(surface, colour, disc)
+    pygame.draw.ellipse(surface, colour, disc, max(2, round(0.18 * proj.scale)))
     if has_ball:
         pygame.draw.ellipse(surface, LINE, disc.inflate(6, 4), 2)
     _draw_figure(surface, proj, fig, colour)
@@ -427,7 +466,7 @@ def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects) -> None
         out = min(1.0, seconds / (DRIBBLE_SECONDS / 2))
         floor = _lerp(fig.ball.at, hand.at, out)
         height = fig.ball.z + (bounce - fig.ball.z) * out
-        _draw_shadow(surface, proj, floor)
+        _draw_shadow(surface, proj, floor, height)
     _draw_ball(surface, proj, floor, height, fx.now)
 
 
@@ -567,12 +606,12 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
                       partial(_draw_held_ball, surface, proj, figures[holder], arms, fx)))
     elif isinstance(shown, BallInFlight):
         ball = _pass_ball(shown, cur, prev.tick, alpha, fx.now, figures)
-        _draw_shadow(surface, proj, ball.at)
+        _draw_shadow(surface, proj, ball.at, ball.z)
         items.append((proj.to_screen(ball.at)[1], partial(_draw_pass, surface, proj, ball, fx.now)))
     else:
         floor = _lerp(ball_position(prev), ball_position(cur), alpha)
         height = ball_height(prev) + (ball_height(cur) - ball_height(prev)) * alpha
-        _draw_shadow(surface, proj, floor)
+        _draw_shadow(surface, proj, floor, height)
         by = proj.to_screen(floor)[1]
         items.append((_ball_depth(proj, floor, by),
                       partial(_draw_loose_ball, surface, proj, cur, floor, height, fx.now)))
