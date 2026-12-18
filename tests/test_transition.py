@@ -206,9 +206,9 @@ def _rush_contests(seed: int) -> list[float]:
 @pytest.mark.slow
 def test_a_rush_after_a_change_of_possession_meets_a_contest():
     with ProcessPoolExecutor() as pool:
-        contests = [c for per_seed in pool.map(_rush_contests, range(12)) for c in per_seed]
-    assert len(contests) > 30
-    assert statistics.mean(contests) < 4.2  # about 5.8 before transition defense
+        contests = [c for per_seed in pool.map(_rush_contests, range(36)) for c in per_seed]
+    assert len(contests) > 90  # 12 seeds (about 80 shots, se 0.25 ft) failed on noise alone
+    assert statistics.mean(contests) < 4.2  # about 5.8 before transition defense; 3.96 now
 
 
 def test_a_denied_man_running_ahead_is_picked_up_not_left_for_the_rim():

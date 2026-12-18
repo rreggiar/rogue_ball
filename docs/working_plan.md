@@ -2331,3 +2331,11 @@ too common, DUNK_WITHIN (5 ft) is measured from the release. A step that ignored
 (path check only) gave xP 1.256 and contested p .545; tempered as above.
 Pars: OWN_PAR 1.20 -> 1.25 (measured xP 1.248), GOOD_LOOK 1.32 -> 1.37. REST_PAR (1.15) not
 re-measured: the hold calibration was not re-run.
+
+Merging the two subagent branches (2026-12-17). fix/big-gets-back fast-forwarded onto main;
+fix/open-layups rebased on it. Together they failed `test_a_rush_after_a_change_of_possession_
+meets_a_contest` at 12 seeds (mean contest 4.48 ft; limit 4.2). On 36 seeds each: broken plays
++ big fix 3.45, + layup fix 3.67, both 3.96 (open rush shots 14 / 18 / 23 of ~258). The pair
+does cost the rush about 0.3-0.5 ft of contest (the last stride carries a driver off a
+trailing hand, and the big taking the rim gets there later than the guard would have), but it
+stays under the limit; the test now runs 36 seeds, its limit unchanged.
