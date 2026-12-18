@@ -2342,3 +2342,12 @@ stays under the limit; the test now runs 36 seeds, its limit unchanged.
 Combined build, 512 games: pts/trip 1.247, xP/trip 1.259 (OWN_PAR 1.25 holds). By play called
 (256 games): high PnR 1.307, pick and pop 1.291, horns 1.288, spain 1.286, none 1.236 (se ~.012
 / .007): a called play is worth +0.05-0.07 xP a trip.
+
+Play lean (2026-12-17). In broken-plays.jsonl the away coach called plays on 4 of 23 trips; the
+first guess was that LEARN_K 40 threw away a +0.06 xP edge on noise. Measured (256 games, the
+scout's own PLAY record, settled trips only): with no play 1.311 xP (n 7363), with a play 1.302
+(n 7907). The +0.06 in play_value.py came from counting transition and unsettled trips in "none".
+So in the half court a called play is worth what the freelance offense is, and the lean only
+moves the play share around (per team-game mean .52, p10 .25, p90 .77) at no cost in points. No
+change: a play's value over freelance has to come from the mechanics (the reads in the play),
+not from the coach calling more of them.
