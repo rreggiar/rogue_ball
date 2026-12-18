@@ -2339,3 +2339,6 @@ meets_a_contest` at 12 seeds (mean contest 4.48 ft; limit 4.2). On 36 seeds each
 does cost the rush about 0.3-0.5 ft of contest (the last stride carries a driver off a
 trailing hand, and the big taking the rim gets there later than the guard would have), but it
 stays under the limit; the test now runs 36 seeds, its limit unchanged.
+Combined build, 512 games: pts/trip 1.247, xP/trip 1.259 (OWN_PAR 1.25 holds). By play called
+(256 games): high PnR 1.307, pick and pop 1.291, horns 1.288, spain 1.286, none 1.236 (se ~.012
+/ .007): a called play is worth +0.05-0.07 xP a trip.
