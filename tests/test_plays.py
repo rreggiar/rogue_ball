@@ -8,6 +8,7 @@ def test_shipped_plays_load():
     assert list(book) == ["high pick and roll", "spain pick and roll", "drag screen",
                           "pick and pop", "horns"]
     assert [p.transition for p in book.values()] == [False, False, True, False, False]
+    assert {p.category for p in book.values()} == {"pnr"}  # every shipped play runs a pick
     assert book["pick and pop"].steps[2].actions[0].to_slot == 1
     assert book["horns"].steps[2].actions[1].to_slot == 1
     high = book["high pick and roll"]
@@ -56,4 +57,11 @@ def test_a_bad_transition_flag_is_rejected():
     data = {"name": "x", "transition": "yes",
             "steps": [{"trigger": "start", "actions": [{"do": "move", "role": 2, "to": [9, 80]}]}]}
     with pytest.raises(PlayError, match="transition"):
+        parse_play(data, "x.toml")
+
+
+def test_a_bad_category_is_rejected():
+    data = {"name": "x", "category": "flex",
+            "steps": [{"trigger": "start", "actions": [{"do": "move", "role": 2, "to": [9, 80]}]}]}
+    with pytest.raises(PlayError, match="unknown category 'flex'"):
         parse_play(data, "x.toml")

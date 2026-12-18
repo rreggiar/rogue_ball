@@ -2,6 +2,7 @@
 # above the arc before the defense is set; the handler comes off it and the trailer rolls.
 # When it ends, everyone flows into the alignment.
 name = "drag screen"
+category = "pnr"
 transition = true
 
 [[steps]]

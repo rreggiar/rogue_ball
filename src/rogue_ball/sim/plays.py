@@ -3,6 +3,7 @@
 A play only moves players. Passing, shooting and driving stay the caller's decisions.
 
     name = "high pick and roll"
+    category = "pnr"    # optional: pnr, off ball or iso (the P menu groups plays by it)
     transition = true   # optional: a play for the break (a drag screen); default false
 
     [[steps]]
@@ -32,6 +33,7 @@ from pathlib import Path
 ACTIONS = ("move", "screen", "use_screen", "roll", "pop")
 SIDES = ("left", "right", "behind")
 ROLES = range(1, 6)
+CATEGORIES = ("pnr", "off ball", "iso")  # how the plays menu groups the playbook
 
 
 class PlayError(ValueError):
@@ -66,6 +68,7 @@ class Play:
     name: str
     steps: tuple[Step, ...]
     transition: bool = False  # meant for the break, not the half court
+    category: str | None = None  # one of CATEGORIES; None: uncategorised
 
     @property
     def screener_roles(self) -> tuple[int, ...]:
@@ -146,7 +149,11 @@ def parse_play(data: dict, source: str) -> Play:
     transition = data.get("transition", False)
     if not isinstance(transition, bool):
         raise PlayError(f"{source}: `transition` must be true or false")
-    return Play(name, tuple(steps), transition)
+    category = data.get("category")
+    if category is not None and category not in CATEGORIES:
+        raise PlayError(f"{source}: unknown category {category!r} "
+                        f"(one of {', '.join(CATEGORIES)})")
+    return Play(name, tuple(steps), transition, category)
 
 
 def load_play(path: Path) -> Play:

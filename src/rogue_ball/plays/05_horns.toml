@@ -2,6 +2,7 @@
 # the right. The handler comes off it, the 5 rolls, and the 4 pops to the top of the set
 # (slot 1's spot), so the roller has a passer behind him.
 name = "horns"
+category = "pnr"
 
 [[steps]]
 trigger = "start"

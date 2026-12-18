@@ -3,6 +3,7 @@
 # starts, then popping to the top for a three once
 # the 5 has rolled past.
 name = "spain pick and roll"
+category = "pnr"
 
 [[steps]]
 trigger = "start"

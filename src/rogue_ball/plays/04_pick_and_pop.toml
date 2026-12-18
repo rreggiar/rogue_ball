@@ -1,6 +1,7 @@
 # Pick and pop: the 4 screens for the ball handler (role 1), the handler comes off it, and
 # the 4 pops back to the spot the handler left: slot 1's spot in the current alignment.
 name = "pick and pop"
+category = "pnr"
 
 [[steps]]
 trigger = "start"
