@@ -5,7 +5,7 @@ import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive
-from rogue_ball.sim.contact import separate
+from rogue_ball.sim.contact import BLIND_KEEP, separate
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Team
@@ -20,8 +20,15 @@ def _place(state, **where):
         if p.id in moved else p for p in state.players))
 
 
+def _facing(state, pid, at):
+    """Turn player `pid` to face the point `at` (a defender who sees his man)."""
+    return replace(state, players=tuple(
+        replace(p, heading=p.position.angle_to(at)) if p.id == pid else p for p in state.players))
+
+
 def test_overlapping_opponents_are_pushed_apart_the_lighter_more():
     state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_5=Point(41.0, 25.0))
+    state = _facing(state, "away-5", Point(40.0, 25.0))
     light, heavy = state.player("home-1"), state.player("away-5")
     after = separate(state)
     a, b = after.player("home-1").position, after.player("away-5").position
@@ -33,10 +40,38 @@ def test_overlapping_opponents_are_pushed_apart_the_lighter_more():
 
 def test_contact_removes_velocity_into_the_opponent_only():
     state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.5, 25.0))
+    state = _facing(state, "away-1", Point(40.0, 25.0))
     state = replace(state, players=tuple(
         replace(p, velocity=Point(10.0, 4.0)) if p.id == "home-1" else p for p in state.players))
     v = separate(state).player("home-1").velocity
     assert v.x == pytest.approx(0.0) and v.y == pytest.approx(4.0)
+
+
+def _blind_bump():
+    """home-1 (offense) runs at 10 ft/s into away-1, who faces away from him."""
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.5, 25.0))
+    state = _facing(state, "away-1", Point(60.0, 25.0))
+    return replace(state, players=tuple(
+        replace(p, velocity=Point(10.0, 4.0)) if p.id == "home-1" else p for p in state.players))
+
+
+def test_a_man_bumps_past_a_defender_who_cannot_see_him_losing_some_speed():
+    v = separate(_blind_bump()).player("home-1").velocity
+    assert v.x == pytest.approx(10.0 * BLIND_KEEP) and v.y == pytest.approx(4.0)
+
+
+def test_a_defender_who_cannot_see_his_man_gives_all_the_ground():
+    before = _blind_bump()
+    after = separate(before)
+    assert after.player("home-1").position == before.player("home-1").position
+    man, d = after.player("home-1"), after.player("away-1")
+    assert man.position.distance_to(d.position) == pytest.approx(man.body.radius + d.body.radius)
+
+
+def test_a_screened_defender_walls_a_man_he_cannot_see():
+    state = replace(_blind_bump(), players=tuple(
+        replace(p, held_until=10_000) if p.id == "away-1" else p for p in _blind_bump().players))
+    assert separate(state).player("home-1").velocity.x == pytest.approx(0.0)
 
 
 def test_teammates_do_not_collide():
