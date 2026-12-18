@@ -2536,7 +2536,7 @@ with no call just keeps going, and the play breaks.
   code (PnR area).
 - Triggers: `arrived` (no route left and within 1.5 ft of the target) and `handed_off`
   (the receiver has cleared RELEASE 5 ft). The giver then rolls, or is released.
-- Play: `06_wing_hand-off` (pnr): 1 dribbles to the right wing, 2 comes from the corner, the
+- Play: `plays/06_wing_hand_off.toml` ("wing hand-off", pnr): 1 dribbles to the right wing, 2 comes from the corner, the
   hand-off, and 1 rolls.
 - User: the number key on a teammate coming for it sends HandOff instead of Pass (`input.py`).
   The `P` menu lists the play, and the pass label reads "hand off" (`options.py`).
