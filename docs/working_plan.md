@@ -2513,3 +2513,76 @@ Crossed 4.2 / 100 trips (only Drive redirects; the computer does not steer), Bea
 8-minute seed fell to 4 credited possessions under the new rolls (sample guard, not behaviour).
 Open: computer steering parity (moves only via Drive); the 0.6 s zigzag edge for a low handle
 (1.217 xP, below straight) is noise-sized at n ~460.
+
+## Dribble hand-off (`feature/dho`, 2026-12-18)
+
+The holder dribbles at a teammate and hands him the ball; the giver's body screens the
+receiver's man. `sim/handoff.py` owns it. A play's `{do="handoff", role=g, for=r}` sends the
+receiver at the giver (`Player.handoff_from`): to a spot OVER (2.5 ft) above him, then
+around the corner PAST (8 ft) at 45 deg downhill. Plays only move players: the exchange
+happens only on a `HandOff(giver, receiver)` command (the caller's decision). The command
+waits (`BallHeld.handoff_to`) until the receiver is within REACH (3.5 ft). A Drive,
+PullBack, Steer or Shoot by the giver keeps it ("fake hand-off"); a receiver who runs past
+with no call just keeps going, and the play breaks.
+
+- Exchange: a very short pass. Bobble = BOBBLE 0.03 x tilt(giver passing, -2) x
+  tilt(receiver hands, -2) x (1 + edge(nearest crowding defender's hands, receiver
+  composure, 2)). A crowded bobble is taken with TAKE 0.4 x edge(hands, composure): a
+  BallStripped turnover. Otherwise the receiver picks it up dead-footed.
+- Clean: the giver plants as a set screen for the receiver (`screen_side="behind"`), so his
+  screening rating sets the hold (`screens.hold_ticks`), and coverage acts through the
+  existing code: switch swaps at the exchange, and drop/hedge/blitz work as on a ball
+  screen. Ice is the deny call on the receiver. Over/under navigation does not exist in the
+  code (PnR area).
+- Triggers: `arrived` (no route left and within 1.5 ft of the target) and `handed_off`
+  (the receiver has cleared RELEASE 5 ft). The giver then rolls, or is released.
+- Play: `06_wing_hand-off` (pnr): 1 dribbles to the right wing, 2 comes from the corner, the
+  hand-off, and 1 rolls.
+- User: the number key on a teammate coming for it sends HandOff instead of Pass (`input.py`).
+  The `P` menu lists the play, and the pass label reads "hand off" (`options.py`).
+- Autopilot: the holder prices `HandOff` (`handoff_value`) only for a mate running at him
+  for it: the receiver's look at the corner, net of the defender's run and the screen's
+  hold, floored at rest + SCREEN_EDGE, times (1 - bobble). The Reader fires a moment when
+  the run starts. A called hand-off commits the holder. The receiver comes off it with his
+  dribble live (`handed_it`: he may drive; no hold-for-screen value).
+
+Skill sweep (`scratchpad/dho/sweep.py`, 1,500 seeded trips each, the user's HandOff, the
+away Computer defending, then both Computers play out the trip). One group at 0.2 / 0.8,
+the rest 0.5; giver = passing and screening; receiver = hands, handle, three, mid,
+finishing and moving; receiver's defender = awareness, hands, on_ball_d and contest.
+Exchanges were 1,489 / 1,500 in every row. Pts se is about 0.032.
+
+| group | level | bobble | stolen | hold ticks | rcv shot | rcv xP/shot | xP | pts |
+|---|---|---|---|---|---|---|---|---|
+| all | avg | .060 | .019 | 1.97 | .22 | 1.291 | 1.141 | 1.251 |
+| giver | poor | .105 | .037 | 1.62 | .20 | 1.314 | 1.084 | 1.161 |
+| giver | good | .040 | .011 | 2.82 | .22 | 1.322 | 1.153 | 1.230 |
+| receiver | poor | .105 | .037 | 1.92 | .02 | 1.074 | 1.074 | 1.143 |
+| receiver | good | .039 | .011 | 1.94 | .59 | 1.351 | 1.260 | 1.320 |
+| rcv defender | poor | .056 | .017 | 2.74 | .23 | 1.387 | 1.189 | 1.262 |
+| rcv defender | good | .062 | .020 | 1.66 | .15 | 1.265 | 1.061 | 1.114 |
+
+Every group moves the outcome in the right direction. A good receiver shoots it himself
+three times as often; a poor one moves it on.
+
+Computer games, 512, main -> branch: pts / trip 1.2606 -> 1.2463 (se 0.0072 each; the
+difference is about 1.4 se), and xP 1.2646 -> 1.2648 (unchanged). Per 100 trips:
+- BeatenOnBall 107.9 -> 107.0
+- BallStripped 1.53 -> 1.48
+- PickedUp 18.1 -> 17.45
+- PassStolen 4.29 -> 4.31
+- ShotTaken 101.6 -> 101.7
+
+Pars were not refit.
+
+In 48 computer games (2,967 trips) the coach called the wing hand-off 277 times. The ball
+reached step 2 232 times, and the hand-off was made 51 times, with 1 bobble.
+
+Open:
+- Most calls are overtaken: the holder shoots or passes before the receiver arrives, and
+  then the play breaks at step 3.
+- The screen holds only about 2 ticks a trip, because the receiver's man is usually
+  trailing, not into the giver.
+- Over/under navigation is absent.
+- Freelance hand-offs (no play) are not offered to the computer: offering them to anyone
+  in reach gave 328 in 713 trips.
