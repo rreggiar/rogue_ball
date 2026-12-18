@@ -115,9 +115,14 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
     if left <= 0.0:
         return launch_shot(state, cmd, rng, tick_hz)
     shooter = state.player(cmd.shooter)
-    stride = in_stride(state, shooter)
+    spot = stride_spot(state, shooter, left)
+    v = shooter.velocity
+    drift = Point(shooter.position.x + v.x * left, shooter.position.y + v.y * left)
+    # he gathers in stride, unless his run would carry him behind the board: he stops
+    stride = in_stride(state, shooter) and not any(
+        behind_backboard(at, state.basket) for at in (spot, drift))
     if stride:
-        gathering = replace(shooter, target=stride_spot(state, shooter, left), route=())
+        gathering = replace(shooter, target=spot, route=())
     else:
         gathering = replace(shooter, target=shooter.position, route=(), velocity=Point(0.0, 0.0))
     players = tuple(gathering if p.id == shooter.id else p for p in state.players)
