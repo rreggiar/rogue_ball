@@ -217,6 +217,28 @@ class ScreenRep:
     # nan if not within RECOVER_LIMIT
 
 
+class ScreenUser:
+    """Stands in for the user's ball handler on a ball screen (a play never moves him):
+    the drive key once a screen is set for him, then a steer to a stop once the play steps
+    on (he has used it). Call it with each tick's state and events; it gives the commands
+    for the next tick."""
+
+    def __init__(self):
+        self.coming: str | None = None
+
+    def __call__(self, state: GameState, events) -> list:
+        ball = state.ball
+        if not isinstance(ball, BallHeld):
+            return []
+        if self.coming == ball.holder and any(isinstance(e, PlayStepped) for e in events):
+            self.coming = None
+            return [Steer(ball.holder, 0.0, 0.0)]
+        if any(isinstance(e, ScreenSet) and e.screened_for == ball.holder for e in events):
+            self.coming = ball.holder
+            return [Drive(ball.holder)]
+        return []
+
+
 def screen_rep(dose: Dose, seed: int, drive: bool = False) -> ScreenRep:
     """One high pick and roll; see the module docstring. The handler drives off the screen
     once it is set; `drive`: he keeps going at the rim once he has used it, instead of

@@ -196,15 +196,18 @@ def test_the_panel_shows_the_numbers_in_transition():
 
 
 def _run_play(state, name: str, screeners: tuple[str, ...], limit=200):
-    """Call `name` now and step until it ends; (state, events) at the end."""
+    """Call `name` now and step until it ends, the handler driving off its ball screen as
+    the user would; (state, events) at the end."""
     from rogue_ball.sim.commands import CallPlay
     from rogue_ball.sim.plays import load_playbook
 
-    rng, seen = random.Random(0), []
+    from rogue_ball.bench import ScreenUser
+
+    rng, seen, user = random.Random(0), [], ScreenUser()
     cmds = [CallPlay(state.offense, load_playbook()[name], screeners)]
     for _ in range(limit):
         result = step(state, cmds, rng)
-        state, cmds = result.state, []
+        state, cmds = result.state, user(result.state, result.events)
         seen += [e.kind for e in result.events]
         if "PlayEnded" in seen:
             break

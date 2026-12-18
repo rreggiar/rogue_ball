@@ -12,17 +12,20 @@ def test_shipped_plays_load():
     assert [p.category for p in book.values()] == ["pnr"] * 9 + ["iso"] * 3 + ["post"]
     assert [s.trigger.kind for s in book["wing iso"].steps] == ["start", "attack"]
     assert book["post entry"].steps[0].actions[0].do == "post"
-    assert book["pick and pop"].steps[2].actions[0].to_slot == 1
-    assert book["horns"].steps[2].actions[1].to_slot == 1
-    assert book["short roll"].steps[2].actions[0].do == "short_roll"
+    # spec change, 2026-12-18: no step sends the handler over the screen (use_screen is
+    # gone); the screen's use is his, so each play's steps after the screen are one fewer
+    assert book["pick and pop"].steps[1].actions[0].to_slot == 1
+    assert book["horns"].steps[1].actions[1].to_slot == 1
+    assert book["short roll"].steps[1].actions[0].do == "short_roll"
     high = book["high pick and roll"]
-    assert [s.trigger.kind for s in high.steps] == ["start", "screen_set", "screen_used"]
-    assert high.steps[2].trigger.by == 5
+    assert [s.trigger.kind for s in high.steps] == ["start", "screen_used"]
+    assert high.steps[1].trigger.by == 5
     (screen,) = high.steps[0].actions
     assert (screen.do, screen.role, screen.screen_for, screen.side) == ("screen", 5, 1, "right")
     spain = book["spain pick and roll"]
-    assert spain.steps[2].actions[1].side == "behind"  # back screen as the roll starts
-    assert spain.steps[3].actions[0].to == (24.0, 0.0)
+    assert spain.steps[1].actions[1].side == "behind"  # back screen as the roll starts
+    assert spain.steps[2].actions[0].to == (24.0, 0.0)
+    assert all(a.do != "use_screen" for p in book.values() for s in p.steps for a in s.actions)
 
 
 def _one(action=None, trigger="start"):

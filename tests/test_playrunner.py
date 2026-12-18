@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage, Steer
 from rogue_ball.sim.driving import CUT_STOP
@@ -21,30 +22,9 @@ HIGH = BOOK["high pick and roll"]
 SPAIN = BOOK["spain pick and roll"]
 
 
-class _User:
-    """The user's handler on a ball screen (a play never moves him): the drive key as soon
-    as a screen is set for him, then a steer to a stop once he has used it and the play
-    steps on."""
-
-    def __init__(self):
-        self.coming = None
-
-    def __call__(self, state, events):
-        ball = state.ball
-        if not isinstance(ball, BallHeld):
-            return []
-        if self.coming == ball.holder and any(e.kind == "PlayStepped" for e in events):
-            self.coming = None
-            return [Steer(ball.holder, 0.0, 0.0)]
-        if any(e.kind == "ScreenSet" and e.screened_for == ball.holder for e in events):
-            self.coming = ball.holder
-            return [Drive(ball.holder)]
-        return []
-
-
 def _run(state, rng, ticks, first=(), use=True):
-    """Step `ticks` ticks; `use`: the handler comes off his ball screens (`_User`)."""
-    events, commands, user = [], list(first), _User()
+    """Step `ticks` ticks; `use`: the handler comes off his ball screens (bench.ScreenUser)."""
+    events, commands, user = [], list(first), ScreenUser()
     for _ in range(ticks):
         result = step(state, commands, rng)
         state = result.state
@@ -71,7 +51,7 @@ def test_high_pick_and_roll_runs_to_the_end():
 def test_roll_fires_as_the_handler_comes_off_the_screen():
     """The roll waits for the handler to get level with the screener, not for a clock."""
     state, rng = five_out_vs_man(), random.Random(0)
-    commands, trail, user = [CallPlay(Team.HOME, HIGH)], {}, _User()
+    commands, trail, user = [CallPlay(Team.HOME, HIGH)], {}, ScreenUser()
     for _ in range(120):
         result = step(state, commands, rng)
         state = result.state
@@ -92,7 +72,7 @@ def test_roll_fires_as_the_handler_comes_off_the_screen():
 
 
 def _widest_gap(state, rng, ticks, first=()):
-    widest, commands, user = 0.0, list(first), _User()
+    widest, commands, user = 0.0, list(first), ScreenUser()
     for _ in range(ticks):
         result = step(state, commands, rng)
         state, commands = result.state, user(result.state, result.events)
@@ -169,7 +149,7 @@ def _roller_lead(play, coverage, seed=0):
     the rim; plus every event."""
     state, rng = five_out_vs_man(), random.Random(seed)
     commands = [SetCoverage(Team.AWAY, coverage), CallPlay(Team.HOME, play)]
-    lead, events, user = -99.0, [], _User()
+    lead, events, user = -99.0, [], ScreenUser()
     for _ in range(160):
         result = step(state, commands, rng)
         state, commands = result.state, user(result.state, result.events)
@@ -413,10 +393,10 @@ def test_the_handler_can_reject_a_ball_screen_and_drive_before_it_is_set():
     assert not state.player("home-5").screen_set
     state, events = _run(state, rng, 2, [Drive("home-1")], use=False)
     assert "DriveStarted" in [e.kind for e in events]
+    assert 2 in [e.step for e in events if e.kind == "PlayStepped"]  # spent at once
     assert state.player("home-1").target.distance_to(state.basket) < CUT_STOP + 1.0
     state, events = _run(state, rng, 40, use=False)
     assert not [e for e in events if e.kind == "Screened" and e.defender == "away-1"]
-    assert 2 in [e.step for e in events if e.kind == "PlayStepped"]
 
 
 def test_a_play_never_moves_the_handler_and_waits_for_him_to_use_its_screen():
