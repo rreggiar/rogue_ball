@@ -1,8 +1,8 @@
-# Top iso: the ball handler (role 1) sizes up his man at the top while the other four
-# spread to the corners and deep wings, opening both gaps: the nail help has farther to
-# come. The clear-out holds until he drives (every
-# role stays in the play, so none is sent back to the set); then the 5 dives to the weak-side dunker spot,
-# the dump-off if the low man helps.
+# Top iso: the ball handler (role 1) sizes up his man at the top while the wings sink to
+# the deep wings and the corners hold, opening both gaps: the nail help has farther to
+# come. The clear-out holds until he drives (every role stays in the play, so none is sent
+# back to the set); then the left deep wing dives to the weak-side dunker spot, the dump-off
+# if the low man helps.
 name = "top iso"
 category = "iso"
 
@@ -10,17 +10,17 @@ category = "iso"
 trigger = "start"
 actions = [
     { do = "move", role = 1, to = [26.0, 0.0] },
-    { do = "move", role = 2, to = [23.0, 90.0] },
-    { do = "move", role = 3, to = [23.0, -90.0] },
-    { do = "move", role = 4, to = [24.5, 68.0] },
-    { do = "move", role = 5, to = [24.5, -68.0] },
+    { do = "move", role = 2, to = [24.5, 68.0] },
+    { do = "move", role = 3, to = [24.5, -68.0] },
+    { do = "move", role = 4, to = [23.0, 90.0] },
+    { do = "move", role = 5, to = [23.0, -90.0] },
 ]
 
 [[steps]]
 trigger = { attack = 1 }
-actions = [  # on the drive: the 5 dives to the weak-side dunker spot, the rest hold
-    { do = "move", role = 2, to = [23.0, 90.0] },
-    { do = "move", role = 3, to = [23.0, -90.0] },
-    { do = "move", role = 4, to = [24.5, 68.0] },
-    { do = "move", role = 5, to = [9.5, -70.0] },
+actions = [
+    { do = "move", role = 2, to = [24.5, 68.0] },
+    { do = "move", role = 3, to = [9.5, -70.0] },
+    { do = "move", role = 4, to = [23.0, 90.0] },
+    { do = "move", role = 5, to = [23.0, -90.0] },
 ]

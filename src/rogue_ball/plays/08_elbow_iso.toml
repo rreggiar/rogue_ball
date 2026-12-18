@@ -1,7 +1,7 @@
 # Elbow iso: the ball handler (role 1) faces up at the right elbow extended, inside the arc,
-# with the right corner kept filled, so baseline help leaves a corner three; the rest space
-# the weak side with the 5 at its dunker spot. The clear-out holds until he drives (every
-# role stays in the play, so none is sent back to the set); then the
+# with the right corner kept filled, so baseline help leaves a corner three; the wing lifts
+# to the weak-side slot and the left corner comes up to the dunker spot. The clear-out holds
+# until he drives (every role stays in the play, so none is sent back to the set); then the
 # slot fills the top behind the drive.
 name = "elbow iso"
 category = "iso"
