@@ -2,9 +2,10 @@
 someone leads at a buzzer (`GameState.game`; a state without one plays on forever, as the
 measurement harnesses run).
 
-The period's clock runs with the sim's: every tick is game time (the sim stops no clock;
-NBA clocks stop on dead balls). At the buzzer a shot already in the air plays out and
-counts; one still being gathered does not. Then the period is over. Each period starts
+The period's clock runs with the sim's: every tick is game time, except while free throws
+are shot (sim/fouls.py); NBA clocks also stop on other dead balls, the sim's do not. At the
+buzzer a shot already in the air plays out and counts, and its free throws are shot; one
+still being gathered does not count. Then the period is over. Each period starts
 with a throw-in from under the rim the team with the ball defends, as after a make, the
 ball to the side that did not open the game in the 2nd and 3rd, and to the side that did
 in the 4th and every overtime (NBA rule 5, by the opening tip; this sim starts the game
@@ -20,7 +21,15 @@ from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import BASKETS
-from rogue_ball.sim.state import BallDead, BallShot, GameClock, GameState, Team
+from rogue_ball.sim.state import (
+    BallAtLine,
+    BallDead,
+    BallFreeThrow,
+    BallShot,
+    GameClock,
+    GameState,
+    Team,
+)
 
 log = logging.getLogger(__name__)
 
@@ -53,8 +62,10 @@ def starts_period(game: GameClock, period: int) -> Team:
 
 def run_game_clock(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
     """End the period at its buzzer, once any shot in the air has come down; start the next
-    or end the game."""
+    or end the game. The clock is stopped for free throws."""
     game = state.game
+    if game is not None and not game.final and isinstance(state.ball, BallAtLine | BallFreeThrow):
+        return replace(state, game=replace(game, ends=game.ends + 1)), []
     if game is None or game.final or state.tick < game.ends or isinstance(state.ball, BallShot):
         return state, []
     home, away = state.score.home, state.score.away

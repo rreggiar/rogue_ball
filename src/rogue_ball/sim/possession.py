@@ -23,7 +23,7 @@ def _slot(p: Player) -> int:
     return int(p.id.split("-")[1])
 
 
-def _fresh(p: Player) -> Player:
+def fresh(p: Player) -> Player:
     """A player with nothing left over from the last possession (screens, routes, reads)."""
     return replace(p, route=(), screen_for=None, screen_set=False, rolling=False,
                    held_until=0, contained_until=0, contain_pace=0.0, screened_by=(), man_seen=None, unseen_ticks=0,
@@ -70,7 +70,7 @@ def change_possession(state: GameState, offense: Team, holder: str) -> GameState
     basket = BASKETS[offense]
     players = []
     for p in state.players:
-        p = _fresh(p)
+        p = fresh(p)
         if p.team is offense:
             p = replace(p, target=spot_for(state, p))
         players.append(p)  # the defense starts the break without men: get_back deals them

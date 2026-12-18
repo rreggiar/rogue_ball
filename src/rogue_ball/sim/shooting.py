@@ -81,7 +81,7 @@ from rogue_ball.sim.events import (
     ShotTaken,
 )
 from rogue_ball.sim.facing import wrap_angle
-from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, shoot_free_throws
+from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, to_the_line
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, tilt
 from rogue_ball.sim.readiness import readiness
@@ -416,7 +416,7 @@ def resolve_shot(state: GameState, rng: random.Random,
     if not (isinstance(ball, BallShot) and state.tick >= ball.arrival_tick):
         return state, []
     if ball.fouled_by is not None:
-        return shoot_free_throws(state, ball, rng, tick_hz)
+        return to_the_line(state, ball, tick_hz)
     if ball.made:
         score = state.score.add(state.offense, ball.points)
         made = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)

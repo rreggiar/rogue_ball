@@ -39,6 +39,7 @@ from rogue_ball.sim.defense import (
 from rogue_ball.sim.driving import launch_cut, launch_drive, launch_pull_back
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
+from rogue_ball.sim.fouls import line_up, resolve_free_throws
 from rogue_ball.sim.gather import gather_shot, ready_up, release
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.handlers import apply_handlers_call
@@ -87,11 +88,11 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve (a catch is shot-ready or not), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots, men long in the lane step out of it,
+    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots, men long in the lane step out of it,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
-    for a loose ball), players move, opponents in contact are pushed apart,
+    for a loose ball; at free throws everyone lines the lane), players move, opponents in contact are pushed apart,
     players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
     run (sim/three_seconds.py), the offense's and then the defense's.
     """
@@ -160,6 +161,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(flight_events)
     state, shot_events = resolve_shot(state, rng, TICK_HZ)
     events.extend(shot_events)
+    state, free_throw_events = resolve_free_throws(state, rng, TICK_HZ)
+    events.extend(free_throw_events)
     state, board_events = resolve_rebound(state, rng)
     events.extend(board_events)
     state, inbound_events = resolve_inbound(state, TICK_HZ)
@@ -192,6 +195,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = chase_lane(state)
     state = send_to_glass(state)
     state = crash_boards(state)
+    state = line_up(state)
     state = update_movement(state, DT)
     state = separate(state)
     state = update_facing(state, DT)

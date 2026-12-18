@@ -129,6 +129,7 @@ class BallLoose:
     shooter: str | None = None  # whose miss it is: the glass call places him
     shot_distance: float = 0.0  # feet he shot it from
     blocked_by: str | None = None  # a blocked shot: it never reached the rim
+    free_throw: bool = False  # a missed last free throw, off a lined-up lane
 
 
 @dataclass(frozen=True)
@@ -161,7 +162,31 @@ class BallOut:
     out: int | None = None
 
 
-Ball = BallHeld | BallInFlight | BallShot | BallLoose | BallDead | BallOut
+@dataclass(frozen=True)
+class BallAtLine:
+    """A shooting foul's free throws, between shots (sim/fouls.py): the shooter holds the
+    dead ball at the line while the lane lines up, and shoots once it is `release_tick` and
+    he is there. `left`: free throws still to take, the next included."""
+
+    shooter: str
+    left: int
+    release_tick: int
+
+
+@dataclass(frozen=True)
+class BallFreeThrow:
+    """A free throw in the air, from the line (`start`) to the rim (`end`); it is rolled on
+    arrival. `left`: free throws still to take, this one included."""
+
+    shooter: str
+    start: Point
+    end: Point
+    launch_tick: int
+    arrival_tick: int
+    left: int
+
+
+Ball = BallHeld | BallInFlight | BallShot | BallLoose | BallDead | BallOut | BallAtLine | BallFreeThrow
 
 
 @dataclass(frozen=True)
@@ -483,6 +508,8 @@ def ball_position(state: GameState) -> Point:
         return state.player(ball.holder).position
     if isinstance(ball, BallOut):
         return state.player(ball.inbounder).position
+    if isinstance(ball, BallAtLine):
+        return state.player(ball.shooter).position
     frac = (state.tick - ball.launch_tick) / (ball.arrival_tick - ball.launch_tick)
     frac = min(max(frac, 0.0), 1.0)
     return Point(ball.start.x + (ball.end.x - ball.start.x) * frac,

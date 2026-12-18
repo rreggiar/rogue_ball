@@ -9,7 +9,10 @@ everyone within CONTEST_RANGE. Each contender's weight halves every DIST_HALF fe
 distance (a long reach counts as being closer). A defender's weight is multiplied by
 DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot. That
 edge is calibrated so a balanced glass call gives about a quarter of misses back to the
-offense, as in the NBA. Statistics rather than a footrace: a pure race made one early
+offense, as in the NBA. A missed free throw gets FREE_THROW_EDGE instead: there the defense
+really stands inside, on the low lane spots (sim/fouls.py), with no edge at all the offense
+got .139 of them, with 1.15 .107 (1024 games); the NBA's is .118 (2022-23, team rebounds
+included). Statistics rather than a footrace: a pure race made one early
 crasher win a third of all misses. A contender's weight is also scaled by his body weight
 against an average body (boxing out), and by his rebounding and motor ratings
 (sim/profile.py); all three are 1.0 for an average player.
@@ -31,7 +34,15 @@ from rogue_ball.sim.events import Event, PossessionStarted, Rebound
 from rogue_ball.sim.glass import glass_roles
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, Body, GameState, Player
+from rogue_ball.sim.state import (
+    BallFreeThrow,
+    BallHeld,
+    BallLoose,
+    BallShot,
+    Body,
+    GameState,
+    Player,
+)
 
 CAROM_BASE = (3.0, 7.0)  # feet from the rim, before shot length adds to it
 CAROM_PER_FOOT = 0.25  # extra carom per foot of shot distance
@@ -43,6 +54,7 @@ GRAB_RANGE = 2.5  # feet: once an average-reach player is this close, the board 
 CONTEST_RANGE = 6.0  # feet: grab distance within which a player is in the roll
 DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight
 DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> ~25% ORB
+FREE_THROW_EDGE = 1.15  # the same off a missed free throw, the lane spots already inside
 REACH_GAIN = 1.0  # feet of grab distance per foot of reach over average
 AVERAGE_REACH = Body().reach
 AVERAGE_WEIGHT = Body().weight_lb
@@ -51,8 +63,8 @@ MOTOR_K = 0.5
 EDGE = 1.0  # feet: a carom stays this far inside the lines
 
 
-def carom(state: GameState, shot: BallShot, rng: random.Random, tick_hz: int) -> BallLoose:
-    """Where a miss comes down, and when."""
+def carom(state: GameState, shot: BallShot | BallFreeThrow, rng: random.Random, tick_hz: int) -> BallLoose:
+    """Where a miss (a shot or a free throw) comes down, and when."""
     rim = shot.end
     length = rng.uniform(*CAROM_BASE) + CAROM_PER_FOOT * shot.start.distance_to(rim)
     long_side = math.atan2(rim.y - shot.start.y, rim.x - shot.start.x)
@@ -61,7 +73,7 @@ def carom(state: GameState, shot: BallShot, rng: random.Random, tick_hz: int) ->
                 min(max(rim.y + length * math.sin(angle), EDGE), court.WIDTH - EDGE))
     hang = CAROM_HANG + rim.distance_to(end) / CAROM_SPEED
     return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)), shot.shooter,
-                     shot.start.distance_to(rim))
+                     shot.start.distance_to(rim), free_throw=isinstance(shot, BallFreeThrow))
 
 
 def grab_distance(p: Player, spot: Point) -> float:
@@ -101,7 +113,10 @@ def board_weight(state: GameState, p: Player, spot: Point) -> float:
     weight = 0.5 ** (grab_distance(p, spot) / DIST_HALF)
     weight *= (p.body.weight_lb / AVERAGE_WEIGHT) * tilt(p.profile.rebounding, REBOUNDING_K) \
         * tilt(p.profile.motor, MOTOR_K)
-    return weight if p.team is state.offense else weight * DEFENSIVE_EDGE
+    if p.team is state.offense:
+        return weight
+    free_throw = isinstance(state.ball, BallLoose) and state.ball.free_throw
+    return weight * (FREE_THROW_EDGE if free_throw else DEFENSIVE_EDGE)
 
 
 def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:

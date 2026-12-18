@@ -394,7 +394,9 @@ NBA 2022-23 play-by-play (S.FOUL matched to its free throws) against 256 compute
 | mid   | .05               | .03  | .032                 | .018 |
 | three | .011              | .010 | .007                 | .006 |
 
-Shooting FTA 15 per 100 trips (NBA ~17). The fouled make is x0.5 everywhere; the NBA's is
+Free throws are shot from a lined-up lane with the clock stopped; a missed last one is a
+live carom off the lane spots (FREE_THROW_EDGE 1.15): offense .107 (1024 games) against the
+NBA's .118 (2022-23, n 5707). Shooting FTA 15 per 100 trips (NBA ~17). The fouled make is x0.5 everywhere; the NBA's is
 nearer x0.6 on short jumpers, so short and mid and-ones run low.
 
 Calibration with free throws counted (128 games): hold set 1.139 priced / 1.157 realized,

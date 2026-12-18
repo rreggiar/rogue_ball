@@ -31,6 +31,7 @@ from rogue_ball.render.motion import (
 from rogue_ball.render.passes import shown_ball
 from rogue_ball.sim.state import (
     Ball,
+    BallAtLine,
     BallDead,
     BallHeld,
     BallLoose,
@@ -175,11 +176,14 @@ class Effects:
 
 
 def ball_carrier(ball: Ball) -> str | None:
-    """Who has `ball` in his hands: the holder, or the inbounder out of bounds."""
+    """Who has `ball` in his hands: the holder, the inbounder out of bounds, or a
+    free-throw shooter at the line."""
     if isinstance(ball, BallHeld):
         return ball.holder
     if isinstance(ball, BallOut):
         return ball.inbounder
+    if isinstance(ball, BallAtLine):
+        return ball.shooter
     return None
 
 

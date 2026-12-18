@@ -2206,3 +2206,20 @@ counts the free throws. Fit to NBA 2022-23 fouled share of attempts: rim .21/.21
 .13/.14, mid .03/.05, three .010/.011; FTA 15 per 100 trips (NBA ~17). Pars refit: REST_PAR
 1.15, OWN_PAR 1.20, GOOD_LOOK 1.32, GLASS_PAR .10, TRIP_SD .50, GLASS_SD .70. Finishing now
 pays (+0.15: pts/100 -0.5 -> +3.3), handle +1.2 -> +5.2. Details in rating_map.md.
+
+Free-throw setup (feature/free-throw-setup, 2026-12-17; user: "the freethrows are not being
+setup at all correctly"; log play.jsonl, 2 fouls: the free throws were shot the tick the
+fouled shot arrived, a made last one was inbounded at once, a missed one was handed to the
+nearest defender with no carom, and the game clock ran). Now the ball is dead at the line
+(BallAtLine): the lane lines up (sim/fouls.py `lane_spots`: the defense's two best
+rebounders on the low spots, the offense's two on the next, the shooter's man checking him
+from behind the arc, the rest back on the wings), the game clock stops, the shooter shoots
+once SETUP_SECONDS (3 s; BETWEEN_SECONDS 2 s after a free throw) have passed and the lane is
+set, or 3 s later regardless. Each throw flies (BallFreeThrow, 0.9 s) and is rolled at the
+rim. A missed last one caroms like any miss and the lane crashes it from its spots. The
+rebound roll's live-ball DEFENSIVE_EDGE (4.5) double-counts the inside spots there, so a
+free-throw carom gets FREE_THROW_EDGE: NBA 2022-23 play-by-play, missed last FT, offensive
+share .096 of player rebounds, .118 with team rebounds (n 5707); sim (1024 computer games)
+edge 1.0 .139, 1.25 .107, 1.15 .107 (n 1014, se .010); kept 1.15. pts/poss 1.193, FTA 14.7
+per 100 trips; a trip to the line takes ~6 s of play. No par refit: valuers leave the FT
+rebound out, and its rate moved .13 -> .11 (~.002 pts a trip).

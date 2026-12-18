@@ -11,7 +11,15 @@ import math
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.state import BallDead, BallInFlight, BallLoose, BallOut, BallShot, GameState
+from rogue_ball.sim.state import (
+    BallDead,
+    BallFreeThrow,
+    BallInFlight,
+    BallLoose,
+    BallOut,
+    BallShot,
+    GameState,
+)
 
 RIM_HEIGHT = 10.0  # feet
 RELEASE_HEIGHT = 8.0  # feet: where a jump shot leaves the hand
@@ -34,7 +42,7 @@ def _progress(state: GameState) -> float:
 def ball_height(state: GameState) -> float:
     """Feet above the floor of the ball at this tick (0 for a held ball)."""
     ball = state.ball
-    if isinstance(ball, BallShot):
+    if isinstance(ball, BallShot | BallFreeThrow):
         f = _progress(state)
         arc = max(MIN_ARC, ARC_PER_FOOT * ball.start.distance_to(ball.end))
         return RELEASE_HEIGHT + (RIM_HEIGHT - RELEASE_HEIGHT) * f + 4 * arc * f * (1 - f)
