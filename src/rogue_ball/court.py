@@ -17,6 +17,9 @@ FREE_THROW_LINE_FROM_BASELINE = 19.0
 CENTER_CIRCLE_RADIUS = 6.0
 RESTRICTED_AREA_RADIUS = 4.0
 BASELINE_APRON = 3.0  # feet of floor behind each baseline, where an inbounder stands
+BACKBOARD_FROM_BASELINE = 4.0  # the backboard's face, 1.25 ft behind the rim centre
+FOOT = 0.5  # feet from a player's centre to the edge of his planted foot: a line this
+# close to his centre is under his foot (the lines themselves are out of bounds)
 
 THREE_POINT_RADIUS = 23.75
 CORNER_THREE_DISTANCE = 22.0
@@ -38,6 +41,31 @@ class Point:
 
 LEFT_RIM = Point(RIM_FROM_BASELINE, WIDTH / 2)
 RIGHT_RIM = Point(LENGTH - RIM_FROM_BASELINE, WIDTH / 2)
+
+
+def inside_lines(at: Point, by: float = 0.0) -> bool:
+    """More than `by` feet inside both sidelines and both baselines."""
+    return by < at.x < LENGTH - by and by < at.y < WIDTH - by
+
+
+def out_of_bounds(at: Point) -> bool:
+    """A player standing at `at` has a foot on or over a line (FOOT)."""
+    return not inside_lines(at, FOOT)
+
+
+def keep_inside(at: Point, by: float) -> Point:
+    """`at`, moved in to `by` feet inside the lines if it is not already."""
+    return Point(min(max(at.x, by), LENGTH - by), min(max(at.y, by), WIDTH - by))
+
+
+def from_baseline(at: Point, rim: Point) -> float:
+    """Feet from the baseline behind `rim` to `at`, along the court."""
+    return at.x if rim.x < HALF_LENGTH else LENGTH - at.x
+
+
+def behind_backboard(at: Point, rim: Point) -> bool:
+    """Behind the plane of `rim`'s backboard: no shot at that rim goes up from here."""
+    return from_baseline(at, rim) < BACKBOARD_FROM_BASELINE
 
 
 def is_three_point(spot: Point, rim: Point) -> bool:
