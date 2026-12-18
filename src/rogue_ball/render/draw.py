@@ -2,6 +2,7 @@
 
 import itertools
 import math
+import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -74,6 +75,10 @@ SPRITE_SCALE = 1.3  # floor-disc radius / body radius: an average body's disc is
 OUTLINE = (30, 28, 32)  # behind every limb, so figures read on the floor and each other
 FAR_SHADE = 0.7  # the far arm and leg are this much darker
 LIMB_FT = 0.2  # limb thickness
+SKIN_TONES = ((92, 60, 42), (128, 86, 58), (170, 120, 86), (214, 168, 130))
+SHORTS_SHADE = 0.72  # shorts are the jersey colour, darker
+SHORTS_LENGTH = 0.6  # of the way from hip to knee
+SHOE = (238, 238, 240)
 RISE_SECONDS = 0.2  # a shooter leaves the floor this long before the release
 REBOUNDERS = 2  # this many players nearest a miss go up for it ...
 REBOUND_FT = 6.0  # ... if this close to where it lands
@@ -425,33 +430,56 @@ def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
                   stride_amount(speed), lift, arms, crouch, fx.leans.get(cur.id, NO_LEAN))
 
 
-def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour) -> None:
-    """Outline first, then the far limbs, the torso, the near limbs and the head."""
+def _skin(player_id: str):
+    """A skin tone for `player_id`, the same every frame and every run."""
+    return SKIN_TONES[zlib.crc32(player_id.encode()) % len(SKIN_TONES)]
+
+
+def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour, skin) -> None:
+    """An athlete: bare arms and legs in `skin` under a team-colour jersey and darker
+    shorts, with shoes. Outline first, then the far limbs, the jersey, the near limbs and
+    the head."""
     width = max(2, round(LIMB_FT * proj.scale))
+    shorts, shoe = _shade(colour, SHORTS_SHADE), SHOE
 
     def s(j):
         return proj.to_screen(j.at, j.z)
 
-    def limbs(i):
-        return [[s(fig.hip_joints[i]), s(fig.knees[i]), s(fig.feet[i])],
-                [s(fig.shoulders[i]), s(fig.elbows[i]), s(fig.hands[i])]]
+    def thigh(i):  # where the shorts end
+        hip, k = fig.hip_joints[i], fig.knees[i]
+        return s(Joint(_lerp(hip.at, k.at, SHORTS_LENGTH), hip.z + (k.z - hip.z) * SHORTS_LENGTH))
 
-    torso = [[s(fig.hips), s(fig.neck)], [s(fig.shoulders[0]), s(fig.shoulders[1])],
-             [s(fig.hip_joints[0]), s(fig.hip_joints[1])]]
+    def leg(i):
+        return [s(fig.hip_joints[i]), s(fig.knees[i]), s(fig.feet[i])]
+
+    def arm(i):
+        return [s(fig.shoulders[i]), s(fig.elbows[i]), s(fig.hands[i])]
+
+    def draw_limbs(i, shade):
+        pygame.draw.lines(surface, _shade(skin, shade), False, leg(i), width)
+        pygame.draw.line(surface, _shade(shorts, shade), s(fig.hip_joints[i]), thigh(i), width + 2)
+        pygame.draw.circle(surface, shoe, s(fig.feet[i]), width * 0.8)
+        pygame.draw.lines(surface, _shade(skin, shade), False, arm(i), width)
+
+    jersey = [s(fig.shoulders[0]), s(fig.shoulders[1]), s(fig.hip_joints[1]), s(fig.hip_joints[0])]
+    spine = [s(fig.hips), s(fig.neck)]
+    trunk = width + 3  # the jersey's width seen side-on
     near = 0 if s(fig.shoulders[0])[1] > s(fig.shoulders[1])[1] else 1  # lower on screen
     far = 1 - near
     head = s(fig.head)
     head_r = max(3, fig.head_radius * proj.scale)
-    for line in limbs(far) + torso + limbs(near):
-        pygame.draw.lines(surface, OUTLINE, False, line, width + 2)
+    for i in (far, near):
+        pygame.draw.lines(surface, OUTLINE, False, leg(i), width + 2)
+        pygame.draw.lines(surface, OUTLINE, False, arm(i), width + 2)
+        pygame.draw.circle(surface, OUTLINE, s(fig.feet[i]), width * 0.8 + 1)
+    pygame.draw.polygon(surface, OUTLINE, jersey, 3)
+    pygame.draw.line(surface, OUTLINE, *spine, trunk + 2)
     pygame.draw.circle(surface, OUTLINE, head, head_r + 1)
-    for line in limbs(far):
-        pygame.draw.lines(surface, _shade(colour, FAR_SHADE), False, line, width)
-    for line in torso:
-        pygame.draw.lines(surface, colour, False, line, width + 1)
-    for line in limbs(near):
-        pygame.draw.lines(surface, colour, False, line, width)
-    pygame.draw.circle(surface, colour, head, head_r)
+    draw_limbs(far, FAR_SHADE)
+    pygame.draw.polygon(surface, colour, jersey)
+    pygame.draw.line(surface, colour, *spine, trunk)
+    draw_limbs(near, 1.0)
+    pygame.draw.circle(surface, skin, head, head_r)
 
 
 def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: float,
@@ -478,7 +506,7 @@ def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: f
     pygame.draw.ellipse(surface, colour, disc, max(2, round(0.18 * proj.scale)))
     if has_ball:
         pygame.draw.ellipse(surface, LINE, disc.inflate(6, 4), 2)
-    _draw_figure(surface, proj, fig, colour)
+    _draw_figure(surface, proj, fig, colour, _skin(cur.id))
 
 
 def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects) -> None:

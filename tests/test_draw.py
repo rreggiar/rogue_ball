@@ -4,9 +4,9 @@ import pygame
 import pytest
 
 from rogue_ball import court
-from rogue_ball.render.draw import BALL, RIM, SHADOW, TEAM_COLOURS, draw_frame
+from rogue_ball.render.draw import BALL, RIM, SHADOW, TEAM_COLOURS, _skin, draw_frame
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
-from rogue_ball.render.figure import HEAD_CENTRE
+from rogue_ball.render.figure import HEAD_CENTRE, HIP, SHOULDER
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.setup import five_out_vs_man
@@ -20,27 +20,31 @@ def font():
     pygame.font.quit()
 
 
-def test_players_drawn_in_team_colour_with_the_head_at_body_height(font):
+def test_players_wear_team_colour_with_the_head_at_body_height(font):
     surface = pygame.Surface((1280, 720))
     proj = IsoProjection.fit(1280, 720)
     state = five_out_vs_man()
     draw_frame(surface, proj, font, state, state, alpha=0.0, paused=False)
     for pid in ["home-2", "home-4"]:  # offense off the ball stands tall
         p = state.player(pid)
-        sx, sy = proj.to_screen(p.position, HEAD_CENTRE * p.body.height_in / 12.0)
-        assert surface.get_at((round(sx), round(sy)))[:3] == TEAM_COLOURS[p.team]
+        height = p.body.height_in / 12.0
+        sx, sy = proj.to_screen(p.position, (HIP + SHOULDER) / 2 * height)
+        assert surface.get_at((round(sx), round(sy)))[:3] == TEAM_COLOURS[p.team]  # jersey
+        sx, sy = proj.to_screen(p.position, HEAD_CENTRE * height)
+        assert surface.get_at((round(sx), round(sy)))[:3] == _skin(pid)
 
 
-def test_a_defender_guarding_his_man_sits_down_in_a_stance(font):
+def test_a_defender_guarding_the_ball_sits_down_in_a_stance(font):
     surface = pygame.Surface((1280, 720))
     proj = IsoProjection.fit(1280, 720)
     state = five_out_vs_man()
     draw_frame(surface, proj, font, state, state, alpha=0.0, paused=False)
-    p = state.player("away-3")
+    p = state.player("away-1")
     standing = proj.to_screen(p.position, HEAD_CENTRE * p.body.height_in / 12.0)
-    column = [surface.get_at((round(standing[0]), y))[:3] for y in range(round(standing[1]) - 3, 720)]
-    head = round(standing[1]) - 3 + column.index(TEAM_COLOURS[p.team])
-    assert head > standing[1] + 2  # his head is drawn lower than standing height
+    x0, y0 = round(standing[0]), round(standing[1])
+    head = min(y for x in range(x0 - 12, x0 + 13) for y in range(y0 - 15, y0 + 40)
+               if surface.get_at((x, y))[:3] == _skin(p.id))  # his topmost skin: the head
+    assert head > y0 + 2  # drawn lower than standing height
 
 
 def test_the_rim_is_drawn_raised_above_its_floor_spot(font):

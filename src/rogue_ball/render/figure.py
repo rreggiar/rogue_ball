@@ -48,7 +48,7 @@ LEAN = 0.06  # shoulders forward of the hips at full stride
 TWIST = 0.25  # radians the shoulders turn against the hips at full stride
 
 # crouch (at 1)
-CROUCH_DROP = 0.11  # the hips sink this much
+CROUCH_DROP = 0.14  # the hips sink this much
 CROUCH_WIDEN = 0.07  # each foot moves this much further out
 CROUCH_LEAN = 0.07  # the chest tips forward this much
 
