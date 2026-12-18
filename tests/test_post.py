@@ -231,3 +231,16 @@ def test_the_post_entry_play_sends_the_5_to_the_block():
     state, _ = run(state, 1, commands={0: [CallPlay(Team.HOME, play)]})
     five = state.player("home-5")
     assert five.posting and five.target.distance_to(state.basket) < POST_RANGE
+
+
+def test_the_user_posts_a_teammate_up_from_the_plays_menu():
+    from rogue_ball.command_menu import POST_UP_KEY, OpenMenu, plays_menu, press
+    from rogue_ball.input import DEFAULT_PLAYBOOK, action_to_command
+
+    state = five_out_vs_man()
+    root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
+    menu = OpenMenu("plays")
+    for key in ("b", POST_UP_KEY):
+        menu = press(menu, root, key).menu
+    action = press(menu, root, "4").action
+    assert action_to_command(state, action, Team.HOME) == PostUp("home-4")

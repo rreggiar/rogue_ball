@@ -27,6 +27,7 @@ from rogue_ball.input import (
     CallPressure,
     OpenCalls,
     OpenPlays,
+    PostUpMate,
     PullOut,
     RunPlay,
     SearchAlignments,
@@ -170,10 +171,12 @@ def test_plays_are_grouped_and_an_empty_category_says_so():
     pnr = [p.name for p in DEFAULT_PLAYBOOK.values() if p.category == "pnr"]
     assert [r.label for r in rows] == pnr + ["back"]
     _, rows = panel(OpenMenu("plays", ("b",)), root)
-    assert [r.label for r in rows] == ["post entry", "back"]
+    assert [r.label for r in rows] == ["post entry", "post a man up", "back"]
     _, rows = panel(OpenMenu("plays", ("o",)), root)
     assert [r.label for r in rows] == ["none yet", "back"]
-    assert {c.name for c in leaves(root)} == set(DEFAULT_PLAYBOOK)
+    calls = leaves(root)
+    assert {c.name for c in calls if isinstance(c, RunPlay)} == set(DEFAULT_PLAYBOOK)
+    assert {c.slot for c in calls if isinstance(c, PostUpMate)} == {2, 3, 4, 5}  # not the handler
 
 
 def test_a_play_then_its_screeners_calls_it_and_the_handler_cannot_screen():

@@ -97,6 +97,14 @@ class MakePostMove:
 
 
 @dataclass(frozen=True)
+class PostUpMate:
+    """Input action: the teammate wearing this number (1-5) runs to the ball-side block
+    and posts up (the plays menu's post category)."""
+
+    slot: int
+
+
+@dataclass(frozen=True)
 class SendCut:
     """Input action: the teammate wearing this number (1-5) back-cuts; `through`, he cuts
     through and the outs rotate (a double tap; see `DoubleTap`)."""
@@ -238,7 +246,7 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | SendCut
+SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
              | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CallInbounder | CallHelp | CallDouble | CallDeny | CallHandlers)
@@ -336,6 +344,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
         ours = state.offense is user_team and cutter != holder
         return Cut(cutter, action.through) if ours else None
+    if isinstance(action, PostUpMate):
+        return PostUp(f"{user_team}-{action.slot}") if state.offense is user_team else None
     if isinstance(state.ball, BallOut):  # throwing it in: number keys only
         inbounder = state.ball.inbounder
         target = f"{user_team}-{action.slot}" if isinstance(action, PassTo) else inbounder
