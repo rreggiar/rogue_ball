@@ -2351,3 +2351,27 @@ So in the half court a called play is worth what the freelance offense is, and t
 moves the play share around (per team-game mean .52, p10 .25, p90 .77) at no cost in points. No
 change: a play's value over freelance has to come from the mechanics (the reads in the play),
 not from the coach calling more of them.
+
+Get back and layups, from getback.jsonl (2026-12-17).
+
+Layups: the user's open rim misses (no defender within 14-22 ft) were priced .72-.75: the
+shots went up 45-60 degrees off the rim, the facing cost x0.86. A layup off a run past the
+rim turns the angle to the rim faster than the turn rate (17 ft/s at 3 ft is ~325 deg/s
+against 300), and the computer's straight-line drives never paid it (facing 0.0 on all its
+rim shots). Fix: the last stride turns a finisher to the rim for STEP_TIME 0.25 s at his
+turn rate (`at_release`). 512 games: pts/trip 1.247 -> 1.254, xP/trip 1.276 -> 1.282 (both
+teams; within the pars' noise, no refit). Still open: releases 3-4 ft out are priced off the
+open-two curve (.76 at 3.6 ft for an average finisher).
+
+Big getting back (tried, reverted). When the defense's big lags (beyond the arc with the ball
+inside 30 ft) after a defensive rebound, he is sprinting (71% of those ticks at top speed),
+mostly to the rim (target within 10 ft 56%), with no man (49%): he is late because balance
+sent both bigs (slots 4, 5) to the glass. Lags by how the ball changed hands (512 games):
+make .030, dreb under balance .240, crash .282, get back .029, steal .339.
+- Letting a defender behind the play be the break's low man (drop is_back from the
+  protector's candidates): no change (xP 1.2763 -> 1.2722; lags .240 -> .236).
+- Balance crashing one big, the better rim protector (`rim_value`) back to the deepest spot:
+  lags under balance .240 -> .086, rim empty .220 -> .170; but OREB rate .158 -> .132 (NBA
+  ~.25) and head to head (one team on each rule, 1024 games) the new rule lost 1.9 +- 0.6 xP
+  per 100 trips. The second chance from the second big is worth more than the stop at the
+  rim. The user's lever already exists: the get-back call (lags .029).
