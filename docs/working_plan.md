@@ -74,8 +74,8 @@ src/rogue_ball/
   ratings.py      pause-screen ratings overview: every profile rating (0-99) and body measure for all 10 players, grouped by what they drive, graded against the league; layout (pure)
   shot_clock.py   24 s shot clock (`GameState.shot_clock_ends`); on the first hold of a live ball, 14 s after an OREB; off while loose or dead; `ShotClockViolation` -> dead ball where held, the other team takes it out
   intent.py       debug callouts: each player's current intent in a word, the coach-calls panel (pure)
-  play_search.py  `/` play search: type to narrow, digits name screeners (pure)
-  alignment_search.py `a` alignment search: type to narrow, enter sets it (pure)
+  command_menu.py `/` calls menu and `P` plays menu: every call nested under mnemonic keys (pure)
+  alignment_search.py `/ o a` alignment search: type to narrow, enter sets it (pure)
   playbyplay.py   event → one play-by-play line (pure)
   app.py          pygame window, input → commands, main loop
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
@@ -2389,3 +2389,52 @@ Steer session 1 (steer.jsonl): "a direction hit keeps propelling him". Of 107 st
 were stops: the app (60 fps) kept a pending go and dropped the release that followed it
 before the sim's next step (20 Hz), so a tap ran him to the lines. Stops that arrived held
 him within 0-2 ft (one 11 ft). Fix: the latest steer replaces a pending one (`queue_steer`).
+
+## Command menu (`refactor/command-menu`, 2026-12-17)
+
+User: "clean up all the commands... everything under `/`, nested as o: offense, d: defense...
+only keeping `P` for plays." The keymap now binds only what must be instant in live play,
+and two menu keys. Every other call moved into `command_menu.py` (pure tree, rebuilt from
+the state on every key so the current call is marked). The game pauses while a menu is open
+(`MenuPause`). Backspace or escape backs out a level; out of the top level, closes.
+
+Direct keys: `1-5` pass, `q w e r t` cut (twice: through), `a` pull back, `s` shoot,
+`d` drive, `space` pause, `tab` ratings (pause screen), `escape` quit, `/` calls, `P` plays.
+h, j, k, l and the arrows are unbound (reserved for steering).
+
+```
+/ calls
+  o offense     a alignment (opens the alignment search)   p pace (toggle)
+                g glass       c crash  b balance  g get back
+                h handlers    1-5 primary, then 1-5 secondary
+                i inbounder   d default  1-5
+  d defense     s scheme      m man  z 2-3 zone
+                p pressure    p pack the paint  n normal  s press shooters
+                c screens     d drop  h hedge  s switch  b blitz
+                h help        s stay home  n normal  l load up
+                t transition  n normal  g get back  p full-court press
+                d double      1-5 their man  n no double
+                n deny        1-5 their man  n no deny
+  v view        r ratings  c callouts  b box score
+P plays (on offense)
+  p pnr         1 high pick and roll  2 spain  3 drag screen  4 pick and pop  5 horns
+  o off ball    none yet
+  i iso         none yet
+                then each screener, 1-5 (not the handler, nobody twice)
+```
+
+- Plays carry `category = "pnr" | "off ball" | "iso"` in their TOML (optional; an
+  uncategorised play is listed under `u`). All five shipped plays run a pick: pnr.
+- Drive moved k -> d and pull back j -> a: the left-hand home row (a s d) under the cut row
+  (q-t) under the pass row (1-5). The old single-key calls (m z l n p b h x d u y o c v g f i
+  . , : `` ` `` =) are gone; callouts and box score moved to `/ v`.
+- Inbounder and help are now direct picks (`CallInbounder`), not cycles. The play, defense
+  and handler searches (`play_search`, `defense_search`, `handler_search`) are replaced by
+  the tree, which drops their type-to-search; the alignment search stays (13 sets).
+- HUD: closed, the panel lists the live keys, `P plays`, `/ calls`, then the standing calls
+  on now for this end; open, it lists the current level's keys and a breadcrumb title.
+- Spec changes: test_input, test_options, test_breaks, test_draw and test_alignment_search
+  restated for the new keys and panel; the three removed searches' tests replaced by
+  test_command_menu (every standing call reachable, unique keys per level, key paths).
+  Checked in the real app with scripted keys: `/ d c h` queues "coverage: hedge";
+  `P p 2 4` shows "plays > pnr > spain pick and roll > 4 screens".

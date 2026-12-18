@@ -41,18 +41,13 @@ Principles the user has set, which every change should respect:
 | key | action |
 |---|---|
 | 1–5 | pass to that slot |
-| s / k / j | shoot / drive / pull back |
+| a / s / d | pull back / shoot / drive |
 | q w e r t | cut for slot 1–5 (double-tap: cut through) |
-| / | play search (then the screener's number) |
-| a | alignment menu |
-| : | defense menu (scheme, pressure, screens, break, help, double, **deny**) |
-| , | pick handlers |
-| m z / l n p | man, zone / pack, normal, press |
-| b h x d | drop, hedge, switch, blitz |
-| u y o | break defense: normal, get back, press |
-| c v g | glass: crash, balance, back |
-| f / i / . | pace / inbounder / help level |
-| ` / space / esc | callouts / pause / quit |
+| P (shift-p) | plays menu: pnr / off ball / iso, then the play, then screeners |
+| / | calls menu: o offense, d defense, v view (tree in `working_plan.md`, "Command menu") |
+| space / tab / esc | pause / ratings / quit |
+
+h, j, k, l and the arrows are unbound (reserved for steering).
 
 ## what we were just doing (this session, newest last)
 
