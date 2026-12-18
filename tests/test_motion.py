@@ -14,14 +14,17 @@ from rogue_ball.render.motion import (
     MAX_LEAN,
     OFF_BALL_STANCE,
     ON_BALL_STANCE,
+    RISE_SECONDS,
     crouch_target,
     ease,
     jump_pose,
     lean_target,
     stance_depth,
+    takeoff_tick,
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallLoose
+from rogue_ball.sim.step import TICK_HZ
 
 
 def test_a_jump_dips_flies_and_lands():
@@ -67,3 +70,11 @@ def test_ease_closes_most_of_the_gap_over_a_few_time_constants():
     assert ease(0.0, 1.0, 0.0, 0.1) == 0.0
     assert 0.0 < ease(0.0, 1.0, 0.05, 0.1) < 1.0
     assert ease(0.0, 1.0, 0.5, 0.1) == pytest.approx(1.0, abs=0.01)
+
+
+def test_a_shooter_leaves_the_floor_just_before_his_release():
+    state = five_out_vs_man()
+    shooting = replace(state, ball=replace(state.ball, shot_at=state.tick + 4))
+    assert takeoff_tick(shooting, state.player("home-1")) == pytest.approx(
+        state.tick + 4 - RISE_SECONDS * TICK_HZ)
+    assert takeoff_tick(state, state.player("home-1")) is None  # not shooting

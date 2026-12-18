@@ -10,6 +10,10 @@ pose the figure needs (render/figure.py):
 - `stance_depth` and `crouch_target`: how low he sits, a defender guarding the ball lowest,
   a man guarding off the ball lower than one who is not; sliding keeps him down, running
   stands him up;
+- `takeoff_tick`: when a player leaves the floor, if the state says he jumps: a shooter
+  just before his release, the defender contesting him just after, a blocker and the
+  blocked shooter with the block at the top, the rebounders with the miss's landing at
+  the top;
 - `ease`: exponential smoothing, so poses read from one tick to the next blend.
 """
 
@@ -17,7 +21,8 @@ import math
 
 from rogue_ball.court import Point
 from rogue_ball.render.figure import stride_amount
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, BallShot, GameState, Player
+from rogue_ball.sim.step import TICK_HZ
 
 JUMP_FT = 2.2  # a jump at its peak
 JUMP_SECONDS = 0.55  # from leaving the floor to landing
@@ -35,6 +40,12 @@ HANDLER_STANCE = 0.3  # a dribbler sits a little
 GUARD_FT = 9.0  # a defender this close to his man (or any opponent) is guarding him
 ON_BALL_FT = 7.0  # ... this close to the ball handler, he is guarding the ball
 STAND_UP = 2.5  # stride amount (running straight) times this stands him all the way up
+
+RISE_SECONDS = 0.2  # a shooter leaves the floor this long before the release
+CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him ...
+CONTEST_DELAY = 0.08  # ... this many seconds after him
+REBOUNDERS = 2  # this many players nearest a miss go up for it ...
+REBOUND_FT = 6.0  # ... if this close to where it lands
 
 
 def jump_pose(age: float) -> tuple[float, float]:
@@ -86,3 +97,39 @@ def crouch_target(depth: float, velocity: Point, heading: float) -> float:
 def ease(current: float, target: float, dt: float, seconds: float) -> float:
     """`current` moved toward `target` over `dt` seconds, time constant `seconds`."""
     return current + (target - current) * (1.0 - math.exp(-dt / seconds))
+
+
+def contester(state: GameState) -> str | None:
+    """The defender nearest a shooter, if close enough to go up with him."""
+    ball = state.ball
+    if not isinstance(ball, BallShot):
+        return None
+    shooter = state.player(ball.shooter)
+    near = min(state.team(shooter.team.opponent),
+               key=lambda p: p.position.distance_to(shooter.position))
+    return near.id if near.position.distance_to(shooter.position) <= CONTEST_FT else None
+
+
+def rebounders(state: GameState) -> list[str]:
+    """Who goes up for a miss coming down: the REBOUNDERS nearest where it lands, if near."""
+    ball = state.ball
+    if not isinstance(ball, BallLoose) or ball.blocked_by is not None:
+        return []
+    near = sorted(state.players, key=lambda p: p.position.distance_to(ball.end))[:REBOUNDERS]
+    return [p.id for p in near if p.position.distance_to(ball.end) <= REBOUND_FT]
+
+
+def takeoff_tick(state: GameState, p: Player) -> float | None:
+    """The (visual) tick `p` leaves the floor, if the state says he is jumping."""
+    ball, half = state.ball, JUMP_SECONDS / 2 * TICK_HZ
+    if isinstance(ball, BallHeld) and ball.holder == p.id and ball.shot_at is not None:
+        return ball.shot_at - RISE_SECONDS * TICK_HZ
+    if isinstance(ball, BallShot) and p.id == ball.shooter:
+        return ball.launch_tick - RISE_SECONDS * TICK_HZ
+    if isinstance(ball, BallShot) and p.id == contester(state):
+        return ball.launch_tick + CONTEST_DELAY * TICK_HZ
+    if isinstance(ball, BallLoose) and ball.blocked_by and p.id in (ball.shooter, ball.blocked_by):
+        return ball.launch_tick - half  # the block at the top
+    if p.id in rebounders(state):
+        return ball.arrival_tick - half  # the catch at the top
+    return None

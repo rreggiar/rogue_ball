@@ -40,7 +40,7 @@ from rogue_ball.render.figure import (
 )
 from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
 from rogue_ball.render.iso import IsoProjection, box_faces
-from rogue_ball.render.motion import JUMP_SECONDS, jump_pose
+from rogue_ball.render.motion import jump_pose
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.sim.facing import wrap_angle
@@ -49,7 +49,6 @@ from rogue_ball.sim.state import (
     Ball,
     BallHeld,
     BallInFlight,
-    BallLoose,
     BallShot,
     GameState,
     Player,
@@ -79,11 +78,6 @@ SKIN_TONES = ((92, 60, 42), (128, 86, 58), (170, 120, 86), (214, 168, 130))
 SHORTS_SHADE = 0.72  # shorts are the jersey colour, darker
 SHORTS_LENGTH = 0.6  # of the way from hip to knee
 SHOE = (238, 238, 240)
-RISE_SECONDS = 0.2  # a shooter leaves the floor this long before the release
-REBOUNDERS = 2  # this many players nearest a miss go up for it ...
-REBOUND_FT = 6.0  # ... if this close to where it lands
-CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him
-CONTEST_DELAY = 0.08  # seconds he leaves the floor after the shooter
 WIDE_FROM = 0.3  # a defender this deep in his crouch holds his arms out
 RECEIVER_READY = 0.5  # share of a pass's flight after which the receiver shows his hands
 BALL_SPIN = 9.0  # radians per second the seam turns
@@ -356,52 +350,12 @@ def _shade(colour: tuple[int, int, int], k: float) -> tuple[int, int, int]:
     return tuple(round(c * k) for c in colour)
 
 
-def _contester(state: GameState) -> str | None:
-    """The defender nearest a shooter, if close enough to go up with him (drawing only)."""
-    ball = state.ball
-    if not isinstance(ball, BallShot):
-        return None
-    shooter = state.player(ball.shooter)
-    near = min(state.team(shooter.team.opponent),
-               key=lambda p: p.position.distance_to(shooter.position))
-    return near.id if near.position.distance_to(shooter.position) <= CONTEST_FT else None
-
-
-def _rebounders(state: GameState) -> list[str]:
-    """Who goes up for a miss coming down: the REBOUNDERS nearest where it lands, if near."""
-    ball = state.ball
-    if not isinstance(ball, BallLoose) or ball.blocked_by is not None:
-        return []
-    near = sorted(state.players, key=lambda p: p.position.distance_to(ball.end))[:REBOUNDERS]
-    return [p.id for p in near if p.position.distance_to(ball.end) <= REBOUND_FT]
-
-
-def _jump_age(state: GameState, p: Player, now: float) -> float | None:
-    """Seconds since `p` left the floor (negative: he is about to), for a shot (he rises
-    RISE_SECONDS before the release), a contest, a block (both at the top of their jumps
-    as it comes loose) or a rebound (at the top as it lands); None if he is not jumping."""
-    ball = state.ball
-    if isinstance(ball, BallHeld) and ball.holder == p.id and ball.shot_at is not None:
-        return (now - ball.shot_at) / TICK_HZ + RISE_SECONDS
-    if isinstance(ball, BallShot):
-        age = (now - ball.launch_tick) / TICK_HZ + RISE_SECONDS
-        if p.id == ball.shooter:
-            return age
-        if p.id == _contester(state):
-            return age - RISE_SECONDS - CONTEST_DELAY
-    if isinstance(ball, BallLoose) and p.id in (ball.shooter, ball.blocked_by) and ball.blocked_by:
-        return (now - ball.launch_tick) / TICK_HZ + JUMP_SECONDS / 2
-    if p.id in _rebounders(state):
-        return (now - ball.arrival_tick) / TICK_HZ + JUMP_SECONDS / 2
-    return None
-
-
 def _pose(state: GameState, shown: Ball, p: Player, fx: Effects) -> tuple[float, Arms, float]:
     """How far `p` is off the floor, what his arms do and how far he dips into or out of
     a jump, read from the state (`shown` is the ball on screen, see render/passes.py)."""
     ball, now = state.ball, fx.now
-    age = _jump_age(state, p, now)
-    lift, dip = jump_pose(age) if age is not None else (0.0, 0.0)
+    takeoff = fx.takeoffs.get(p.id)
+    lift, dip = jump_pose((now - takeoff) / TICK_HZ) if takeoff is not None else (0.0, 0.0)
     if lift > 0.0:
         return lift, Arms.UP, 0.0
     if ball_carrier(shown) == p.id:

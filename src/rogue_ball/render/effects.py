@@ -19,7 +19,15 @@ from dataclasses import dataclass, field
 
 from rogue_ball.court import Point
 from rogue_ball.render.figure import DRIBBLE_SECONDS, phase_step, stride_amount
-from rogue_ball.render.motion import crouch_target, ease, lean_target, stance_depth
+from rogue_ball.render.motion import (
+    JUMP_SECONDS,
+    LAND_SECONDS,
+    crouch_target,
+    ease,
+    lean_target,
+    stance_depth,
+    takeoff_tick,
+)
 from rogue_ball.render.passes import shown_ball
 from rogue_ball.sim.state import (
     Ball,
@@ -28,6 +36,7 @@ from rogue_ball.sim.state import (
     BallLoose,
     BallOut,
     GameState,
+    Player,
     Score,
     Team,
 )
@@ -104,6 +113,7 @@ class Effects:
     dribble: float = 0.0  # his dribble's phase, radians (render/figure.py dribble_bounce)
     crouches: dict[str, float] = field(default_factory=dict)  # player id -> eased crouch
     leans: dict[str, Point] = field(default_factory=dict)  # player id -> eased chest lean, feet
+    takeoffs: dict[str, float] = field(default_factory=dict)  # player id -> tick he jumps
     now: float = 0.0
     _seen: bool = False
 
@@ -135,6 +145,7 @@ class Effects:
                 lean = Point(ease(was.x, lean.x, dt, LEAN_EASE), ease(was.y, lean.y, dt, LEAN_EASE))
                 crouch = ease(self.crouches[c.id], crouch, dt, CROUCH_EASE)
             self.leans[c.id], self.crouches[c.id] = lean, crouch
+            self._track_jump(cur, c)
             if c.id == carrier and self.since(self.carried_since) >= GATHER_SECONDS:
                 # one bounce a stride at a run, the standing rhythm when set
                 self.dribble += (1 - amount) * 2 * math.pi * dt / DRIBBLE_SECONDS + amount * step
@@ -143,6 +154,20 @@ class Effects:
         if self._seen and cur.score != self.score:
             self.basket = _basket(self.score, cur, self.now)
         self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
+
+    def _track_jump(self, state: GameState, p: Player) -> None:
+        """Remember when `p` jumps, so a jump the state stops reporting (the ball caught
+        or the shot gone loose while he is up) still finishes its arc; one in the air is
+        never replaced."""
+        takeoff = self.takeoffs.get(p.id)
+        if takeoff is not None and self.since(takeoff) >= JUMP_SECONDS + LAND_SECONDS:
+            del self.takeoffs[p.id]  # landed
+            takeoff = None
+        if takeoff is not None and self.since(takeoff) >= 0.0:
+            return  # in the air
+        new = takeoff_tick(state, p)
+        if new is not None:
+            self.takeoffs[p.id] = new
 
     def since(self, tick: float | None) -> float:
         """Seconds on screen since `tick` (infinity if never)."""

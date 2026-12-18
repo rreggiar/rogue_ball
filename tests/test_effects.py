@@ -15,7 +15,7 @@ from rogue_ball.render.effects import (
     visual_tick,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallDead, BallLoose, Score, Team
+from rogue_ball.sim.state import BallDead, BallHeld, BallLoose, Score, Team
 from rogue_ball.sim.step import TICK_HZ
 
 MISS = BallLoose(court.LEFT_RIM, Point(15.0, 20.0), 100, 120)
@@ -116,3 +116,20 @@ def test_the_lean_eases_toward_a_sudden_start():
     fx.observe(a, b, 0.2)
     assert 0.0 < fx.leans["home-2"].x
     assert fx.leans["home-2"].y == 0.0
+
+
+def test_a_rebounder_caught_in_the_air_finishes_his_jump():
+    fx = Effects()
+    spot = Point(8.0, 25.0)
+    a = replace(five_out_vs_man(), tick=100, ball=BallLoose(court.LEFT_RIM, spot, 95, 104))
+    near = min(a.players, key=lambda p: p.position.distance_to(spot))
+    a = replace(a, players=tuple(replace(p, position=spot) if p is near else p
+                                 for p in a.players))
+    fx.observe(a, a, 1.0)
+    takeoff = fx.takeoffs[near.id]
+    held = replace(a, tick=101, ball=BallHeld(near.id))  # caught before it landed
+    fx.observe(a, held, 1.0)
+    assert fx.takeoffs[near.id] == takeoff  # still up: the arc plays out
+    landed = replace(held, tick=120)
+    fx.observe(held, landed, 1.0)
+    assert near.id not in fx.takeoffs
