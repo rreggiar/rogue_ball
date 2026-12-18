@@ -73,10 +73,9 @@ def test_back_cut_loses_the_ball_watcher_until_he_glances():
     state, rng = five_out_vs_man(), random.Random(0)
     for _ in range(40):
         state = step(state, [], rng).state
-    cut = Point(8.25, 28)  # a cut: there and back (spec change, 2026-12-18: a free man
-    state = replace(state, players=tuple(  # with no route re-aligns to the set on his look)
-        replace(p, target=cut, route=(p.position,)) if p.id == "home-2" else p
-        for p in state.players))
+    cut = Point(8.25, 28)
+    state = replace(state, players=tuple(replace(p, target=cut) if p.id == "home-2" else p
+                                         for p in state.players))
     gaps, unseen = [], []
     for _ in range(60):
         state = step(state, [], rng).state
@@ -101,10 +100,9 @@ def _back_cut_gap(awareness: float) -> float:
         for p in state.players))
     for _ in range(40):
         state = step(state, [], rng).state
-    cut = Point(8.25, 28)  # a cut: there and back (spec change, 2026-12-18: a free man
-    state = replace(state, players=tuple(  # with no route re-aligns to the set on his look)
-        replace(p, target=cut, route=(p.position,)) if p.id == "home-2" else p
-        for p in state.players))
+    cut = Point(8.25, 28)
+    state = replace(state, players=tuple(replace(p, target=cut) if p.id == "home-2" else p
+                                         for p in state.players))
     gaps = []
     for _ in range(60):
         state = step(state, [], rng).state

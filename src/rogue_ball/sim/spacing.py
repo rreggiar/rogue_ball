@@ -3,10 +3,12 @@
 In the half court, every offensive player without a job keeps re-aligning to his team's
 alignment spots. A job is the ball (or the throw-in), a part still to come in a running
 play (`still_cast`) or the run it sent him on (`Player.sent`: a move or pop, until he
-gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route). The
-rest drift, lift and fill: as teammates vacate spots, the free men rotate into them, and
-when a man's job ends he rejoins the shape (user, 2026-12-18: "the offensive alignments
-always re-aligning, based on awareness, to maintain the alignment spacing and formation").
+gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route). The rest
+drift, lift and fill: as teammates vacate spots, the free men rotate into them, and when
+a man's job ends he rejoins the shape (user, 2026-12-18: "the offensive alignments always
+re-aligning, based on awareness, to maintain the alignment spacing and formation"). A
+free man running somewhere off the set (the end of an off-ball read, out of the lane)
+finishes that run first, then rejoins it.
 
 Each free man looks up on his own clock, every REFILL_EVERY seconds for an average
 player, sooner the more aware he is (awareness, REFILL_K: x1.28 to x0.78), so a roller or
@@ -155,15 +157,17 @@ def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameStat
         return any(_off_segment(s, a, b) <= LANE_WIDTH for a, b in paths)
 
     readers = []
-    free = sorted((p for p in team if p not in busy),
-                  key=lambda p: min(p.target.distance_to(s) for s in spots))
+    free = sorted((p for p in team if p not in busy),  # nearest a spot, then nearest there
+                  key=lambda p: (min(p.target.distance_to(s) for s in spots),
+                                 p.position.distance_to(p.target)))
     for p in free:
         looking = looks_up(p, state.tick, tick_hz)
         mine = _spot_at(open_spots, p.target, ON_SPOT)
         if mine is not None and not (looking and in_the_way(mine)):
             open_spots.remove(mine)  # he keeps the open spot he is on or heading to
-        elif looking:
-            readers.append(p)
+        elif looking and (mine is not None or _spot_at(spots, p.target, ON_SPOT) is not None
+                          or p.position.distance_to(p.target) <= ON_SPOT):
+            readers.append(p)  # not one on an errand: running somewhere off the set
     go: dict[str, Point] = {}
     for p in list(readers):
         if rng.random() < MISREAD * (1.0 - p.profile.awareness):
