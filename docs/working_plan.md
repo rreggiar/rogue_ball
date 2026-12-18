@@ -2375,3 +2375,13 @@ make .030, dreb under balance .240, crash .282, get back .029, steal .339.
   ~.25) and head to head (one team on each rule, 1024 games) the new rule lost 1.9 +- 0.6 xP
   per 100 trips. The second chance from the second big is worth more than the stop at the
   rim. The user's lever already exists: the get-back call (lags .029).
+
+Steering, tracer bullet (experimental, `--steer`, 2026-12-17). `Steer(player, dx, dy)` sets
+the ball-handler's target along the direction to the lines (INSIDE_LINES short), or to the
+drive's stop when pointed within DRIVE_CONE 20 deg of the rim, so help reads it as a drive;
+(0, 0) stops him. Same steering limits, duel, screens and contact as every other move: a
+screen holds his man only if he runs him into it. App: with `--steer`, h/j/k/l held steer
+whoever on the user's team holds the ball (screen directions on the isometric court,
+rogue_ball/steering.py); those keys stop making their calls (k attack rim, j pull out,
+h hedge, l pack). Not yet: the duel does not read the steering (no crossover burst, no
+re-roll guard); that waits on play feedback.
