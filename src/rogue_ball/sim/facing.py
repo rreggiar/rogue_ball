@@ -3,7 +3,15 @@
 import math
 from dataclasses import replace
 
-from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player, ball_position
+from rogue_ball.sim.state import (
+    BallAtLine,
+    BallFreeThrow,
+    BallHeld,
+    BallOut,
+    GameState,
+    Player,
+    ball_position,
+)
 from rogue_ball.sim.vision import glance_after, pistols_heading, plays_man
 
 
@@ -21,11 +29,14 @@ def turn_toward(heading: float, target: float, max_delta: float) -> float:
 
 
 def target_heading(state: GameState, player: Player) -> float:
-    """Ball-handler looks at the basket; an inbounder at his receiver. A man defender on the ball faces his man; off the
+    """At free throws everyone faces the rim: the shooter holds the ball, so watching it
+    would have him look at himself. Ball-handler looks at the basket; an inbounder at his receiver. A man defender on the ball faces his man; off the
     ball he keeps ball and remembered man both in view ("pistols") if he can, else watches
     the man if he remembers him nearer the rim than himself (a wing ahead of him on the
     break, a cutter already past), else the ball. A defender who has lost his man for `glance_after` ticks turns to find him.
     Everyone else watches the ball."""
+    if isinstance(state.ball, BallAtLine | BallFreeThrow):
+        return player.position.angle_to(state.basket)
     ball = ball_position(state)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     if holder == player.id:

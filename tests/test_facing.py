@@ -4,9 +4,11 @@ from dataclasses import replace
 
 import pytest
 
+from rogue_ball import court
 from rogue_ball.sim.facing import turn_toward, wrap_angle
+from rogue_ball.sim.fouls import line
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld
+from rogue_ball.sim.state import BallAtLine, BallHeld
 from rogue_ball.sim.step import DT, step
 
 
@@ -47,3 +49,19 @@ def test_defenders_converge_on_ball():
     assert holder is not None
     to_basket = holder.position.angle_to(state.basket)
     assert wrap_angle(holder.heading - to_basket) == pytest.approx(0, abs=1e-9)
+
+
+@pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
+def test_at_free_throws_everyone_turns_to_the_rim_the_shooter_included(rim):
+    """The shooter holds the ball at the line: facing the ball would face himself (angle 0,
+    away from the left rim)."""
+    state = replace(five_out_vs_man(), basket=rim)
+    shooter = state.player("home-1")
+    state = replace(state, ball=BallAtLine("home-1", 2, state.tick + 100),
+                    players=tuple(replace(p, position=line(rim)) if p is shooter else p
+                                  for p in state.players))
+    rng = random.Random(0)
+    for _ in range(40):
+        state = step(state, [], rng).state
+    for p in state.players:
+        assert abs(wrap_angle(p.heading - p.position.angle_to(rim))) < 0.05, p.id
