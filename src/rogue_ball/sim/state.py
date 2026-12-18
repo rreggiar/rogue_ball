@@ -114,6 +114,7 @@ class BallShot:
     arrival_tick: int
     made: bool
     points: int
+    fouled_by: str | None = None  # a shooting foul (sim/fouls.py): free throws on arrival
 
 
 @dataclass(frozen=True)

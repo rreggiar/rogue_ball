@@ -58,7 +58,14 @@ def test_a_game_is_tallied_per_player():
 
 def test_a_made_free_throw_is_a_point_for_its_shooter():
     box = BoxScore().record_all([FreeThrow(1, "home-2", True, 1, 0), FreeThrow(2, "home-2", False, 1, 0)])
-    assert box.line("home-2") == Line(pts=1)
+    assert box.line("home-2") == Line(pts=1, ftm=1, fta=2)
+
+
+def test_a_fouled_miss_is_no_attempt_but_a_fouled_make_is():
+    miss = ShotTaken(1, "home-2", "rim", 2.0, 1.0, 0.0, 0.5, False, 10, fouled=True)
+    make = ShotTaken(20, "home-2", "rim", 2.0, 1.0, 0.0, 0.5, True, 30, fouled=True)
+    box = BoxScore().record_all([miss, make])
+    assert (box.line("home-2").fga, box.line("home-2").fgm) == (1, 0)
 
 
 def test_recording_leaves_the_old_box_unchanged():
@@ -68,8 +75,8 @@ def test_recording_leaves_the_old_box_unchanged():
 
 
 def test_a_line_reads_in_column_order():
-    line = Line(pts=7, fgm=3, fga=8, tpm=1, tpa=4, reb=5, stl=2, to=3)
-    assert line.cells() == ("7", "3-8", "1-4", "5", "2", "3")
+    line = Line(pts=7, fgm=3, fga=8, tpm=1, tpa=4, ftm=2, fta=3, reb=5, stl=2, to=3)
+    assert line.cells() == ("7", "3-8", "1-4", "2-3", "5", "2", "3")
     assert len(line.cells()) == len(COLUMNS)
 
 
@@ -78,5 +85,5 @@ def test_the_table_has_both_teams_with_their_scores_and_every_player():
     home, away = box_table(BoxScore().record_all(GAME), state)
     assert (home.heading, away.heading) == ("HOME 5", "AWAY 0")
     assert [r.label for r in home.rows] == ["1", "2", "3", "4", "5"]
-    assert home.rows[2].cells == ("3", "1-1", "1-1", "0", "0", "0")
-    assert away.rows[4].cells == ("0", "0-0", "0-0", "0", "0", "0")
+    assert home.rows[2].cells == ("3", "1-1", "1-1", "0-0", "0", "0", "0")
+    assert away.rows[4].cells == ("0", "0-0", "0-0", "0-0", "0", "0", "0")

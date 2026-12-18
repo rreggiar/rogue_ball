@@ -69,6 +69,7 @@ from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
+from rogue_ball.sim.free_throw import free_throw_odds
 from rogue_ball.sim.gather import expected_gather, gathering_left, in_stride, stride_spot
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import beaten, reaction_ticks
@@ -80,7 +81,7 @@ from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.shooting import shot_launched, shot_odds
+from rogue_ball.sim.shooting import FOULED_MAKE, shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.state import (
     BallHeld,
@@ -464,17 +465,24 @@ def value_at(state: GameState, player_id: str, at: Point) -> float:
 
 
 def shot_value(state: GameState, player_id: str, squared: bool = False) -> float:
-    """Expected points if the player shot now: the make (`shot_odds` x 2 or 3) and the miss
-    (MISS_VALUE under his team's glass call, what the glass gives back); `squared` as if
-    he faced the rim (a receiver squares up on the catch)."""
+    """Expected points if the player shot now: the make (`shot_odds` x 2 or 3), the miss
+    (MISS_VALUE under his team's glass call, what the glass gives back) and the foul (a
+    fouled make adds a free throw, a fouled miss is two or three; sim/fouls.py); `squared`
+    as if he faced the rim (a receiver squares up on the catch)."""
     if squared:
         p = state.player(player_id)
         turned = replace(p, heading=p.position.angle_to(state.basket))
         state = replace(state, players=tuple(turned if q.id == player_id else q
                                              for q in state.players))
     odds = shot_odds(state, player_id)
-    miss = MISS_VALUE[state.glass[state.player(player_id).team]]
-    return odds.probability * (3 if odds.three else 2) + (1.0 - odds.probability) * miss
+    shooter = state.player(player_id)
+    miss = MISS_VALUE[state.glass[shooter.team]]
+    points = 3 if odds.three else 2
+    clean = odds.probability * points + (1.0 - odds.probability) * miss
+    fouled_make = odds.probability * FOULED_MAKE
+    ft = free_throw_odds(shooter)
+    fouled = fouled_make * (points + ft) + (1.0 - fouled_make) * points * ft
+    return (1.0 - odds.foul) * clean + odds.foul * fouled
 
 
 def _can_drive(state: GameState, holder: Player) -> bool:

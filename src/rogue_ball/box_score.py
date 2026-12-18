@@ -2,9 +2,9 @@
 (render/box_score.py draws it).
 
 Only what the event stream records is counted:
-  PTS, FG (made-attempted), 3P   ShotTaken (an attempt, blocked or not) and ShotMade;
-                                 a made FreeThrow adds a point (no FT column: free throws
-                                 are only technicals, sim/free_throw.py)
+  PTS, FG (made-attempted), 3P   ShotTaken (an attempt, blocked or not; a fouled miss is
+                                 none) and ShotMade
+  FT (made-attempted)            FreeThrow: a technical's or a fouled shooter's
   REB                            Rebound, offensive or defensive
   STL                            PassStolen and BallStripped, to the defender
   TO                             PassStolen (the passer), BallStripped (the holder),
@@ -31,7 +31,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.state import GameState, Team
 
 THREE_ZONES = ("corner3", "three")  # sim/shooting.py's zones behind the arc
-COLUMNS = ("PTS", "FG", "3P", "REB", "STL", "TO")
+COLUMNS = ("PTS", "FG", "3P", "FT", "REB", "STL", "TO")
 
 
 @dataclass(frozen=True)
@@ -43,13 +43,15 @@ class Line:
     fga: int = 0
     tpm: int = 0  # threes made
     tpa: int = 0
+    ftm: int = 0
+    fta: int = 0
     reb: int = 0
     stl: int = 0
     to: int = 0
 
     def cells(self) -> tuple[str, ...]:
         """The line as text, in COLUMNS order."""
-        return (str(self.pts), f"{self.fgm}-{self.fga}", f"{self.tpm}-{self.tpa}",
+        return (str(self.pts), f"{self.fgm}-{self.fga}", f"{self.tpm}-{self.tpa}", f"{self.ftm}-{self.fta}",
                 str(self.reb), str(self.stl), str(self.to))
 
 
@@ -72,12 +74,14 @@ class BoxScore:
     def record(self, event: Event) -> "BoxScore":
         """This box score with `event` counted (unchanged for events it doesn't count)."""
         match event:
+            case ShotTaken(fouled=True, made=False):
+                return self
             case ShotTaken(shooter=shooter, zone=zone):
                 return self._credit(shooter, fga=1, tpa=int(zone in THREE_ZONES))
             case ShotMade(shooter=shooter, points=points):
                 return self._credit(shooter, pts=points, fgm=1, tpm=int(points == 3))
-            case FreeThrow(shooter=shooter, made=True):
-                return self._credit(shooter, pts=1)
+            case FreeThrow(shooter=shooter, made=made):
+                return self._credit(shooter, pts=int(made), ftm=int(made), fta=1)
             case Rebound(player=player):
                 return self._credit(player, reb=1)
             case PassStolen(defender=defender, passer=passer):

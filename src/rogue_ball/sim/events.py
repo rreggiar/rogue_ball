@@ -83,6 +83,12 @@ class GameOver(Event):
 
 
 @dataclass(frozen=True)
+class ShootingFoul(Event):
+    shooter: str
+    defender: str
+
+
+@dataclass(frozen=True)
 class FreeThrow(Event):
     shooter: str
     made: bool
@@ -263,6 +269,7 @@ class ShotTaken(Event):
     made: bool  # rolled at release; revealed by ShotMade / ShotMissed on arrival
     arrival_tick: int
     dunk: bool = False
+    fouled: bool = False  # a shooting foul on it (ShootingFoul): a fouled miss is no attempt
 
 
 @dataclass(frozen=True)

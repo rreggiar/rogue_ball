@@ -43,6 +43,7 @@ from rogue_ball.sim.events import (
     Scrambled,
     Screened,
     ScreenSet,
+    ShootingFoul,
     ShotBlocked,
     ShotClockViolation,
     ShotMade,
@@ -82,6 +83,8 @@ def describe(event: Event) -> str | None:
             text = f"three seconds on {who(event.player)}: turnover"
         case DefensiveThreeSeconds():
             text = f"defensive three seconds on {who(event.player)}: technical foul"
+        case ShootingFoul():
+            text = f"shooting foul on {who(event.defender)}, {who(event.shooter)} to the line"
         case FreeThrow(made=True):
             text = (f"{who(event.shooter)} makes the free throw: "
                     f"home {event.home}, away {event.away}")

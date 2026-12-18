@@ -74,12 +74,14 @@ from rogue_ball.sim.events import (
     CommandRejected,
     Event,
     PossessionStarted,
+    ShootingFoul,
     ShotBlocked,
     ShotMade,
     ShotMissed,
     ShotTaken,
 )
 from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.fouls import shoot_free_throws
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, tilt
 from rogue_ball.sim.readiness import readiness
@@ -112,6 +114,11 @@ AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype 
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
+FOUL_AT = {"rim": 0.30, "short": 0.20, "mid": 0.08, "corner3": 0.03, "three": 0.03}  # fouled
+# share of shots with a man on top of the shooter (closeness 1); fit below
+FOUL_K = 1.0  # discipline: x1.65 for the least disciplined defender ... x0.61 the most
+DRAW_K = 0.5  # finishing, near the rim: x0.78 ... x1.28
+FOULED_MAKE = 0.5  # a fouled shot's odds of going in, x
 FINISH_THROUGH_K = 1.0  # finishing: what a contest costs at the rim, as CONFIDENCE_K
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
@@ -154,6 +161,8 @@ class ShotOdds:
     block: float = 0.0  # that it is blocked, when he does not dunk through the contest
     poster: float = 0.0  # chance he dunks through the contest (see the module docstring)
     poster_make: float = 0.0  # that it goes in if he does
+    foul: float = 0.0  # that it is fouled, if not blocked (see the module docstring)
+    fouler: str | None = None  # who would foul him: the defender contesting hardest
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
@@ -198,7 +207,7 @@ def crowd(state: GameState, shooter: Player) -> int:
                and math.cos(shooter.position.angle_to(d.position) - to_rim) >= 0.0)
 
 
-def _jumper_share(zone: str, distance: float) -> float:
+def jumper_share(zone: str, distance: float) -> float:
     """How much of the shot is a jumper rather than a finish: 0 at the rim, 1 from mid-range
     out, rising with distance across the short zone."""
     if zone == "rim":
@@ -210,7 +219,7 @@ def _jumper_share(zone: str, distance: float) -> float:
 
 def skill_factor(profile: Profile, zone: str, distance: float) -> float:
     """The shooter's odds multiplier for the zone; see the module docstring."""
-    w = _jumper_share(zone, distance)
+    w = jumper_share(zone, distance)
     finishing = tilt(profile.finishing, FINISHING_K)
     shooting = tilt(getattr(profile, ZONE_SKILL[zone]), SHOOTING_K) if w else 1.0
     return finishing ** (1 - w) * shooting ** w
@@ -218,7 +227,7 @@ def skill_factor(profile: Profile, zone: str, distance: float) -> float:
 
 def poise(profile: Profile, zone: str, distance: float) -> float:
     """The multiplier on what a contest costs him; see the module docstring."""
-    w = _jumper_share(zone, distance)
+    w = jumper_share(zone, distance)
     return (tilt(profile.finishing, -FINISH_THROUGH_K) ** (1 - w)
             * tilt(profile.confidence, -CONFIDENCE_K) ** w)
 
@@ -272,8 +281,11 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     block = block_odds(state, shooter_id)
     poster_make = min(DUNK_RATE, max(MIN_RATE, dunk_rate * others)) if poster else 0.0
     probability = (1.0 - poster) * p * (1.0 - block) + poster * poster_make
+    draw = tilt(shooter.profile.finishing, DRAW_K) ** (1.0 - jumper_share(zone, distance))
+    foul = min(1.0, FOUL_AT[zone] * closeness(contest)
+               * tilt(nearest.profile.discipline, -FOUL_K) * draw)
     return ShotOdds(zone, distance, three, contest, off, probability, dunk, block, poster,
-                    poster_make)
+                    poster_make, foul, nearest.id)
 
 
 def jump_reach(player: Player) -> float:
@@ -353,21 +365,24 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     odds = shot_odds(state, cmd.shooter)
     if odds.poster > 0.0 and rng.random() < odds.poster:  # up and through the contest
         odds = replace(odds, dunk=True, probability=odds.poster_make, block=0.0, poster=1.0)
-        made = rng.random() < odds.poster_make
+        goes_in = odds.poster_make
     else:
         if odds.block > 0.0 and rng.random() < odds.block:
             by = blocks(state, cmd.shooter)
             return _blocked(state, cmd.shooter, odds, max(by, key=by.get), rng, tick_hz)
-        made = rng.random() < finish_odds(odds)
+        goes_in = finish_odds(odds)
+    fouled = odds.foul > 0.0 and rng.random() < odds.foul
+    made = rng.random() < goes_in * (FOULED_MAKE if fouled else 1.0)
     hang = SHOT_HANG + odds.distance / SHOT_SPEED
     arrival = state.tick + max(1, math.ceil(hang * tick_hz))
     start = state.player(cmd.shooter).position
     ball = BallShot(cmd.shooter, start, state.basket, state.tick, arrival, made,
-                    3 if odds.three else 2)
+                    3 if odds.three else 2, odds.fouler if fouled else None)
     event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
-                      round(odds.probability, 4), made, arrival, odds.dunk)
-    return replace(state, ball=ball), [event]
+                      round(odds.probability, 4), made, arrival, odds.dunk, fouled)
+    foul = [ShootingFoul(state.tick, cmd.shooter, odds.fouler)] if fouled else []
+    return replace(state, ball=ball), [event, *foul]
 
 
 def finish_odds(odds: ShotOdds) -> float:
@@ -398,6 +413,8 @@ def resolve_shot(state: GameState, rng: random.Random,
     ball = state.ball
     if not (isinstance(ball, BallShot) and state.tick >= ball.arrival_tick):
         return state, []
+    if ball.fouled_by is not None:
+        return shoot_free_throws(state, ball, rng, tick_hz)
     if ball.made:
         score = state.score.add(state.offense, ball.points)
         made = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)

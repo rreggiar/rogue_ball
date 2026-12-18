@@ -1,8 +1,7 @@
-"""Free throws: so far only the one technical free throw after a defensive three seconds
-(sim/three_seconds.py). There is no foul system beyond it.
-
-The offense's best shooter takes it: its man with the best mid-range rating (the first in
-its roster on a tie). He makes it with FREE_THROW odds if he is an average shooter, tilted
+"""Free throws: the one technical free throw after a defensive three seconds
+(sim/three_seconds.py), taken by the offense's best shooter (its man with the best
+mid-range rating, the first in its roster on a tie), and the fouled shooter's own after a
+shooting foul (sim/fouls.py). He makes it with FREE_THROW odds if he is an average shooter, tilted
 by that rating (FREE_THROW_K: 0.64 for the worst shooter to 0.95 for the best; NBA
 players run from about 0.5 to 0.93). The point goes on the score at once: the sim stops no
 clock for it.
@@ -31,9 +30,11 @@ def free_throw_odds(shooter: Player) -> float:
     return FREE_THROW * tilt(shooter.profile.mid, FREE_THROW_K)
 
 
-def free_throw(state: GameState, rng: random.Random) -> tuple[GameState, FreeThrow]:
-    """The offense's best shooter takes one free throw; a make scores a point."""
-    shooter = best_shooter(state, state.offense)
+def free_throw(state: GameState, rng: random.Random,
+               shooter: Player | None = None) -> tuple[GameState, FreeThrow]:
+    """`shooter` (the offense's best shooter, if none) takes one free throw; a make scores
+    a point."""
+    shooter = shooter or best_shooter(state, state.offense)
     made = rng.random() < free_throw_odds(shooter)
     if made:
         state = replace(state, score=state.score.add(state.offense, 1))
