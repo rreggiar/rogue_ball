@@ -57,8 +57,8 @@ GAME_TICKS = 12 * 60 * TICK_HZ
 @dataclass(frozen=True)
 class ShotRow:
     """One shot. `xp` is its expected points at release (make odds x value, with the free
-    throws a foul brings), as the defending scout values it; `kind` the damage the scout would name it if it were the
-    trip's first good look. Calls are those in force at the release."""
+    throws a foul brings), as the defending scout values it; `kind` the damage the scout
+    would name it if it were the trip's first good look. Calls are those in force at the release."""
 
     seed: int
     alignment: str
