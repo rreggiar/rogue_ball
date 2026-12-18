@@ -5,7 +5,7 @@ import pytest
 
 from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage, Steer
+from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import PlayBroken, PlayEnded
 from rogue_ball.sim.playrunner import PATIENCE, advance_play
