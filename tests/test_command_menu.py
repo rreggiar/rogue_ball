@@ -165,9 +165,12 @@ def test_plays_are_grouped_and_an_empty_category_says_so():
     state = five_out_vs_man()
     root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
     assert [(e.key, e.label) for e in root.entries] == [("p", "pnr"), ("o", "off ball"),
-                                                        ("i", "iso")]
+                                                        ("i", "iso"), ("b", "post")]
     _, rows = panel(OpenMenu("plays", ("p",)), root)
-    assert [r.label for r in rows] == list(DEFAULT_PLAYBOOK) + ["back"]
+    pnr = [p.name for p in DEFAULT_PLAYBOOK.values() if p.category == "pnr"]
+    assert [r.label for r in rows] == pnr + ["back"]
+    _, rows = panel(OpenMenu("plays", ("b",)), root)
+    assert [r.label for r in rows] == ["post entry", "back"]
     _, rows = panel(OpenMenu("plays", ("o",)), root)
     assert [r.label for r in rows] == ["none yet", "back"]
     assert {c.name for c in leaves(root)} == set(DEFAULT_PLAYBOOK)

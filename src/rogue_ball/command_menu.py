@@ -61,7 +61,7 @@ COVERAGE_KEYS = {Coverage.DROP: "d", Coverage.HEDGE: "h", Coverage.SWITCH: "s",
 HELP_KEYS = {Help.STAY_HOME: "s", Help.NORMAL: "n", Help.LOAD: "l"}
 BREAK_KEYS = {BreakDefense.NORMAL: "n", BreakDefense.GET_BACK: "g", BreakDefense.PRESS: "p"}
 GLASS_KEYS = {Glass.CRASH: "c", Glass.BALANCE: "b", Glass.BACK: "g"}
-CATEGORY_KEYS = {"pnr": "p", "off ball": "o", "iso": "i"}
+CATEGORY_KEYS = {"pnr": "p", "off ball": "o", "iso": "i", "post": "b"}  # b: the block
 UNCATEGORISED = ("u", "uncategorised")  # listed only if a play has no category
 
 

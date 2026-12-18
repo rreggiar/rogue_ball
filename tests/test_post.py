@@ -220,3 +220,14 @@ def test_the_user_posts_up_and_makes_post_moves_from_the_keyboard():
     labels = [o.label for o in on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
     assert any(label.startswith("drop step") for label in labels)
     assert any(label.startswith("back down") for label in labels)
+
+
+def test_the_post_entry_play_sends_the_5_to_the_block():
+    from rogue_ball.sim.commands import CallPlay
+    from rogue_ball.sim.plays import load_playbook
+
+    state = five_out_vs_man()
+    play = load_playbook()["post entry"]
+    state, _ = run(state, 1, commands={0: [CallPlay(Team.HOME, play)]})
+    five = state.player("home-5")
+    assert five.posting and five.target.distance_to(state.basket) < POST_RANGE
