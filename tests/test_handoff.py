@@ -6,7 +6,7 @@ import pytest
 from rogue_ball.command_menu import OpenMenu, panel, plays_menu, press
 from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_PLAYBOOK, PassTo, RunPlay, action_to_command
-from rogue_ball.sim.commands import CallPlay, Drive, HandOff, Pass, Steer
+from rogue_ball.sim.commands import CallPlay, Drive, HandOff, Pass, SetCoverage, Steer
 from rogue_ball.sim.handoff import (
     OVER,
     REACH,
@@ -19,7 +19,7 @@ from rogue_ball.sim.handoff import (
 from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
 
 DHO = load_playbook()["wing hand-off"]
@@ -303,3 +303,33 @@ def test_the_computer_picks_the_receiver_with_the_best_look_off_it():
     assert receiver == "home-4"
     called = step(state, [CallPlay(Team.HOME, DHO, receivers=(receiver,))], random.Random(0)).state
     assert called.player("home-4").handoff_from == "home-1"
+
+
+def _giver_screen_hold(state):
+    _, events = _run(state, random.Random(0), 120,
+                     [CallPlay(Team.HOME, DHO, receivers=("home-2",))], _hand_off_when_sent)
+    held = [e for e in events if e.kind == "Screened" and e.screener == "home-1"]
+    assert [e.defender for e in held] == ["away-2"]  # he went over: the giver caught him
+    return held[0].hold_ticks
+
+
+def _rated(state, pid, **ratings):
+    p = state.player(pid)
+    return _with(state, pid, profile=replace(p.profile, **ratings))
+
+
+def test_the_givers_screen_holds_by_his_screening_against_the_defenders_navigation():
+    """The giver is a real screen on the receiver's man (screens.hold_ticks): it holds
+    longer from a good screener and shorter on a defender who reads and fights through."""
+    base = five_out_vs_man()
+    even = _giver_screen_hold(base)
+    assert _giver_screen_hold(_rated(base, "home-1", screening=0.9)) > even
+    assert _giver_screen_hold(_rated(base, "away-2", awareness=0.9, on_ball_d=0.9)) < even
+
+
+def test_switching_the_hand_off_takes_the_giver_instead_of_running_into_him():
+    _, events = _run(five_out_vs_man(), random.Random(0), 120,
+                     [SetCoverage(Team.AWAY, Coverage.SWITCH),
+                      CallPlay(Team.HOME, DHO, receivers=("home-2",))], _hand_off_when_sent)
+    assert any(e.kind == "Switched" for e in events)
+    assert not any(e.kind == "Screened" and e.screener == "home-1" for e in events)
