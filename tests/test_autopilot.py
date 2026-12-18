@@ -1194,6 +1194,33 @@ def test_a_shot_still_gathering_is_priced_against_the_closer_coming():
             < holder_options(gathered, holder, random.Random(0))[shoot])
 
 
+def test_a_catch_with_his_back_to_the_rim_is_priced_as_he_turns_in_the_gather():
+    """He turns to the rim while he gathers and releases facing it (`target_heading`), so a
+    catch near the rim with his back to it is priced at the heading he will shoot with:
+    more than his back to it, no more than already facing it."""
+    import math
+
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import holder_options
+
+    state = five_out_vs_man()
+    rim = state.basket
+    spot = Point(rim.x + 4.0, rim.y)
+    away_from_rim = spot.angle_to(rim) + math.pi
+
+    def shoot_value(heading, caught):
+        me = replace(state.player("home-5"), position=spot, target=spot, heading=heading)
+        s = replace(state, players=tuple(me if p.id == "home-5" else p for p in state.players),
+                    ball=BallHeld("home-5", caught=caught, ready=False))
+        return holder_options(s, me, random.Random(0))[Shoot("home-5")]
+
+    gathering = state.tick  # just caught: UNREADY_GATHER to turn
+    back_turned = shoot_value(away_from_rim, gathering)
+    square = shoot_value(spot.angle_to(rim), gathering)
+    assert back_turned > shoot_value(away_from_rim, state.tick - 100)  # gathered: no turn left
+    assert back_turned <= square
+
+
 def test_the_reader_acts_on_the_catch_after_his_reaction_time():
     """The catch is a moment, acted on once his reaction time has passed: sooner for an
     aware holder."""

@@ -68,6 +68,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import CoachRead
+from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.gather import expected_gather, gathering_left
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import beaten, reaction_ticks
@@ -229,7 +230,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     creates, so he may hold and may always drive; anyone else plays off the catch: he
     shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
 
-    - shoot (frontcourt): `shot_value`; still gathering off a catch, against the nearest
+    - shoot (frontcourt): `shot_value`; still gathering off a catch, turned as far toward the
+      rim as the gather lets him (`turned`: the heading he releases with) and against the nearest
       defender closing for the rest of the gather (`close_one`).
     - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
@@ -257,7 +259,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         gather = gathering_left(state, TICK_HZ)
         at = holder.position
         values[Shoot(holder.id)] = shot_value(
-            close_one(state, holder, at, gather) if gather else state, holder.id)
+            turned(close_one(state, holder, at, gather), holder.id, gather) if gather else state,
+            holder.id)
         if _can_drive(state, holder) and (handling or _closing_out(state, holder)):
             values[Drive(holder.id)] = drive_value(state, holder, rest)
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
@@ -407,6 +410,15 @@ def close_one(state: GameState, shooter: Player, at: Point, time: float) -> Game
     closed = closed_in(state, shooter, at, time).player(closer.id)
     return replace(state, players=tuple(closed if p.id == closer.id else p
                                         for p in state.players))
+
+
+def turned(state: GameState, player_id: str, time: float) -> GameState:
+    """The state after `player_id` has turned toward the rim for `time` seconds at his turn
+    rate, as a holder does while he gathers (`target_heading`): the heading he releases with."""
+    p = state.player(player_id)
+    heading = turn_toward(p.heading, p.position.angle_to(state.basket), p.turn_rate * time)
+    return replace(state, players=tuple(replace(q, heading=heading) if q.id == player_id else q
+                                        for q in state.players))
 
 
 def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
