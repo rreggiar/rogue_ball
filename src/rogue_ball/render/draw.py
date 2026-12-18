@@ -89,7 +89,6 @@ SHADOW = (150, 118, 82)
 STANCHION = (96, 100, 110)
 PADDING = (62, 70, 92)  # the stanchion's base and post pads, the board's bottom edge
 NET = (232, 232, 236)
-RIM_BACK_SHADE = 0.75  # the far half of the rim, behind the net
 BOARD_GLASS = (235, 240, 245, 90)  # translucent: you can see play behind it
 
 # hoop geometry, feet (heights from the floor)
@@ -205,8 +204,7 @@ def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0,
     """Stanchion, backboard, rim and net, raised to their real heights. `stretch` (0..1)
     pulls the net down and in as a make drops through it, and `glow` (0..1) lights the rim
     for it; `shake` (feet) knocks the rim and net sideways off a miss, and `spark` (0..1)
-    flashes where it hit. The rim's far half is drawn before the net and its near half
-    after, so the net hangs inside it."""
+    flashes where it hit. The net hangs below the rim on screen, so the rim goes over it."""
     toward = _toward(rim)
     board_x = rim.x - BOARD_BEHIND_RIM * toward
     _draw_stanchion(surface, proj, rim, board_x)
@@ -228,27 +226,16 @@ def _draw_hoop(surface, proj: IsoProjection, rim: Point, stretch: float = 0.0,
     pygame.draw.line(surface, RIM, proj.to_screen(Point(board_x, rim.y), RIM_HEIGHT),
                      proj.to_screen(Point(rim.x - RIM_RADIUS * toward, rim.y), RIM_HEIGHT), 3)
     centre = Point(rim.x, rim.y + shake)
-    ring = _arc(centre, RIM_RADIUS, 0, 2 * math.pi, NET_STRANDS)
+    ring = _arc(centre, RIM_RADIUS, 0, 2 * math.pi, 24)
     on_screen = [proj.to_screen(p, RIM_HEIGHT) for p in ring]
-    far = [p.x - p.y < centre.x - centre.y for p in ring]
     if glow > 0.0:
         halo = _arc(centre, RIM_RADIUS * (1.0 + HALO_GROWTH * (1.0 - glow)), 0, 2 * math.pi, 16)
         pygame.draw.lines(surface, GLOW, True, [proj.to_screen(p, RIM_HEIGHT) for p in halo], 2)
         pygame.draw.lines(surface, GLOW, True, on_screen, 3 + round(4 * glow))
-    _draw_rim_half(surface, on_screen, far, True)
     _draw_net(surface, proj, rim, shake, stretch)
-    _draw_rim_half(surface, on_screen, far, False)
+    pygame.draw.lines(surface, RIM, True, on_screen, 3)
     if spark > 0.0:
         _draw_spark(surface, proj, Point(rim.x + RIM_RADIUS * toward, rim.y + shake), spark)
-
-
-def _draw_rim_half(surface, on_screen, far: list[bool], back: bool) -> None:
-    """The segments of the rim on its far (`back`) or near side."""
-    n = len(on_screen)
-    for i in range(n):
-        if far[i] == back or far[(i + 1) % n] == back:
-            colour = _shade(RIM, RIM_BACK_SHADE) if back else RIM
-            pygame.draw.line(surface, colour, on_screen[i], on_screen[(i + 1) % n], 3)
 
 
 def _draw_net(surface, proj: IsoProjection, rim: Point, shake: float, stretch: float) -> None:
