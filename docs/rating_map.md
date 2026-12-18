@@ -413,6 +413,33 @@ Offensive matched pairs, +0.15 home, 400 pairs, own xP / pts per 100 (before fou
 | finishing | +2.8 ± .7 (+0.6)   | +3.3 ± 1.5 (-0.5)   |
 | handle    | +1.5 ± .7 (+1.6)   | +5.2 ± 1.5 (+1.2)   |
 
+### Post (feature/post-ups, 2026-12-18)
+
+`post` (Profile, last field; PST in the bigs group of the ratings view) is the post-up skill.
+It enters, always as edge(post, defender's on_ball_d, POST_K = SKILL_K 2.0), sim/post.py:
+
+- seal: BASE_SEAL 0.25 x (weight ratio)^2 x (height ratio)^2 x edge, per duel at the block.
+- back-down step: BASE_GAIN 0.4 x (weight ratio)^2 x edge, per duel (BACK_PACE 4 ft/s for 0.5 s).
+- drop step: BASE_DROP 0.3 x (burst ratio)^2 x edge, one roll; a loss picks up the dribble.
+- the post shot (sim/shooting.py `post_skill`, `post_poise`): tilt(post) for a hook inside
+  HOOK_WITHIN 10 ft, its geometric mean with tilt(mid) for a turnaround beyond; post is the
+  poise through a contest. Size enters the shot through reach (contest, blocks) and the
+  shield (POST_SHIELD 0.5). The defender's on_ball_d does not enter the shot (as for every
+  contest in the sim).
+
+Act table (each a per-roll odds; hook/turnaround p(make) with the defender 3 ft goal side;
+small 78 in / 215 lb, avg 82 / 245, big 85 / 275; defender 82 / 245, on_ball_d .8 good / .2 poor):
+
+| defender | body | post | seal | step | drop | hook 7 ft | turnaround 13 ft |
+|---|---|---|---|---|---|---|---|
+| good | small | .2 / .5 / .8 | .05 / .10 / .17 | .09 / .17 / .31 | .09 / .16 / .30 | .29 / .42 / .59 | .09 / .13 / .18 |
+| good | big | .2 / .5 / .8 | .10 / .19 / .34 | .15 / .28 / .50 | .09 / .16 / .30 | .35 / .48 / .65 | .18 / .23 / .29 |
+| poor | small | .2 / .5 / .8 | .17 / .32 / .58 | .31 / .56 / .90 | .30 / .55 / .90 | .29 / .42 / .59 | .09 / .13 / .18 |
+| poor | big | .2 / .5 / .8 | .34 / .62 / .90 | .50 / .90 / .90 | .30 / .55 / .90 | .35 / .48 / .65 | .18 / .23 / .29 |
+
+Posted beats squared up at every distance (post .5, avg: 7 ft .45 vs .34, 10 ft .40 vs .28,
+13 ft .19 vs .11, 16 ft .39 vs .22). The 13 ft dip is the short zone's curve, not the post.
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
