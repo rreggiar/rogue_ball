@@ -18,6 +18,7 @@ from rogue_ball.sim.post import (
     BASE_DROP,
     BASE_GAIN,
     BASE_SEAL,
+    POST_HOLD,
     POST_RANGE,
     drop_odds,
     gain_odds,
@@ -93,6 +94,17 @@ def test_off_the_ball_he_runs_to_the_ball_side_block_and_stays_out_of_the_lane()
     assert p.position.y > ball_y  # the ball's side
     assert not in_lane(state, p.position)
     assert p.in_lane_since is None
+
+
+def test_off_the_ball_he_gives_up_the_block_when_the_entry_does_not_come():
+    state = _place(five_out_vs_man(), home_1=Point(25.0, 40.0))
+    state, _ = run(state, 1, commands={0: [PostUp("home-5")]})
+    until = state.player("home-5").post_until
+    assert until > state.tick + POST_HOLD * 20 - 1  # the run there, then POST_HOLD on the block
+    state, _ = run(state, until - state.tick - 1)
+    assert state.player("home-5").posting
+    state, _ = run(state, 2)
+    assert not state.player("home-5").posting
 
 
 def test_size_strength_and_skill_set_the_contests():

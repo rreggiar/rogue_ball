@@ -35,7 +35,9 @@ the on-ball duel: `onball.duel_every`); the two players' profiles and bodies dec
 
 Posting ends with a pass or shot from him (he is no longer the post), with the ball
 loose or dead, with a face up or a won drop step, when he is sent beyond POST_RANGE, or
-with the possession (possession.fresh).
+with the possession (possession.fresh). Off the ball it lasts his run to the block at
+full speed and POST_HOLD there: a post man the entry has not reached by then (the ball not on its way to him) gives up the block, free
+to space, cut or screen again, or to post up anew.
 """
 
 import logging
@@ -77,6 +79,8 @@ BACK_PACE = 4.0  # placeholder feet per second toward the rim for a duel's time 
 BASE_DROP = 0.3  # placeholder: an even matchup's drop step wins this often
 POST_K = SKILL_K  # post against on-ball D, as handle against it on a drive
 MAX_ODDS = 0.9
+HZ = 20  # sim ticks a second (sim/step.py TICK_HZ)
+POST_HOLD = 3.0  # placeholder seconds on the block off the ball, waiting for the entry, before he gives it up
 MOVES = ("drop step", "face up")
 
 
@@ -156,6 +160,11 @@ def can_post(state: GameState, player: Player) -> str | None:
     return None
 
 
+def _hold_ticks(player: Player, spot: Point) -> int:
+    """Ticks an off-ball post-up lasts: his run to `spot` at full speed, then POST_HOLD."""
+    return round((player.position.distance_to(spot) / player.max_speed + POST_HOLD) * HZ)
+
+
 def apply_post_up(state: GameState, cmd: PostUp) -> tuple[GameState, Event]:
     player = state.player(cmd.player)
     if player.team is not state.offense:
@@ -174,7 +183,8 @@ def apply_post_up(state: GameState, cmd: PostUp) -> tuple[GameState, Event]:
         state = end_screen(state, player.id)
         player = state.player(player.id)
     spot = post_spot(state, player)
-    posted = replace(player, posting=True, target=spot, route=(), rolling=False)
+    posted = replace(player, posting=True, target=spot, route=(), rolling=False,
+                     post_until=state.tick + _hold_ticks(player, spot))
     log.debug("tick %d %s posts up at (%.1f, %.1f)", state.tick, player.id, spot.x, spot.y)
     return _update(state, posted), PostedUp(state.tick, player.id, ball=False)
 
@@ -266,11 +276,14 @@ def update_posts(state: GameState) -> GameState:
     ball = state.ball
     live = isinstance(ball, BallHeld | BallInFlight)
     passer = ball.passer if isinstance(ball, BallInFlight) else None
+    has_it = ball.holder if isinstance(ball, BallHeld) else \
+        ball.receiver if isinstance(ball, BallInFlight) else None
     rim = state.basket
     players = []
     for p in state.players:
+        waited = p.id != has_it and state.tick >= p.post_until
         if p.posting and (not live or p.team is not state.offense or p.id == passer
-                          or p.target.distance_to(rim) > POST_RANGE):
+                          or p.target.distance_to(rim) > POST_RANGE or waited):
             p = replace(p, posting=False)
         players.append(p)
     return replace(state, players=tuple(players))

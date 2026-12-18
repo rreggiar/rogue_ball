@@ -1523,11 +1523,13 @@ class Computer:
 
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
         self.scout.watch(state)
-        return (self.defense.call(state, rng) + self.style.call(state, rng)
-                + self.offense.call(state, rng)
-                + run_offense(state, rng, self.team, moment=self.reader.moment(state),
+        calls = (self.defense.call(state, rng) + self.style.call(state, rng)
+                 + self.offense.call(state, rng))
+        on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
-                + off_ball(state, self.team) + post_read(state, self.team))
+        shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
+        return (calls + on_ball + off_ball(state, self.team)
+                + ([] if shooting else post_read(state, self.team)))
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
