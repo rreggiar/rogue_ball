@@ -263,6 +263,47 @@ erasing Spain's edge).
 - The remaining step-out contact is mostly defenders who see him (legal guarding
   position). Defensive three seconds (not modeled) is the NBA's answer to paint camping.
 
+### Finishing off the catch (feature/offense-rating-map, 2026-12-17)
+
+User: the computer passed up layups for corner threes, and the offense rewards only elite
+shooters. In their game the computer kicked out 5 times from inside 5 ft with no defender
+within 4 ft. In 32 computer games, decisions within 5 ft of the rim with no defender within
+4 ft: 56% shot. Two faults in pricing the shot, one in the gather:
+
+1. **Facing.** The holder turns to the rim while he gathers (`target_heading`; 101 of 107
+   shots in the user's game left squared up), but the shot was priced at his heading on
+   the catch: a man with his back to the rim 3 ft from it saw his layup at x0.4. Now
+   priced as turned for the gather (`turned`). Open shots taken: 56% -> 89%.
+2. **Stopped dead.** A catch off a pass stood the shooter for the gather (0.4-0.8 s), so a
+   cutter caught at 6-15 ft/s stopped and his defender ran up to contest from ~2 ft. Now a
+   catch inside SHORT_WITHIN going at the rim at STRIDE_SPEED (5 ft/s, placeholder) or more
+   gathers in stride toward the rim (`gather.in_stride`, `stride_spot`), priced from there.
+3. **Closeouts priced straight at the man.** `closed_in` ran a defender toward the shooter
+   and stopped him 3 ft off, so a trailer stayed behind (contest stretched up to 2x). He
+   now runs to the goal-side spot, as `man_target` sends him. Also prices drives.
+
+Off-the-catch shots (32 games), make chance priced at the decision vs at release:
+
+| Zone | Before (facing fix only) | After all three |
+|---|---|---|
+| rim | .718 / .581 | .677 / .608 |
+| short | .548 / .461 | .566 / .509 |
+| three | .383 / .362 | .381 / .362 |
+
+| 128 games (measure.py) | Before | Facing only | All three |
+|---|---|---|---|
+| Pts a trip | 1.116 | 1.091 | 1.122 (se .014) |
+| Rim share / FG | .19 / .66 | .20 / .63 | .16 / .64 |
+| Three share (incl. corner) | .58 | .58 | .64 |
+| Shots priced 1.8, realized | 1.72 | 1.54 | 1.57 |
+
+- Pars hold: OWN_PAR measured 1.116, TRIP_SD .52, GLASS_PAR .105, GLASS_SD .75; hold set
+  priced 1.056 realized 1.034.
+- Open: the rim is still priced ~.07 high off the catch (help beyond the nearest closer
+  arrives), and the top bins realize ~.2 below price. The shot diet is three-heavy (.64
+  of shots against ~.40 in the NBA): pricing the rim protector into drives lowered rim
+  share. Getting to the rim is the next lever (see the offensive matched pairs).
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the

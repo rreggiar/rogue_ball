@@ -2178,3 +2178,9 @@ man still slow him?). A defender who cannot see the offensive man he touches is 
 the man keeps 0.7 of his speed into him. Screeners and screened defenders excepted. Lane calls
 .36 -> .26 a team-game, pts a trip unchanged, awareness leverage unchanged (600 pairs). Pars
 unchanged. Details in rating_map.md.
+
+Finishing off the catch (feature/offense-rating-map, 2026-12-17; user: the computer passes up
+layups, and only elite shooters matter). A shot off the catch is priced at the heading he
+releases with; a catch going at the rim gathers in stride; closeouts are priced goal-side.
+Open close shots taken 56% -> 89%; pts a trip 1.116 -> 1.122; pars unchanged. The shot diet
+is three-heavy (.64): next, the offensive matched pairs to find which ratings the sim pays.
