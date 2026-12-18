@@ -14,7 +14,7 @@ import zlib
 from dataclasses import dataclass, fields, replace
 
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.events import Event, PossessionStarted, ShotMade, ShotTaken
+from rogue_ball.sim.events import Event, FreeThrow, PossessionStarted, ShotMade, ShotTaken
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
 from rogue_ball.sim.state import GameState, Player, Team
@@ -136,6 +136,9 @@ class _Game:
         elif isinstance(e, ShotMade):
             t = self.trips[-1]
             self.trips[-1] = replace(t, points=t.points + e.points)
+        elif isinstance(e, FreeThrow) and e.made:
+            t = self.trips[-1]
+            self.trips[-1] = replace(t, points=t.points + 1)
 
 
 def _opening(roster_seed: int, modifier: Modifier | None) -> GameState:

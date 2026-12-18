@@ -13,11 +13,13 @@ from rogue_ball.sim.events import (
     CoverageSet,
     CutStarted,
     DefenseSet,
+    DefensiveThreeSeconds,
     DenySet,
     DoubleSet,
     DriveStarted,
     Event,
     FiveSeconds,
+    FreeThrow,
     GlassSet,
     HandlersSet,
     Helped,
@@ -76,6 +78,13 @@ def describe(event: Event) -> str | None:
             text = f"shot clock violation on {event.team}: turnover"
         case ThreeSeconds():
             text = f"three seconds on {who(event.player)}: turnover"
+        case DefensiveThreeSeconds():
+            text = f"defensive three seconds on {who(event.player)}: technical foul"
+        case FreeThrow(made=True):
+            text = (f"{who(event.shooter)} makes the free throw: "
+                    f"home {event.home}, away {event.away}")
+        case FreeThrow():
+            text = f"{who(event.shooter)} misses the free throw"
         case DriveStarted():
             text = f"{who(event.player)} drives"
         case PullBackStarted():

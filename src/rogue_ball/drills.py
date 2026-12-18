@@ -52,7 +52,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
 )
 from rogue_ball.sim.defense import man_target
-from rogue_ball.sim.events import Event, ShotMade, ShotTaken
+from rogue_ball.sim.events import Event, FreeThrow, ShotMade, ShotTaken
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.profile import AVERAGE, RATING_SD
 from rogue_ball.sim.setup import (
@@ -288,6 +288,8 @@ class Drills:
                     tally.contested += 1
             elif isinstance(e, ShotMade) and e.shooter.startswith(f"{USER}-"):
                 tally.points += e.points
+            elif isinstance(e, FreeThrow) and e.made and e.shooter.startswith(f"{USER}-"):
+                tally.points += 1
         if self.ended_at is None and state.possession != self.possession:
             self.ended_at = state.tick
             tally.runs += 1

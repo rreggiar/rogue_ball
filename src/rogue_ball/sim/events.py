@@ -61,6 +61,23 @@ class ThreeSeconds(Event):
 
 
 @dataclass(frozen=True)
+class DefensiveThreeSeconds(Event):
+    """`player` of `team` stayed in the lane three seconds on defense without guarding
+    anyone: a technical foul, one free throw for the other team, which keeps the ball."""
+
+    team: str
+    player: str
+
+
+@dataclass(frozen=True)
+class FreeThrow(Event):
+    shooter: str
+    made: bool
+    home: int  # score after the free throw
+    away: int
+
+
+@dataclass(frozen=True)
 class DriveStarted(Event):
     player: str
     target_x: float

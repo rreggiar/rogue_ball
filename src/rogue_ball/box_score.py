@@ -2,7 +2,9 @@
 (render/box_score.py draws it).
 
 Only what the event stream records is counted:
-  PTS, FG (made-attempted), 3P   ShotTaken (an attempt, blocked or not) and ShotMade
+  PTS, FG (made-attempted), 3P   ShotTaken (an attempt, blocked or not) and ShotMade;
+                                 a made FreeThrow adds a point (no FT column: free throws
+                                 are only technicals, sim/free_throw.py)
   REB                            Rebound, offensive or defensive
   STL                            PassStolen and BallStripped, to the defender
   TO                             PassStolen (the passer), BallStripped (the holder),
@@ -18,6 +20,7 @@ from rogue_ball.sim.events import (
     BallStripped,
     Event,
     FiveSeconds,
+    FreeThrow,
     PassStolen,
     Rebound,
     ShotClockViolation,
@@ -73,6 +76,8 @@ class BoxScore:
                 return self._credit(shooter, fga=1, tpa=int(zone in THREE_ZONES))
             case ShotMade(shooter=shooter, points=points):
                 return self._credit(shooter, pts=points, fgm=1, tpm=int(points == 3))
+            case FreeThrow(shooter=shooter, made=True):
+                return self._credit(shooter, pts=1)
             case Rebound(player=player):
                 return self._credit(player, reb=1)
             case PassStolen(defender=defender, passer=passer):
