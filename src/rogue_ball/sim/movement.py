@@ -146,16 +146,19 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
                  if p.screen_for is None or o.assignment != p.screen_for)
 
 
-def hold_ground(start: Point, vel: Point, rim: Point, pace: float, dt: float) -> tuple[Point, Point]:
+def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration: float,
+                dt: float) -> tuple[Point, Point]:
     """A contained handler's step from `start`: his velocity toward `rim` cut to `pace`,
-    the ground his defender gives; across the floor or away from the rim he is free."""
+    the ground his defender gives; across the floor or away from the rim he is free, but
+    not over a line (`_short_of_lines`: cutting his run at the rim can turn it outward)."""
     to_rim = rim.distance_to(start)
     if to_rim == 0.0:
         return start, Point(0.0, 0.0)
     ux, uy = (rim.x - start.x) / to_rim, (rim.y - start.y) / to_rim
     excess = vel.x * ux + vel.y * uy - pace
     if excess > 0.0:
-        vel = Point(vel.x - excess * ux, vel.y - excess * uy)
+        vel = _short_of_lines(start, Point(vel.x - excess * ux, vel.y - excess * uy),
+                              acceleration, dt)
     pos = Point(min(max(start.x + vel.x * dt, -court.BASELINE_APRON),
                     court.LENGTH + court.BASELINE_APRON),
                 min(max(start.y + vel.y * dt, 0.0), court.WIDTH))
@@ -191,7 +194,8 @@ def update_movement(state: GameState, dt: float) -> GameState:
         mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)), inside=p.id != taking_out)
         if p.contained_until > state.tick:
-            pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace, dt)
+            pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
+                                   p.acceleration, dt)
         p = replace(p, position=pos, velocity=vel)
         if p.route and pos.distance_to(p.target) <= PASS_THROUGH:
             p = replace(p, target=p.route[0], route=p.route[1:])

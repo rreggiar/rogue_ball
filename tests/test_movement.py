@@ -169,3 +169,19 @@ def test_a_contained_handler_moves_sideways_at_his_own_speed():
     _, trail = contained_run(Point(0.0, 12.0), pace=4.0, ticks=30)  # across the floor
     moved = trail[-1].distance_to(trail[0])
     assert moved > 4.0 * DT * 30 * 2  # far more than the contain pace would allow
+
+
+def test_a_contained_handler_running_the_sideline_is_not_turned_over_it():
+    # running the sideline at the rim: the contain cuts his run at the rim, which alone
+    # would leave him heading out
+    state = five_out_vs_man()
+    one = state.player("home-1")
+    start = Point(40.0, court.WIDTH - INSIDE_LINES)
+    players = tuple(replace(p, position=start, velocity=Point(-p.max_speed, 0.0),
+                            target=Point(10.0, court.WIDTH - INSIDE_LINES),
+                            contained_until=10_000, contain_pace=2.0)
+                    if p.id == one.id else replace(p, target=p.position) for p in state.players)
+    state = replace(state, players=players)
+    for _ in range(40):
+        state = update_movement(replace(state, tick=state.tick + 1), DT)
+        assert not court.out_of_bounds(state.player(one.id).position)
