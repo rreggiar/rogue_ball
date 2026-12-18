@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -6,7 +7,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, PullBack, Steer
-from rogue_ball.sim.driving import DRIVE_STOP, INSIDE_LINES, PULL_BACK, steer_target
+from rogue_ball.sim.driving import DRIVE_STOP, INSIDE_LINES, PULL_BACK, faced_up, steer_target
 from rogue_ball.sim.events import ThreeSeconds
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
@@ -16,8 +17,10 @@ from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.three_seconds import in_lane
 
 
-def drive(seconds: float = 3.0, driver: str = "home-1", on_ball_d: float | None = None):
+def drive(seconds: float = 3.0, driver: str = "home-1", on_ball_d: float | None = None,
+          help_: Help = Help.NORMAL):
     state = five_out_vs_man()
+    state = replace(state, calls=state.calls.set_help(Team.AWAY, help_))
     if on_ball_d is not None:  # his man's
         state = replace(state, players=tuple(
             replace(p, profile=replace(p.profile, on_ball_d=on_ball_d)) if p.id == "away-1" else p
@@ -34,7 +37,10 @@ def drive(seconds: float = 3.0, driver: str = "home-1", on_ball_d: float | None 
 
 
 def test_driver_who_beats_his_man_reaches_the_rim_zone():
-    state, events = drive(seconds=2.75, on_ball_d=0.0)  # a weak man: he gets by
+    """Spec change (iso refine, 2026-12-18): out of a face-up he now beats the weak man on
+    his first step, 20 feet out, and normal help has time to meet him; kept home, it does
+    not, and he gets there."""
+    state, events = drive(seconds=2.75, on_ball_d=0.0, help_=Help.STAY_HOME)  # a weak man
     assert events[0].kind == "DriveStarted"
     driver = state.player("home-1")
     assert driver.position.distance_to(state.basket) <= DRIVE_STOP + 0.2
@@ -223,3 +229,24 @@ def test_a_drive_from_in_front_stops_on_his_line_to_the_rim():
 
     start = Point(court.LEFT_RIM.x + 15.0, 12.0)
     assert drive_target(start, court.LEFT_RIM) == short_of(start, court.LEFT_RIM, DRIVE_STOP)
+
+
+def _sagged(state, feet: float):
+    """away-1 backed off home-1 toward the rim by `feet` more."""
+    holder, man = state.player("home-1"), state.player("away-1")
+    a = holder.position.angle_to(state.basket)
+    at = Point(holder.position.x + feet * math.cos(a), holder.position.y + feet * math.sin(a))
+    return replace(state, players=tuple(replace(p, position=at, target=at) if p.id == man.id
+                                        else p for p in state.players))
+
+
+def test_a_drive_out_of_a_face_up_starts_with_a_move():
+    """Spec (iso refine, 2026-12-18): sized up, his first step is a move on his man (onball
+    `move_odds`); a man sagged off out of reach gives him no one to wrong-foot."""
+    state = five_out_vs_man()
+    assert faced_up(state, state.player("home-1"))
+    after = step(state, [Drive("home-1")], random.Random(0)).state
+    assert after.player("home-1").moved_at is not None
+    off = _sagged(state, 6.0)
+    assert not faced_up(off, off.player("home-1"))
+    assert step(off, [Drive("home-1")], random.Random(0)).state.player("home-1").moved_at is None

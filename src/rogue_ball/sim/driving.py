@@ -1,7 +1,9 @@
 """Attacking the rim with or without the ball.
 
 Drive: the ball-handler's target becomes a spot at the rim; finishing is a separate
-`Shoot` decision. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
+`Shoot` decision. Out of a face-up (standing, his man set in front of him within REACH:
+`faced_up`) the first step is a move, a jab or a rip through sized up (sim/onball.py `point`):
+the first duel goes to his handle against the defender's on-ball D. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
 at the rim, on a drive: the same target, so help reads it as one). Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
 in bounds and in the frontcourt), to make space; the on-ball duel can still strip him on
 the way but neither holds nor beats him (sim/onball.py). Cut: an off-ball player runs to a spot beside the rim and, on arrival,
@@ -25,9 +27,9 @@ from rogue_ball.sim.events import (
     Steered,
 )
 from rogue_ball.sim.facing import wrap_angle
-from rogue_ball.sim.onball import point
+from rogue_ball.sim.onball import ON_THE_MOVE, REACH, point
 from rogue_ball.sim.spacing import cut_through, home_spot
-from rogue_ball.sim.state import BallHeld, GameState
+from rogue_ball.sim.state import BallHeld, GameState, Player
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +59,19 @@ def drive_target(start: Point, rim: Point, stop: float = DRIVE_STOP) -> Point:
     return Point(rim.x + stop * math.cos(a), rim.y + stop * math.sin(a))
 
 
+def faced_up(state: GameState, holder: Player) -> bool:
+    """He stands with the ball, his man in front of him: goal side within REACH, not
+    frozen. A drive from here starts with a move on that man."""
+    speed = math.hypot(holder.velocity.x, holder.velocity.y)
+    if speed >= ON_THE_MOVE:
+        return False
+    rim = state.basket
+    return any(d.position.distance_to(holder.position) <= REACH
+               and d.position.distance_to(rim) < holder.position.distance_to(rim)
+               and d.held_until <= state.tick
+               for d in state.team(holder.team.opponent))
+
+
 def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.player):
         return state, CommandRejected(state.tick, repr(cmd), "driver does not hold the ball")
@@ -65,6 +80,8 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     driver = state.player(cmd.player)
     target = drive_target(driver.position, state.basket)
     pointed = point(driver, target, state.tick)
+    if faced_up(state, driver):
+        pointed = replace(pointed, moved_at=state.tick)
     players = tuple(pointed if p.id == driver.id else p for p in state.players)
     event = DriveStarted(state.tick, driver.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
