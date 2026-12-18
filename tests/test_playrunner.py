@@ -4,9 +4,9 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, Pass, SetAlignment, SetCoverage
+from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
-from rogue_ball.sim.events import PlayBroken
+from rogue_ball.sim.events import PlayBroken, PlayEnded
 from rogue_ball.sim.playrunner import PATIENCE, advance_play
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
@@ -311,3 +311,45 @@ def test_an_aware_player_looks_up_for_his_spot_sooner():
         return next(t for t in range(1, 10 * TICK_HZ) if looks_up(q, t, TICK_HZ))
 
     assert first_look(sharp) < round(REFILL_EVERY * TICK_HZ) < first_look(slow)
+
+
+WING_ISO = BOOK["wing iso"]
+
+
+def test_a_wing_iso_clears_the_strong_side_and_waits_for_the_drive():
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, TICK_HZ * 5, [CallPlay(Team.HOME, WING_ISO)])
+    assert state.play is not None and state.play.index == 1  # still waiting on the attack
+    handler = state.player(state.play.cast[0])
+    side = 1 if handler.position.y > state.basket.y else -1  # his side of the floor
+    mates = [p for p in state.players if p.team is Team.HOME and p.id != handler.id]
+    assert still_cast(state) == {p.id for p in state.players if p.team is Team.HOME}
+    assert all((p.position.y - state.basket.y) * side < 6.0 for p in mates)  # one side empty
+
+
+def test_the_iso_ends_once_he_drives():
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, TICK_HZ * 3, [CallPlay(Team.HOME, WING_ISO)])
+    state, events = _run(state, rng, 2, [Drive(state.play.cast[0])])
+    assert [e.step for e in events if e.kind == "PlayStepped"] == [2]
+    assert state.play is None and any(e.kind == "PlayEnded" for e in events)
+
+
+def test_the_iso_is_over_once_the_ball_leaves_him():
+    """He swung it rather than attack: the floor is spaced again, the play is not broken."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, TICK_HZ * 3, [CallPlay(Team.HOME, WING_ISO)])
+    receiver = state.play.cast[1]
+    state, events = _run(state, rng, TICK_HZ * 2, [Pass(state.play.cast[0], receiver)])
+    assert state.play is None
+    assert [e for e in events if e.kind in ("PlayEnded", "PlayBroken")] == [
+        PlayEnded(next(e.tick for e in events if e.kind == "PlayEnded"), "wing iso")]
+
+
+def test_an_iso_never_attacked_is_broken():
+    state, rng = five_out_vs_man(), random.Random(0)
+    state, _ = _run(state, rng, 1, [CallPlay(Team.HOME, WING_ISO)])
+    stalled = replace(state, play=replace(state.play, step_tick=state.tick - round(
+        PATIENCE["attack"] * TICK_HZ)))
+    after, events = advance_play(stalled, TICK_HZ)
+    assert events == [PlayBroken(after.tick, "wing iso", 2)]

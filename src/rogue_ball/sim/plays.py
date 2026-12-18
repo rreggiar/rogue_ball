@@ -7,7 +7,7 @@ A play only moves players. Passing, shooting and driving stay the caller's decis
     transition = true   # optional: a play for the break (a drag screen); default false
 
     [[steps]]
-    trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 } or { after = 0.4 }
+    trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 }, { after = 0.4 } or { attack = 1 }
     actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
 
 Roles are 1-5: role 1 is whoever has the ball when the play is called, the rest are slots
@@ -15,6 +15,10 @@ Roles are 1-5: role 1 is whoever has the ball when the play is called, the rest 
 +90 = the attacker's right), the same polar spots the formations use, so a play runs at
 either end; run out of a left-hand set, a play is mirrored. A spot can instead be
 { slot = n }: where slot n stands in the alignment the play is run out of.
+
+`{ attack = r }` waits for role r, with the ball, to drive at the rim: an isolation's
+clear-out holds until he goes. If the ball leaves him first (a pass, a pull-up), the play is
+over (see sim/playrunner.py).
 
 Actions:
     move        role runs to `to` ([feet, degrees] or { slot = n })
@@ -42,8 +46,8 @@ class PlayError(ValueError):
 
 @dataclass(frozen=True)
 class Trigger:
-    kind: str  # start | screen_set | screen_used | after
-    by: int | None = None  # screen_set / screen_used: the screener's role
+    kind: str  # start | screen_set | screen_used | after | attack
+    by: int | None = None  # screen_set / screen_used: the screener's role; attack: the handler's
     seconds: float = 0.0  # after: seconds since the step before began
 
 
@@ -92,13 +96,13 @@ def _trigger(raw, where: str) -> Trigger:
         return Trigger("start")
     if isinstance(raw, dict) and len(raw) == 1:
         ((kind, value),) = raw.items()
-        if kind in ("screen_set", "screen_used"):
+        if kind in ("screen_set", "screen_used", "attack"):
             return Trigger(kind, by=_role(value, where))
         if kind == "after" and isinstance(value, int | float) and value >= 0:
             return Trigger("after", seconds=float(value))
     raise PlayError(f"{where}: unknown trigger {raw!r} "
-                    "(use \"start\", {{ screen_set = <role> }}, {{ screen_used = <role> }} "
-                    "or {{ after = <seconds> }})")
+                    "(use \"start\", {{ screen_set = <role> }}, {{ screen_used = <role> }}, "
+                    "{{ after = <seconds> }} or {{ attack = <role> }})")
 
 
 def _spot(raw, where: str) -> tuple[float, float]:

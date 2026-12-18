@@ -1,0 +1,27 @@
+# Wing iso: the ball handler (role 1) takes the right wing and the strong side clears out:
+# the corner runs to the far corner, the others space the weak side, the 5 at the weak-side
+# dunker spot. His defender is alone with him; help is one pass away (the slot's man at the
+# nail) or two (the low man). The clear-out holds until he drives (every
+# role stays in the play, so none is sent back to the set); then the slot fills the
+# top behind the drive, the outlet if the nail man helps.
+name = "wing iso"
+category = "iso"
+
+[[steps]]
+trigger = "start"
+actions = [
+    { do = "move", role = 1, to = [24.0, 50.0] },
+    { do = "move", role = 2, to = [24.0, -22.0] },
+    { do = "move", role = 3, to = [24.5, -55.0] },
+    { do = "move", role = 4, to = [23.0, -90.0] },
+    { do = "move", role = 5, to = [9.5, -70.0] },  # weak-side dunker: outside the lane
+]
+
+[[steps]]
+trigger = { attack = 1 }
+actions = [  # on the drive: the slot fills the top behind it, the rest hold their spots
+    { do = "move", role = 2, to = [25.0, 5.0] },
+    { do = "move", role = 3, to = [24.5, -55.0] },
+    { do = "move", role = 4, to = [23.0, -90.0] },
+    { do = "move", role = 5, to = [9.5, -70.0] },
+]

@@ -72,7 +72,8 @@ def test_game_mixes_defensive_schemes(tmp_path):
 @pytest.mark.slow
 def test_game_runs_plays_and_mixes_coverages(tmp_path):
     _, summary = run(tmp_path, 1, "a.jsonl")
-    book = {"high pick and roll", "spain pick and roll", "pick and pop", "horns"}
+    book = {"high pick and roll", "spain pick and roll", "pick and pop", "horns",
+            "wing iso", "top iso", "elbow iso"}
     assert set(summary.plays) <= book and len(summary.plays) >= 3  # one game: most of the book
     assert summary.events["ScreenSet"] > 0 and summary.events["Screened"] > 0
     assert len(summary.shots_by_coverage) >= 2  # the coach commits, then changes on damage

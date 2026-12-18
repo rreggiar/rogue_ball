@@ -6,9 +6,10 @@ from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 def test_shipped_plays_load():
     book = load_playbook()
     assert list(book) == ["high pick and roll", "spain pick and roll", "drag screen",
-                          "pick and pop", "horns"]
-    assert [p.transition for p in book.values()] == [False, False, True, False, False]
-    assert {p.category for p in book.values()} == {"pnr"}  # every shipped play runs a pick
+                          "pick and pop", "horns", "wing iso", "top iso", "elbow iso"]
+    assert [p.transition for p in book.values()] == [False, False, True] + [False] * 5
+    assert [p.category for p in book.values()] == ["pnr"] * 5 + ["iso"] * 3
+    assert [s.trigger.kind for s in book["wing iso"].steps] == ["start", "attack"]
     assert book["pick and pop"].steps[2].actions[0].to_slot == 1
     assert book["horns"].steps[2].actions[1].to_slot == 1
     high = book["high pick and roll"]
@@ -51,6 +52,11 @@ def test_a_spot_can_name_an_alignment_slot():
 def test_screen_used_trigger_parses():
     play = parse_play(_one(trigger={"screen_used": 5}), "file.toml")
     assert (play.steps[0].trigger.kind, play.steps[0].trigger.by) == ("screen_used", 5)
+
+
+def test_attack_trigger_parses():
+    play = parse_play(_one(trigger={"attack": 1}), "file.toml")
+    assert (play.steps[0].trigger.kind, play.steps[0].trigger.by) == ("attack", 1)
 
 
 def test_a_bad_transition_flag_is_rejected():
