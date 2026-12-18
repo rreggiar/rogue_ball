@@ -204,3 +204,22 @@ def test_steer_target_stops_inside_the_lines():
 def test_only_the_handler_is_steered():
     result = step(five_out_vs_man(), [Steer("home-2", 1.0, 0.0)], random.Random(0))
     assert result.events[0].kind == "CommandRejected"
+
+
+@pytest.mark.parametrize("y", [10.0, 18.0, 22.0, 28.0, 32.0, 40.0])
+def test_a_drive_from_along_the_baseline_stops_in_front_of_the_board(y):
+    from rogue_ball.sim.driving import drive_target
+
+    for rim in (court.LEFT_RIM, court.RIGHT_RIM):
+        start = Point(1.5 if rim is court.LEFT_RIM else court.LENGTH - 1.5, y)
+        stop = drive_target(start, rim)
+        assert court.from_baseline(stop, rim) >= court.BACKBOARD_FROM_BASELINE + court.FOOT - 1e-9
+        assert stop.distance_to(rim) == pytest.approx(DRIVE_STOP)
+        assert (stop.y - rim.y) * (start.y - rim.y) > 0  # still on his side of the rim
+
+
+def test_a_drive_from_in_front_stops_on_his_line_to_the_rim():
+    from rogue_ball.sim.driving import drive_target, short_of
+
+    start = Point(court.LEFT_RIM.x + 15.0, 12.0)
+    assert drive_target(start, court.LEFT_RIM) == short_of(start, court.LEFT_RIM, DRIVE_STOP)

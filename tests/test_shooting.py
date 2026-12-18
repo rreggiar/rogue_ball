@@ -475,3 +475,22 @@ def test_an_open_man_steps_in_and_finishes_from_the_rim():
     rim = _alone_at(5.0).basket
     blocked = _contested_at(5.0, {"away-1": (1, Point(rim.x + 4.0, rim.y))})
     assert shot_odds(blocked, "home-1").distance == pytest.approx(5.0)
+
+
+@pytest.mark.parametrize("off_baseline, allowed", [(2.0, False), (3.9, False), (4.2, True)])
+def test_no_shot_goes_up_from_behind_the_backboard(off_baseline, allowed):
+    """The board sits 4 ft off the baseline: from behind its plane he cannot shoot."""
+    s = five_out_vs_man()
+    rim = s.basket
+    inward = 1.0 if rim.x < court.HALF_LENGTH else -1.0
+    baseline = 0.0 if inward > 0 else court.LENGTH
+    at = Point(baseline + inward * off_baseline, rim.y + 3.0)
+    s = move(s, "home-1", at, heading=at.angle_to(rim))
+    assert isinstance(s.ball, BallHeld) and s.ball.holder == "home-1"
+    result = step(s, [Shoot("home-1")], random.Random(0))
+    rejected = [e for e in result.events if isinstance(e, CommandRejected)]
+    if allowed:
+        assert not rejected
+    else:
+        assert rejected and rejected[0].reason == "behind the backboard"
+        assert isinstance(result.state.ball, BallHeld)

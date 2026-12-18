@@ -420,10 +420,15 @@ def dunk_share(lift: float, distance: float) -> float:
     return by_lift * near
 
 
+BEHIND_THE_BOARD = "behind the backboard"  # no shot at a rim goes up from behind its board
+
+
 def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
                 tick_hz: int) -> tuple[GameState, list[Event]]:
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.shooter):
         return state, [CommandRejected(state.tick, repr(cmd), "shooter does not hold the ball")]
+    if court.behind_backboard(state.player(cmd.shooter).position, state.basket):
+        return state, [CommandRejected(state.tick, repr(cmd), BEHIND_THE_BOARD)]
     odds = shot_odds(state, cmd.shooter)
     look = expected_points(odds, state.player(cmd.shooter))  # the look, before the roll
     if odds.poster > 0.0 and rng.random() < odds.poster:  # up and through the contest

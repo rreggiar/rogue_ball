@@ -1498,3 +1498,20 @@ def test_once_over_half_court_the_holder_never_passes_it_back():
     before = replace(state, frontcourt=None)  # not yet brought up: a pass back is fine
     assert Pass("home-1", "home-2") in holder_options(before, before.player("home-1"),
                                                       random.Random(0))
+
+
+def test_the_autopilot_never_values_a_shot_from_behind_the_backboard():
+    from rogue_ball import court
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import holder_options, shot_value
+
+    state = five_out_vs_man()
+    rim = state.basket
+    inward = 1.0 if rim.x < court.HALF_LENGTH else -1.0
+    at = Point((0.0 if inward > 0 else court.LENGTH) + inward * 2.0, rim.y - 4.0)
+    state = replace(state, players=tuple(
+        replace(p, position=at, target=at, heading=at.angle_to(rim)) if p.id == "home-1" else p
+        for p in state.players))
+    assert shot_value(state, "home-1") == 0.0
+    options = holder_options(state, state.player("home-1"), random.Random(0))
+    assert Shoot("home-1") not in options

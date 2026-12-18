@@ -68,7 +68,7 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.defense import GUARD_DISTANCE
-from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
+from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target, short_of
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fouls import carom_odds, expected_points
@@ -161,7 +161,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [outlet]
     if numbers_up(state):
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
-    if _hurried(state) and in_frontcourt(state, holder):
+    if _hurried(state) and in_frontcourt(state, holder) \
+            and not court.behind_backboard(holder.position, state.basket):
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = (state.ball.picked_up or trap_pair(state) is not None
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
@@ -251,7 +252,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     creates, so he may hold and may always drive; anyone else plays off the catch: he
     shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
 
-    - shoot (frontcourt): `shot_value`; still gathering off a catch, turned as far toward the
+    - shoot (frontcourt, not behind the backboard): `shot_value`; still gathering off a catch, turned as far toward the
       rim as the gather lets him (`turned`: the heading he releases with), or, caught going at
       the rim, from where his steps take him (`stride_spot`), against the nearest defender
       closing for the rest of the gather (`close_one`).
@@ -261,9 +262,10 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read. Driving past his man, holding is keeping the drive going: at
       least `loose_drive_value`.
-    - pass (never back over half court once the ball has crossed: `_over_half_court`): the receiver's squared-up look where he will catch it (`catch_spot`), against
-      the defense closed out by the time he gets it off (`closed_out`), or the possession going on: `rest_value` for a
-      handler, less RESET_COST for anyone else (he would have to give it back). A lane a
+    - pass (never back over half court once the ball has crossed: `_over_half_court`):
+      the receiver's squared-up look where he will catch it (`catch_spot`), against the
+      defense closed out by the time he gets it off (`closed_out`), or the possession
+      going on: `rest_value` for a handler, less RESET_COST for anyone else (he would have to give it back). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
       for an average reader, less for a sharp one): then he sees every lane as open.
       While the outlet is on, the rebounder holds for the outlet man and throws it to
@@ -283,7 +285,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     if front:
         gather = gathering_left(state, TICK_HZ)
         at = holder.position
-        if not gather:
+        if court.behind_backboard(at, state.basket):
+            pass  # no shot from behind the board, in stride or not
+        elif not gather:
             values[Shoot(holder.id)] = shot_value(state, holder.id)
         elif in_stride(state, holder):
             spot = stride_spot(state, holder, gather)
@@ -403,7 +407,8 @@ def attack(state: GameState, rng: random.Random, holder: Player) -> list[Command
         if to_rim > DRIVE_STOP + 0.5 else 0.0
     keep_going = max(drive, *ahead.values()) if ahead else drive
     patience = tilt(holder.profile.awareness, PATIENCE_K)
-    if in_frontcourt(state, holder) and shot_value(state, holder.id) >= keep_going * patience:
+    shot = shot_value(state, holder.id)  # nothing behind the board
+    if in_frontcourt(state, holder) and shot > 0.0 and shot >= keep_going * patience:
         return [Shoot(holder.id)]
     if ahead and max(ahead.values()) > drive:
         return [Pass(holder.id, _pick({p: v ** PASS_K for p, v in ahead.items()}, rng))]
@@ -425,7 +430,7 @@ def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
     flight = passer.position.distance_to(mate.position) / pass_speed(passer)
     run = math.hypot(mate.velocity.x, mate.velocity.y) * flight
     left = mate.position.distance_to(mate.target)
-    return drive_target(mate.position, mate.target, max(left - run, 0.0)) if run else mate.position
+    return short_of(mate.position, mate.target, max(left - run, 0.0)) if run else mate.position
 
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
@@ -499,7 +504,10 @@ def shot_value(state: GameState, player_id: str, squared: bool = False) -> float
     """Expected points if the player shot now: the make (`shot_odds` x 2 or 3), the miss
     (MISS_VALUE under his team's glass call, what the glass gives back) and the foul (a
     fouled make adds a free throw, a fouled miss is two or three; sim/fouls.py); `squared`
-    as if he faced the rim (a receiver squares up on the catch)."""
+    as if he faced the rim (a receiver squares up on the catch). Nothing from behind the
+    backboard: no shot goes up from there (sim/shooting.py)."""
+    if court.behind_backboard(state.player(player_id).position, state.basket):
+        return 0.0
     if squared:
         p = state.player(player_id)
         turned = replace(p, heading=p.position.angle_to(state.basket))

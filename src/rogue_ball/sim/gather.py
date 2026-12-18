@@ -21,12 +21,18 @@ import math
 import random
 from dataclasses import replace
 
-from rogue_ball.court import Point
+from rogue_ball.court import Point, behind_backboard
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.profile import AVERAGE
-from rogue_ball.sim.shooting import SHORT_WITHIN, ZONE_SKILL, launch_shot, zone_of
+from rogue_ball.sim.shooting import (
+    BEHIND_THE_BOARD,
+    SHORT_WITHIN,
+    ZONE_SKILL,
+    launch_shot,
+    zone_of,
+)
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
 READY_SHARE = 0.6  # placeholder: share of catches an average player is shot-ready for
@@ -102,6 +108,9 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
     ball = state.ball
     if isinstance(ball, BallHeld) and ball.holder == cmd.shooter and ball.shot_at is not None:
         return state, [CommandRejected(state.tick, repr(cmd), "already gathering to shoot")]
+    if isinstance(ball, BallHeld) and ball.holder == cmd.shooter \
+            and behind_backboard(state.player(cmd.shooter).position, state.basket):
+        return state, [CommandRejected(state.tick, repr(cmd), BEHIND_THE_BOARD)]
     left = gathering_left(state, tick_hz) if isinstance(ball, BallHeld) and ball.holder == cmd.shooter else 0.0
     if left <= 0.0:
         return launch_shot(state, cmd, rng, tick_hz)

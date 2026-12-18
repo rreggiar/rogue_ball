@@ -24,6 +24,7 @@ from rogue_ball.sim.events import (
     PullBackStarted,
     Steered,
 )
+from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.spacing import cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, GameState
 
@@ -37,8 +38,21 @@ DRIVE_CONE = 20.0  # degrees: steered this close to straight at the rim, he is d
 RESTEER = 0.5  # feet: a steer that moves the target less than this is no new event
 
 
+def short_of(start: Point, to: Point, by: float) -> Point:
+    """`by` feet from `to`, on the side `start` comes from."""
+    a = to.angle_to(start)
+    return Point(to.x + by * math.cos(a), to.y + by * math.sin(a))
+
+
 def drive_target(start: Point, rim: Point, stop: float = DRIVE_STOP) -> Point:
-    a = rim.angle_to(start)
+    """`stop` feet from `rim` on the side `start` comes from, but never behind its
+    backboard: coming from along the baseline, the stop swings forward to a foot in front
+    of the plane, so the finish goes up from the front."""
+    out = 0.0 if rim.x < court.HALF_LENGTH else math.pi  # the court's way out from the rim
+    a = wrap_angle(rim.angle_to(start) - out)
+    front = court.from_baseline(rim, rim) - court.BACKBOARD_FROM_BASELINE - court.FOOT
+    widest = math.acos(max(-1.0, -front / stop))
+    a = out + math.copysign(min(abs(a), widest), a)
     return Point(rim.x + stop * math.cos(a), rim.y + stop * math.sin(a))
 
 
