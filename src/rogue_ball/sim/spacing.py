@@ -60,7 +60,7 @@ def _has_ball(state: GameState, p: Player) -> bool:
 
 
 def _busy(state: GameState, p: Player) -> bool:
-    return (p.id in still_cast(state) or _has_ball(state, p) or p.screen_for is not None or p.rolling
+    return (p.id in still_cast(state) or _has_ball(state, p) or p.screen_for is not None or p.rolling or p.posting
             or bool(p.route) or p.position.distance_to(p.target) > ON_SPOT)
 
 

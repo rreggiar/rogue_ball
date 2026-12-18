@@ -41,9 +41,10 @@ Principles the user has set, which every change should respect:
 | key | action |
 |---|---|
 | 1–5 | pass to that slot |
-| a / s / d | pull back / shoot / drive |
+| a / s / d | pull back / shoot / drive (posting: back down; s is the post shot) |
+| f / g / v | post up where he stands / drop step / face up |
 | q w e r t | cut for slot 1–5 (double-tap: cut through) |
-| P (shift-p) | plays menu: pnr / off ball / iso, then the play, then screeners |
+| P (shift-p) | plays menu: pnr / off ball / iso / b post, then the play, then screeners; b m 2-5 posts a man up |
 | / | calls menu: o offense, d defense, v view (tree in `working_plan.md`, "Command menu") |
 | space / tab / esc | pause / ratings / quit |
 

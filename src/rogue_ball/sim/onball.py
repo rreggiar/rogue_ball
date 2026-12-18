@@ -289,8 +289,8 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if pair is not None:
         return trap_duel(state, rng, *pair)
     defender = ball_defender(state)
-    if defender is None:
-        return state, []
+    if defender is None or state.player(state.ball.holder).posting:
+        return state, []  # a posting handler's duel is the back-down (sim/post.py)
     holder = state.player(state.ball.holder)
     every = duel_every(state, holder, defender)
     if state.tick % every and holder.dueled_by == defender.id:
