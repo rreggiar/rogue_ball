@@ -163,11 +163,14 @@ def test_spain_back_screen_catches_the_rollers_defender_from_behind():
     assert back.defender == "away-5" and back.hold_ticks == round(BLINDSIDE_HOLD * weight)
 
 
-@pytest.mark.parametrize("coverage", [Coverage.DROP, Coverage.HEDGE])
-def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage):
+@pytest.mark.parametrize(("coverage", "margin"), [(Coverage.DROP, 1.5), (Coverage.HEDGE, 0.5)])
+def test_spain_frees_the_roller_more_than_the_plain_pick_and_roll(coverage, margin):
+    """(Spec change, 2026-12-18, tight vs wide: a handler coming off his screener's hip
+    strings a hedging big out wider, so the plain roll already gets more of a lead on him
+    and Spain's back screen adds less; 16 seeds: plain 4.7 -> 5.9 ft, Spain 7.4 -> 7.0.)"""
     plain, _ = _roller_lead(HIGH, coverage)
     spain, _ = _roller_lead(SPAIN, coverage)
-    assert spain > plain + 1.5
+    assert spain > plain + margin
 
 
 def test_a_switching_defense_takes_most_of_spains_edge():

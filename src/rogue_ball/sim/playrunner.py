@@ -52,6 +52,7 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Runn
 log = logging.getLogger(__name__)
 
 PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
+BERTH = 3.0  # feet wide of his screener's hip a handler with no feel for it comes off (`berth`)
 SHORT_ROLL = 14.0  # feet from the rim a short roll stops: the free-throw line, in the middle
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
@@ -185,9 +186,10 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
             return state
         at = screeners[0].position
         d = me.position.distance_to(at) or 1.0
-        past = Point(at.x + (at.x - me.position.x) / d * PAST_SCREEN,
-                     at.y + (at.y - me.position.y) / d * PAST_SCREEN)
-        return _set(state, pid, target=past, route=())
+        hip = off_the_hip(state, me, screeners[0])
+        past = Point(hip.x + (at.x - me.position.x) / d * PAST_SCREEN,  # on, the line he ran
+                     hip.y + (at.y - me.position.y) / d * PAST_SCREEN)
+        return _set(state, pid, target=hip, route=(past,))
     if me.screen_for is not None:
         state = end_screen(state, pid)
     if action.do == "roll":
@@ -201,6 +203,30 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
     distance, angle = action.to
     return _set(state, pid, target=spot_from_rim(state.basket, distance,
                                                  -angle if mirrored else angle), route=())
+
+
+def berth(handler: Player) -> float:
+    """Feet wide of his screener's hip the handler comes off: shoulder to shoulder for a
+    handler with the handle to turn the corner tight and the feel to set his man up for it,
+    BERTH wide for one with neither, a lane his man goes over the top through untouched."""
+    use = (handler.profile.handle + handler.profile.awareness) / 2
+    return BERTH * min(1.0, max(0.0, 1.0 - use))
+
+
+def off_the_hip(state: GameState, handler: Player, screener: Player) -> Point:
+    """Where the handler passes his screener: `berth` feet to the side of him, square to
+    his run, on the side away from his own defender (the side the screen walls him off)."""
+    at, me = screener.position, handler.position
+    run = me.distance_to(at)
+    guard = next((d for d in state.team(handler.team.opponent)
+                  if d.assignment == handler.id), None)
+    if guard is None or run == 0.0:
+        return at
+    nx, ny = -(at.y - me.y) / run, (at.x - me.x) / run  # square to his run
+    if nx * (at.x - guard.position.x) + ny * (at.y - guard.position.y) < 0.0:
+        nx, ny = -nx, -ny
+    wide = berth(handler)
+    return Point(at.x + nx * wide, at.y + ny * wide)
 
 
 def _abandoned(state: GameState, running: RunningPlay, trigger: Trigger) -> bool:
