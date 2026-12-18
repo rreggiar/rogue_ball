@@ -363,6 +363,7 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.shooter):
         return state, [CommandRejected(state.tick, repr(cmd), "shooter does not hold the ball")]
     odds = shot_odds(state, cmd.shooter)
+    look = expected_points(odds, state.player(cmd.shooter))  # the look, before the roll
     if odds.poster > 0.0 and rng.random() < odds.poster:  # up and through the contest
         odds = replace(odds, dunk=True, probability=odds.poster_make, block=0.0, poster=1.0)
         goes_in = odds.poster_make
@@ -381,7 +382,7 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
     event = ShotTaken(state.tick, cmd.shooter, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), made, arrival, odds.dunk, fouled,
-                      round(expected_points(odds, state.player(cmd.shooter)), 4))
+                      round(look, 4))
     foul = [ShootingFoul(state.tick, cmd.shooter, odds.fouler)] if fouled else []
     return replace(state, ball=ball), [event, *foul]
 
