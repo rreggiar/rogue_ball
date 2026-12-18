@@ -280,6 +280,17 @@ def test_shooting_confidence_shrinks_what_a_contest_costs():
             == shot_odds(tight, "home-1").probability)  # composure is the ball, not the shot
 
 
+def test_a_finisher_scores_through_a_contest_at_the_rim():
+    """At the rim poise is finishing, not shooting confidence."""
+    s = _alone_at(3.0, "home-5")
+    me = s.player("home-5").position
+    tight = move(s, "away-5", Point(me.x - 1.0, me.y))
+    odds = lambda st: shot_odds(st, "home-5").probability
+    assert (odds(rate(tight, "home-5", finishing=0.1)) < odds(tight)
+            < odds(rate(tight, "home-5", finishing=0.9)))
+    assert odds(rate(tight, "home-5", confidence=0.9)) == odds(tight)
+
+
 class _Lowest(random.Random):
     """Every roll comes up 0: the shot goes in unless blocked, and any block happens."""
 

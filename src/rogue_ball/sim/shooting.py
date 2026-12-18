@@ -24,9 +24,11 @@ the mix of the two; the release rolls which it is.
 The skill multiplier comes from the shooter's rating for the zone (sim/profile.py): rim,
 finishing; mid, mid; threes, three. A short shot (hook, floater, turnaround) blends the two
 by distance: all finishing at the rim's edge, all mid-range at the short zone's far edge.
-It is 1.0 for an average shooter. Shooting confidence
-shrinks (or, below average, grows) what a contest costs, closeouts included: CONFIDENCE_K
-makes it x0.61 for the most confident shooter, x1.65 for the least.
+It is 1.0 for an average shooter. Poise shrinks (or, below average, grows) what a contest
+costs, closeouts included (`poise`): x0.61 for the best, x1.65 for the worst. On a jumper
+it is shooting confidence (CONFIDENCE_K); at the rim it is finishing (FINISH_THROUGH_K):
+scoring through a hand, the body and the angle is what sets elite finishers apart. A short
+shot blends them by distance, as its skill does.
 
 On the move. A jumper (mid-range or three) released while the shooter is still running
 loses odds in proportion to his speed, as a share of his top speed: MOVE_COST at a full
@@ -110,6 +112,7 @@ AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype 
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
+FINISH_THROUGH_K = 1.0  # finishing: what a contest costs at the rim, as CONFIDENCE_K
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
 CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter: a three
@@ -195,16 +198,29 @@ def crowd(state: GameState, shooter: Player) -> int:
                and math.cos(shooter.position.angle_to(d.position) - to_rim) >= 0.0)
 
 
+def _jumper_share(zone: str, distance: float) -> float:
+    """How much of the shot is a jumper rather than a finish: 0 at the rim, 1 from mid-range
+    out, rising with distance across the short zone."""
+    if zone == "rim":
+        return 0.0
+    if zone != "short":
+        return 1.0
+    return min(1.0, max(0.0, (distance - RIM_WITHIN) / (SHORT_WITHIN - RIM_WITHIN)))
+
+
 def skill_factor(profile: Profile, zone: str, distance: float) -> float:
     """The shooter's odds multiplier for the zone; see the module docstring."""
+    w = _jumper_share(zone, distance)
     finishing = tilt(profile.finishing, FINISHING_K)
-    if zone == "rim":
-        return finishing
-    shooting = tilt(getattr(profile, ZONE_SKILL[zone]), SHOOTING_K)
-    if zone != "short":
-        return shooting
-    w = min(1.0, max(0.0, (distance - RIM_WITHIN) / (SHORT_WITHIN - RIM_WITHIN)))
+    shooting = tilt(getattr(profile, ZONE_SKILL[zone]), SHOOTING_K) if w else 1.0
     return finishing ** (1 - w) * shooting ** w
+
+
+def poise(profile: Profile, zone: str, distance: float) -> float:
+    """The multiplier on what a contest costs him; see the module docstring."""
+    w = _jumper_share(zone, distance)
+    return (tilt(profile.finishing, -FINISH_THROUGH_K) ** (1 - w)
+            * tilt(profile.confidence, -CONFIDENCE_K) ** w)
 
 
 def moving_factor(shooter: Player, zone: str) -> float:
@@ -226,10 +242,9 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     defense = state.team(shooter.team.opponent)
     contests = [contest_distance(shooter, d, state.basket) for d in defense]
     contest = min(contests)
-    poise = tilt(shooter.profile.confidence, -CONFIDENCE_K)
     full = CONTESTED_FACTOR if three else TWO_CONTESTED_FACTOR
     contest_factor = math.prod(
-        max(0.0, 1 - (1 - full) * closeness(c) * poise
+        max(0.0, 1 - (1 - full) * closeness(c) * poise(shooter.profile, zone, distance)
             * tilt(d.profile.contest, CONTEST_K)) for c, d in zip(contests, defense))
 
     rate *= skill_factor(shooter.profile, zone, distance)
