@@ -3080,3 +3080,38 @@ Open:
   lever. Closing every defender in (`closed_in`) was too pessimistic and was dropped.
 - The autopilot pars are not refit.
 - Not started: flare, brush, UCLA.
+
+## fix/off-ball-cast (2026-12-18)
+
+User: "off bal can't seem to select *who* the reciever is, only the screeners, and then the
+existing alignemnts interfere with player positions".
+
+Done (play side only; sim/spacing.py belongs to the re-alignment branch):
+- `Play.cutter_roles`: roles that `use_screen` without the ball (not role 1) and set no
+  screen. `receiver_roles` now covers them as well as hand-off takers, so `CallPlay.receivers`
+  and `playrunner.cast(chosen)` cast the cutter as they cast a hand-off receiver.
+- Plays menu: receivers first ("3 comes off" / "hand off to 3", d keeps the play's), then
+  screeners (not the handler or the chosen cutter). The breadcrumb names the cutter.
+- Computer: `pick_receivers` takes the mate with the best `cutter_look` (squared up, open,
+  25 ft at 50 degrees); average rosters tie to the play's own (home-2).
+- An off-ball play runs on its cutter's side of the floor (`play_hand` of the cutter), so a
+  chosen cutter and his screeners no longer cross to the ball's side.
+- Floppy's block screens moved from (9 ft, ±70) to (10 ft, ±72): at 9/70 the screener set
+  inside the lane (SET_WITHIN 0.75 ft), was cleared after ~1 s (three seconds) and his
+  screen dropped while the cutter waited under the rim.
+- App path: `p o 1 3 5` then `c` (log in the scratchpad): PlayCalled pin down, ScreenSet
+  home-5 for home-3, CameOff home-3 off home-5 curl.
+
+What else moves cast players (scan: 13 alignments x every half-court play, and each cutter
+choice for the off-ball plays; target changes off a play step):
+- spacing.py `still_cast`: a cutter drops out of the cast after his last action, so with the
+  play still running (pops to come) `refill` sends him back to a slot spot about 1-3 s after
+  he came off, before he can be found. One-line fix (not applied, spacing is owned
+  elsewhere): seed `roles` with `running.play.cutter_roles`.
+- three_seconds.py `clear_the_lane`: the floppy cutter waiting under the rim, a curl that
+  ends in the lane and Spain's back-screener are stepped out after ~1 s. Rule behaviour, not
+  alignment; the floppy wait is the play's timing (the screeners walk from the corners).
+- Ball screens and Spain's back screen: the screener's target follows the screened man until
+  the screen is set (`set_screens`); intended.
+- Wing hand-off: with nobody making the hand-off (the scan never presses it; it is the
+  caller's), role 2 is sent to a slot spot at ~3 s in every alignment. Cause not traced.

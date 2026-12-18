@@ -142,3 +142,75 @@ def test_the_user_reads_his_screen_with_a_key():
     assert command_label(fade) == "2 off the screen: fade"
     result = step(state, [fade], rng)
     assert any(e.kind == "CameOff" and e.read == "fade" for e in result.events)
+
+
+def test_the_user_picks_the_cutter_then_his_screeners_in_the_plays_menu():
+    from rogue_ball.command_menu import OpenMenu, panel, plays_menu, press
+    from rogue_ball.input import RunPlay
+    root = plays_menu(five_out_vs_man(), Team.HOME, BOOK)
+    menu = press(OpenMenu("plays"), root, "o").menu
+    menu = press(menu, root, "1").menu  # pin down
+    title, rows = panel(menu, root)
+    assert title.endswith("pin down")
+    assert [(r.key, r.label) for r in rows] == [
+        ("2", "2 comes off"), ("3", "3 comes off"), ("4", "4 comes off"),
+        ("5", "5 comes off"), ("d", "as the play has it"), ("esc", "back")]
+    menu = press(menu, root, "3").menu
+    title, rows = panel(menu, root)
+    assert title.endswith("3 comes off")  # the panel names the cutter
+    assert [r.key for r in rows] == ["2", "4", "5", "esc"]  # not the handler nor the cutter
+    assert press(menu, root, "5").action == RunPlay("pin down", (5,), (3,))
+
+
+@pytest.mark.parametrize("name", OFF_BALL)
+def test_the_chosen_cutter_runs_the_cut_on_his_side(name):
+    state, rng = five_out_vs_man(), random.Random(0)
+    three = state.player("home-3")  # on the left wing; the ball is in the middle
+    screeners = ("home-5",) if len(BOOK[name].screener_roles) == 1 else ("home-5", "home-4")
+    commands, came, spots = [CallPlay(Team.HOME, BOOK[name], screeners, ("home-3",))], [], {}
+    for _ in range(160):
+        result = step(state, commands, rng)
+        state = result.state
+        commands = off_screen_reads(state, Team.HOME, rng)
+        came += [e for e in result.events if e.kind == "CameOff"]
+        spots |= {e.screener: state.player(e.screener).position for e in result.events
+                  if e.kind == "ScreenSet"}
+    assert came and came[0].player == "home-3" and came[0].screener in screeners
+    rim = state.basket  # the play's first screen is set on his side of the floor
+    assert (spots[screeners[0]].y - rim.y) * (three.position.y - rim.y) > 0
+
+
+@pytest.mark.parametrize("name", OFF_BALL)
+@pytest.mark.parametrize("cutter", ["home-2", "home-3", "home-4", "home-5"])
+def test_no_cast_player_is_sent_back_to_the_alignment_while_he_has_a_part(name, cutter):
+    """A cast player the play still has a part for is not retargeted to an alignment
+    spot but by the play itself (its own steps)."""
+    from rogue_ball.sim.possession import slot_spot
+    from rogue_ball.sim.spacing import still_cast
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [CallPlay(Team.HOME, BOOK[name], (), (cutter,))]
+    for _ in range(200):
+        before = state
+        result = step(state, commands, rng)
+        state, commands = result.state, off_screen_reads(result.state, Team.HOME, rng)
+        if state.play is None:
+            break
+        if any(e.kind in ("PlayCalled", "PlayStepped") for e in result.events):
+            continue
+        spots = [slot_spot(state, Team.HOME, slot) for slot in range(1, 6)]
+        for pid in still_cast(before):
+            now = state.player(pid)
+            if now.target != before.player(pid).target:
+                assert all(now.target.distance_to(s) > 0.5 for s in spots), \
+                    f"{pid} sent to an alignment spot at tick {state.tick}"
+
+
+def test_the_computer_sends_its_best_shooter_off_the_screens():
+    from rogue_ball.sim.autopilot import pick_receivers
+    state = five_out_vs_man()
+    shooter = replace(state.player("home-4"),
+                      profile=replace(state.player("home-4").profile, three=0.9, moving=0.9))
+    state = replace(state, players=tuple(shooter if p.id == "home-4" else p
+                                         for p in state.players))
+    for name in OFF_BALL:
+        assert pick_receivers(state, BOOK[name]) == ("home-4",)

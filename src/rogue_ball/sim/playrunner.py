@@ -26,8 +26,9 @@ A play that ends in transition (a drag screen, say) sends its free players on to
 alignment spots.
 
 A play is written for the right side of the floor and runs mirrored (screen sides and
-spots) on the left: the side the ball is on when it is called, or, with the ball in the
-middle (within CENTER_BAND of the rim-to-half-court line), the side the set leans to.
+spots) on the left: the side the ball is on when it is called (an off-ball play: the side
+its cutter is on, user 2026-12-18), or, with him in the middle (within CENTER_BAND of the
+rim-to-half-court line), the side the set leans to.
 A ball screen on a wing is set on the handler's middle side, whatever side the play
 names, so it sends him middle (user, 2026-12-15).
 """
@@ -96,17 +97,21 @@ def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
             state = end_screen(state, p.id)
     chosen = dict(zip(roles, cmd.screeners, strict=False))
     chosen.update(zip(takers, cmd.receivers, strict=False))
+    players = cast(state, chosen)
+    # an off-ball play runs on its cutter's side of the floor, the ball's otherwise
+    sided = players[cmd.play.cutter_roles[0] - 1] if cmd.play.cutter_roles else handler
     running = RunningPlay(cmd.play, index=0, step_tick=state.tick,
-                          cast=cast(state, chosen), hand=play_hand(state, handler))
+                          cast=players, hand=play_hand(state, sided))
     log.debug("%s cast %s", cmd.play.name, running.cast)
     return replace(state, play=running), PlayCalled(state.tick, str(cmd.team), cmd.play.name)
 
 
-def play_hand(state: GameState, handler: str | None) -> int:
-    """+1 to run the play as written (right side), -1 mirrored: the ball's side of the
-    floor, or the set's hand with the ball in the middle."""
-    if handler is not None:
-        right = _to_the_right(state, handler)
+def play_hand(state: GameState, sided: str | None) -> int:
+    """+1 to run the play as written (right side), -1 mirrored: the side of the floor
+    `sided` is on (the ball handler, or an off-ball play's cutter), or the set's hand with
+    him in the middle."""
+    if sided is not None:
+        right = _to_the_right(state, sided)
         if abs(right) > CENTER_BAND:
             return 1 if right > 0 else -1
     return hand(state.alignment[state.offense])

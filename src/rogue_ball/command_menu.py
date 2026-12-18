@@ -5,8 +5,9 @@
                d defense   s scheme, p pressure, c screens, h help, t transition,
                            d double, n deny
                v view      r ratings, c callouts, b box score
-    P  plays   p pnr, o off ball, i iso; then the play (1-9); then its screeners (1-5);
-               then who comes for its hand-offs (1-5, or d: as the play has it)
+    P  plays   p pnr, o off ball, i iso; then the play (1-9); then who comes for its
+               hand-offs or off its off-ball screens (1-5, or d: as the play has it);
+               then its screeners (1-5)
 
 Each level lists its keys in the HUD panel, the call on now marked. Backspace or escape
 backs out a level (out of the top level: closes). Taking a call closes the menu. The game
@@ -178,38 +179,50 @@ def calls_menu(state: GameState, team: Team) -> Menu:
                           Entry("v", "view", view_menu())))
 
 
-def _screeners(play: Play, handler: int | None, picked: tuple[int, ...] = ()) -> Menu | RunPlay:
-    """Who sets each screen, in order; the handler and a man already picked cannot."""
+def _screeners(play: Play, handler: int | None, receivers: tuple[int, ...] = (),
+               picked: tuple[int, ...] = ()) -> Menu | RunPlay:
+    """Who sets each screen, in order; the handler, a man already picked and the play's
+    chosen receivers cannot."""
     roles = play.screener_roles
     if len(picked) == len(roles):
-        return _receivers(play, handler, picked)
-    free = [s for s in SLOTS if s != handler and s not in picked]
-    title = f"{picked[-1]} screens" if picked else play.name  # a breadcrumb in the panel
+        return RunPlay(play.name, picked, receivers)
+    free = [s for s in SLOTS if s != handler and s not in picked and s not in receivers]
+    title = (f"{picked[-1]} screens" if picked
+             else _receiver_label(play, receivers[-1], len(receivers) - 1) if receivers
+             else play.name)  # a breadcrumb in the panel
     return Menu(title, tuple(Entry(str(s), f"sets screen {len(picked) + 1} of {len(roles)}",
-                                   _screeners(play, handler, (*picked, s)))
+                                   _screeners(play, handler, receivers, (*picked, s)))
                              for s in free))
 
 
-def _receivers(play: Play, handler: int | None, screeners: tuple[int, ...],
+def _receiver_label(play: Play, slot: int, index: int) -> str:
+    """'hand off to 2' for a hand-off receiver, '2 comes off' for an off-ball cutter."""
+    if play.receiver_roles[index] in play.cutter_roles:
+        return f"{slot} comes off"
+    return f"hand off to {slot}"
+
+
+def _receivers(play: Play, handler: int | None,
                picked: tuple[int, ...] = ()) -> Menu | RunPlay:
-    """Who comes for each hand-off, in order; not the handler (he gives it) nor a screener.
-    Before the first pick, d leaves them as the play names them."""
+    """Who comes for each hand-off or off each off-ball screen, in order (not the handler),
+    then the screeners (`_screeners`). Before the first pick, d leaves them as the play
+    names them."""
     roles = play.receiver_roles
     if len(picked) == len(roles):
-        return RunPlay(play.name, screeners, picked)
-    free = [s for s in SLOTS if s != handler and s not in screeners and s not in picked]
-    entries = [Entry(str(s), f"hand off to {s}", _receivers(play, handler, screeners, (*picked, s)))
+        return _screeners(play, handler, picked)
+    free = [s for s in SLOTS if s != handler and s not in picked]
+    entries = [Entry(str(s), _receiver_label(play, s, len(picked)),
+                     _receivers(play, handler, (*picked, s)))
                for s in free]
     if not picked:
-        entries.append(Entry("d", "as the play has it", RunPlay(play.name, screeners)))
-    title = (f"hand off to {picked[-1]}" if picked
-             else f"{screeners[-1]} screens" if screeners else play.name)  # breadcrumb
+        entries.append(Entry("d", "as the play has it", _screeners(play, handler)))
+    title = _receiver_label(play, picked[-1], len(picked) - 1) if picked else play.name
     return Menu(title, tuple(entries))
 
 
 def _category(title: str, plays: Sequence[Play], handler: int | None,
               running: str | None) -> Menu:
-    return Menu(title, tuple(Entry(str(i), p.name, _screeners(p, handler), p.name == running)
+    return Menu(title, tuple(Entry(str(i), p.name, _receivers(p, handler), p.name == running)
                              for i, p in enumerate(plays[:9], start=1)), empty="none yet")
 
 

@@ -97,13 +97,25 @@ class Play:
 
     @property
     def receiver_roles(self) -> tuple[int, ...]:
-        """Roles that come for a hand-off, in the order the play first uses them."""
+        """Roles that come for a hand-off or come off an off-ball screen (`cutter_roles`),
+        in the order the play first uses them."""
         roles: list[int] = []
         for step in self.steps:
             for action in step.actions:
                 if action.do == "handoff" and action.screen_for not in roles:
                     roles.append(action.screen_for)
+                if action.role in self.cutter_roles and action.role not in roles:
+                    roles.append(action.role)
         return tuple(roles)
+
+    @property
+    def cutter_roles(self) -> tuple[int, ...]:
+        """Roles that come off an off-ball screen: they use a screen without the ball (not
+        role 1) and set none themselves."""
+        return tuple(dict.fromkeys(
+            action.role for step in self.steps for action in step.actions
+            if action.do == "use_screen" and action.role != 1
+            and action.role not in self.screener_roles))
 
 
 def _role(value, where: str) -> int:
