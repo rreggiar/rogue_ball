@@ -2172,3 +2172,9 @@ computer's holder moves it on, the user sees his count. Holder lane share .32 ->
 the lane 1.20 -> .66 a tick, pts a trip 1.134 -> 1.119. Calls .36 a team per 12 min against
 NBA .06-.09 per 48: men cannot get out through a packed paint (contact). Pars unchanged.
 Details in rating_map.md.
+
+Blind contact (feature/blind-contact, 2026-12-17; user: do defenders who are not looking at a
+man still slow him?). A defender who cannot see the offensive man he touches is bumped aside;
+the man keeps 0.7 of his speed into him. Screeners and screened defenders excepted. Lane calls
+.36 -> .26 a team-game, pts a trip unchanged, awareness leverage unchanged (600 pairs). Pars
+unchanged. Details in rating_map.md.

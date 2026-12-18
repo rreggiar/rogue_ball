@@ -237,6 +237,32 @@ User: the computer sits in the paint holding the ball. NBA rule 10 VII, offense 
 - Pars unchanged: OWN_PAR measured 1.105, hold priced 1.057 realized 1.033, GLASS_PAR
   0.106, TRIP_SD 0.53, GLASS_SD 0.74 (within noise of 0.48 / 0.70 previous fits: kept).
 
+### Blind contact (feature/blind-contact, 2026-12-17)
+
+User: do defenders who are not looking at a man still slow him? They did: contact
+(sim/contact.py) ignored facing, so a help man watching the ball walled a cutter as well as
+one squared up to him. Now a defender who cannot see the offensive man he touches (`sees`)
+gives all the overlap, and the man slides past keeping BLIND_KEEP 0.7 of his speed into
+him (the user's "minor penalty"). A screened defender stays planted; a screener gets no
+bump (his contact is the screen: without that exemption he shoved the guard's defender
+off the pick before setting it, and plain PnR's roller lead against hedge rose 5.3 -> 9.3,
+erasing Spain's edge).
+
+| Computer v computer, 128 games | Before | After |
+|---|---|---|
+| Three-second calls a team-game | .36 | .26 |
+| Step-out ticks against a defender who cannot see him | 20% | 11% |
+| Pts a trip (measure.py) | 1.119 | 1.116 (se .014) |
+
+- Roller lead (tests' `_roller_lead`), plain / Spain: drop 1.65 / 6.56, hedge 5.33 / 8.59,
+  switch -1.00 / -0.99 (main: 1.65 / 6.48, 5.33 / 9.45, -1.53 / -1.77).
+- Awareness, 600 matched pairs, xP allowed per 100, +0.15 / -0.15: main -3.07 / +2.44,
+  branch -2.14 / +2.71 (each ± .61-.63): no measurable change in its leverage.
+- Pars unchanged: OWN_PAR measured 1.117, hold priced 1.057 realized 1.059, GLASS_PAR
+  0.089, TRIP_SD 0.52, GLASS_SD 0.73.
+- The remaining step-out contact is mostly defenders who see him (legal guarding
+  position). Defensive three seconds (not modeled) is the NBA's answer to paint camping.
+
 ## Re-evaluation: what to fix, in order
 
 1. **Price the blow-by.** Find what absorbs a beat: help arriving too cheaply, the
