@@ -1,0 +1,85 @@
+"""The lines: out of bounds (NBA rule 8) and the backcourt (NBA rule 10, section VIII).
+
+Out of bounds: the lines are out. A holder with a foot on or over a sideline or baseline
+(his centre within court.FOOT of it, or past it) is out of bounds with the ball: a
+turnover (OutOfBounds), the ball dead where he stands (sim/shot_clock.py,
+`dead_ball_turnover`). A pass caught by a man standing out is the same call. The
+inbounder taking the ball out is not holding it (BallDead, BallOut). Players mind the
+lines as they move (sim/movement.py), so the call comes from a bump (contact.py) or a
+holder steered out by the user.
+
+Backcourt: once the offense has the ball in its frontcourt (its holder with both feet
+past the half-court line: his centre more than FOOT past it), it may not have it in its
+backcourt again: a holder with a foot on the line or behind it, dribbling back or
+catching a pass there, turns it over (Backcourt). The status holds while the offense
+holds or passes the ball (`GameState.frontcourt`, the possession that has it); a shot,
+a loose ball or a dead one ends it. The NBA also keeps it through a deflection by the
+offense; the sim does not track touches, so a loose ball always ends it.
+
+The sim throws in only from behind a baseline, so the other team takes either ball out
+under the rim the violating offense was attacking (the NBA: the nearest spot out of
+bounds). There is no eight-second count.
+"""
+
+import logging
+from dataclasses import replace
+
+from rogue_ball import court
+from rogue_ball.sim.events import Backcourt, Event, OutOfBounds
+from rogue_ball.sim.shot_clock import dead_ball_turnover
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState
+
+log = logging.getLogger(__name__)
+
+
+def past_half(state: GameState, x: float) -> float:
+    """Feet `x` lies past the half-court line into the offense's frontcourt (negative:
+    in its backcourt)."""
+    toward = -1.0 if state.basket.x < court.HALF_LENGTH else 1.0
+    return (x - court.HALF_LENGTH) * toward
+
+
+def in_backcourt(state: GameState, x: float) -> bool:
+    """A man whose centre is at `x` has a foot on the half-court line or behind it."""
+    return past_half(state, x) <= court.FOOT
+
+
+def has_frontcourt(state: GameState) -> bool:
+    """The offense has had the ball in its frontcourt this possession."""
+    return state.frontcourt == state.possession
+
+
+def _status(state: GameState) -> GameState:
+    """Frontcourt status: gained by a holder with both feet in the frontcourt, kept while
+    the offense holds or passes the ball, lost to anything else."""
+    ball = state.ball
+    if isinstance(ball, BallHeld):
+        holder = state.player(ball.holder)
+        if holder.team is state.offense and past_half(state, holder.position.x) > court.FOOT:
+            return _with_frontcourt(state, state.possession)
+        return state
+    if isinstance(ball, BallInFlight) and state.player(ball.passer).team is state.offense:
+        return state
+    return _with_frontcourt(state, None)
+
+
+def _with_frontcourt(state: GameState, possession: int | None) -> GameState:
+    return state if state.frontcourt == possession else replace(state, frontcourt=possession)
+
+
+def call_the_lines(state: GameState) -> tuple[GameState, list[Event]]:
+    """Call a holder out of bounds, or back in the backcourt; keep frontcourt status."""
+    ball = state.ball
+    if isinstance(ball, BallHeld):
+        holder = state.player(ball.holder)
+        called: Event | None = None
+        if court.out_of_bounds(holder.position):
+            called = OutOfBounds(state.tick, str(state.offense), holder.id)
+        elif has_frontcourt(state) and in_backcourt(state, holder.position.x):
+            called = Backcourt(state.tick, str(state.offense), holder.id)
+        if called is not None:
+            log.debug("tick %d %s on %s at (%.1f, %.1f)", state.tick, called.kind, holder.id,
+                      holder.position.x, holder.position.y)
+            state, started = dead_ball_turnover(state, holder.position)
+            return _with_frontcourt(state, None), [called, started]
+    return _status(state), []

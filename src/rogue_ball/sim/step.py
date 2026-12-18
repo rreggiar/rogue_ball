@@ -5,6 +5,7 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from rogue_ball.sim.bounds import call_the_lines
 from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets
 from rogue_ball.sim.commands import (
     CallPlay,
@@ -94,7 +95,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball; at free throws everyone lines the lane), players move, opponents in contact are pushed apart,
-    players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
+    a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
     run (sim/three_seconds.py), the offense's and then the defense's.
     """
     if state.game is not None and state.game.final:
@@ -202,6 +203,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = line_up(state)
     state = update_movement(state, DT)
     state = separate(state)
+    state, line_events = call_the_lines(state)
+    events.extend(line_events)
     state = update_facing(state, DT)
     state, period_events = run_game_clock(state, TICK_HZ)
     events.extend(period_events)

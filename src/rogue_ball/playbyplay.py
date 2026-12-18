@@ -6,6 +6,7 @@ but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival
 
 from rogue_ball.sim.events import (
     AlignmentSet,
+    Backcourt,
     BallStripped,
     BeatenOnBall,
     BreakDefenseSet,
@@ -29,6 +30,7 @@ from rogue_ball.sim.events import (
     InbounderSet,
     LaneJumped,
     Loaded,
+    OutOfBounds,
     PaceSet,
     PassStarted,
     PassStolen,
@@ -81,6 +83,10 @@ def describe(event: Event) -> str | None:
             text = f"shot clock violation on {event.team}: turnover"
         case ThreeSeconds():
             text = f"three seconds on {who(event.player)}: turnover"
+        case OutOfBounds():
+            text = f"{who(event.player)} steps out of bounds: turnover"
+        case Backcourt():
+            text = f"backcourt on {who(event.player)}: turnover"
         case DefensiveThreeSeconds():
             text = f"defensive three seconds on {who(event.player)}: technical foul"
         case ShootingFoul():

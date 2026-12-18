@@ -61,6 +61,23 @@ class ThreeSeconds(Event):
 
 
 @dataclass(frozen=True)
+class OutOfBounds(Event):
+    """`player` of `team` had the ball with a foot on or over a line: a turnover."""
+
+    team: str
+    player: str
+
+
+@dataclass(frozen=True)
+class Backcourt(Event):
+    """`player` of `team` had the ball in the backcourt after his team had brought it
+    into the frontcourt: a turnover."""
+
+    team: str
+    player: str
+
+
+@dataclass(frozen=True)
 class DefensiveThreeSeconds(Event):
     """`player` of `team` stayed in the lane three seconds on defense without guarding
     anyone: a technical foul, one free throw for the other team, which keeps the ball."""

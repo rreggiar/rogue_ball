@@ -9,7 +9,8 @@ Only what the event stream records is counted:
   STL                            PassStolen and BallStripped, to the defender
   TO                             PassStolen (the passer), BallStripped (the holder),
                                  ShotClockViolation (the holder), FiveSeconds (the inbounder),
-                                 ThreeSeconds (the man in the lane)
+                                 ThreeSeconds (the man in the lane), OutOfBounds and
+                                 Backcourt (the holder)
 There is no assist event, so there is no AST column.
 """
 
@@ -17,10 +18,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 from rogue_ball.sim.events import (
+    Backcourt,
     BallStripped,
     Event,
     FiveSeconds,
     FreeThrow,
+    OutOfBounds,
     PassStolen,
     Rebound,
     ShotClockViolation,
@@ -90,7 +93,7 @@ class BoxScore:
                 return self._credit(defender, stl=1)._credit(holder, to=1)
             case ShotClockViolation(holder=holder):
                 return self._credit(holder, to=1)
-            case ThreeSeconds(player=player):
+            case ThreeSeconds(player=player) | OutOfBounds(player=player) | Backcourt(player=player):
                 return self._credit(player, to=1)
             case FiveSeconds(inbounder=inbounder):
                 return self._credit(inbounder, to=1)

@@ -490,6 +490,7 @@ class GameState:
     loading: Loading | None = None  # the low man on the roll (sim/load.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
     game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
+    frontcourt: int | None = None  # the possession whose ball reached its frontcourt (sim/bounds.py)
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

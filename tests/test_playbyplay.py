@@ -3,6 +3,7 @@ import pytest
 from rogue_ball.playbyplay import describe, game_clock
 from rogue_ball.sim.events import (
     AlignmentSet,
+    Backcourt,
     CommandRejected,
     CoverageSet,
     CutStarted,
@@ -14,6 +15,7 @@ from rogue_ball.sim.events import (
     HandlersSet,
     InbounderSet,
     LaneJumped,
+    OutOfBounds,
     PassCaught,
     PassStarted,
     PassStolen,
@@ -54,6 +56,8 @@ def test_game_clock():
     (DoubleSet(20, "away", 3), "00:01  away defense: double 3"),
     (DoubleSet(20, "away", None), "00:01  away defense: no double"),
     (ShotClockViolation(20, "home", "home-1"), "00:01  shot clock violation on home: turnover"),
+    (OutOfBounds(20, "home", "home-1"), "00:01  home 1 steps out of bounds: turnover"),
+    (Backcourt(20, "home", "home-1"), "00:01  backcourt on home 1: turnover"),
     (ShotMade(20, "away-2", 3, 3, 5), "00:01  away 2 scores 3: home 3, away 5"),
     (DefensiveThreeSeconds(20, "away", "away-5"),
      "00:01  defensive three seconds on away 5: technical foul"),

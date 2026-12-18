@@ -10,9 +10,11 @@ from pathlib import Path
 
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.events import (
+    Backcourt,
     BallStripped,
     EventLog,
     FiveSeconds,
+    OutOfBounds,
     PassStolen,
     PlayCalled,
     PossessionStarted,
@@ -115,7 +117,7 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
                     turnovers[state.player(e.inbounder).team] += 1
                 elif isinstance(e, ShotClockViolation):
                     turnovers[state.player(e.holder).team] += 1
-                elif isinstance(e, ThreeSeconds):
+                elif isinstance(e, ThreeSeconds | OutOfBounds | Backcourt):
                     turnovers[state.player(e.player).team] += 1
                 elif isinstance(e, PlayCalled):
                     plays[e.play] += 1

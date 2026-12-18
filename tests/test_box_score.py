@@ -2,9 +2,11 @@ from dataclasses import replace
 
 from rogue_ball.box_score import COLUMNS, BoxScore, Line, box_table
 from rogue_ball.sim.events import (
+    Backcourt,
     BallStripped,
     FiveSeconds,
     FreeThrow,
+    OutOfBounds,
     PassCaught,
     PassStolen,
     Rebound,
@@ -54,6 +56,11 @@ def test_a_game_is_tallied_per_player():
     assert box.line("home-1") == Line(to=1)
     assert box.line("home-2") == Line(stl=1)
     assert box.line("home-4") == Line(to=1)  # the block isn't a column
+
+
+def test_out_of_bounds_and_backcourt_are_the_holder_s_turnovers():
+    box = BoxScore().record_all([OutOfBounds(1, "home", "home-2"), Backcourt(2, "home", "home-2")])
+    assert box.line("home-2") == Line(to=2)
 
 
 def test_a_made_free_throw_is_a_point_for_its_shooter():
