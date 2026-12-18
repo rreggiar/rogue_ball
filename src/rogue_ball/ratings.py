@@ -37,7 +37,7 @@ GROUPS: tuple[tuple[str, tuple[Column, ...]], ...] = (
               Column("CMP", "composure"))),
     ("defense", (Column("OBD", "on_ball_d"), Column("CON", "contest"), Column("AWR", "awareness"),
                  Column("DSC", "discipline"), Column("MTR", "motor"))),
-    ("bigs", (Column("REB", "rebounding"), Column("SCR", "screening"))),
+    ("bigs", (Column("REB", "rebounding"), Column("SCR", "screening"), Column("PST", "post"))),
     ("body", (Column("HT", "height"), Column("WS", "wingspan"), Column("SPD", "speed"))),
 )
 BODY_FIELDS = ("height", "wingspan", "speed")

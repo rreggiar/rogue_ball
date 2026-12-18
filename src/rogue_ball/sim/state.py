@@ -70,6 +70,7 @@ class Player:
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
+    posting: bool = False  # offense: posting up, back to the basket: sealing on the block, or backing down with the ball (sim/post.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
 

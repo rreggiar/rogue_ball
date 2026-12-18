@@ -39,6 +39,8 @@ def target_heading(state: GameState, player: Player) -> float:
         return player.position.angle_to(state.basket)
     ball = ball_position(state)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
+    if holder == player.id and player.posting:
+        return state.basket.angle_to(player.position)  # back to the basket (sim/post.py)
     if holder == player.id:
         return player.position.angle_to(state.basket)
     if isinstance(state.ball, BallOut) and state.ball.inbounder == player.id:
