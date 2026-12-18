@@ -8,7 +8,11 @@ READY_GATHER, an unready one in UNREADY_GATHER, from the catch.
 
 A Shoot inside the gather is not refused: he is committed (`gather_shot`). His dribble is
 gone, he stands, and the shot is released when the gather is done (`release`), against the
-defense as it is then: a closeout that runs while he gathers is in the contest. Same rule
+defense as it is then: a closeout that runs while he gathers is in the contest. A man who
+caught it going at the rim inside SHORT_WITHIN (a cutter, a roller) does not stand: he
+gathers in his steps to the rim, as a layup is taken (`in_stride`), and releases where
+they take him (`stride_spot`), so the defender running with him does not catch up to a man
+stopped dead. Same rule
 for both teams: a human pressing shoot on the catch waits for the gather like the computer.
 Only a catch off a pass gathers; a holder who has had the ball past his gather, a
 rebounder or a man off the dribble, shoots at once."""
@@ -19,15 +23,17 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.profile import AVERAGE
-from rogue_ball.sim.shooting import ZONE_SKILL, launch_shot, zone_of
-from rogue_ball.sim.state import BallHeld, GameState
+from rogue_ball.sim.shooting import SHORT_WITHIN, ZONE_SKILL, launch_shot, zone_of
+from rogue_ball.sim.state import BallHeld, GameState, Player
 
 READY_SHARE = 0.6  # placeholder: share of catches an average player is shot-ready for
 READY_K = 2.0  # log-odds per rating, skill and confidence each: 0.31 worst .. 0.84 best
 READY_GATHER = 0.4  # placeholder seconds, catch to release, ready (NBA catch-and-shoot ~0.4-0.6)
 UNREADY_GATHER = 0.8  # placeholder seconds, catch to release, feet and hands to set
+STRIDE_SPEED = 5.0  # placeholder ft/s toward the rim: caught going at it this fast, he finishes in stride
 
 
 def ready_odds(state: GameState, receiver_id: str) -> float:
@@ -48,6 +54,29 @@ def expected_gather(state: GameState, receiver_id: str) -> float:
     he stands: what a passer can count on."""
     p = ready_odds(state, receiver_id)
     return p * READY_GATHER + (1.0 - p) * UNREADY_GATHER
+
+
+def _toward_rim(state: GameState, player: Player) -> float:
+    """His speed toward the rim, ft/s."""
+    a = player.position.angle_to(state.basket)
+    return player.velocity.x * math.cos(a) + player.velocity.y * math.sin(a)
+
+
+def in_stride(state: GameState, player: Player) -> bool:
+    """Inside SHORT_WITHIN and going at the rim at STRIDE_SPEED or faster: a shot he gathers
+    now is a layup or floater taken in his steps to the rim, not a set shot."""
+    return (player.position.distance_to(state.basket) < SHORT_WITHIN
+            and _toward_rim(state, player) >= STRIDE_SPEED)
+
+
+def stride_spot(state: GameState, player: Player, time: float) -> Point:
+    """Where a shot gathered in stride for `time` seconds goes up: his speed toward the rim
+    for the gather, stopping CUT_STOP off it."""
+    rim = state.basket
+    run = min(_toward_rim(state, player) * time,
+              max(0.0, player.position.distance_to(rim) - CUT_STOP))
+    a = player.position.angle_to(rim)
+    return Point(player.position.x + run * math.cos(a), player.position.y + run * math.sin(a))
 
 
 def ready_up(state: GameState, rng: random.Random) -> GameState:
@@ -77,10 +106,15 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
     if left <= 0.0:
         return launch_shot(state, cmd, rng, tick_hz)
     shooter = state.player(cmd.shooter)
-    stood = replace(shooter, target=shooter.position, route=(), velocity=Point(0.0, 0.0))
-    players = tuple(stood if p.id == shooter.id else p for p in state.players)
+    stride = in_stride(state, shooter)
+    if stride:
+        gathering = replace(shooter, target=stride_spot(state, shooter, left), route=())
+    else:
+        gathering = replace(shooter, target=shooter.position, route=(), velocity=Point(0.0, 0.0))
+    players = tuple(gathering if p.id == shooter.id else p for p in state.players)
     shot_at = state.tick + round(left * tick_hz)
-    return replace(state, players=players, ball=replace(ball, picked_up=True, shot_at=shot_at)), []
+    return replace(state, players=players, ball=replace(ball, picked_up=True, shot_at=shot_at,
+                                                        stride=stride)), []
 
 
 def release(state: GameState, rng: random.Random, tick_hz: int) -> tuple[GameState, list[Event]]:

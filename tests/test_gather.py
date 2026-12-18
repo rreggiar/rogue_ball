@@ -71,3 +71,41 @@ def test_an_average_catcher_is_ready_at_the_share_and_skill_and_confidence_raise
     assert with_profile(three=0.9) > READY_SHARE  # home-2 stands behind the arc
     assert with_profile(confidence=0.9) > READY_SHARE
     assert with_profile(three=0.1, confidence=0.1) < READY_SHARE
+
+
+def _catching_on_the_move(speed):
+    """home-2 has just caught it 10 ft out, running straight at the rim at `speed` ft/s."""
+    from rogue_ball.court import Point
+
+    state = caught(False)
+    rim = state.basket
+    at = Point(rim.x + 10.0, rim.y)
+    a = at.angle_to(rim)
+    me = replace(state.player("home-2"), position=at, target=rim,
+                 velocity=Point(speed * math.cos(a), speed * math.sin(a)))
+    return replace(state, players=tuple(me if p.id == "home-2" else p for p in state.players))
+
+
+def test_a_man_caught_going_at_the_rim_gathers_in_his_steps_to_it():
+    """A cutter does not stop dead to gather: he keeps going at the rim and goes up nearer
+    it, no nearer than CUT_STOP."""
+    from rogue_ball.sim.driving import CUT_STOP
+
+    state = _catching_on_the_move(12.0)
+    start = state.player("home-2").position.distance_to(state.basket)
+    state = step(state, [Shoot("home-2")], random.Random(0)).state
+    assert state.ball.stride
+    for _ in range(math.ceil(UNREADY_GATHER * TICK_HZ) - 2):
+        state = step(state, [], random.Random(0)).state
+    gone = state.player("home-2").position.distance_to(state.basket)
+    assert CUT_STOP - 0.5 <= gone < start - 3.0
+
+
+def test_a_man_caught_standing_still_gathers_where_he_stands():
+    state = _catching_on_the_move(0.0)
+    before = state.player("home-2").position
+    state = step(state, [Shoot("home-2")], random.Random(0)).state
+    assert not state.ball.stride
+    for _ in range(math.ceil(UNREADY_GATHER * TICK_HZ) - 2):
+        state = step(state, [], random.Random(0)).state
+    assert state.player("home-2").position == before

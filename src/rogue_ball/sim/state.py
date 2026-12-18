@@ -80,6 +80,7 @@ class BallHeld:
     caught: int | None = None  # tick he caught it off a pass: his gather runs from here (sim/gather.py)
     ready: bool = False  # shot-ready on that catch: a short gather
     shot_at: int | None = None  # tick his gathered shot goes up: he is committed to it
+    stride: bool = False  # gathering that shot in his steps to the rim: he keeps moving
 
 
 @dataclass(frozen=True)

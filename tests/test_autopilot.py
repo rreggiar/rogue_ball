@@ -1221,6 +1221,24 @@ def test_a_catch_with_his_back_to_the_rim_is_priced_as_he_turns_in_the_gather():
     assert back_turned <= square
 
 
+def test_a_closing_defender_is_priced_goal_side_of_the_shooter():
+    """A defender closing on a shot gets between the shooter and the rim (`man_target`), so
+    one trailing a man near the rim is priced in front of him if he has the time."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import closed_in
+    from rogue_ball.sim.defense import GUARD_DISTANCE
+
+    state = five_out_vs_man()
+    rim = state.basket
+    at = Point(rim.x + 8.0, rim.y)
+    shooter = state.player("home-5")
+    trailer = replace(state.player("away-5"), position=Point(at.x + 3.0, at.y))  # behind him
+    state = replace(state, players=tuple(trailer if p.id == "away-5" else p for p in state.players))
+    there = closed_in(state, shooter, at, 2.0).player("away-5").position
+    assert there.distance_to(rim) < at.distance_to(rim)  # in front of him now
+    assert abs(there.distance_to(at) - GUARD_DISTANCE) < 0.6
+
+
 def test_the_reader_acts_on_the_catch_after_his_reaction_time():
     """The catch is a moment, acted on once his reaction time has passed: sooner for an
     aware holder."""

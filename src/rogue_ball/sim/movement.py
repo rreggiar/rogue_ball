@@ -126,14 +126,15 @@ def recovering(state: GameState, p: Player) -> bool:
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen (or beaten on the ball), or a handler who has picked up his
-    dribble, does not move; a pushing offense and
+    dribble, does not move, unless he is gathering a shot in stride (`gather.in_stride`); a pushing offense and
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a contained handler gains ground
     toward the rim only as fast as his defender gives it (`hold_ground`, `onball`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
     ball = state.ball
-    stopped = ball.holder if isinstance(ball, BallHeld) and ball.picked_up else None
+    stopped = (ball.holder if isinstance(ball, BallHeld) and ball.picked_up and not ball.stride
+               else None)
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.id == stopped:

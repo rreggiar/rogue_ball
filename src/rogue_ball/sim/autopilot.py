@@ -69,7 +69,7 @@ from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
-from rogue_ball.sim.gather import expected_gather, gathering_left
+from rogue_ball.sim.gather import expected_gather, gathering_left, in_stride, stride_spot
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
@@ -231,8 +231,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     shoots, drives only past a defender closing out (CLOSEOUT_GAP), or moves it on.
 
     - shoot (frontcourt): `shot_value`; still gathering off a catch, turned as far toward the
-      rim as the gather lets him (`turned`: the heading he releases with) and against the nearest
-      defender closing for the rest of the gather (`close_one`).
+      rim as the gather lets him (`turned`: the heading he releases with), or, caught going at
+      the rim, from where his steps take him (`stride_spot`), against the nearest defender
+      closing for the rest of the gather (`close_one`).
     - hold (a handler; anyone `surveying`, on a moment): `rest_value`. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read. Driving past his man, holding is keeping the drive going: at
@@ -258,9 +259,15 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     if front:
         gather = gathering_left(state, TICK_HZ)
         at = holder.position
-        values[Shoot(holder.id)] = shot_value(
-            turned(close_one(state, holder, at, gather), holder.id, gather) if gather else state,
-            holder.id)
+        if not gather:
+            values[Shoot(holder.id)] = shot_value(state, holder.id)
+        elif in_stride(state, holder):
+            spot = stride_spot(state, holder, gather)
+            values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, gather),
+                                                holder.id, spot)
+        else:
+            values[Shoot(holder.id)] = shot_value(
+                turned(close_one(state, holder, at, gather), holder.id, gather), holder.id)
         if _can_drive(state, holder) and (handling or _closing_out(state, holder)):
             values[Drive(holder.id)] = drive_value(state, holder, rest)
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
@@ -412,6 +419,9 @@ def close_one(state: GameState, shooter: Player, at: Point, time: float) -> Game
                                         for p in state.players))
 
 
+ARRIVED = 0.5  # feet: a defender this near his closeout spot is there
+
+
 def turned(state: GameState, player_id: str, time: float) -> GameState:
     """The state after `player_id` has turned toward the rim for `time` seconds at his turn
     rate, as a holder does while he gathers (`target_heading`): the heading he releases with."""
@@ -423,18 +433,22 @@ def turned(state: GameState, player_id: str, time: float) -> GameState:
 
 def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
     """The defense after `time` seconds of every defender running at `at`, where `shooter`
-    will shoot: less his own reaction, at his top speed, stopping GUARD_DISTANCE off."""
+    will shoot: less his own reaction, at his top speed, to the spot GUARD_DISTANCE off it
+    on the rim side, as a defender closes out goal-side (`man_target`), not merely toward
+    him: a man trailing a cutter gets around in front if he has the time."""
+    a = at.angle_to(state.basket)
+    goal_side = Point(at.x + GUARD_DISTANCE * math.cos(a), at.y + GUARD_DISTANCE * math.sin(a))
     moved = []
     for p in state.players:
-        gap = p.position.distance_to(at)
+        gap = p.position.distance_to(goal_side)
         left = time - reaction_ticks(p, TICK_HZ) / TICK_HZ
-        if p.team is shooter.team or left <= 0 or gap <= GUARD_DISTANCE:
+        if p.team is shooter.team or left <= 0 or gap <= ARRIVED:
             moved.append(p)
             continue
-        run = min(p.max_speed * left, gap - GUARD_DISTANCE)
-        ux, uy = (at.x - p.position.x) / gap, (at.y - p.position.y) / gap
+        run = min(p.max_speed * left, gap)
+        ux, uy = (goal_side.x - p.position.x) / gap, (goal_side.y - p.position.y) / gap
         there = Point(p.position.x + ux * run, p.position.y + uy * run)
-        speed = p.max_speed if run < gap - GUARD_DISTANCE else 0.0
+        speed = p.max_speed if run < gap else 0.0
         moved.append(replace(p, position=there, target=there,
                              velocity=Point(ux * speed, uy * speed)))
     return replace(state, players=tuple(moved))
