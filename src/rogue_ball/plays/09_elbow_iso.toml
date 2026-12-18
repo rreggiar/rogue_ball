@@ -1,0 +1,26 @@
+# Elbow iso: the ball handler (role 1) faces up at the right elbow extended, inside the arc,
+# with the right corner kept filled, so baseline help leaves a corner three; the wing lifts
+# to the weak-side slot and the left corner comes up to the dunker spot. The clear-out holds
+# until he drives (every role stays in the play, so none is sent back to the set); then the
+# slot fills the top behind the drive.
+name = "elbow iso"
+category = "iso"
+
+[[steps]]
+trigger = "start"
+actions = [
+    { do = "move", role = 1, to = [17.0, 40.0] },
+    { do = "move", role = 2, to = [24.0, -22.0] },
+    { do = "move", role = 3, to = [24.5, -60.0] },
+    { do = "move", role = 4, to = [23.0, 90.0] },
+    { do = "move", role = 5, to = [9.5, -70.0] },
+]
+
+[[steps]]
+trigger = { attack = 1 }
+actions = [  # on the drive: the slot fills the top behind it, the rest hold their spots
+    { do = "move", role = 2, to = [25.0, 5.0] },
+    { do = "move", role = 3, to = [24.5, -60.0] },
+    { do = "move", role = 4, to = [23.0, 90.0] },
+    { do = "move", role = 5, to = [9.5, -70.0] },
+]

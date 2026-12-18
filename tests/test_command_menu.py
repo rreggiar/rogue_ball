@@ -167,10 +167,16 @@ def test_plays_are_grouped_and_an_empty_category_says_so():
     assert [(e.key, e.label) for e in root.entries] == [("p", "pnr"), ("o", "off ball"),
                                                         ("i", "iso")]
     _, rows = panel(OpenMenu("plays", ("p",)), root)
-    assert [r.label for r in rows] == list(DEFAULT_PLAYBOOK) + ["back"]
+    pnr = [name for name, p in DEFAULT_PLAYBOOK.items() if p.category == "pnr"]
+    assert [r.label for r in rows] == pnr + ["back"]
     _, rows = panel(OpenMenu("plays", ("o",)), root)
     assert [r.label for r in rows] == ["none yet", "back"]
     assert {c.name for c in leaves(root)} == set(DEFAULT_PLAYBOOK)
+
+
+def test_an_iso_is_called_with_no_screener_to_pick():
+    root = plays_menu(five_out_vs_man(), Team.HOME, DEFAULT_PLAYBOOK)
+    assert keys(OpenMenu("plays"), root, "i1").action == RunPlay("wing iso", ())
 
 
 def test_a_play_then_its_screeners_calls_it_and_the_handler_cannot_screen():

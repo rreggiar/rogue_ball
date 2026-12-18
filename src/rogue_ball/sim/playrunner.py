@@ -12,7 +12,9 @@ from the rim) or has picked up his dribble short of it (the screen is spent: the
 moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before,
 `arrived` once that role has reached where he was sent (ARRIVED), `handed_off` once that
 role has handed the ball off and the receiver has turned the corner. A `handoff` action sends
-the receiver at the ball handler (sim/handoff.py); handing it over stays the caller's. A step whose
+the receiver at the ball handler (sim/handoff.py); handing it over stays the caller's.
+`attack` once that role drives at the rim with the ball (an isolation's clear-out holds until
+he goes; if the ball leaves him first, a pass or a pull-up, the play is over: `PlayEnded`). A step whose
 screen trigger has not held within its PATIENCE (the screen never got there, or was never
 used), or whose ball screen the handler gave up by passing it on (a teammate has caught it:
 user, 2026-12-17, plays ran on without the ball), breaks the play (`PlayBroken`): its screens are released and
@@ -37,7 +39,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import hand
 from rogue_ball.sim.commands import CallPlay
-from rogue_ball.sim.driving import CUT_STOP, drive_target
+from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import (
     CommandRejected,
     Event,
@@ -59,7 +61,9 @@ PAST_SCREEN = 6.0  # feet the handler runs beyond his screener
 CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in the middle
 # Seconds a step waits on its screen before the play is broken (computer v computer, 64 games:
 # a screen is set within a median 2.4 s, p90 5 s; a set screen is used within 0.5 s, p90 1.4 s).
-PATIENCE = {"screen_set": 6.0, "screen_used": 3.0, "arrived": 6.0, "handed_off": 4.0}
+# An isolation's attack: placeholder seconds of size-up before the floor is spaced again.
+PATIENCE = {"screen_set": 6.0, "screen_used": 3.0, "arrived": 6.0, "handed_off": 4.0,
+            "attack": 8.0}
 ARRIVED = 1.5  # feet from where he was sent: an `arrived` trigger holds
 
 
@@ -154,6 +158,10 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
         return not me.route and me.position.distance_to(me.target) <= ARRIVED
     if trigger.kind == "handed_off":
         return handed_off(state, state.player(_role_id(state, trigger.by)))
+    if trigger.kind == "attack":
+        return _has_ball(state, _role_id(state, trigger.by)) and \
+            state.player(_role_id(state, trigger.by)).target.distance_to(state.basket) \
+            <= DRIVE_STOP + 0.5
     return state.tick - running.step_tick >= round(trigger.seconds * tick_hz)
 
 
@@ -168,6 +176,20 @@ def _screen_used(state: GameState, screener: Player) -> bool:
     rim = state.basket
     return state.player(screener.screen_for).position.distance_to(rim) \
         <= screener.position.distance_to(rim)
+
+
+def _has_ball(state: GameState, pid: str) -> bool:
+    return isinstance(state.ball, BallHeld) and state.ball.holder == pid
+
+
+def _gone(state: GameState, running: RunningPlay, trigger: Trigger) -> bool:
+    """The step waits on a role's attack, and the ball has left him (it is neither his nor
+    on its way to him): his isolation is over."""
+    if trigger.kind != "attack":
+        return False
+    pid = running.cast[trigger.by - 1]
+    coming = isinstance(state.ball, BallInFlight) and state.ball.receiver == pid
+    return not (_has_ball(state, pid) or coming)
 
 
 def _set(state: GameState, pid: str, **changes) -> GameState:
@@ -241,6 +263,9 @@ def advance_play(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]
     step = running.play.steps[running.index]
     if _abandoned(state, running, step.trigger):
         return _break(state, running)
+    if _gone(state, running, step.trigger):
+        state = replace(state, play=None)
+        return state, [PlayEnded(state.tick, running.play.name)]
     if not _triggered(state, running, step.trigger, tick_hz):
         patience = PATIENCE.get(step.trigger.kind)
         if patience is not None and state.tick - running.step_tick >= round(patience * tick_hz):
