@@ -47,6 +47,7 @@ from enum import StrEnum
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS
+from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
@@ -172,8 +173,10 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     options = holder_options(state, holder, rng, surveying=moment and not pressed)
     if pressed:  # he has to move it (dead dribble, trap, his three seconds): shoot or pass
         options = {o: v for o, v in options.items() if isinstance(o, Shoot | Pass)}
-        if not options:  # every lane read: he throws it somewhere
-            mates = [p.id for p in state.team(team) if p.id != holder.id]
+        if not options:  # every lane read: he throws it somewhere (not back over half court)
+            mates = [p.id for p in state.team(team) if p.id != holder.id
+                     and not _over_half_court(state, holder, p)]
+            mates = mates or [p.id for p in state.team(team) if p.id != holder.id]
             return [Pass(holder.id, rng.choice(mates))]
     choice = choose(options, holder.profile.awareness, rng)
     return [] if choice is None else [choice]
@@ -258,7 +261,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read. Driving past his man, holding is keeping the drive going: at
       least `loose_drive_value`.
-    - pass: the receiver's squared-up look where he will catch it (`catch_spot`), against
+    - pass (never back over half court once the ball has crossed: `_over_half_court`): the receiver's squared-up look where he will catch it (`catch_spot`), against
       the defense closed out by the time he gets it off (`closed_out`), or the possession going on: `rest_value` for a
       handler, less RESET_COST for anyone else (he would have to give it back). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
@@ -299,6 +302,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         if surveying or (outlet and mate.id != handlers[0]):
             going_on = 0.0  # only for a look: surveying, or the outlet is on and he is ahead
         if not misread and lane_risk(state, holder.id, mate.id, TICK_HZ) is not None:
+            continue
+        if _over_half_court(state, holder, mate):
             continue
         spot = catch_spot(state, holder, mate)
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
@@ -405,6 +410,12 @@ def attack(state: GameState, rng: random.Random, holder: Player) -> list[Command
     if _can_drive(state, holder):
         return [Drive(holder.id)]
     return []
+
+
+def _over_half_court(state: GameState, passer: Player, mate: Player) -> bool:
+    """Once the ball has been in the frontcourt, `mate` would catch it in the backcourt: a
+    turnover (sim/bounds.py)."""
+    return has_frontcourt(state) and in_backcourt(state, catch_spot(state, passer, mate).x)
 
 
 def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
@@ -515,7 +526,8 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
     spot = outlet_spot(state, state.player(holder).position.y)
     if one.position.distance_to(spot) > OUTLET_READY:
         return None
-    if lane_risk(state, holder, one.id, TICK_HZ) is not None:
+    if lane_risk(state, holder, one.id, TICK_HZ) is not None \
+            or _over_half_court(state, state.player(holder), one):
         return None
     return Pass(holder, one.id)
 

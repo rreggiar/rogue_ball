@@ -1479,3 +1479,22 @@ def test_past_his_man_keeping_the_drive_going_is_worth_its_open_look():
         if p.id == "away-1" else p for p in loose.players))
     values = holder_options(guarded, guarded.player("home-1"), random.Random(0))
     assert values[None] == pytest.approx(rest_value(guarded))
+
+
+def test_once_over_half_court_the_holder_never_passes_it_back():
+    from rogue_ball import court
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import holder_options
+
+    state = five_out_vs_man()
+    back = Point(court.HALF_LENGTH + 6.0, 25.0)  # home attacks the left rim
+    state = replace(state, frontcourt=state.possession, players=tuple(
+        replace(p, position=back, target=back, velocity=Point(0.0, 0.0)) if p.id == "home-2"
+        else replace(p, position=Point(90.0, 45.0), target=Point(90.0, 45.0)) if p.team is Team.AWAY
+        else p for p in state.players))
+    passes = [c.receiver for c in holder_options(state, state.player("home-1"), random.Random(0))
+              if isinstance(c, Pass)]
+    assert "home-2" not in passes and passes
+    before = replace(state, frontcourt=None)  # not yet brought up: a pass back is fine
+    assert Pass("home-1", "home-2") in holder_options(before, before.player("home-1"),
+                                                      random.Random(0))
