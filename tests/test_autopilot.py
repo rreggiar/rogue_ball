@@ -827,6 +827,29 @@ def test_with_the_shot_clock_running_out_the_handler_shoots():
         assert run_offense(state, random.Random(seed), Team.HOME) == [Shoot("home-1")]
 
 
+def test_with_the_quarter_running_out_the_handler_shoots_on_a_full_shot_clock():
+    from rogue_ball.sim.periods import start_game
+    from rogue_ball.sim.state import GameClock
+
+    state = start_game(five_out_vs_man(), TICK_HZ)  # the home 1 has it in his frontcourt
+    buzzer = state.tick + int(HURRY_SECONDS * TICK_HZ) - 1
+    state = replace(state, game=replace(state.game, ends=buzzer),
+                    shot_clock_ends=state.tick + int(24 * TICK_HZ))
+    assert isinstance(state.game, GameClock)
+    for seed in range(20):
+        assert run_offense(state, random.Random(seed), Team.HOME) == [Shoot("home-1")]
+
+
+def test_holding_is_worth_less_late_in_the_quarter():
+    from rogue_ball.sim.autopilot import CLOCK_PAR, REST_PAR, rest_value
+    from rogue_ball.sim.periods import start_game
+
+    state = replace(start_game(five_out_vs_man(), TICK_HZ), shot_clock_ends=24 * TICK_HZ)
+    assert rest_value(state) == REST_PAR
+    out = replace(state, game=replace(state.game, ends=state.tick))
+    assert rest_value(out) == CLOCK_PAR
+
+
 def test_a_trapped_handler_moves_it_on_quickly():
     from rogue_ball.court import Point
     from rogue_ball.sim.state import Trapping

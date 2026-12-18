@@ -2255,3 +2255,14 @@ a roster of bigs no longer calls double stack first; finishers only make the pos
 likelier. Free coaches, 256 games: 1.167 -> 1.186 pts a trip, 1.181 -> 1.207 xP, 61.4 ->
 62.1 trips a game. OWN_PAR (1.20) still sits at the measured xP; not refit. Refit
 ALIGNMENT_VALUE and FIT_VALUE when post-ups land.
+
+The computer reads the game clock (fix/game-clock-urgency, 2026-12-17; user log
+free_coach.jsonl). The alignment fix held: the computer opened in overload, then five out;
+slow, tight holds inside 20 ft fell from .20 to .05 of its half-court held time, and its xP a
+trip rose from .81 to 1.03 (20 trips). But 3 of its 20 trips ended at a quarter's buzzer with
+no shot, one with 9.4 s to work with: the autopilot priced holding (`rest_value`) and hurried
+(`_hurried`) by the shot clock alone. Now both read `clock_left`, the earlier of the shot
+clock and the game clock. Computer vs computer with the four quarters on (256 games; the
+pairs harness otherwise plays a clockless 12 minutes): shotless trips at a period's end
+.90 -> .76 a period, points a game 49.9 -> 51.5. The rest are mostly unavoidable: of 128
+games' cut-off trips, 300 had under 3 s, most in the backcourt, out of bounds or in a pass.

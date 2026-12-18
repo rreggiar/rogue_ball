@@ -78,6 +78,7 @@ from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
 from rogue_ball.sim.passing import pass_speed
+from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
@@ -215,11 +216,19 @@ def _paint_taken(state: GameState, team: Team) -> bool:
                for p in state.team(team))
 
 
+def clock_left(state: GameState) -> float | None:
+    """Seconds the possession has to get a shot up: the shot clock or, if it runs out
+    first, the game clock (None while neither runs)."""
+    clocks = [c for c in (remaining(state, TICK_HZ), game_seconds_left(state, TICK_HZ))
+              if c is not None]
+    return min(clocks, default=None)
+
+
 def rest_value(state: GameState) -> float:
     """Expected points of keeping the possession alive: REST_PAR until LATE_CLOCK, then down
-    in a straight line to CLOCK_PAR as the clock runs out (computer vs computer, the
-    realized worth of holding is flat until about 10 s left)."""
-    left = remaining(state, TICK_HZ)
+    in a straight line to CLOCK_PAR as the clock (`clock_left`) runs out (computer vs
+    computer, the realized worth of holding is flat until about 10 s left)."""
+    left = clock_left(state)
     if left is None:
         return REST_PAR
     return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / LATE_CLOCK)
@@ -351,8 +360,8 @@ def loose_drive_value(state: GameState, holder: Player) -> float:
 
 
 def _hurried(state: GameState) -> bool:
-    """The shot clock is about to run out."""
-    left = remaining(state, TICK_HZ)
+    """The shot clock, or the game clock, is about to run out."""
+    left = clock_left(state)
     return left is not None and left < HURRY_SECONDS
 
 
