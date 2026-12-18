@@ -1,8 +1,10 @@
 import random
 
 from rogue_ball.alignment_search import AlignmentSearch, press, search_panel
+from rogue_ball.command_menu import OpenMenu, calls_menu
+from rogue_ball.command_menu import press as menu_press
 from rogue_ball.input import DEFAULT_KEYMAP, CallAlignment, SearchAlignments, action_to_command
-from rogue_ball.options import alignment_options, command_label
+from rogue_ball.options import calls_options, command_label
 from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT
 from rogue_ball.sim.commands import SetAlignment
 from rogue_ball.sim.setup import five_out_vs_man
@@ -19,8 +21,10 @@ def typed(text: str) -> AlignmentSearch:
     return search
 
 
-def test_a_is_bound_to_the_alignment_search():
-    assert DEFAULT_KEYMAP["a"] == SearchAlignments()
+def test_the_calls_menu_opens_the_alignment_search():
+    state = five_out_vs_man()
+    pressed = menu_press(OpenMenu("calls", ("o",)), calls_menu(state, Team.HOME), "a")
+    assert pressed.menu is None and pressed.action == SearchAlignments()
 
 
 def test_typing_narrows_and_enter_takes_the_top_match():
@@ -51,8 +55,8 @@ def test_the_current_alignment_is_marked_in_the_panel_and_the_options():
     state = five_out_vs_man(Team.HOME)
     _, rows = search_panel(typed("five"), NAMES, DEFAULT_ALIGNMENT)
     assert rows[0].label == "five out (current)"
-    assert alignment_options(state, DEFAULT_KEYMAP, Team.HOME)[0].label == "alignment (five out)"
-    assert alignment_options(state, DEFAULT_KEYMAP, Team.AWAY)  # on defense too
+    labels = [o.label for o in calls_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    assert "alignment: five out" in labels
 
 
 def test_a_picked_alignment_becomes_a_standing_call_on_offense_or_defense():

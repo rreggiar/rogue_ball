@@ -140,12 +140,12 @@ def test_the_pace_key_toggles_between_push_and_pull():
 
 def test_the_panel_shows_the_pace_and_the_play_by_play_names_it():
     from rogue_ball.input import DEFAULT_KEYMAP
-    from rogue_ball.options import pace_options
+    from rogue_ball.options import calls_options
     from rogue_ball.playbyplay import describe
     from rogue_ball.sim.events import PaceSet
 
     state = five_out_vs_man(Team.HOME)
-    assert [o.label for o in pace_options(state, DEFAULT_KEYMAP, Team.HOME)] == ["pace: pull (toggle)"]
+    assert "pace: pull" in [o.label for o in calls_options(state, DEFAULT_KEYMAP, Team.HOME)]
     assert describe(PaceSet(3, "home", "push")).endswith("home offense: push the ball up")
 
 
@@ -329,19 +329,18 @@ def test_the_press_lets_go_once_the_ball_crosses_half_court():
 
 
 def test_the_break_keys_set_the_call_and_the_panel_and_play_by_play_show_it():
-    from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
-    from rogue_ball.options import command_label, defense_options
+    from rogue_ball.input import DEFAULT_KEYMAP, CallBreakDefense, action_to_command
+    from rogue_ball.options import calls_options, command_label
     from rogue_ball.playbyplay import describe
     from rogue_ball.sim.commands import SetBreakDefense
 
     state = five_out_vs_man(Team.AWAY)  # home on defense
-    cmd = action_to_command(state, DEFAULT_KEYMAP["y"], Team.HOME)
+    cmd = action_to_command(state, CallBreakDefense(BreakDefense.GET_BACK), Team.HOME)
     assert cmd == SetBreakDefense(Team.HOME, BreakDefense.GET_BACK)
     assert command_label(cmd) == "break: get back"
     result = step(state, [cmd], random.Random(0))
-    labels = [o.label for o in defense_options(result.state, DEFAULT_KEYMAP, Team.HOME)]
-    assert "break: get back (current)" in labels
-    assert "break: full-court press" in labels
+    labels = [o.label for o in calls_options(result.state, DEFAULT_KEYMAP, Team.HOME)]
+    assert "transition: get back" in labels
     (event,) = [e for e in result.events if e.kind == "BreakDefenseSet"]
     assert describe(event).endswith("home defense: get back")
 

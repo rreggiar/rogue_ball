@@ -1,4 +1,7 @@
-"""The user's on-ball choices right now, as key + label lines for the HUD. Pure; no pygame.
+"""The user's choices right now, as key + label lines for the HUD. Pure; no pygame.
+
+The live keys (shoot, drive, pull back, passes, cuts) come first, then the plays and calls
+menu keys with the standing calls on now (`command_menu` lists each level once open).
 
 Labels take their key from the keymap, so rebinding a key changes what the panel shows.
 An action with no key bound is left out. A pass a defender would jump is marked
@@ -11,25 +14,15 @@ from dataclasses import dataclass
 from rogue_ball.input import (
     Action,
     AttackRim,
-    CallBreakDefense,
-    CallCoverage,
-    CallDefense,
-    CallGlass,
-    CallPressure,
-    CycleHelp,
-    CycleInbounder,
+    OpenCalls,
+    OpenPlays,
     PassTo,
-    PickHandlers,
     PullOut,
     Quit,
-    SearchAlignments,
-    SearchDefense,
-    SearchPlays,
     SendCut,
     TakeShot,
     ToggleBoxScore,
     ToggleCallouts,
-    TogglePace,
     TogglePause,
 )
 from rogue_ball.sim.breaks import numbers, outlet_man, wants_outlet
@@ -58,17 +51,7 @@ from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import duel_odds, in_post
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import (
-    BallHeld,
-    BallOut,
-    BreakDefense,
-    Coverage,
-    GameState,
-    Glass,
-    Pressure,
-    Scheme,
-    Team,
-)
+from rogue_ball.sim.state import BallHeld, BallOut, GameState, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -147,99 +130,43 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     return shown + options
 
 
-def _marked(keymap: dict[str, Action], choices: list[tuple[Action, str, bool]],
-            mark: str) -> list[Option]:
-    options = []
-    for action, label, current in choices:
-        key = key_for(keymap, action)
-        if key is not None:
-            options.append(Option(key, f"{label} ({mark})" if current else label))
-    return options
-
-
 def play_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The play-search key, while the user's team is on offense, with the running play
+    """The plays-menu key, while the user's team is on offense, with the running play
     named. Calling one never blocks passing, shooting or driving."""
     if state.offense is not user_team:
         return []
-    key = key_for(keymap, SearchPlays())
+    key = key_for(keymap, OpenPlays())
     if key is None:
         return []
-    label = "call a play"
+    notes = ["shift"] if key.isupper() else []  # the panel shows every key in capitals
     if state.play is not None:
-        label += f" (running: {state.play.play.name})"
-    return [Option(key, label)]
+        notes.append(f"running: {state.play.play.name}")
+    return [Option(key, "plays" + (f" ({'; '.join(notes)})" if notes else ""))]
 
 
-def alignment_options(state: GameState, keymap: dict[str, Action],
-                      user_team: Team) -> list[Option]:
-    """The alignment-search key, on offense or defense (a call made on defense waits for
-    the next possession), with the current alignment named."""
-    key = key_for(keymap, SearchAlignments())
-    if key is None:
-        return []
-    return [Option(key, f"alignment ({state.alignment[user_team]})")]
-
-
-def pace_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The pace toggle (push or pull the ball up), on offense or on defense."""
-    key = key_for(keymap, TogglePace())
-    if key is None:
-        return []
-    return [Option(key, f"pace: {state.pace[user_team]} (toggle)")]
-
-
-def inbounder_options(state: GameState, keymap: dict[str, Action],
-                      user_team: Team) -> list[Option]:
-    """The inbounder key (who throws it in after a make), with the current choice named."""
-    key = key_for(keymap, CycleInbounder())
-    if key is None:
-        return []
-    slot = state.inbound[user_team]
-    return [Option(key, f"inbounder: {'default' if slot is None else slot} (cycle)")]
-
-
-def handler_options(state: GameState, keymap: dict[str, Action],
-                    user_team: Team) -> list[Option]:
-    """The handlers menu key, on offense or defense, with the current call named."""
-    key = key_for(keymap, PickHandlers())
-    if key is None:
-        return []
-    return [Option(key, "handlers: {}, {} (menu)".format(*state.handlers[user_team]))]
-
-
-def glass_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The glass calls (crash or get back on a shot), while the user's team is on offense;
-    the current one is marked."""
-    if state.offense is not user_team:
-        return []
-    choices = [(CallGlass(g), str(g), g is state.glass[user_team]) for g in Glass]
-    return _marked(keymap, choices, "current")
-
-
-def defense_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
-    """The defensive calls (scheme, pressure, screen coverage, break defense, help), while the
-    user's team is on defense; the current ones are marked. Last, the defense menu's key,
-    with the double and the deny named (they are called only from the menu)."""
+def calls_options(state: GameState, keymap: dict[str, Action], user_team: Team) -> list[Option]:
+    """The calls-menu key, then the standing calls on now (each set from that menu): the
+    offensive ones on offense, the defensive ones on defense."""
+    key = key_for(keymap, OpenCalls())
+    menu = [Option(key, "calls: o offense, d defense, v view")] if key is not None else []
     if state.offense is user_team:
-        return []
-    calls = state.calls
-    choices = [(CallDefense(s), str(s), s is calls[user_team]) for s in Scheme]
-    choices += [(CallPressure(p), str(p), p is calls.pressure(user_team)) for p in Pressure]
-    choices += [(CallCoverage(c), f"{c} screens", c is calls.coverage(user_team))
-                for c in Coverage]
-    choices += [(CallBreakDefense(b), f"break: {b}", b is calls.break_defense(user_team))
-                for b in BreakDefense]
-    options = _marked(keymap, choices, "current")
-    key = key_for(keymap, CycleHelp())
-    if key is not None:
-        options.append(Option(key, f"help: {calls.help(user_team)} (cycle)"))
-    key = key_for(keymap, SearchDefense())
-    if key is not None:
+        slot = state.inbound[user_team]
+        lines = [f"alignment: {state.alignment[user_team]}",
+                 f"pace: {state.pace[user_team]}",
+                 f"glass: {state.glass[user_team]}",
+                 "handlers: {}, {}".format(*state.handlers[user_team]),
+                 f"inbounder: {'default' if slot is None else slot}"]
+    else:
+        calls = state.calls
         double, deny = calls.double(user_team), calls.deny(user_team)
-        options.append(Option(key, f"defense menu (double: {'none' if double is None else double}"
-                                   f", deny: {'none' if deny is None else deny})"))
-    return options
+        lines = [f"scheme: {calls[user_team]}",
+                 f"pressure: {calls.pressure(user_team)}",
+                 f"screens: {calls.coverage(user_team)}",
+                 f"help: {calls.help(user_team)}",
+                 f"transition: {calls.break_defense(user_team)}",
+                 f"double: {'none' if double is None else double}",
+                 f"deny: {'none' if deny is None else deny}"]
+    return menu + [Option("", line) for line in lines]
 
 
 def hint_line(keymap: dict[str, Action]) -> str:

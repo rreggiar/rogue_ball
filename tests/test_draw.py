@@ -76,14 +76,13 @@ def test_a_long_options_panel_ends_above_the_hint_and_stays_on_screen(font):
     app_font = pygame.font.Font(None, 22)  # the app's HUD font
     from rogue_ball.app import USER_TEAM, WINDOW
     from rogue_ball.input import DEFAULT_KEYMAP
-    from rogue_ball.options import alignment_options, glass_options, on_ball_options, play_options
+    from rogue_ball.options import calls_options, on_ball_options, play_options
     from rogue_ball.render.draw import LINE_HEIGHT, Hud, options_top
 
     state = five_out_vs_man(USER_TEAM)
     options = (on_ball_options(state, DEFAULT_KEYMAP, USER_TEAM)
                + play_options(state, DEFAULT_KEYMAP, USER_TEAM)
-               + glass_options(state, DEFAULT_KEYMAP, USER_TEAM)
-               + alignment_options(state, DEFAULT_KEYMAP, USER_TEAM))
+               + calls_options(state, DEFAULT_KEYMAP, USER_TEAM))
     hud = Hud(options=options, queued=["pass to 2", "alignment: horns"], hint="SPACE pause")
     height = WINDOW[1]
     top = options_top(height, hud)

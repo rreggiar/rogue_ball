@@ -1,6 +1,6 @@
 """Setting the team's alignment from the keyboard, in two levels. Pure; no pygame.
 
-    a            open the menu (bound in the keymap); the game pauses while it is open
+    / o a        open the search (calls menu: offense, alignment); the game pauses while open
     1-9          take that row
     letters      narrow it: names that start with the text first, then names containing it
     enter / tab  take the top row
@@ -19,10 +19,17 @@ from dataclasses import dataclass, replace
 
 from rogue_ball.input import CallAlignment
 from rogue_ball.options import Option
-from rogue_ball.play_search import SHOWN, matches
 from rogue_ball.sim.alignments import LEFT
 
 SIDES = ("right", "left")
+SHOWN = 9  # rows listed at once, numbered 1-9
+
+
+def matches(names: Sequence[str], query: str) -> list[str]:
+    """`names` that start with, then contain, `query`."""
+    q = query.strip().lower()
+    starts = [name for name in names if name.lower().startswith(q)]
+    return starts + [name for name in names if q in name.lower() and name not in starts]
 
 
 @dataclass(frozen=True)

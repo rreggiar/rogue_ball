@@ -9,43 +9,36 @@ from pathlib import Path
 
 import pygame
 
-from rogue_ball import alignment_search, defense_search, handler_search
+from rogue_ball import alignment_search, command_menu
 from rogue_ball.alignment_search import AlignmentSearch
 from rogue_ball.box_score import BoxScore, box_table
 from rogue_ball.clock import FixedStepClock, MenuPause
-from rogue_ball.defense_search import DefenseSearch
+from rogue_ball.command_menu import OpenMenu
 from rogue_ball.drills import Drills, drill_computer, drill_state, drills_for
-from rogue_ball.handler_search import HandlerSearch
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
     DoubleTap,
-    PickHandlers,
+    OpenCalls,
+    OpenPlays,
     Quit,
     SearchAlignments,
-    SearchDefense,
-    SearchPlays,
     ToggleBoxScore,
     ToggleCallouts,
     TogglePause,
     ToggleRatings,
     action_to_command,
+    key_name,
 )
 from rogue_ball.intent import coach_lines, intent
 from rogue_ball.options import (
-    alignment_options,
+    calls_options,
     command_label,
-    defense_options,
-    glass_options,
-    handler_options,
     hint_line,
-    inbounder_options,
     key_for,
     on_ball_options,
-    pace_options,
     play_options,
 )
-from rogue_ball.play_search import PlaySearch, handler_slot, press, search_panel
 from rogue_ball.playbyplay import describe
 from rogue_ball.ratings import legend, ratings_table
 from rogue_ball.render.camera import Camera, look_at
@@ -62,7 +55,7 @@ from rogue_ball.sim.setup import (
     with_sampled_bodies,
     with_sampled_profiles,
 )
-from rogue_ball.sim.state import Team
+from rogue_ball.sim.state import GameState, Team
 from rogue_ball.sim.step import DT, TICK_HZ, step
 from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 from rogue_ball.steering import STEER_KEYS, queue_steer, steer_command
@@ -81,6 +74,13 @@ def pick_roster_seed(seed: int, roster_seed: int | None, fresh: bool) -> int:
     if fresh:
         return random.SystemRandom().randrange(2 ** 31)
     return seed if roster_seed is None else roster_seed
+
+
+def menu_root(menu: OpenMenu, state: GameState) -> command_menu.Menu:
+    """The tree `menu` walks, rebuilt from `state` so the current calls are marked."""
+    if menu.root == "plays":
+        return command_menu.plays_menu(state, USER_TEAM, DEFAULT_PLAYBOOK)
+    return command_menu.calls_menu(state, USER_TEAM)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
     camera = Camera(look_at(state))
     effects = Effects()  # the renderer's animation memory (strides, flashes)
     pending: list[Command] = []
-    search: PlaySearch | AlignmentSearch | DefenseSearch | HandlerSearch | None = None
+    search: OpenMenu | AlignmentSearch | None = None  # an open menu takes every key
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
@@ -159,27 +159,15 @@ def main(argv: list[str] | None = None) -> None:
                     running = False
                 if ev.type != pygame.KEYDOWN:
                     continue
-                name = ":" if ev.unicode == ":" else pygame.key.name(ev.key)
-                if isinstance(search, DefenseSearch):
-                    picked = defense_search.press(search, name, ev.unicode, state.calls,
-                                                  USER_TEAM)
-                    search, action = picked.search, picked.call
+                name = key_name(pygame.key.name(ev.key), ev.unicode)
+                if isinstance(search, OpenMenu):
+                    pressed = command_menu.press(search, menu_root(search, state), name)
+                    search, action = pressed.menu, pressed.action
                     if action is None:
                         continue
-                elif isinstance(search, HandlerSearch):
-                    picked = handler_search.press(search, name, state.handlers[USER_TEAM])
-                    search, action = picked.search, picked.call
-                    if action is None:
-                        continue
-                elif isinstance(search, AlignmentSearch):  # an open search takes every key
+                elif isinstance(search, AlignmentSearch):
                     picked = alignment_search.press(search, name, ev.unicode, list(ALIGNMENTS))
                     search, action = picked.search, picked.call
-                    if action is None:
-                        continue
-                elif search is not None:
-                    pressed = press(search, name, ev.unicode, DEFAULT_PLAYBOOK,
-                                    handler_slot(state, USER_TEAM))
-                    search, action = pressed.search, pressed.call
                     if action is None:
                         continue
                 elif args.steer and name in STEER_KEYS:
@@ -188,15 +176,13 @@ def main(argv: list[str] | None = None) -> None:
                     action = taps.read(keymap[name], pygame.time.get_ticks() / 1000.0)
                 else:
                     continue
-                if isinstance(action, SearchPlays):
+                if isinstance(action, OpenPlays):
                     if state.offense is USER_TEAM:
-                        search = PlaySearch()
+                        search = OpenMenu("plays")
+                elif isinstance(action, OpenCalls):
+                    search = OpenMenu("calls")
                 elif isinstance(action, SearchAlignments):
                     search = AlignmentSearch()
-                elif isinstance(action, SearchDefense):
-                    search = DefenseSearch()
-                elif isinstance(action, PickHandlers):
-                    search = HandlerSearch()
                 elif isinstance(action, Quit):
                     running = False
                 elif isinstance(action, ToggleCallouts):
@@ -251,27 +237,17 @@ def main(argv: list[str] | None = None) -> None:
                     feed.append(drills.label)
 
             on_defense = state.offense is not USER_TEAM
-            if on_defense and isinstance(search, PlaySearch):
+            if on_defense and isinstance(search, OpenMenu) and search.root == "plays":
                 search = None  # the ball changed hands: no play to call
-            options = (defense_options(state, keymap, USER_TEAM) if on_defense else
-                       on_ball_options(state, keymap, USER_TEAM)
+            options = (on_ball_options(state, keymap, USER_TEAM)
                        + play_options(state, keymap, USER_TEAM)
-                       + glass_options(state, keymap, USER_TEAM))
-            options += alignment_options(state, keymap, USER_TEAM)
-            options += pace_options(state, keymap, USER_TEAM)
-            options += inbounder_options(state, keymap, USER_TEAM)
-            options += handler_options(state, keymap, USER_TEAM)
+                       + calls_options(state, keymap, USER_TEAM))
             title = "on defense" if on_defense else "on ball"
-            if isinstance(search, DefenseSearch):
-                title, options = defense_search.search_panel(search, state.calls, USER_TEAM)
-            elif isinstance(search, HandlerSearch):
-                title, options = handler_search.search_panel(search, state.handlers[USER_TEAM])
+            if isinstance(search, OpenMenu):
+                title, options = command_menu.panel(search, menu_root(search, state))
             elif isinstance(search, AlignmentSearch):
                 title, options = alignment_search.search_panel(
                     search, list(ALIGNMENTS), state.alignment[USER_TEAM])
-            elif search is not None:
-                title, options = search_panel(search, DEFAULT_PLAYBOOK,
-                                              handler_slot(state, USER_TEAM))
             ratings_key = key_for(keymap, ToggleRatings())
             overview = sim_clock.paused and search is None  # a menu keeps the screen
             hud = Hud(options=options,

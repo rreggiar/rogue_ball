@@ -1,0 +1,210 @@
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.command_menu import (
+    Menu,
+    OpenMenu,
+    calls_menu,
+    handler_slot,
+    panel,
+    plays_menu,
+    press,
+)
+from rogue_ball.input import (
+    DEFAULT_KEYMAP,
+    DEFAULT_PLAYBOOK,
+    CallBreakDefense,
+    CallCoverage,
+    CallDefense,
+    CallDeny,
+    CallDouble,
+    CallGlass,
+    CallHandlers,
+    CallHelp,
+    CallInbounder,
+    CallPressure,
+    OpenCalls,
+    OpenPlays,
+    RunPlay,
+    SearchAlignments,
+    ToggleBoxScore,
+    ToggleCallouts,
+    TogglePace,
+    ToggleRatings,
+    action_to_command,
+)
+from rogue_ball.sim.commands import SetHandlers, SetInbounder
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import (
+    BallHeld,
+    BreakDefense,
+    Coverage,
+    Glass,
+    Help,
+    Pressure,
+    Scheme,
+    Team,
+)
+
+SLOTS = range(1, 6)
+
+
+def keys(menu: OpenMenu, root: Menu, typed: str):
+    """Press each character of `typed` in turn; return the last result."""
+    pressed = None
+    for key in typed:
+        pressed = press(menu, root, key)
+        if pressed.menu is None:
+            return pressed
+        menu = pressed.menu
+    return pressed
+
+
+def leaves(menu: Menu) -> list:
+    """Every call the tree can make."""
+    found = []
+    for entry in menu.entries:
+        found += leaves(entry.then) if isinstance(entry.then, Menu) else [entry.then]
+    return found
+
+
+def levels(menu: Menu) -> list[Menu]:
+    found = [menu]
+    for entry in menu.entries:
+        if isinstance(entry.then, Menu):
+            found += levels(entry.then)
+    return found
+
+
+def test_the_keymap_opens_the_menus_and_leaves_steering_keys_free():
+    assert DEFAULT_KEYMAP["/"] == OpenCalls()
+    assert DEFAULT_KEYMAP["P"] == OpenPlays()
+    for key in ("h", "j", "k", "l", "up", "down", "left", "right"):
+        assert key not in DEFAULT_KEYMAP
+
+
+def test_every_standing_call_is_in_the_calls_menu():
+    found = set(leaves(calls_menu(five_out_vs_man(), Team.HOME)))
+    wanted = ({CallDefense(s) for s in Scheme} | {CallPressure(p) for p in Pressure}
+              | {CallCoverage(c) for c in Coverage} | {CallBreakDefense(b) for b in BreakDefense}
+              | {CallHelp(h) for h in Help} | {CallGlass(g) for g in Glass}
+              | {CallDouble(s) for s in (None, *SLOTS)} | {CallDeny(s) for s in (None, *SLOTS)}
+              | {CallInbounder(s) for s in (None, *SLOTS)}
+              | {CallHandlers(a, b) for a in SLOTS for b in SLOTS if a != b}
+              | {TogglePace(), SearchAlignments(), ToggleRatings(), ToggleCallouts(),
+                 ToggleBoxScore()})
+    assert wanted <= found
+
+
+def test_keys_are_unique_at_every_level():
+    state = five_out_vs_man()
+    for root in (calls_menu(state, Team.HOME), plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)):
+        for level in levels(root):
+            ks = [e.key for e in level.entries]
+            assert len(ks) == len(set(ks)), level.title
+
+
+@pytest.mark.parametrize("typed, call", [
+    ("dsz", CallDefense(Scheme.ZONE_2_3)),
+    ("dpp", CallPressure(Pressure.PACK)),
+    ("dch", CallCoverage(Coverage.HEDGE)),
+    ("dcb", CallCoverage(Coverage.BLITZ)),
+    ("dhl", CallHelp(Help.LOAD)),
+    ("dtg", CallBreakDefense(BreakDefense.GET_BACK)),
+    ("dd3", CallDouble(3)),
+    ("dnn", CallDeny(None)),
+    ("ogc", CallGlass(Glass.CRASH)),
+    ("op", TogglePace()),
+    ("oh31", CallHandlers(3, 1)),
+    ("oid", CallInbounder(None)),
+    ("vb", ToggleBoxScore()),
+])
+def test_a_key_path_makes_the_call_and_closes(typed, call):
+    pressed = keys(OpenMenu("calls"), calls_menu(five_out_vs_man(), Team.HOME), typed)
+    assert pressed.menu is None and pressed.action == call
+
+
+def test_backspace_and_escape_back_out_a_level_then_close():
+    root = calls_menu(five_out_vs_man(), Team.HOME)
+    deep = OpenMenu("calls", ("d", "c"))
+    assert press(deep, root, "backspace") == press(deep, root, "escape")
+    assert press(deep, root, "escape").menu == OpenMenu("calls", ("d",))
+    assert press(OpenMenu("calls"), root, "escape").menu is None
+
+
+def test_an_unknown_key_changes_nothing():
+    root = calls_menu(five_out_vs_man(), Team.HOME)
+    assert press(OpenMenu("calls", ("d",)), root, "z").menu == OpenMenu("calls", ("d",))
+
+
+def test_the_secondary_handler_cannot_be_the_primary():
+    root = calls_menu(five_out_vs_man(), Team.HOME)
+    assert press(OpenMenu("calls", ("o", "h", "3")), root, "3").menu == \
+        OpenMenu("calls", ("o", "h", "3"))
+
+
+def test_the_panel_lists_this_level_and_marks_the_current_call():
+    root = calls_menu(five_out_vs_man(), Team.HOME)
+    title, rows = panel(OpenMenu("calls"), root)
+    assert title == "calls"
+    assert [(r.key, r.label) for r in rows] == [("o", "offense"), ("d", "defense"),
+                                                ("v", "view"), ("esc", "close")]
+    title, rows = panel(OpenMenu("calls", ("d", "s")), root)
+    assert title == "calls > defense > scheme"
+    assert [(r.key, r.label) for r in rows] == [("m", "man (current)"), ("z", "2-3 zone"),
+                                                ("esc", "back")]
+    _, rows = panel(OpenMenu("calls", ("d",)), root)
+    assert rows[2].label == "screens (drop)"
+
+
+def test_plays_are_grouped_and_an_empty_category_says_so():
+    state = five_out_vs_man()
+    root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
+    assert [(e.key, e.label) for e in root.entries] == [("p", "pnr"), ("o", "off ball"),
+                                                        ("i", "iso")]
+    _, rows = panel(OpenMenu("plays", ("p",)), root)
+    assert [r.label for r in rows] == list(DEFAULT_PLAYBOOK) + ["back"]
+    _, rows = panel(OpenMenu("plays", ("o",)), root)
+    assert [r.label for r in rows] == ["none yet", "back"]
+    assert {c.name for c in leaves(root)} == set(DEFAULT_PLAYBOOK)
+
+
+def test_a_play_then_its_screeners_calls_it_and_the_handler_cannot_screen():
+    state = five_out_vs_man()
+    root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
+    pressed = keys(OpenMenu("plays"), root, "p14")
+    assert pressed.menu is None and pressed.action == RunPlay("high pick and roll", (4,))
+    assert press(OpenMenu("plays", ("p", "1")), root, "1").menu == \
+        OpenMenu("plays", ("p", "1"))  # the handler
+    pressed = keys(OpenMenu("plays"), root, "p243")
+    assert pressed.action == RunPlay("spain pick and roll", (4, 3))
+    assert press(OpenMenu("plays", ("p", "2", "4")), root, "4").action is None  # no repeat
+    title, rows = panel(OpenMenu("plays", ("p", "2", "4")), root)
+    assert title == "plays > pnr > spain pick and roll > 4 screens"
+    assert [(r.key, r.label) for r in rows] == [("2", "sets screen 2 of 2"),
+                                                ("3", "sets screen 2 of 2"),
+                                                ("5", "sets screen 2 of 2"), ("esc", "back")]
+
+
+def test_the_running_play_is_marked():
+    state = five_out_vs_man()
+    called = action_to_command(state, RunPlay("horns", (5,)), Team.HOME)
+    from rogue_ball.sim.playrunner import RunningPlay
+    state = replace(state, play=RunningPlay(called.play, 0, state.tick, ()))
+    _, rows = panel(OpenMenu("plays", ("p",)), plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK))
+    assert "horns (current)" in [r.label for r in rows]
+
+
+def test_menu_calls_become_the_user_s_commands():
+    state = five_out_vs_man()
+    assert action_to_command(state, CallHandlers(3, 1), Team.HOME) == SetHandlers(Team.HOME, 3, 1)
+    assert action_to_command(state, CallInbounder(4), Team.HOME) == SetInbounder(Team.HOME, 4)
+    assert action_to_command(state, CallInbounder(None), Team.HOME) == \
+        SetInbounder(Team.HOME, None)
+
+
+def test_handler_slot_is_the_user_s_holder_only():
+    state = five_out_vs_man()
+    assert handler_slot(state, Team.HOME) == 1
+    assert handler_slot(replace(state, ball=BallHeld("away-2")), Team.HOME) is None

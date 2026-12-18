@@ -1,14 +1,18 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `SendCut`, `RunPlay`, `CallDefense`,
-`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`, `CycleInbounder`, `CycleHelp`,
-`CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
-`action_to_command`; app actions (`SearchPlays`, `SearchDefense`, `SearchAlignments`, `PickHandlers`, `TogglePause`, `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`)
-are handled by the app itself.
+`CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`,
+`CallInbounder`, `CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
+`action_to_command`; app actions (`OpenCalls`, `OpenPlays`, `SearchAlignments`, `TogglePause`,
+`ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`) are handled by the app itself.
 
-Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except ":",
-named by the character it types (a shifted key on most layouts), so a keymap
-can later be loaded from a settings file without touching this module.
+The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
+cuts, pause, quit) plus the two menu keys: `/` opens the calls menu and `P` the plays menu
+(`command_menu`); every other call lives there. h, j, k, l and the arrows are left unbound.
+
+Keys are named as `pygame.key.name` reports them ("1", "q", "space", ...), except capital
+letters, named by the character they type ("P"; see `key_name`), so a keymap can later be
+loaded from a settings file without touching this module.
 """
 
 import logging
@@ -142,18 +146,15 @@ class TogglePace:
 
 
 @dataclass(frozen=True)
-class CycleInbounder:
-    """Input action: step the user's inbounder after a make: default, then slots 1-5."""
+class CallInbounder:
+    """Input action: who throws it in after a make: the slot (1-5), or None for the default."""
 
-
-@dataclass(frozen=True)
-class CycleHelp:
-    """Input action: step the user's help call on a beaten drive: stay home, normal, load up."""
+    slot: int | None
 
 
 @dataclass(frozen=True)
 class CallHelp:
-    """Input action: set the user's help call (from the defense menu)."""
+    """Input action: the user's help call on a beaten drive."""
 
     help: Help
 
@@ -182,23 +183,18 @@ class CallHandlers:
 
 
 @dataclass(frozen=True)
-class SearchDefense:
-    """App action: open the defense menu (see `defense_search`)."""
+class OpenCalls:
+    """App action: open the calls menu (offense, defense, view; see `command_menu`)."""
+
+
+@dataclass(frozen=True)
+class OpenPlays:
+    """App action: open the plays menu (by category; see `command_menu`)."""
 
 
 @dataclass(frozen=True)
 class SearchAlignments:
     """App action: open the alignment search (see `alignment_search`)."""
-
-
-@dataclass(frozen=True)
-class PickHandlers:
-    """App action: open the handlers menu (see `handler_search`)."""
-
-
-@dataclass(frozen=True)
-class SearchPlays:
-    """App action: open the play search (see `play_search`)."""
 
 
 @dataclass(frozen=True)
@@ -228,22 +224,16 @@ class Quit:
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | SendCut | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CycleInbounder | CycleHelp | CallHelp | CallDouble | CallDeny | CallHandlers)
-AppAction = (SearchPlays | SearchDefense | SearchAlignments | PickHandlers | TogglePause
+             | CallInbounder | CallHelp | CallDouble | CallDeny | CallHandlers)
+AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
              | ToggleRatings | ToggleCallouts | ToggleBoxScore | Quit)
 Action = SimAction | AppAction
 
-def next_inbounder(slot: int | None) -> int | None:
-    """The inbounder after `slot` in the cycle default (None), 1, 2, 3, 4, 5, default."""
-    if slot is None:
-        return 1
-    return slot + 1 if slot < 5 else None
 
-
-def next_help(call: Help) -> Help:
-    """The help call after `call`, in the cycle stay home, normal, load up, stay home."""
-    calls = list(Help)
-    return calls[(calls.index(call) + 1) % len(calls)]
+def key_name(name: str, text: str) -> str:
+    """A key press's keymap name: `name` as pygame reports it, except a capital letter,
+    named by the character it types, so P (shift-p) and p are different keys."""
+    return text if len(text) == 1 and text.isupper() else name
 
 
 DOUBLE_TAP = 0.35  # seconds: a second press of the same cut key this soon cuts through
@@ -270,37 +260,15 @@ class DoubleTap:
 DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 
 DEFAULT_KEYMAP: dict[str, Action] = {
-    **{str(n): PassTo(n) for n in range(1, 6)},
+    **{str(n): PassTo(n) for n in range(1, 6)},  # top row: the ball goes to that number
+    **{key: SendCut(n) for n, key in enumerate("qwert", start=1)},  # under each number
+    "a": PullOut(),  # home row, left hand: pull back, shoot, drive
     "s": TakeShot(),
-    "k": AttackRim(),
-    "j": PullOut(),
-    **{key: SendCut(n) for n, key in enumerate("qwert", start=1)},
-    "m": CallDefense(Scheme.MAN),
-    "z": CallDefense(Scheme.ZONE_2_3),
-    "l": CallPressure(Pressure.PACK),
-    "n": CallPressure(Pressure.NORMAL),
-    "p": CallPressure(Pressure.PRESS),
-    "b": CallCoverage(Coverage.DROP),
-    "h": CallCoverage(Coverage.HEDGE),
-    "x": CallCoverage(Coverage.SWITCH),
-    "d": CallCoverage(Coverage.BLITZ),
-    "u": CallBreakDefense(BreakDefense.NORMAL),
-    "y": CallBreakDefense(BreakDefense.GET_BACK),
-    "o": CallBreakDefense(BreakDefense.PRESS),
-    "c": CallGlass(Glass.CRASH),
-    "v": CallGlass(Glass.BALANCE),
-    "g": CallGlass(Glass.BACK),
-    "/": SearchPlays(),
-    ":": SearchDefense(),
-    "a": SearchAlignments(),
-    ",": PickHandlers(),
-    "f": TogglePace(),
-    "i": CycleInbounder(),
-    ".": CycleHelp(),
-    "`": ToggleCallouts(),
-    "=": ToggleBoxScore(),
+    "d": AttackRim(),
+    "/": OpenCalls(),
+    "P": OpenPlays(),
     "space": TogglePause(),
-    "tab": ToggleRatings(),
+    "tab": ToggleRatings(),  # the overview on the pause screen
     "escape": Quit(),
 }
 
@@ -337,12 +305,10 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetDouble(user_team, action.slot)
     if isinstance(action, CallDeny):
         return SetDeny(user_team, action.slot)
-    if isinstance(action, CycleHelp):
-        return SetHelp(user_team, next_help(state.calls.help(user_team)))
     if isinstance(action, CallHandlers):
         return SetHandlers(user_team, action.primary, action.secondary)
-    if isinstance(action, CycleInbounder):
-        return SetInbounder(user_team, next_inbounder(state.inbound[user_team]))
+    if isinstance(action, CallInbounder):
+        return SetInbounder(user_team, action.slot)
     if isinstance(action, SendCut):
         cutter = f"{user_team}-{action.slot}"
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None

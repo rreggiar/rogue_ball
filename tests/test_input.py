@@ -15,11 +15,10 @@ from rogue_ball.input import (
     PullOut,
     Quit,
     RunPlay,
-    SearchPlays,
     TakeShot,
     TogglePause,
     action_to_command,
-    next_inbounder,
+    key_name,
 )
 from rogue_ball.sim.commands import (
     CallPlay,
@@ -28,7 +27,6 @@ from rogue_ball.sim.commands import (
     PullBack,
     SetCoverage,
     SetDefense,
-    SetInbounder,
     SetPressure,
     Shoot,
 )
@@ -78,46 +76,41 @@ def test_default_keymap_binds_every_action():
     assert DEFAULT_KEYMAP["escape"] == Quit()
 
 
-def test_j_pulls_back_only_with_our_ball():
+def test_a_pulls_back_only_with_our_ball():
     state = five_out_vs_man()
-    assert action_to_command(state, DEFAULT_KEYMAP["j"], Team.HOME) == PullBack("home-1")
+    assert action_to_command(state, DEFAULT_KEYMAP["a"], Team.HOME) == PullBack("home-1")
     away_ball = replace(state, ball=BallHeld("away-1"))
     assert action_to_command(away_ball, PullOut(), Team.HOME) is None
 
 
-def test_k_drives_only_with_our_ball():
+def test_d_drives_only_with_our_ball():
     state = five_out_vs_man()
-    assert action_to_command(state, DEFAULT_KEYMAP["k"], Team.HOME) == Drive("home-1")
-    assert not isinstance(action_to_command(state, DEFAULT_KEYMAP["d"], Team.HOME), Drive)
+    assert action_to_command(state, DEFAULT_KEYMAP["d"], Team.HOME) == Drive("home-1")
     away_ball = replace(state, ball=BallHeld("away-1"))
     assert action_to_command(away_ball, AttackRim(), Team.HOME) is None
 
 
-@pytest.mark.parametrize("key, scheme", [("m", Scheme.MAN), ("z", Scheme.ZONE_2_3)])
-def test_defense_keys_call_for_the_user_team(key, scheme):
-    assert DEFAULT_KEYMAP[key] == CallDefense(scheme)
+@pytest.mark.parametrize("scheme", list(Scheme))
+def test_defense_calls_are_for_the_user_team(scheme):
     state = five_out_vs_man()  # user's team on offense: the call is a preset
-    assert action_to_command(state, DEFAULT_KEYMAP[key], Team.HOME) == SetDefense(Team.HOME, scheme)
+    assert action_to_command(state, CallDefense(scheme), Team.HOME) == SetDefense(Team.HOME, scheme)
 
 
-def test_pressure_keys_call_the_users_pressure_on_either_end():
-    assert DEFAULT_KEYMAP["p"] == CallPressure(Pressure.PRESS)
+def test_pressure_calls_set_the_users_pressure_on_either_end():
     for offense in Team:
-        cmd = action_to_command(five_out_vs_man(offense), DEFAULT_KEYMAP["l"], Team.HOME)
+        cmd = action_to_command(five_out_vs_man(offense), CallPressure(Pressure.PACK), Team.HOME)
         assert cmd == SetPressure(Team.HOME, Pressure.PACK)
 
 
-def test_play_and_coverage_keys():
+def test_play_and_coverage_calls():
     offense, defense = five_out_vs_man(Team.HOME), five_out_vs_man(Team.AWAY)
-    assert DEFAULT_KEYMAP["/"] == SearchPlays()
     assert action_to_command(offense, RunPlay("spain pick and roll", (4, 3)), Team.HOME) == \
         CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"], ("home-4", "home-3"))
     assert action_to_command(defense, RunPlay("high pick and roll"), Team.HOME) is None
     assert action_to_command(offense, RunPlay("no such play"), Team.HOME) is None
-    assert DEFAULT_KEYMAP["h"] == CallCoverage(Coverage.HEDGE)
-    assert action_to_command(defense, DEFAULT_KEYMAP["x"], Team.HOME) == \
+    assert action_to_command(defense, CallCoverage(Coverage.SWITCH), Team.HOME) == \
         SetCoverage(Team.HOME, Coverage.SWITCH)
-    assert action_to_command(defense, DEFAULT_KEYMAP["d"], Team.HOME) == \
+    assert action_to_command(defense, CallCoverage(Coverage.BLITZ), Team.HOME) == \
         SetCoverage(Team.HOME, Coverage.BLITZ)
 
 
@@ -129,13 +122,8 @@ def test_number_keys_throw_it_in_when_we_inbound():
     assert action_to_command(state, PassTo(3), Team.AWAY) is None
 
 
-def test_i_cycles_the_inbounder_through_default_and_slots():
-    state = five_out_vs_man()
-    seen = []
-    for _ in range(7):
-        cmd = action_to_command(state, DEFAULT_KEYMAP["i"], Team.HOME)
-        assert cmd == SetInbounder(Team.HOME, next_inbounder(state.inbound[Team.HOME]))
-        state = replace(state, inbound=state.inbound.set(Team.HOME, cmd.slot))
-        seen.append(cmd.slot)
-    assert seen == [1, 2, 3, 4, 5, None, 1]
-    assert state.inbound[Team.AWAY] is None
+def test_capital_letters_are_named_by_what_they_type():
+    assert key_name("p", "P") == "P"
+    assert key_name("p", "p") == "p"
+    assert key_name("space", " ") == "space"
+    assert key_name("/", "/") == "/"

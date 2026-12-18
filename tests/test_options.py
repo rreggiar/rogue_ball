@@ -5,16 +5,15 @@ from rogue_ball.court import Point
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
-    CycleHelp,
+    CallHelp,
     PassTo,
     TogglePause,
     action_to_command,
 )
 from rogue_ball.options import (
+    calls_options,
     command_label,
-    defense_options,
     hint_line,
-    inbounder_options,
     on_ball_options,
     play_options,
 )
@@ -37,7 +36,7 @@ from rogue_ball.sim.step import step
 
 def test_start_of_possession_lists_shoot_drive_and_four_passes():
     options = on_ball_options(five_out_vs_man(), DEFAULT_KEYMAP, Team.HOME)
-    assert [o.key for o in options] == ["s", "k", "j", "2", "3", "4", "5", "w/e/r/t"]
+    assert [o.key for o in options] == ["s", "d", "a", "2", "3", "4", "5", "w/e/r/t"]
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
     assert options[1].label == "drive at 1: beat 10%, strip 0.4%"
@@ -66,9 +65,9 @@ def test_no_options_without_our_ball():
 
 
 def test_hint_line_follows_the_keymap():
-    assert hint_line(DEFAULT_KEYMAP) == "SPACE pause   ` callouts   = box score   ESCAPE quit"
+    assert hint_line(DEFAULT_KEYMAP) == "SPACE pause   ESCAPE quit"
     keymap = {k: a for k, a in DEFAULT_KEYMAP.items() if a != TogglePause()} | {"p": TogglePause()}
-    assert hint_line(keymap) == "P pause   ` callouts   = box score   ESCAPE quit"
+    assert hint_line(keymap) == "P pause   ESCAPE quit"
 
 
 def test_command_labels():
@@ -79,51 +78,42 @@ def test_command_labels():
     assert command_label(Cut("home-3")) == "cut 3"
 
 
-def test_defense_panel_only_on_defense_and_marks_the_call():
-    assert defense_options(five_out_vs_man(Team.HOME), DEFAULT_KEYMAP, Team.HOME) == []
-    state = five_out_vs_man(Team.AWAY)
-    labels = [(o.key, o.label) for o in defense_options(state, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == [("m", "man (current)"), ("z", "2-3 zone"), ("l", "pack the paint"),
-                      ("n", "normal pressure (current)"), ("p", "press shooters"),
-                      ("b", "drop screens (current)"), ("h", "hedge screens"),
-                      ("x", "switch screens"), ("d", "blitz screens"),
-                      ("u", "break: normal transition (current)"),
-                      ("y", "break: get back"), ("o", "break: full-court press"),
-                      (".", "help: normal help (cycle)"), (":", "defense menu (double: none, deny: none)")]
+def test_the_calls_line_then_the_standing_calls_for_this_end():
+    state = five_out_vs_man(Team.AWAY)  # home on defense
+    labels = [(o.key, o.label) for o in calls_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    assert labels == [("/", "calls: o offense, d defense, v view"), ("", "scheme: man"),
+                      ("", "pressure: normal pressure"), ("", "screens: drop"),
+                      ("", "help: normal help"), ("", "transition: normal transition"),
+                      ("", "double: none"), ("", "deny: none")]
     calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
              SetCoverage(Team.HOME, Coverage.SWITCH)]
     zoned = step(state, calls, random.Random(0)).state
-    labels = [o.label for o in defense_options(zoned, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == ["man", "2-3 zone (current)", "pack the paint", "normal pressure",
-                      "press shooters (current)", "drop screens", "hedge screens",
-                      "switch screens (current)", "blitz screens",
-                      "break: normal transition (current)",
-                      "break: get back", "break: full-court press", "help: normal help (cycle)",
-                      "defense menu (double: none, deny: none)"]
+    labels = [o.label for o in calls_options(zoned, DEFAULT_KEYMAP, Team.HOME)]
+    assert labels[1:4] == ["scheme: 2-3 zone", "pressure: press shooters", "screens: switch"]
+    labels = [o.label for o in calls_options(five_out_vs_man(Team.HOME), DEFAULT_KEYMAP, Team.HOME)]
+    assert labels == ["calls: o offense, d defense, v view", "alignment: five out",
+                      "pace: pull", "glass: balance the floor", "handlers: 1, 2",
+                      "inbounder: default"]
     assert command_label(SetPressure(Team.HOME, Pressure.PACK)) == "pressure: pack the paint"
     assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"
 
 
-def test_the_help_key_cycles_the_help_call():
+def test_a_help_call_sets_the_help():
     state = five_out_vs_man(Team.AWAY)
-    seen = []
-    for _ in range(3):
-        cmd = action_to_command(state, CycleHelp(), Team.HOME)
-        state = step(state, [cmd], random.Random(0)).state
-        seen.append(state.calls.help(Team.HOME))
-    assert seen == [Help.LOAD, Help.STAY_HOME, Help.NORMAL]
+    cmd = action_to_command(state, CallHelp(Help.LOAD), Team.HOME)
+    assert step(state, [cmd], random.Random(0)).state.calls.help(Team.HOME) is Help.LOAD
     assert command_label(SetHelp(Team.HOME, Help.LOAD)) == "help: load up"
 
 
 def test_play_panel_on_offense_marks_the_running_play():
     state = five_out_vs_man(Team.HOME)
     labels = [(o.key, o.label) for o in play_options(state, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == [("/", "call a play")]
+    assert labels == [("P", "plays (shift)")]
     assert play_options(five_out_vs_man(Team.AWAY), DEFAULT_KEYMAP, Team.HOME) == []
     running = step(state, [CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"])],
                    random.Random(0)).state
     labels = [o.label for o in play_options(running, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == ["call a play (running: spain pick and roll)"]
+    assert labels == ["plays (shift; running: spain pick and roll)"]
     assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["high pick and roll"])) \
         == "play: high pick and roll"
     assert command_label(CallPlay(Team.HOME, DEFAULT_PLAYBOOK["spain pick and roll"],
@@ -161,12 +151,3 @@ def test_the_drive_line_is_a_post_up_near_the_rim():
         replace(p, position=Point(rim.x + 9.0, rim.y)) if p.id == holder.id else p
         for p in state.players))
     assert on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)[1].label.startswith("post up at ")
-
-
-def test_inbounder_option_names_the_current_choice():
-    state = five_out_vs_man()
-    assert [o.label for o in inbounder_options(state, DEFAULT_KEYMAP, Team.HOME)] \
-        == ["inbounder: default (cycle)"]
-    state = replace(state, inbound=state.inbound.set(Team.HOME, 4))
-    assert [(o.key, o.label) for o in inbounder_options(state, DEFAULT_KEYMAP, Team.HOME)] \
-        == [("i", "inbounder: 4 (cycle)")]
