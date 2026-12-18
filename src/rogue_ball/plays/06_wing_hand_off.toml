@@ -1,0 +1,20 @@
+# The guard dribbles at the wing; the wing dips low, then comes over the top of him for a
+# dribble hand-off and turns the corner downhill. The giver rolls once it is used.
+# Handing it off (or keeping it: the fake) is the caller's decision.
+name = "wing hand-off"
+category = "pnr"
+
+[[steps]]
+trigger = "start"
+actions = [
+    { do = "move", role = 1, to = [25.0, 35.0] },
+    { do = "move", role = 2, to = [17.0, 75.0] },
+]
+
+[[steps]]
+trigger = { arrived = 1 }
+actions = [{ do = "handoff", role = 1, for = 2 }]
+
+[[steps]]
+trigger = { handed_off = 1 }
+actions = [{ do = "roll", role = 1 }]

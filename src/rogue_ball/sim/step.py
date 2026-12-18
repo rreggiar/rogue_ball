@@ -12,6 +12,7 @@ from rogue_ball.sim.commands import (
     Command,
     Cut,
     Drive,
+    HandOff,
     Pass,
     PullBack,
     SetAlignment,
@@ -45,6 +46,7 @@ from rogue_ball.sim.fouls import line_up, resolve_free_throws
 from rogue_ball.sim.gather import gather_shot, ready_up, release
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.handlers import apply_handlers_call
+from rogue_ball.sim.handoff import approach, exchange, keep_it, release_givers, request_handoff
 from rogue_ball.sim.help import apply_help_call, help_the_ball
 from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
@@ -90,7 +92,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     """Advance one tick. Pure apart from consuming `rng`.
 
     Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, idle offensive players refill open spots, men long in the lane step out of it,
+    defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a waiting hand-off is made (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, hand-off runners steer at the ball and free-lance givers leave their screens, idle offensive players refill open spots, men long in the lane step out of it,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
@@ -104,6 +106,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = replace(state, tick=state.tick + 1)
     events: list[Event] = []
     for cmd in commands:
+        state = keep_it(state, cmd)
         if isinstance(cmd, Pass) and isinstance(state.ball, BallOut):
             state, thrown = throw_in(state, cmd, TICK_HZ)
             events.extend(thrown)
@@ -151,6 +154,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_handlers_call(state, cmd)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
+        elif isinstance(cmd, HandOff):
+            state, event = request_handoff(state, cmd)
         else:
             event = CommandRejected(state.tick, repr(cmd), "unsupported command")
         if event is not None:
@@ -162,8 +167,10 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, duel_events = duel(state, rng)
     events.extend(duel_events)
     state, flight_events = resolve_flight(state)
-    state = ready_up(state, rng)
     events.extend(flight_events)
+    state, handoff_events = exchange(state, rng)
+    events.extend(handoff_events)
+    state = ready_up(state, rng)
     state, shot_events = resolve_shot(state, rng, TICK_HZ)
     events.extend(shot_events)
     state, free_throw_events = resolve_free_throws(state, rng, TICK_HZ)
@@ -174,6 +181,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(inbound_events)
     state, play_events = advance_play(state, TICK_HZ)
     events.extend(play_events)
+    state = approach(state)
+    state = release_givers(state)
     state = refill_spots(state, TICK_HZ)
     state = clear_the_lane(state, TICK_HZ)
     state = update_memory(state)

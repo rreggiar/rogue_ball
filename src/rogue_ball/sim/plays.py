@@ -7,7 +7,9 @@ A play only moves players. Passing, shooting and driving stay the caller's decis
     transition = true   # optional: a play for the break (a drag screen); default false
 
     [[steps]]
-    trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 } or { after = 0.4 }
+    trigger = "start"   # or { screen_set = 5 }, { screen_used = 5 }, { after = 0.4 }
+                        # or { arrived = 1 } (that role has reached where he was sent)
+                        # or { handed_off = 1 } (that role's hand-off has been taken)
     actions = [{ do = "screen", role = 5, for = 1, side = "right" }]
 
 Roles are 1-5: role 1 is whoever has the ball when the play is called, the rest are slots
@@ -23,6 +25,8 @@ Actions:
     use_screen  role runs off his screener's hip toward the rim
     roll        role leaves his screen and rolls to the rim
     pop         role leaves his screen and pops to `to` ([feet, degrees] or { slot = n })
+    handoff     `for` runs at role (the ball handler) for a dribble hand-off: over the top
+                of him and downhill (sim/handoff.py). Handing it off stays the caller's.
 """
 
 import tomllib
@@ -30,7 +34,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-ACTIONS = ("move", "screen", "use_screen", "roll", "pop")
+ACTIONS = ("move", "screen", "use_screen", "roll", "pop", "handoff")
 SIDES = ("left", "right", "behind")
 ROLES = range(1, 6)
 CATEGORIES = ("pnr", "off ball", "iso")  # how the plays menu groups the playbook
@@ -42,8 +46,8 @@ class PlayError(ValueError):
 
 @dataclass(frozen=True)
 class Trigger:
-    kind: str  # start | screen_set | screen_used | after
-    by: int | None = None  # screen_set / screen_used: the screener's role
+    kind: str  # start | screen_set | screen_used | after | arrived | handed_off
+    by: int | None = None  # screen_set / screen_used: the screener's role; arrived / handed_off: the role
     seconds: float = 0.0  # after: seconds since the step before began
 
 
@@ -92,13 +96,13 @@ def _trigger(raw, where: str) -> Trigger:
         return Trigger("start")
     if isinstance(raw, dict) and len(raw) == 1:
         ((kind, value),) = raw.items()
-        if kind in ("screen_set", "screen_used"):
+        if kind in ("screen_set", "screen_used", "arrived", "handed_off"):
             return Trigger(kind, by=_role(value, where))
         if kind == "after" and isinstance(value, int | float) and value >= 0:
             return Trigger("after", seconds=float(value))
     raise PlayError(f"{where}: unknown trigger {raw!r} "
-                    "(use \"start\", {{ screen_set = <role> }}, {{ screen_used = <role> }} "
-                    "or {{ after = <seconds> }})")
+                    "(use \"start\", {{ screen_set = <role> }}, {{ screen_used = <role> }}, "
+                    "{{ arrived = <role> }}, {{ handed_off = <role> }} or {{ after = <seconds> }})")
 
 
 def _spot(raw, where: str) -> tuple[float, float]:
@@ -122,6 +126,11 @@ def _action(raw: dict, where: str) -> PlayAction:
         if side not in SIDES:
             raise PlayError(f"{where}: unknown side {side!r} (one of {', '.join(SIDES)})")
         return PlayAction(do, role, screen_for=screen_for, side=side)
+    if do == "handoff":
+        receiver = _role(raw.get("for"), where)
+        if receiver == role:
+            raise PlayError(f"{where}: role {role} cannot hand off to himself")
+        return PlayAction(do, role, screen_for=receiver)
     if do in ("move", "pop"):
         to = raw.get("to")
         if isinstance(to, dict) and set(to) == {"slot"}:

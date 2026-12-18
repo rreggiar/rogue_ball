@@ -70,6 +70,8 @@ class Player:
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
+    handoff_from: str | None = None  # offense: the teammate whose hand-off he is running at (sim/handoff.py)
+    handed_off: bool = False  # offense: his screen is the body of a hand-off he just made (sim/handoff.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
 
@@ -82,6 +84,7 @@ class BallHeld:
     ready: bool = False  # shot-ready on that catch: a short gather
     shot_at: int | None = None  # tick his gathered shot goes up: he is committed to it
     stride: bool = False  # gathering that shot in his steps to the rim: he keeps moving
+    handoff_to: str | None = None  # the teammate he hands it to once in reach (sim/handoff.py)
 
 
 @dataclass(frozen=True)
