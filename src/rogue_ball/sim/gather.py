@@ -17,6 +17,7 @@ for both teams: a human pressing shoot on the catch waits for the gather like th
 Only a catch off a pass gathers; a holder who has had the ball past his gather, a
 rebounder or a man off the dribble, shoots at once."""
 
+import logging
 import math
 import random
 from dataclasses import replace
@@ -34,6 +35,8 @@ from rogue_ball.sim.shooting import (
     zone_of,
 )
 from rogue_ball.sim.state import BallHeld, GameState, Player
+
+log = logging.getLogger(__name__)
 
 READY_SHARE = 0.6  # placeholder: share of catches an average player is shot-ready for
 READY_K = 2.0  # log-odds per rating, skill and confidence each: 0.31 worst .. 0.84 best
@@ -132,8 +135,13 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
 
 
 def release(state: GameState, rng: random.Random, tick_hz: int) -> tuple[GameState, list[Event]]:
-    """A gathered shot goes up on its tick."""
+    """A gathered shot goes up on its tick, unless his momentum carried him behind the
+    board while he gathered: then nothing goes up, and he holds the ball (picked up)."""
     ball = state.ball
+    if isinstance(ball, BallHeld) and ball.shot_at is not None and state.tick >= ball.shot_at \
+            and behind_backboard(state.player(ball.holder).position, state.basket):
+        log.debug("tick %d %s drifted behind the board gathering: no shot", state.tick, ball.holder)
+        return replace(state, ball=replace(ball, shot_at=None)), []
     if isinstance(ball, BallHeld) and ball.shot_at is not None and state.tick >= ball.shot_at:
         return launch_shot(replace(state, ball=replace(ball, shot_at=None)),
                            Shoot(ball.holder), rng, tick_hz)

@@ -14,9 +14,11 @@ from dataclasses import dataclass
 from rogue_ball.input import (
     Action,
     AttackRim,
+    MakePostMove,
     OpenCalls,
     OpenPlays,
     PassTo,
+    PostUpHere,
     PullOut,
     Quit,
     SendCut,
@@ -51,6 +53,7 @@ from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.onball import duel_odds, in_post
+from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import BallHeld, BallOut, GameState, Team
 from rogue_ball.sim.step import TICK_HZ
@@ -91,6 +94,27 @@ def _drive_label(state: GameState, holder_id: str) -> str:
             f"beat {odds.beaten:.0%}, strip {odds.strip:.1%}")
 
 
+def post_choices(state: GameState, holder_id: str) -> list[tuple[Action, str]]:
+    """Posting: the drop step and the face up, with the odds against the man on his back
+    (sim/post.py); otherwise the post up, where he can."""
+    holder = state.player(holder_id)
+    if not holder.posting:
+        return [] if can_post(state, holder) is not None else [(PostUpHere(), "post up")]
+    defender = post_defender(state, holder)
+    drop = "drop step" if defender is None else \
+        f"drop step on {defender.id.split('-')[1]}: {drop_odds(holder, defender):.0%}"
+    return [(MakePostMove("drop step"), drop), (MakePostMove("face up"), "face up")]
+
+
+def _back_down_label(state: GameState, holder_id: str) -> str:
+    holder = state.player(holder_id)
+    defender = post_defender(state, holder)
+    if defender is None:
+        return "back down"
+    return (f"back down {defender.id.split('-')[1]}: step {gain_odds(holder, defender):.0%}, "
+            f"strip {duel_odds(defender, holder, post=True).strip:.1%}")
+
+
 def _keyed(keymap: dict[str, Action], choices: list[tuple[Action, str]]) -> list[Option]:
     keyed = ((key_for(keymap, action), label) for action, label in choices)
     return [Option(key, label) for key, label in keyed if key is not None]
@@ -115,8 +139,10 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     shown = [Option("", f"numbers: {read[0]} on {read[1]}")] if read is not None else []
     choices: list[tuple[Action, str]] = [
         (TakeShot(), f"shoot: {odds.zone} {odds.probability:.0%}"),
-        (AttackRim(), _drive_label(state, holder.id)),
+        (AttackRim(), _back_down_label(state, holder.id) if holder.posting
+         else _drive_label(state, holder.id)),
         (PullOut(), "pull back"),
+        *post_choices(state, holder.id),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
     outlet = outlet_man(state, user_team) if wants_outlet(state) else None

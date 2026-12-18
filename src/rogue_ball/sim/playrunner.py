@@ -41,7 +41,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.sim.alignments import hand
-from rogue_ball.sim.commands import CallPlay
+from rogue_ball.sim.commands import CallPlay, PostUp
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
 from rogue_ball.sim.events import (
     CommandRejected,
@@ -54,6 +54,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.handoff import handed_off, start_handoff
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.possession import slot_spot, to_spots
+from rogue_ball.sim.post import apply_post_up
 from rogue_ball.sim.screens import ball_screen, end_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, RunningPlay
@@ -233,6 +234,10 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
                     screen_set=False, route=())
     if action.do == "handoff":
         return start_handoff(state, pid, _role_id(state, action.screen_for))
+    if action.do == "post":  # ends his screen; posts where he stands if he has the ball
+        posted, event = apply_post_up(state, PostUp(pid))
+        log.debug("%s post: %s", pid, event)
+        return posted
     if me.screen_for is not None:
         state = end_screen(state, pid)
     if action.do == "roll":

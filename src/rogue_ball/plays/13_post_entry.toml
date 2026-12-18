@@ -1,0 +1,9 @@
+# Post entry: the 5 runs to the ball-side block and posts; the handler (role 1) moves to
+# the wing on that side for the entry angle. The entry pass, and what the 5 does with it,
+# stay the caller's decisions.
+name = "post entry"
+category = "post"
+
+[[steps]]
+trigger = "start"
+actions = [{ do = "post", role = 5 }, { do = "move", role = 1, to = [22, 60] }]

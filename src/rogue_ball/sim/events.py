@@ -413,6 +413,36 @@ class HandlersSet(Event):
 
 
 @dataclass(frozen=True)
+class PostedUp(Event):
+    """He posts up (sim/post.py): `ball`, with it in his hands; else sealing for an entry."""
+
+    player: str
+    ball: bool
+
+
+@dataclass(frozen=True)
+class Sealed(Event):
+    """The post man has his defender pinned on his back: an entry can come in."""
+
+    player: str
+    defender: str
+
+
+@dataclass(frozen=True)
+class DropStepped(Event):
+    """A drop step: `won`, he spun past `defender` to the rim; else he was stood up."""
+
+    player: str
+    defender: str
+    won: bool
+
+
+@dataclass(frozen=True)
+class FacedUp(Event):
+    player: str
+
+
+@dataclass(frozen=True)
 class CommandRejected(Event):
     command: str
     reason: str

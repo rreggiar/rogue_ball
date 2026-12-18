@@ -59,6 +59,8 @@ from rogue_ball.sim.commands import (
     Drive,
     HandOff,
     Pass,
+    PostMove,
+    PostUp,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -82,11 +84,26 @@ from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
-from rogue_ball.sim.onball import BASE_BEATEN, BASE_STRIP, duel_odds, in_post, trap_pair
+from rogue_ball.sim.onball import (
+    BASE_BEATEN,
+    BASE_STRIP,
+    DUEL_TICKS,
+    duel_odds,
+    in_post,
+    trap_pair,
+)
 from rogue_ball.sim.passing import pass_speed
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
+from rogue_ball.sim.post import (
+    BACK_PACE,
+    can_post,
+    drop_odds,
+    gain_odds,
+    post_defender,
+    post_spot,
+)
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.screens import guarding, hold_ticks, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
@@ -206,6 +223,7 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
     cuts: list[Command] = []
     for mate in state.team(team):
         if (mate.id == state.ball.holder or mate.id in cast or mate.screen_for or mate.rolling
+                or mate.posting
                 or mate.target.distance_to(state.basket) <= CUT_STOP + 0.5
                 or not in_frontcourt(state, mate)):
             continue
@@ -355,8 +373,10 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             continue
         spot = catch_spot(state, holder, mate)
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
+        if mate.posting:  # the entry: what he does with it on the block
+            look = max(look, post_value(state, mate))
         values[Pass(holder.id, mate.id)] = max(look, going_on)
-    return values
+    return _with_post_options(state, holder, values)
 
 
 def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -> float:
@@ -604,6 +624,132 @@ def _can_drive(state: GameState, holder: Player) -> bool:
     rim = state.basket
     return (not state.ball.picked_up and holder.position.distance_to(rim) > DRIVE_FROM
             and holder.target.distance_to(rim) > DRIVE_STOP + 0.5)
+
+
+POST_DECISIONS = DECISION_EVERY / DUEL_TICKS  # back-down duels until his next read
+POST_DEFENDER_GAP = 3.0  # feet: where his man plays him on the block, goal side (a read's guess)
+# `post_value` runs ahead of what a post touch realizes: catch values 1.2 / 1.4 / 1.75
+# realized 1.31 / 1.35 / 1.51 pts a trip (1,146 touches, 96 computer games 2026-12-18), and
+# a back-down takes clock. A post-up is worth `post_value` less POST_SHADE.
+POST_SHADE = 0.15
+# Off the ball it costs more: his man brings help into the lane, he stops spacing, and the
+# entry may never come (0.54 to 0.76 touches a call). It must beat the possession going on
+# by POST_CLOG as well.
+POST_CLOG = 0.3
+
+
+def post_options(state: GameState, holder: Player) -> dict[Command, float]:
+    """A posting holder's moves (sim/post.py), in expected points:
+
+    - the post shot (`Shoot`): `shot_value`; sim/shooting.py prices the hook or turnaround.
+    - back down (`Drive`, dribble alive, more than DRIVE_FROM out): the look from where he
+      expects to be at his next read, POST_DECISIONS duels of `gain_odds` x BACK_PACE each,
+      his man given the same ground, kept if the ball is (the duel's strip).
+    - drop step (dribble alive): `drop_odds` of a loose drive past his man, priced as
+      `loose_drive_value` prices one (the look at the rim, the rest of the defense closed
+      in and his man frozen, mapped to what loose drives realize), else the post shot,
+      picked up.
+    - face up: the squared-up look where he stands, or, out far enough, the share of a
+      drive from it that beats his man (`drive_value`, nothing for the rest: the kick out
+      is priced on its own)."""
+    rim = state.basket
+    shot = shot_value(state, holder.id)  # nothing from behind the board
+    values: dict[Command, float] = {Shoot(holder.id): shot} if shot > 0.0 else {}
+    defender = post_defender(state, holder)
+    if not state.ball.picked_up and defender is not None:
+        out = holder.position.distance_to(rim)
+        if out > DRIVE_FROM:
+            gain = POST_DECISIONS * gain_odds(holder, defender) * BACK_PACE * DUEL_TICKS / TICK_HZ
+            closer = short_of(holder.position, rim, max(DRIVE_FROM, out - gain))
+            given = short_of(defender.position, rim, max(
+                0.0, defender.position.distance_to(rim) - out + closer.distance_to(rim)))
+            backed = replace(state, players=tuple(replace(defender, position=given)
+                                                  if p.id == defender.id else p
+                                                  for p in state.players))
+            kept = (1.0 - duel_odds(defender, holder, post=True).strip) ** POST_DECISIONS
+            values[Drive(holder.id)] = kept * value_at(backed, holder.id, closer)
+        stop = drive_target(holder.position, rim)
+        time = holder.position.distance_to(stop) / holder.max_speed
+        closed = closed_in(state, holder, stop, time)
+        spun = {holder.id: replace(holder, posting=False), defender.id: defender}
+        past = replace(closed, players=tuple(spun.get(p.id, p) for p in closed.players))
+        loose = LOOSE_BASE + LOOSE_SLOPE * value_at(past, holder.id, stop)  # as `loose_drive_value`
+        p = drop_odds(holder, defender)
+        values[PostMove(holder.id, "drop step")] = p * loose + (1 - p) * shot
+    faced = replace(holder, posting=False)
+    unposted = replace(state, players=tuple(faced if p.id == holder.id else p for p in state.players))
+    face = shot_value(unposted, holder.id, squared=True)
+    if _can_drive(unposted, faced):
+        face = max(face, drive_value(unposted, faced, 0.0))
+    values[PostMove(holder.id, "face up")] = face
+    return values
+
+
+def post_value(state: GameState, player: Player) -> float:
+    """What a post-up is worth to `player` on the block where he stands: his best post
+    move (`post_options`, the face up aside: that is not playing the post) as if he had
+    the ball there with his dribble alive."""
+    ball = BallHeld(holder=player.id)
+    posted = replace(player, posting=True)
+    there = replace(state, ball=ball,
+                    players=tuple(posted if p.id == player.id else p for p in state.players))
+    moves = post_options(there, posted)
+    return max((v for o, v in moves.items() if o != PostMove(player.id, "face up")), default=0.0)
+
+
+def _with_post_options(state: GameState, holder: Player,
+                       values: dict[Command | None, float]) -> dict[Command | None, float]:
+    """A posting holder plays the post (`post_options`) instead of driving; a holder who
+    can post up (sim/post.py `can_post`, more than DRIVE_FROM out) may, worth his best
+    post move shaded (POST_SHADE)."""
+    if holder.posting:
+        values = {o: v for o, v in values.items() if not isinstance(o, Drive | Shoot)}
+        values.update(post_options(state, holder))
+        return values
+    if (state.ball.shot_at is None and holder.position.distance_to(state.basket) > DRIVE_FROM
+            and can_post(state, holder) is None):
+        values[PostUp(holder.id)] = post_value(state, holder) - POST_SHADE
+    return values
+
+
+def post_read(state: GameState, team: Team) -> list[Command]:
+    """Off the ball, in a settled half court with nobody posting yet: the man (not the
+    holder, nor a running play's cast, a screener, roller or cutter) whose post-up on the
+    ball-side block (`post_value`, his man GOAL-side there) beats the possession going on
+    (`rest_value`) by POST_CLOG, shaded (POST_SHADE), posts up, the best of them. On the
+    decision cadence."""
+    if (state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition
+            or state.tick % DECISION_EVERY or not in_frontcourt(state, state.player(state.ball.holder))
+            or any(p.posting for p in state.team(team))):
+        return []
+    cast = state.play.cast if state.play is not None else ()
+    rest = rest_value(state)
+    best: tuple[float, str] | None = None
+    for mate in state.team(team):
+        if (mate.id == state.ball.holder or mate.id in cast or mate.screen_for or mate.rolling
+                or mate.target.distance_to(state.basket) <= CUT_STOP + 0.5):
+            continue
+        there = _on_the_block(state, mate)
+        value = post_value(there, there.player(mate.id))
+        if value - POST_SHADE > rest + POST_CLOG and (best is None or value > best[0]):
+            best = (value, mate.id)
+    if best is None:
+        return []
+    log.debug("tick %d %s posts up: %.2f xP on the block", state.tick, best[1], best[0])
+    return [PostUp(best[1])]
+
+
+def _on_the_block(state: GameState, mate: Player) -> GameState:
+    """`mate` on his post spot, his man (in man; else the defender nearest the spot)
+    POST_DEFENDER_GAP off him toward the rim."""
+    spot = post_spot(state, mate)
+    man = next((d for d in state.team(mate.team.opponent)
+                if d.assignment == mate.id and plays_man(state, d)), None)
+    if man is None:
+        man = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(spot))
+    guard = short_of(spot, state.basket, spot.distance_to(state.basket) - POST_DEFENDER_GAP)
+    moved = {mate.id: replace(mate, position=spot), man.id: replace(man, position=guard)}
+    return replace(state, players=tuple(moved.get(p.id, p) for p in state.players))
 
 
 def _outlet(state: GameState, holder: str) -> Pass | None:
@@ -1479,11 +1625,13 @@ class Computer:
 
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
         self.scout.watch(state)
-        return (self.defense.call(state, rng) + self.style.call(state, rng)
-                + self.offense.call(state, rng)
-                + run_offense(state, rng, self.team, moment=self.reader.moment(state),
+        calls = (self.defense.call(state, rng) + self.style.call(state, rng)
+                 + self.offense.call(state, rng))
+        on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
-                + off_ball(state, self.team))
+        shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
+        return (calls + on_ball + off_ball(state, self.team)
+                + ([] if shooting else post_read(state, self.team)))
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""

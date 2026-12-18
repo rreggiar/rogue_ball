@@ -72,6 +72,8 @@ class Player:
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
     handoff_from: str | None = None  # offense: the teammate whose hand-off he is running at (sim/handoff.py)
     handed_off: bool = False  # offense: his screen is the body of a hand-off he just made (sim/handoff.py)
+    posting: bool = False  # offense: posting up, back to the basket: sealing on the block, or backing down with the ball (sim/post.py)
+    post_until: int = 0  # offense: off the ball, the tick his post-up ends unless the entry comes (sim/post.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
 

@@ -4,7 +4,7 @@ A play only moves players, and never the ball handler. Passing, shooting, drivin
 coming off a ball screen: sim/driving.py) stay the caller's decisions.
 
     name = "high pick and roll"
-    category = "pnr"    # optional: pnr, off ball or iso (the P menu groups plays by it)
+    category = "pnr"    # optional: pnr, off ball, iso or post (the P menu groups plays by it)
     transition = true   # optional: a play for the break (a drag screen); default false
 
     [[steps]]
@@ -34,6 +34,7 @@ Actions:
     pop         role leaves his screen and pops to `to` ([feet, degrees] or { slot = n })
     handoff     `for` runs at role (the ball handler) for a dribble hand-off: over the top
                 of him and downhill (sim/handoff.py). Handing it off stays the caller's.
+    post        role runs to the ball-side block and posts up (sim/post.py)
 """
 
 import tomllib
@@ -41,10 +42,10 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-ACTIONS = ("move", "screen", "roll", "pop", "short_roll", "handoff")
+ACTIONS = ("move", "screen", "roll", "pop", "short_roll", "handoff", "post")
 SIDES = ("left", "right", "behind")
 ROLES = range(1, 6)
-CATEGORIES = ("pnr", "off ball", "iso")  # how the plays menu groups the playbook
+CATEGORIES = ("pnr", "off ball", "iso", "post")  # how the plays menu groups the playbook
 
 
 class PlayError(ValueError):

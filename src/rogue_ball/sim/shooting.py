@@ -75,6 +75,15 @@ may block it: likelier the closer he is, the more his jump reach (standing reach
 vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
 chase-down), and never past MAX_BLOCK for one man. A blocked shot never reaches the rim: it comes loose off the shooter, and the
 rebound race decides who has it. A shot nobody can reach keeps its open rate.
+
+Post shots. A posting holder (sim/post.py) shoots a hook inside HOOK_WITHIN and a
+turnaround beyond it. The move turns him, so his back to the basket costs nothing (no
+facing factor); its skill is his post rating (POST_SHOT_K), the turnaround's half that
+and half his mid-range (the geometric mean of the two multipliers), and his poise through
+the contest is his post rating too. The move makes its own room (`post_room`): every
+contest counts as (1 + POST_SHIELD x his post against that defender's on-ball D (POST_ROOM_K)
+x (height ratio)^2) times as far, for the blocks too: a good, big post defender gives little
+room, a small or poor one a lot. Height tells through reach too, on the contest and the blocks.
 """
 
 import math
@@ -98,7 +107,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, to_the_line
 from rogue_ball.sim.inbound import dead_ball
-from rogue_ball.sim.profile import Profile, tilt
+from rogue_ball.sim.profile import Profile, edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Player
@@ -143,6 +152,10 @@ OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
 CONTEST_K = 0.8  # contest rating: how much of the contest a defender puts on the shot
 CONTEST_SHAPE = 2.0  # 1: the contest fades evenly to OPEN_AT; more: it holds up longer
 REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
+HOOK_WITHIN = 10.0  # feet: a post shot inside this is a hook, beyond it a turnaround
+POST_SHOT_K = 0.9  # post rating on a post shot's odds, as SHOOTING_K on a jumper's
+POST_SHIELD = 0.5  # placeholder: a post move stretches an even contest (1 + this) times
+POST_ROOM_K = 2.0  # post against on-ball D on that room, as post against it in the back-down
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
 UNSET_STRETCH = 0.5  # a defender not set at all contests as if (1 + this) times as far
 CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
@@ -253,6 +266,29 @@ def poise(profile: Profile, zone: str, distance: float) -> float:
             * tilt(profile.confidence, -CONFIDENCE_K) ** w)
 
 
+def post_skill(profile: Profile, distance: float) -> float:
+    """A post shot's odds multiplier: the hook on post, the turnaround on post and mid."""
+    hook = tilt(profile.post, POST_SHOT_K)
+    if distance < HOOK_WITHIN:
+        return hook
+    return math.sqrt(hook * tilt(profile.mid, SHOOTING_K))
+
+
+def post_room(shooter: Player, defender: Player) -> float:
+    """How many times as far `defender`'s contest counts on a post shot; see the module
+    docstring. 1.0 for anyone else's shot."""
+    if not shooter.posting:
+        return 1.0
+    size = (shooter.body.height_in / defender.body.height_in) ** 2
+    return 1.0 + POST_SHIELD * edge(shooter.profile.post, defender.profile.on_ball_d,
+                                    POST_ROOM_K) * size
+
+
+def post_poise(profile: Profile) -> float:
+    """The multiplier on what a contest costs a post shot."""
+    return tilt(profile.post, -FINISH_THROUGH_K)
+
+
 def moving_factor(shooter: Player, zone: str) -> float:
     """The shooter's odds multiplier for releasing a jumper on the move; see the module
     docstring. 1.0 standing still, or for a shot at the rim or a short one."""
@@ -311,14 +347,18 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     else:
         rate = open_two(distance)
     defense = state.team(shooter.team.opponent)
-    contests = [contest_distance(shooter, d, state.basket) for d in defense]
+    post = shooter.posting and not three
+    contests = [contest_distance(shooter, d, state.basket) * (post_room(shooter, d) if post else 1.0)
+                for d in defense]
     contest = min(contests)
     full = CONTESTED_FACTOR if three else TWO_CONTESTED_FACTOR
+    steady = post_poise(shooter.profile) if post else poise(shooter.profile, zone, distance)
     contest_factor = math.prod(
-        max(0.0, 1 - (1 - full) * closeness(c) * poise(shooter.profile, zone, distance)
+        max(0.0, 1 - (1 - full) * closeness(c) * steady
             * tilt(d.profile.contest, CONTEST_K)) for c, d in zip(contests, defense))
 
-    rate *= skill_factor(shooter.profile, zone, distance)
+    rate *= post_skill(shooter.profile, distance) if post else \
+        skill_factor(shooter.profile, zone, distance)
     can_dunk = dunk_share(lift_over_rim(shooter), distance)
     share = can_dunk * (1.0 - closeness(contest))
     dunk_rate = rate + (DUNK_RATE - rate) * can_dunk
@@ -334,7 +374,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
 
     off = abs(wrap_angle(shooter.heading - shooter.position.angle_to(state.basket)))
     over = max(0.0, off - SQUARE_WITHIN) / (math.pi - SQUARE_WITHIN)
-    facing_factor = 1.0 - (1.0 - BACKWARDS_FACTOR) * over
+    facing_factor = 1.0 if post else 1.0 - (1.0 - BACKWARDS_FACTOR) * over
 
     cap = DUNK_RATE if dunk else MAX_RATE
     moving = moving_factor(shooter, zone)
@@ -364,7 +404,7 @@ def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
     to_rim = shooter.position.angle_to(state.basket)
     odds = {}
     for d in state.team(shooter.team.opponent):
-        gap = d.position.distance_to(shooter.position)
+        gap = d.position.distance_to(shooter.position) * post_room(shooter, d)
         if gap > BLOCK_REACH or d.held_until > state.tick:
             continue
         behind = 0.0 if gap == 0.0 else \
