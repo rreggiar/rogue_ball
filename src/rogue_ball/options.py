@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from rogue_ball.input import (
     Action,
     AttackRim,
-    MakePostMove,
     ComeOffScreen,
+    MakePostMove,
     OpenCalls,
     OpenPlays,
     PassTo,
