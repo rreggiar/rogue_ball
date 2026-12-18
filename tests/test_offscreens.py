@@ -199,8 +199,10 @@ def test_no_cast_player_is_sent_back_to_the_alignment_while_he_has_a_part(name, 
             continue
         spots = [slot_spot(state, Team.HOME, slot) for slot in range(1, 6)]
         for pid in still_cast(before):
-            now = state.player(pid)
-            if now.target != before.player(pid).target:
+            now, was = state.player(pid), before.player(pid)
+            # his own route's next point is the play's (a fade read ends at the corner):
+            # spec change 2026-12-18, a cutter now stays cast through his read
+            if now.target != was.target and was.route[:1] != (now.target,):
                 assert all(now.target.distance_to(s) > 0.5 for s in spots), \
                     f"{pid} sent to an alignment spot at tick {state.tick}"
 
