@@ -1,0 +1,60 @@
+"""Keeping the floor spaced (sim/spacing.py): free men keep re-aligning to the set."""
+
+import random
+from dataclasses import replace
+
+from rogue_ball.sim.possession import slot_spot
+from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
+from rogue_ball.sim.spacing import keep_spacing
+from rogue_ball.sim.state import Team
+from rogue_ball.sim.step import TICK_HZ
+
+# five out: 1 top (ball), 2 right wing, 3 left wing, 4 right corner, 5 left corner
+
+
+def _floor(**changes):
+    """Five out, everyone on his spot and sharp (no misreads), with `changes` per player id."""
+    state = five_out_vs_man()
+    return replace(state, transition=False, tick=0, players=tuple(
+        replace(p, profile=replace(p.profile, awareness=1.0), **changes.get(p.id, {}))
+        for p in state.players))
+
+
+def _spot(state, slot):
+    return slot_spot(state, Team.HOME, slot)
+
+
+def test_a_free_man_headed_off_the_set_re_aligns_on_his_look():
+    """Spec (user, 2026-12-18): not only once idle and arrived."""
+    state = _floor()
+    state = _floor(**{"home-4": {"target": state.basket}})  # wandering to the rim, no job
+    state = keep_spacing(state, random.Random(0), TICK_HZ)
+    assert state.player("home-4").target == _spot(state, 4)
+
+
+def test_a_free_man_steps_out_of_the_actions_lane():
+    """The corner runs out through the right wing: the wing drifts to the corner he left."""
+    state = _floor()
+    rim = state.basket
+    cut = {"target": spot_from_rim(rim, 12.0, 45.0), "route": (spot_from_rim(rim, 36.0, 45.0),)}
+    state = keep_spacing(_floor(**{"home-4": cut}), random.Random(0), TICK_HZ)
+    assert state.player("home-2").target == _spot(state, 4)
+    assert state.player("home-3").target == _spot(state, 3)  # out of the lane: he stays
+
+
+def test_a_careless_man_sometimes_clogs_the_spot_a_teammate_is_sent_to():
+    """The 5 is sent to the right corner; its man should rotate to the left corner the 5
+    left. A sharp one always does; a careless one sometimes stays and clogs it."""
+    def stays(awareness, seed):
+        state = _floor()
+        sent = {"target": _spot(state, 4), "sent": True}
+        state = _floor(**{"home-5": sent})
+        state = replace(state, players=tuple(
+            replace(p, profile=replace(p.profile, awareness=awareness)) if p.id == "home-4" else p
+            for p in state.players))
+        state = keep_spacing(state, random.Random(seed), TICK_HZ)
+        assert state.player("home-4").target in (_spot(state, 4), _spot(state, 5))
+        return state.player("home-4").target == _spot(state, 4)
+
+    assert not any(stays(1.0, seed) for seed in range(40))
+    assert 0 < sum(stays(0.0, seed) for seed in range(40)) < 40
