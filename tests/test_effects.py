@@ -91,3 +91,28 @@ def test_the_clock_flashes_when_it_starts_but_not_on_the_first_frame():
     c = replace(b, tick=b.tick + 1)
     fx.observe(b, c, 0.0)
     assert fx.since(fx.clock_started) == pytest.approx(1 / TICK_HZ)
+
+
+def test_a_defender_on_the_ball_is_seen_in_his_stance_and_the_dribble_keeps_time():
+    fx = Effects()
+    a = five_out_vs_man()
+    fx.observe(a, a, 0.0)
+    assert fx.crouches["away-1"] == pytest.approx(1.0)  # first sight: straight into it
+    assert fx.crouches["home-2"] == 0.0
+    b = replace(a, tick=a.tick + 10)
+    fx.observe(a, b, 0.5)  # the gather is over: the dribble starts
+    first = fx.dribble
+    fx.observe(a, b, 1.0)
+    assert fx.dribble > first > 0.0
+
+
+def test_the_lean_eases_toward_a_sudden_start():
+    fx = Effects()
+    a = five_out_vs_man()
+    fx.observe(a, a, 0.0)
+    runner = replace(a.player("home-2"), velocity=Point(14.0, 0.0))
+    b = replace(a, tick=a.tick + 1, players=tuple(runner if p.id == "home-2" else p
+                                                  for p in a.players))
+    fx.observe(a, b, 0.2)
+    assert 0.0 < fx.leans["home-2"].x
+    assert fx.leans["home-2"].y == 0.0

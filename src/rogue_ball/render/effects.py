@@ -7,6 +7,8 @@ frame's alpha (`visual_tick`), so animations freeze with the game when it is pau
 
 A few things need memory from frame to frame, kept here in `Effects` (one per window):
 each player's stride phase (advanced by the distance he covers, so the legs never slip),
+his eased crouch and lean (render/motion.py), the carrier's dribble phase (a bounce per
+stride at a run, so ball and feet keep time),
 when the shot clock last started (to flash it), who has had the ball since when (he
 gathers a catch before he dribbles), and the last basket (to pop its points
 over the rim; the dead ball after a make does not carry them, the score does).
@@ -16,7 +18,8 @@ import math
 from dataclasses import dataclass, field
 
 from rogue_ball.court import Point
-from rogue_ball.render.figure import phase_step
+from rogue_ball.render.figure import DRIBBLE_SECONDS, phase_step, stride_amount
+from rogue_ball.render.motion import crouch_target, ease, lean_target, stance_depth
 from rogue_ball.render.passes import shown_ball
 from rogue_ball.sim.state import (
     Ball,
@@ -37,6 +40,9 @@ FLASH_SECONDS = 0.5  # the rim glows this long after a make drops in
 POP_SECONDS = 1.2  # the "+2" over the rim rises and fades over this long
 POP_RISE_FT = 4.0  # how far it rises
 RESET_FLASH_SECONDS = 0.6  # the shot clock flashes this long after it starts
+GATHER_SECONDS = 0.2  # a catch is held at the chest this long before the dribble
+LEAN_EASE = 0.15  # time constants: a lean and a crouch blend in over about this long
+CROUCH_EASE = 0.12
 
 
 def visual_tick(prev: GameState, cur: GameState, alpha: float) -> float:
@@ -95,26 +101,47 @@ class Effects:
     basket: Basket | None = None
     carrier: str | None = None  # who has the ball on screen
     carried_since: float | None = None  # visual tick he got it
+    dribble: float = 0.0  # his dribble's phase, radians (render/figure.py dribble_bounce)
+    crouches: dict[str, float] = field(default_factory=dict)  # player id -> eased crouch
+    leans: dict[str, Point] = field(default_factory=dict)  # player id -> eased chest lean, feet
     now: float = 0.0
     _seen: bool = False
 
     def observe(self, prev: GameState, cur: GameState, alpha: float) -> None:
         """Update from this frame's states; call once per frame before drawing."""
-        self.now = visual_tick(prev, cur, alpha)
+        now = visual_tick(prev, cur, alpha)
+        dt = max(0.0, now - self.now) / TICK_HZ if self._seen else 0.0
+        self.now = now
+        carrier = ball_carrier(shown_ball(prev, cur))
+        if carrier != self.carrier:
+            self.carrier, self.carried_since, self.dribble = carrier, self.now, 0.0
+        ticked = cur.tick > prev.tick
         for p, c in zip(prev.players, cur.players, strict=True):
             floor = Point(p.position.x + (c.position.x - p.position.x) * alpha,
                           p.position.y + (c.position.y - p.position.y) * alpha)
+            v = Point(p.velocity.x + (c.velocity.x - p.velocity.x) * alpha,
+                      p.velocity.y + (c.velocity.y - p.velocity.y) * alpha)
+            height = c.body.height_in / 12.0
+            amount = stride_amount(math.hypot(v.x, v.y))
             last = self.floors.get(c.id, floor)
-            step = phase_step(last.distance_to(floor), c.body.height_in / 12.0)
+            step = phase_step(last.distance_to(floor), height, amount)
             self.strides[c.id] = (self.strides.get(c.id, 0.0) + step) % (2 * math.pi)
             self.floors[c.id] = floor
+            accel = (Point((c.velocity.x - p.velocity.x) * TICK_HZ, (c.velocity.y - p.velocity.y) * TICK_HZ)
+                     if ticked else Point(0.0, 0.0))
+            lean, crouch = lean_target(accel, height), crouch_target(stance_depth(cur, c), v, c.heading)
+            if c.id in self.crouches:
+                was = self.leans[c.id]
+                lean = Point(ease(was.x, lean.x, dt, LEAN_EASE), ease(was.y, lean.y, dt, LEAN_EASE))
+                crouch = ease(self.crouches[c.id], crouch, dt, CROUCH_EASE)
+            self.leans[c.id], self.crouches[c.id] = lean, crouch
+            if c.id == carrier and self.since(self.carried_since) >= GATHER_SECONDS:
+                # one bounce a stride at a run, the standing rhythm when set
+                self.dribble += (1 - amount) * 2 * math.pi * dt / DRIBBLE_SECONDS + amount * step
         if self._seen and cur.shot_clock_ends not in (None, self.clock_ends):
             self.clock_started = self.now
         if self._seen and cur.score != self.score:
             self.basket = _basket(self.score, cur, self.now)
-        carrier = ball_carrier(shown_ball(prev, cur))
-        if carrier != self.carrier:
-            self.carrier, self.carried_since = carrier, self.now
         self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
 
     def since(self, tick: float | None) -> float:

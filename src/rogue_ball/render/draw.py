@@ -16,6 +16,7 @@ from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
 from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
 from rogue_ball.render.effects import (
+    GATHER_SECONDS,
     POP_RISE_FT,
     POP_SECONDS,
     Effects,
@@ -28,15 +29,17 @@ from rogue_ball.render.effects import (
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height, net_stretch
 from rogue_ball.render.figure import (
     DRIBBLE_SECONDS,
+    NO_LEAN,
     Arms,
     Figure,
     Joint,
-    dribble_height,
+    dribble_bounce,
     figure,
     stride_amount,
 )
 from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
 from rogue_ball.render.iso import IsoProjection, box_faces
+from rogue_ball.render.motion import JUMP_SECONDS, jump_pose
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.sim.facing import wrap_angle
@@ -45,6 +48,7 @@ from rogue_ball.sim.state import (
     Ball,
     BallHeld,
     BallInFlight,
+    BallLoose,
     BallShot,
     GameState,
     Player,
@@ -70,12 +74,12 @@ SPRITE_SCALE = 1.3  # floor-disc radius / body radius: an average body's disc is
 OUTLINE = (30, 28, 32)  # behind every limb, so figures read on the floor and each other
 FAR_SHADE = 0.7  # the far arm and leg are this much darker
 LIMB_FT = 0.2  # limb thickness
-JUMP_FT = 2.2  # a shooter's jump at its peak
-JUMP_SECONDS = 0.55  # from the release to landing
+RISE_SECONDS = 0.2  # a shooter leaves the floor this long before the release
+REBOUNDERS = 2  # this many players nearest a miss go up for it ...
+REBOUND_FT = 6.0  # ... if this close to where it lands
 CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him
 CONTEST_DELAY = 0.08  # seconds he leaves the floor after the shooter
-STANCE_BELOW = 0.3  # stride amount under which a defender holds his arms out
-GATHER_SECONDS = 0.2  # a catch is held at the chest this long before the dribble
+WIDE_FROM = 0.3  # a defender this deep in his crouch holds his arms out
 RECEIVER_READY = 0.5  # share of a pass's flight after which the receiver shows his hands
 BALL_SPIN = 9.0  # radians per second the seam turns
 TRAIL_DOTS = 5  # a shot's trail: this many dots behind the ball ...
@@ -347,11 +351,6 @@ def _shade(colour: tuple[int, int, int], k: float) -> tuple[int, int, int]:
     return tuple(round(c * k) for c in colour)
 
 
-def _jump(age: float) -> float:
-    """Feet off the floor `age` seconds into a jump (0 outside it)."""
-    return JUMP_FT * math.sin(math.pi * age / JUMP_SECONDS) if 0.0 <= age < JUMP_SECONDS else 0.0
-
-
 def _contester(state: GameState) -> str | None:
     """The defender nearest a shooter, if close enough to go up with him (drawing only)."""
     ball = state.ball
@@ -363,27 +362,54 @@ def _contester(state: GameState) -> str | None:
     return near.id if near.position.distance_to(shooter.position) <= CONTEST_FT else None
 
 
-def _pose(state: GameState, shown: Ball, p: Player, speed: float,
-          fx: Effects) -> tuple[float, Arms]:
-    """How far `p` is off the floor and what his arms do, read from the state (`shown` is
-    the ball on screen, see render/passes.py)."""
+def _rebounders(state: GameState) -> list[str]:
+    """Who goes up for a miss coming down: the REBOUNDERS nearest where it lands, if near."""
+    ball = state.ball
+    if not isinstance(ball, BallLoose) or ball.blocked_by is not None:
+        return []
+    near = sorted(state.players, key=lambda p: p.position.distance_to(ball.end))[:REBOUNDERS]
+    return [p.id for p in near if p.position.distance_to(ball.end) <= REBOUND_FT]
+
+
+def _jump_age(state: GameState, p: Player, now: float) -> float | None:
+    """Seconds since `p` left the floor (negative: he is about to), for a shot (he rises
+    RISE_SECONDS before the release), a contest, a block (both at the top of their jumps
+    as it comes loose) or a rebound (at the top as it lands); None if he is not jumping."""
+    ball = state.ball
+    if isinstance(ball, BallHeld) and ball.holder == p.id and ball.shot_at is not None:
+        return (now - ball.shot_at) / TICK_HZ + RISE_SECONDS
+    if isinstance(ball, BallShot):
+        age = (now - ball.launch_tick) / TICK_HZ + RISE_SECONDS
+        if p.id == ball.shooter:
+            return age
+        if p.id == _contester(state):
+            return age - RISE_SECONDS - CONTEST_DELAY
+    if isinstance(ball, BallLoose) and p.id in (ball.shooter, ball.blocked_by) and ball.blocked_by:
+        return (now - ball.launch_tick) / TICK_HZ + JUMP_SECONDS / 2
+    if p.id in _rebounders(state):
+        return (now - ball.arrival_tick) / TICK_HZ + JUMP_SECONDS / 2
+    return None
+
+
+def _pose(state: GameState, shown: Ball, p: Player, fx: Effects) -> tuple[float, Arms, float]:
+    """How far `p` is off the floor, what his arms do and how far he dips into or out of
+    a jump, read from the state (`shown` is the ball on screen, see render/passes.py)."""
     ball, now = state.ball, fx.now
-    if isinstance(ball, BallShot) and p.id in (ball.shooter, _contester(state)):
-        delay = 0.0 if p.id == ball.shooter else CONTEST_DELAY
-        lift = _jump((now - ball.launch_tick) / TICK_HZ - delay)
-        if lift > 0.0:
-            return lift, Arms.UP
+    age = _jump_age(state, p, now)
+    lift, dip = jump_pose(age) if age is not None else (0.0, 0.0)
+    if lift > 0.0:
+        return lift, Arms.UP, 0.0
     if ball_carrier(shown) == p.id:
         throwing = shown is not ball  # the pass leaves his hands at the end of this tick
         gathering = fx.since(fx.carried_since) < GATHER_SECONDS
         held = isinstance(shown, BallHeld) and not shown.picked_up
-        return 0.0, Arms.DRIBBLE if held and not (throwing or gathering) else Arms.CHEST
+        return 0.0, Arms.DRIBBLE if held and not (throwing or gathering) else Arms.CHEST, dip
     if (isinstance(shown, BallInFlight) and shown.receiver == p.id
             and pass_progress(shown, now) >= RECEIVER_READY):
-        return 0.0, Arms.CHEST  # hands up for the catch
-    if p.team is not state.offense and stride_amount(speed) < STANCE_BELOW:
-        return 0.0, Arms.WIDE
-    return 0.0, Arms.SWING
+        return 0.0, Arms.CHEST, dip  # hands up for the catch
+    if p.team is not state.offense and fx.crouches.get(p.id, 0.0) >= WIDE_FROM:
+        return 0.0, Arms.WIDE, dip
+    return 0.0, Arms.SWING, dip
 
 
 def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
@@ -393,9 +419,10 @@ def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
     v = _lerp(prev.velocity, cur.velocity, alpha)
     speed = math.hypot(v.x, v.y)
     move = math.atan2(v.y, v.x) if speed > 0.5 else heading
-    lift, arms = _pose(state, shown, cur, speed, fx)
+    lift, arms, dip = _pose(state, shown, cur, fx)
+    crouch = max(dip, fx.crouches.get(cur.id, 0.0))
     return figure(pos, heading, move, cur.body.height_in / 12.0, fx.strides.get(cur.id, 0.0),
-                  stride_amount(speed), lift, arms)
+                  stride_amount(speed), lift, arms, crouch, fx.leans.get(cur.id, NO_LEAN))
 
 
 def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour) -> None:
@@ -455,14 +482,18 @@ def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: f
 
 
 def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects) -> None:
-    """The carrier's ball: at his chest, or on a dribble bouncing off the floor beside him.
-    The dribble starts from the chest (where a catch arrives) and is pushed out to the side
-    on its first way down."""
+    """The carrier's ball: at his chest, over his head as he rises to shoot, or on a
+    dribble bouncing off the floor beside him in time with his steps. The dribble starts
+    from the chest (where a catch arrives) and is pushed out to the side on its first way
+    down."""
     floor, height = fig.ball.at, fig.ball.z
+    if arms is Arms.UP:
+        floor = _lerp(fig.hands[0].at, fig.hands[1].at, 0.5)
+        height = (fig.hands[0].z + fig.hands[1].z) / 2 + BALL_RADIUS_FT
     if arms is Arms.DRIBBLE:
         hand = fig.hands[1]
         seconds = max(0.0, fx.since(fx.carried_since) - GATHER_SECONDS)
-        bounce = BALL_RADIUS_FT + dribble_height(seconds, hand.z - BALL_RADIUS_FT)
+        bounce = BALL_RADIUS_FT + dribble_bounce(fx.dribble, hand.z - BALL_RADIUS_FT)
         out = min(1.0, seconds / (DRIBBLE_SECONDS / 2))
         floor = _lerp(fig.ball.at, hand.at, out)
         height = fig.ball.z + (bounce - fig.ball.z) * out
@@ -601,7 +632,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
               for rim in (court.LEFT_RIM, court.RIGHT_RIM)]
     if holder is not None:
         p, c = next((p, c) for p, c in pairs if c.id == holder)
-        _, arms = _pose(cur, shown, c, 0.0, fx)
+        _, arms, _ = _pose(cur, shown, c, fx)
         items.append((proj.to_screen(_player_pos(p, c, alpha))[1] + 0.1,
                       partial(_draw_held_ball, surface, proj, figures[holder], arms, fx)))
     elif isinstance(shown, BallInFlight):

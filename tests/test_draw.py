@@ -25,10 +25,22 @@ def test_players_drawn_in_team_colour_with_the_head_at_body_height(font):
     proj = IsoProjection.fit(1280, 720)
     state = five_out_vs_man()
     draw_frame(surface, proj, font, state, state, alpha=0.0, paused=False)
-    for pid in ["home-2", "home-4", "away-3"]:
+    for pid in ["home-2", "home-4"]:  # offense off the ball stands tall
         p = state.player(pid)
         sx, sy = proj.to_screen(p.position, HEAD_CENTRE * p.body.height_in / 12.0)
         assert surface.get_at((round(sx), round(sy)))[:3] == TEAM_COLOURS[p.team]
+
+
+def test_a_defender_guarding_his_man_sits_down_in_a_stance(font):
+    surface = pygame.Surface((1280, 720))
+    proj = IsoProjection.fit(1280, 720)
+    state = five_out_vs_man()
+    draw_frame(surface, proj, font, state, state, alpha=0.0, paused=False)
+    p = state.player("away-3")
+    standing = proj.to_screen(p.position, HEAD_CENTRE * p.body.height_in / 12.0)
+    column = [surface.get_at((round(standing[0]), y))[:3] for y in range(round(standing[1]) - 3, 720)]
+    head = round(standing[1]) - 3 + column.index(TEAM_COLOURS[p.team])
+    assert head > standing[1] + 2  # his head is drawn lower than standing height
 
 
 def test_the_rim_is_drawn_raised_above_its_floor_spot(font):

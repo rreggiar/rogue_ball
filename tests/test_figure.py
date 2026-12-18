@@ -7,8 +7,12 @@ from rogue_ball.render.figure import (
     DRIBBLE_SECONDS,
     HEAD_CENTRE,
     Arms,
+    Joint,
+    cycle_length,
+    dribble_bounce,
     dribble_height,
     figure,
+    knee,
     phase_step,
     stride_amount,
 )
@@ -65,3 +69,38 @@ def test_a_dribble_leaves_the_hand_hits_the_floor_and_comes_back():
     assert dribble_height(0.0, 3.0) == pytest.approx(3.0)
     assert dribble_height(DRIBBLE_SECONDS / 2, 3.0) == pytest.approx(0.0, abs=1e-9)
     assert dribble_height(DRIBBLE_SECONDS, 3.0) == pytest.approx(3.0)
+
+
+def test_a_faster_runner_covers_more_ground_per_stride():
+    walk, run = phase_step(1.0, 6.5, 0.2), phase_step(1.0, 6.5, 1.0)
+    assert walk > run > 0.0  # same distance, fewer (longer) strides at a run
+    assert cycle_length(6.5, 1.0) > cycle_length(6.5, 0.0)
+
+
+def test_the_knee_bends_out_further_the_closer_the_foot_is_to_the_hip():
+    hip = Joint(SPOT, 3.4)
+    straight = knee(hip, Joint(SPOT, 3.4 - 2 * 1.7), 3.4, 0.0)
+    bent = knee(hip, Joint(SPOT, 1.0), 3.4, 0.0)
+    assert straight.at.x == pytest.approx(SPOT.x)
+    assert bent.at.x > SPOT.x  # out toward heading 0
+    bone = math.dist((hip.at.x, hip.z), (bent.at.x, bent.z))
+    assert bone == pytest.approx(1.7)
+
+
+def test_a_crouch_lowers_the_hips_and_widens_the_feet():
+    up, down = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0), figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, crouch=1.0)
+    assert down.head.z < up.head.z
+    width = lambda f: abs(f.feet[0].at.y - f.feet[1].at.y)
+    assert width(down) > width(up)
+    assert all(f.z == 0.0 for f in down.feet)
+
+
+def test_a_lean_tips_the_head_over_the_hips():
+    fig = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, lean=Point(0.4, 0.0))
+    assert fig.head.at.x > SPOT.x + 0.3
+
+
+def test_the_dribble_bounce_matches_the_timed_dribble():
+    for s in (0.0, 0.1, 0.25, 0.4):
+        assert dribble_bounce(2 * math.pi * s / DRIBBLE_SECONDS, 2.6) == pytest.approx(
+            dribble_height(s, 2.6))
