@@ -548,6 +548,14 @@ def _can_drive(state: GameState, holder: Player) -> bool:
 
 POST_DECISIONS = DECISION_EVERY / DUEL_TICKS  # back-down duels until his next read
 POST_DEFENDER_GAP = 3.0  # feet: where his man plays him on the block, goal side (a read's guess)
+# `post_value` runs ahead of what a post touch realizes: catch values 1.2 / 1.4 / 1.75
+# realized 1.31 / 1.35 / 1.51 pts a trip (1,146 touches, 96 computer games 2026-12-18), and
+# a back-down takes clock. A post-up is worth `post_value` less POST_SHADE.
+POST_SHADE = 0.15
+# Off the ball it costs more: his man brings help into the lane, he stops spacing, and the
+# entry may never come (0.54 to 0.76 touches a call). It must beat the possession going on
+# by POST_CLOG as well.
+POST_CLOG = 0.3
 
 
 def post_options(state: GameState, holder: Player) -> dict[Command, float]:
@@ -613,14 +621,14 @@ def _with_post_options(state: GameState, holder: Player,
                        values: dict[Command | None, float]) -> dict[Command | None, float]:
     """A posting holder plays the post (`post_options`) instead of driving; a holder who
     can post up (sim/post.py `can_post`, more than DRIVE_FROM out) may, worth his best
-    post move."""
+    post move shaded (POST_SHADE)."""
     if holder.posting:
         values = {o: v for o, v in values.items() if not isinstance(o, Drive | Shoot)}
         values.update(post_options(state, holder))
         return values
     if (state.ball.shot_at is None and holder.position.distance_to(state.basket) > DRIVE_FROM
             and can_post(state, holder) is None):
-        values[PostUp(holder.id)] = post_value(state, holder)
+        values[PostUp(holder.id)] = post_value(state, holder) - POST_SHADE
     return values
 
 
@@ -628,7 +636,8 @@ def post_read(state: GameState, team: Team) -> list[Command]:
     """Off the ball, in a settled half court with nobody posting yet: the man (not the
     holder, nor a running play's cast, a screener, roller or cutter) whose post-up on the
     ball-side block (`post_value`, his man GOAL-side there) beats the possession going on
-    (`rest_value`) posts up, the best of them. On the decision cadence."""
+    (`rest_value`) by POST_CLOG, shaded (POST_SHADE), posts up, the best of them. On the
+    decision cadence."""
     if (state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition
             or state.tick % DECISION_EVERY or not in_frontcourt(state, state.player(state.ball.holder))
             or any(p.posting for p in state.team(team))):
@@ -642,7 +651,7 @@ def post_read(state: GameState, team: Team) -> list[Command]:
             continue
         there = _on_the_block(state, mate)
         value = post_value(there, there.player(mate.id))
-        if value > rest and (best is None or value > best[0]):
+        if value - POST_SHADE > rest + POST_CLOG and (best is None or value > best[0]):
             best = (value, mate.id)
     if best is None:
         return []
