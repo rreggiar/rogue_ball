@@ -3113,5 +3113,5 @@ choice for the off-ball plays; target changes off a play step):
   alignment; the floppy wait is the play's timing (the screeners walk from the corners).
 - Ball screens and Spain's back screen: the screener's target follows the screened man until
   the screen is set (`set_screens`); intended.
-- Wing hand-off: role 2 sent to a slot spot once the hand-off is done (13 of 13 alignments):
-  spacing again, as above.
+- Wing hand-off: with nobody making the hand-off (the scan never presses it; it is the
+  caller's), role 2 is sent to a slot spot at ~3 s in every alignment. Cause not traced.
