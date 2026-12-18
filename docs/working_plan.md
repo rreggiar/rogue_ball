@@ -2440,3 +2440,39 @@ P plays (on offense)
   `P p 2 4` shows "plays > pnr > spain pick and roll > 4 screens".
 With the command menu merged, h/j/k/l and the arrows are unbound in live play: `--steer`
 no longer costs any call (drive is `d`, pull back `a`).
+
+
+Court boundaries (`fix/court-boundaries`, 2026-12-18). User: "court boundaries are not strictly
+animated or respected: back over half court without penalty, drift out of bounds under the
+basket, shoot through the basket from behind."
+- Rules (step, sim/bounds.py): a holder with a foot on or over a line (FOOT 0.5 ft) is
+  OutOfBounds; once the offense has had the ball past half court (`frontcourt`, kept through
+  a held ball or an offense pass, lost on a loose ball) a holder or catcher back in the
+  backcourt is Backcourt. Both are dead-ball turnovers through `dead_ball_turnover`; the
+  five-second count starts when the inbounder reaches the spot (`handed`), since he may walk
+  the length of the floor to the far baseline. No shot goes up from behind the backboard's
+  plane (4 ft off the baseline): rejected, not a heave, because the board is physically in
+  the way and the release (and the animation's arc) must start in front of it.
+- Physics: steering brakes for the lines (`_short_of_lines`, INSIDE_LINES short) for everyone
+  but an inbounder; contact never pushes a man over a line, nor slides him off an opponent
+  at a line faster than he can stop; drive and cut stops swing a foot in front of the plane.
+- Autopilot: no pass back over half court; no shot valued from behind the board.
+512 games, before (main 8f9bb1d) -> after, per 100 trips:
+
+| | before | after |
+|---|---|---|
+| pts / trip | 1.254 | 1.261 |
+| xP / trip | 1.265 | 1.265 |
+| holder over a line (episodes) | 14.7 | 0 (called) |
+| OutOfBounds TO | - | 0.02 |
+| holder back in backcourt (episodes) | 1.87 | 0.32 |
+| Backcourt TO | - | 0.08 |
+| shots from behind the board | 2.80 | 0 |
+| autopilot Shoot rejected behind the board | - | 0.05 |
+| off-ball / defense ticks out of bounds | 233 / 230 | 1.6 / 0.3 |
+| PassStolen / BallStripped / ThreeSeconds | 4.17 / 1.32 / 0.52 | 4.29 / 1.53 / 0.54 |
+
+xP per trip is unchanged, so the pars (REST_PAR 1.15, OWN_PAR 1.25, GOOD_LOOK 1.37) stand.
+Strips rose about 0.2 per 100 (holders no longer escape a duel by running over a line).
+Backcourt episodes that are not called are a loose ball recovered in the backcourt (status lost).
+Not modelled: the 8-second count; sideline throw-ins (every throw-in is from the baseline).
