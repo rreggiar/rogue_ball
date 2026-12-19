@@ -3203,7 +3203,7 @@ cProfile on one computer game (seed 0) put `dataclasses.replace` at 57% of sim t
   not the attributes.
 - It falls back to `dataclasses.replace` for any class with `__post_init__`, InitVar or
   init=False fields, `init=False` on the class, or `__slots__`. Four classes have
-  `__post_init__` (autopilot `Autopilot`, bench, drills, pairs). None use slots.
+  `__post_init__` (autopilot `Computer`, bench, drills, pairs). None use slots.
 - Every `from dataclasses import replace` in src now imports it from `rogue_ball.fastcopy`.
 
 Measurements (scratchpad `perf/`; the box was oversubscribed, load 45-99 on 32 cores):
