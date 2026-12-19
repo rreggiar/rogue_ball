@@ -478,9 +478,11 @@ def test_an_open_man_steps_in_and_finishes_from_the_rim():
     assert shot_odds(blocked, "home-1").distance == pytest.approx(5.0)
 
 
-@pytest.mark.parametrize("off_baseline, allowed", [(2.0, False), (3.9, False), (4.2, True)])
-def test_no_shot_goes_up_from_behind_the_backboard(off_baseline, allowed):
-    """The board sits 4 ft off the baseline: from behind its plane he cannot shoot."""
+@pytest.mark.parametrize("off_baseline, at_once", [(2.0, False), (3.9, False), (4.2, True)])
+def test_no_shot_goes_up_from_behind_the_backboard(off_baseline, at_once):
+    """The board sits 4 ft off the baseline: from behind its plane no shot goes up. Spec
+    change, 2026-12-18: a Shoot there is no longer refused (the user was left stuck under the
+    rim); he steps out in front of the plane and goes up from there."""
     s = five_out_vs_man()
     rim = s.basket
     inward = 1.0 if rim.x < court.HALF_LENGTH else -1.0
@@ -488,10 +490,14 @@ def test_no_shot_goes_up_from_behind_the_backboard(off_baseline, allowed):
     at = Point(baseline + inward * off_baseline, rim.y + 3.0)
     s = move(s, "home-1", at, heading=at.angle_to(rim))
     assert isinstance(s.ball, BallHeld) and s.ball.holder == "home-1"
-    result = step(s, [Shoot("home-1")], random.Random(0))
-    rejected = [e for e in result.events if isinstance(e, CommandRejected)]
-    if allowed:
-        assert not rejected
-    else:
-        assert rejected and rejected[0].reason == "behind the backboard"
-        assert isinstance(result.state.ball, BallHeld)
+    rng, commands = random.Random(0), [Shoot("home-1")]
+    for tick in range(2 * TICK_HZ):
+        result = step(s, commands, rng)
+        commands, s = [], result.state
+        assert not [e for e in result.events if isinstance(e, CommandRejected)]
+        shots = [e for e in result.events if isinstance(e, ShotTaken)]
+        if shots:
+            assert (tick == 0) == at_once
+            assert not court.behind_backboard(s.player("home-1").position, rim)
+            return
+    raise AssertionError("no shot went up")

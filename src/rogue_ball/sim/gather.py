@@ -15,20 +15,25 @@ they take him (`stride_spot`), so the defender running with him does not catch u
 stopped dead. Same rule
 for both teams: a human pressing shoot on the catch waits for the gather like the computer.
 Only a catch off a pass gathers; a holder who has had the ball past his gather, a
-rebounder or a man off the dribble, shoots at once."""
+rebounder or a man off the dribble, shoots at once.
+
+No shot goes up from behind the backboard's plane. A Shoot there (a board that came down
+under the rim, a handler run along the baseline) is not refused: he steps out to a foot in
+front of the plane (`step_out_spot`), at STEP_OUT_PACE of his top speed, and goes up from
+there, a reverse under the rim."""
 
 import logging
 import math
 import random
 from dataclasses import replace
 
+from rogue_ball import court
 from rogue_ball.court import Point, behind_backboard
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.shooting import (
-    BEHIND_THE_BOARD,
     SHORT_WITHIN,
     ZONE_SKILL,
     launch_shot,
@@ -42,6 +47,7 @@ READY_SHARE = 0.6  # placeholder: share of catches an average player is shot-rea
 READY_K = 2.0  # log-odds per rating, skill and confidence each: 0.31 worst .. 0.84 best
 READY_GATHER = 0.4  # placeholder seconds, catch to release, ready (NBA catch-and-shoot ~0.4-0.6)
 UNREADY_GATHER = 0.8  # placeholder seconds, catch to release, feet and hands to set
+STEP_OUT_PACE = 0.5  # placeholder: share of top speed he steps out from behind the board at
 STRIDE_SPEED = 5.0  # placeholder ft/s toward the rim: caught going at it this fast, he finishes in stride
 
 
@@ -105,6 +111,24 @@ def gathering_left(state: GameState, tick_hz: int) -> float:
     return max(0, done - state.tick) / tick_hz
 
 
+def step_out_spot(at: Point, rim: Point) -> Point:
+    """A foot in front of `rim`'s backboard plane, level with `at`."""
+    front = court.BACKBOARD_FROM_BASELINE + court.FOOT * 2
+    return Point(front if rim.x < court.HALF_LENGTH else court.LENGTH - front, at.y)
+
+
+def step_out(state: GameState, shooter: Player, left: float, tick_hz: int) -> GameState:
+    """Committed to shoot from behind the board: he steps out in front of it and goes up
+    once there (and gathered)."""
+    spot = step_out_spot(shooter.position, state.basket)
+    time = max(left, shooter.position.distance_to(spot) / (STEP_OUT_PACE * shooter.max_speed))
+    log.debug("tick %d %s steps out from behind the board to shoot", state.tick, shooter.id)
+    stepping = replace(shooter, target=spot, route=())
+    players = tuple(stepping if p.id == shooter.id else p for p in state.players)
+    return replace(state, players=players, ball=replace(
+        state.ball, picked_up=True, shot_at=state.tick + math.ceil(time * tick_hz), stride=True))
+
+
 def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
                 tick_hz: int) -> tuple[GameState, list[Event]]:
     """A Shoot: at once if gathered, else committed to go up when he is."""
@@ -113,7 +137,8 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
         return state, [CommandRejected(state.tick, repr(cmd), "already gathering to shoot")]
     if isinstance(ball, BallHeld) and ball.holder == cmd.shooter \
             and behind_backboard(state.player(cmd.shooter).position, state.basket):
-        return state, [CommandRejected(state.tick, repr(cmd), BEHIND_THE_BOARD)]
+        return step_out(state, state.player(cmd.shooter), gathering_left(state, tick_hz),
+                        tick_hz), []
     left = gathering_left(state, tick_hz) if isinstance(ball, BallHeld) and ball.holder == cmd.shooter else 0.0
     if left <= 0.0:
         return launch_shot(state, cmd, rng, tick_hz)
@@ -136,8 +161,13 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
 
 def release(state: GameState, rng: random.Random, tick_hz: int) -> tuple[GameState, list[Event]]:
     """A gathered shot goes up on its tick, unless his momentum carried him behind the
-    board while he gathered: then nothing goes up, and he holds the ball (picked up)."""
+    board while he gathered: then nothing goes up, and he holds the ball (picked up). A man
+    still stepping out in front of the board goes up once he is there."""
     ball = state.ball
+    if isinstance(ball, BallHeld) and ball.shot_at is not None and state.tick >= ball.shot_at \
+            and ball.stride and behind_backboard(state.player(ball.holder).position, state.basket) \
+            and not behind_backboard(state.player(ball.holder).target, state.basket):
+        return replace(state, ball=replace(ball, shot_at=state.tick + 1)), []
     if isinstance(ball, BallHeld) and ball.shot_at is not None and state.tick >= ball.shot_at \
             and behind_backboard(state.player(ball.holder).position, state.basket):
         log.debug("tick %d %s drifted behind the board gathering: no shot", state.tick, ball.holder)

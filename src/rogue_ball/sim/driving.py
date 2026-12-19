@@ -126,7 +126,9 @@ def launch_pull_back(state: GameState, cmd: PullBack) -> tuple[GameState, Event]
 
 def steer_target(start: Point, dx: float, dy: float, rim: Point) -> Point:
     """Where a handler pointed (dx, dy) from `start` runs: the drive's stop if he is pointed
-    within DRIVE_CONE of the rim, else as far as the lines (INSIDE_LINES short of them)."""
+    within DRIVE_CONE of the rim, else as far as the lines (INSIDE_LINES short of them). Under
+    the rim (within the lane's width) he stops a foot in front of the backboard's plane
+    rather than running on behind it, where no shot goes up."""
     norm = math.hypot(dx, dy)
     if norm == 0.0:
         return start
@@ -141,7 +143,13 @@ def steer_target(start: Point, dx: float, dy: float, rim: Point) -> Point:
     reach = min(((hi_x - start.x) / ux if ux > 0 else (lo_x - start.x) / ux if ux < 0 else math.inf),
                 ((hi_y - start.y) / uy if uy > 0 else (lo_y - start.y) / uy if uy < 0 else math.inf))
     reach = max(reach, 0.0)
-    return Point(start.x + reach * ux, start.y + reach * uy)
+    end = Point(start.x + reach * ux, start.y + reach * uy)
+    if court.behind_backboard(end, rim) and not court.behind_backboard(start, rim) \
+            and abs(end.y - rim.y) <= court.LANE_WIDTH / 2:
+        front = court.BACKBOARD_FROM_BASELINE + court.FOOT * 2
+        reach = max(0.0, court.from_baseline(start, rim) - front) / abs(ux)
+        end = Point(start.x + reach * ux, start.y + reach * uy)
+    return end
 
 
 def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]:

@@ -207,6 +207,19 @@ def test_steer_target_stops_inside_the_lines():
     assert target == Point(40.0, INSIDE_LINES)
 
 
+@pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
+def test_steered_along_the_baseline_under_the_rim_he_stops_in_front_of_the_board(rim):
+    """Pointed at the baseline beside the rim, he stops a foot in front of the backboard's
+    plane, not behind it where he could not shoot; out wide he still runs to the lines."""
+    toward = -1.0 if rim is court.LEFT_RIM else 1.0
+    start = Point(rim.x - toward * 1.0, rim.y + 3.0)
+    under = steer_target(start, toward, 0.0, rim)
+    assert court.from_baseline(under, rim) == pytest.approx(
+        court.BACKBOARD_FROM_BASELINE + 2 * court.FOOT)
+    wide = steer_target(Point(start.x, rim.y + 18.0), toward, 0.0, rim)
+    assert court.from_baseline(wide, rim) == pytest.approx(INSIDE_LINES)
+
+
 def test_only_the_handler_is_steered():
     result = step(five_out_vs_man(), [Steer("home-2", 1.0, 0.0)], random.Random(0))
     assert result.events[0].kind == "CommandRejected"
