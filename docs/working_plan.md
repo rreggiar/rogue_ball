@@ -3191,3 +3191,12 @@ Open:
 - The patience of 9 s from the call is a placeholder.
 - The off-ball cast and alignment fix (fix/off-ball-cast) should be reconciled at the merge.
   This branch did not change refill.
+
+## Under the board (fix/under-the-board, 2026-12-18)
+
+The user's log (screens.jsonl) had home-4 stuck under the rim twice. The first time, he was steered along the baseline behind the backboard; the second, an offensive board came down at x 1.2. Every Shoot was refused ("behind the backboard", 5 times), and one of those trips ended in a 3-second violation.
+
+- **Steering:** a handler pointed at the baseline within the lane's width now stops a foot in front of the backboard's plane (`steer_target`). Out wide he still runs to the lines.
+- **Shooting:** a Shoot from behind the plane is no longer refused. He steps out to a foot in front of it, at STEP_OUT_PACE (placeholder 0.5) of his top speed, and goes up from there (`gather.step_out`). The release waits while he is still stepping out.
+- **Spec change:** `test_no_shot_goes_up_from_behind_the_backboard` now checks that the shot goes up in front of the plane, not that it is refused.
+- The computer still prices any shot from behind the board at 0 (autopilot), so its decisions don't change.
