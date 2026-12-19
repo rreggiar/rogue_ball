@@ -4,6 +4,7 @@ from statistics import mean
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.breaks import corner_lane, outlet_spot_at
 from rogue_ball.sim.events import PossessionStarted, Rebound
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.rebounding import (
@@ -17,7 +18,16 @@ from rogue_ball.sim.rebounding import (
     resolve_rebound,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, Team
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallLoose,
+    BallShot,
+    Glass,
+    GlassCalls,
+    Pace,
+    PaceCalls,
+    Team,
+)
 
 RIM = court.LEFT_RIM  # home attacks it
 FAR = Point(80.0, 25.0)  # out of everyone's way
@@ -109,15 +119,52 @@ def test_a_player_out_of_contest_range_has_no_chance():
     assert board_share(state, spot, "home-5", rolls=200) == 1.0
 
 
-def test_everyone_near_crashes_and_each_team_sends_its_nearest():
-    spot = Point(12.0, 25.0)
-    state = place(five_out_vs_man(), home_4=Point(14.0, 30.0), away_4=Point(13.0, 29.0),
-                  home_2=Point(40.0, 25.0), away_2=Point(45.0, 25.0))
-    assert crashers(state, spot) == {"home-4", "away-4"}
-    lone = place(five_out_vs_man(), home_2=Point(40.0, 25.0), away_2=Point(45.0, 25.0))
-    assert {"home-2", "away-2"} <= crashers(lone, spot)
-    sent = crash_boards(loose_at(state, spot, down_at=5))
-    assert sent.player("home-4").target == spot and sent.player("home-2").target != spot
+def test_men_near_the_carom_go_for_it_and_the_rest_do_not():
+    spot = Point(18.0, 25.0)  # a long board, outside the paint
+    state = loose_at(place(five_out_vs_man(), away_2=Point(12.0, 27.0), away_3=Point(14.0, 40.0),
+                           home_2=Point(13.0, 22.0), home_3=Point(30.0, 25.0)), spot)
+    going = crashers(state)
+    assert {"away-2"} <= going and "away-3" not in going  # by the path / well off it
+    assert "home-2" not in going  # a balance call: not a crasher, however near
+    sent = crash_boards(state)
+    assert sent.player("away-2").target == spot and sent.player("away-3").target != spot
+
+
+def test_the_defense_always_sends_its_nearest_man():
+    spot = Point(18.0, 25.0)
+    state = loose_at(place(five_out_vs_man(), away_2=Point(40.0, 25.0)), spot)
+    assert "away-2" in crashers(state)
+
+
+def test_the_bigs_go_for_a_paint_board_from_anywhere_but_not_a_long_one():
+    near_rim = Point(RIM.x + 8.0, 27.0)
+    deep = Point(RIM.x + 4.0, 47.0)  # a big out in the corner
+    state = place(five_out_vs_man(), away_5=deep, home_4=deep, away_1=Point(RIM.x + 9.0, 27.0))
+    assert {"away-5", "home-4"} <= crashers(loose_at(state, near_rim))
+    long = Point(RIM.x + 17.0, 10.0)
+    assert not {"away-5", "home-4"} & crashers(loose_at(state, long))
+
+
+def test_a_crasher_the_carom_is_not_coming_to_gets_back():
+    spot = Point(RIM.x + 15.0, 10.0)
+    state = place(five_out_vs_man(), home_2=Point(RIM.x + 10.0, 15.0), home_3=Point(RIM.x + 8.0, 42.0),
+                  away_1=Point(RIM.x + 14.0, 12.0))
+    state = replace(loose_at(state, spot), glass=GlassCalls(home=Glass.CRASH))
+    assert "home-2" in crashers(state) and "home-3" not in crashers(state)
+    sent = crash_boards(state)
+    own = court.RIGHT_RIM
+    assert sent.player("home-3").target.distance_to(own) < court.HALF_LENGTH
+
+
+def test_the_defense_releases_its_outlet_man_and_leaks_its_wings_on_a_push():
+    spot = Point(RIM.x + 8.0, 20.0)
+    state = loose_at(place(five_out_vs_man(), away_5=Point(RIM.x + 6.0, 22.0),
+                           away_1=Point(30.0, 25.0), away_2=Point(28.0, 40.0)), spot)
+    sent = crash_boards(state)
+    assert sent.player("away-1").target == outlet_spot_at(RIM, spot.y)
+    assert sent.player("away-2").target == state.player("away-2").target  # pull: scheme
+    pushed = crash_boards(replace(state, pace=PaceCalls(away=Pace.PUSH)))
+    assert pushed.player("away-2").target == corner_lane(court.RIGHT_RIM, 40.0)
 
 
 def test_an_offensive_rebound_keeps_the_ball_and_the_rest_spread_out():

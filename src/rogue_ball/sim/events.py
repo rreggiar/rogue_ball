@@ -351,6 +351,13 @@ class ShotMissed(Event):
 
 
 @dataclass(frozen=True)
+class BoxedOut(Event):
+    defender: str
+    man: str
+    held: bool  # False: the crasher beat the box-out
+
+
+@dataclass(frozen=True)
 class Rebound(Event):
     player: str
     offensive: bool

@@ -14,7 +14,8 @@ of him).
 A defender who cannot see the offensive man he touches (`sees`: his back to him, say, a
 help man watching the ball) has no guarding position against him: he is bumped aside and
 gives all the overlap, and the offensive man slides past, keeping BLIND_KEEP of his speed
-into him (the bump) instead of none. A screened (held) defender is still planted, and a
+into him (the bump) instead of none. The exception is the man he is holding on a box-out
+(sim/boxout.py): his back is to him on purpose, and they push by weight. A screened (held) defender is still planted, and a
 screener has no bump: his contact is the screen, which may not move.
 
 A line is a wall to a push: a man whose share of the overlap would push him nearer a
@@ -77,11 +78,15 @@ def _no_faster_out(before: float, after: float, at: float, across: float, a: flo
     return out * max(before * out, can_stop)
 
 
-def _blind(defender: Player, man: Player, offense: Team, tick: int) -> bool:
+def _blind(defender: Player, man: Player, offense: Team, tick: int,
+           boxing: frozenset[tuple[str, str]] = frozenset()) -> bool:
     """`defender` is touching offensive `man` without seeing him, and is not planted. A
-    screener is not: his contact is the screen (sim/screens.py), and he may not move it."""
+    screener is not: his contact is the screen (sim/screens.py), and he may not move it.
+    Nor is a defender holding `man` on a box-out: his back is to him on purpose
+    (sim/boxout.py)."""
     return (man.team is offense and defender.team is not offense and man.screen_for is None
-            and defender.held_until <= tick and not sees(defender, man.position))
+            and defender.held_until <= tick and (defender.id, man.id) not in boxing
+            and not sees(defender, man.position))
 
 
 def _shares(a: Player, b: Player, tick: int) -> tuple[float, float]:
@@ -106,14 +111,15 @@ def _going_by(a: Player, b: Player, tick: int, holder: str | None) -> bool:
                for x, y in ((a, b), (b, a)))
 
 
-def _resolve(a: Player, b: Player, tick: int, offense: Team) -> tuple[Player, Player]:
+def _resolve(a: Player, b: Player, tick: int, offense: Team,
+             boxing: frozenset[tuple[str, str]] = frozenset()) -> tuple[Player, Player]:
     reach = a.body.radius + b.body.radius
     gap = a.position.distance_to(b.position)
     if gap >= reach:
         return a, b
     n = _unit(a.position, b.position)
     overlap = reach - gap
-    a_bumps, b_bumps = _blind(b, a, offense, tick), _blind(a, b, offense, tick)
+    a_bumps, b_bumps = _blind(b, a, offense, tick, boxing), _blind(a, b, offense, tick, boxing)
     a_share, b_share = (0.0, 1.0) if a_bumps else (1.0, 0.0) if b_bumps else _shares(a, b, tick)
     a_wall = _against_the_line(a, Point(-n.x, -n.y), overlap * a_share)
     b_wall = _against_the_line(b, n, overlap * b_share)
@@ -136,6 +142,7 @@ def separate(state: GameState) -> GameState:
     until none overlap (one pass can push a player back into someone planted)."""
     players = list(state.players)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
+    boxing = frozenset((b.defender, b.man) for b in state.boxing if b.held)
     for _ in range(SEPARATE_PASSES):
         moved = False
         for i in range(len(players)):
@@ -144,7 +151,7 @@ def separate(state: GameState) -> GameState:
                 if b.team is a.team or not _overlap(a, b) \
                         or _going_by(a, b, state.tick, holder):
                     continue
-                players[i], players[j] = _resolve(a, b, state.tick, state.offense)
+                players[i], players[j] = _resolve(a, b, state.tick, state.offense, boxing)
                 moved = True
         if not moved:
             break

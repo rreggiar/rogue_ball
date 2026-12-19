@@ -16,8 +16,8 @@ The trade is risk / reward / miss, as with pressure. Crashing wins more offensiv
 rebounds (reward). Each crasher is a man not back when the other team gets the ball
 (risk). Getting back gives up the offensive glass even when the carom comes long (miss).
 
-While the ball is loose the safeties keep going back; the crashers are left to
-`crash_boards`, which sends whoever is near the landing spot.
+Once the ball comes off the rim, `crash_boards` (sim/rebounding.py) reads the carom: a
+crasher it does not send after the ball gets back with the safeties.
 """
 
 from rogue_ball.court import Point
@@ -25,7 +25,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
 from rogue_ball.sim.setup import BASKETS, spot_from_rim
-from rogue_ball.sim.state import BallLoose, BallShot, GameState, Glass, Player, Team
+from rogue_ball.sim.state import BallShot, GameState, Glass, Player, Team
 
 CRASH_DEPTH = 6.0  # feet from the rim a crasher heads to while the shot is up
 FOLLOW_WITHIN = 14.0  # feet: balancing, a shooter from closer follows (shooting.SHORT_WITHIN)
@@ -75,20 +75,22 @@ def glass_roles(state: GameState, shooter: str | None,
     return crashers, safeties
 
 
+def back_targets(state: GameState, safeties: list[Player], shooter: str | None) -> dict[str, Point]:
+    """Each safety's spot: the shooter leads, then nearest the rim first; the deepest spot
+    goes to the man already farthest back."""
+    ordered = sorted(safeties, key=lambda p: (p.id != shooter, p.position.distance_to(state.basket)))
+    return {p.id: back_spot(state.offense, n) for n, p in enumerate(reversed(ordered))}
+
+
 def send_to_glass(state: GameState) -> GameState:
-    """Point the shooting team's crashers at the rim and its safeties back."""
+    """While the shot is up, point the shooting team's crashers at the rim and its safeties
+    back."""
     ball = state.ball
-    if not isinstance(ball, BallShot | BallLoose):
+    if not isinstance(ball, BallShot):
         return state
-    shot_distance = (ball.start.distance_to(ball.end) if isinstance(ball, BallShot)
-                     else ball.shot_distance)
-    crashing, safeties = glass_roles(state, ball.shooter, shot_distance)
-    targets: dict[str, Point] = {}
-    if isinstance(ball, BallShot):
-        targets |= {p.id: crash_spot(p.position, state.basket) for p in crashing}
-    # deepest safety to the man already farthest back
-    for n, p in enumerate(reversed(safeties)):
-        targets[p.id] = back_spot(state.offense, n)
+    crashing, safeties = glass_roles(state, ball.shooter, ball.start.distance_to(ball.end))
+    targets = {p.id: crash_spot(p.position, state.basket) for p in crashing}
+    targets |= back_targets(state, safeties, ball.shooter)
     players = tuple(replace(p, target=targets[p.id], route=()) if p.id in targets else p
                     for p in state.players)
     return replace(state, players=players)
