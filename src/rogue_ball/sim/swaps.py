@@ -15,9 +15,9 @@ A crossed pair (sim/mismatch.py) does not wait for the talk: when their men's pa
 
 import random
 import statistics
-from dataclasses import replace
 from itertools import combinations
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, SwappedBack, Switched
 from rogue_ball.sim.mismatch import crossed
 from rogue_ball.sim.profile import tilt

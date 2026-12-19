@@ -28,9 +28,8 @@ The trap ends when the ball leaves the handler (a pass, a shot, a strip) or he s
 and the rotator trade men if that saves them time (`help.trade`).
 """
 
-from dataclasses import replace
-
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetDouble
 from rogue_ball.sim.defense import reads_screen, tag_spot
 from rogue_ball.sim.events import DoubleSet, Event, Rotated, Trapped

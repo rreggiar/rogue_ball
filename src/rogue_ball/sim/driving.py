@@ -17,10 +17,10 @@ scheme (and, in man, through what they can see).
 
 import logging
 import math
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Cut, Drive, PullBack, Steer
 from rogue_ball.sim.events import (
     CommandRejected,

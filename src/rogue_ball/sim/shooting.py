@@ -88,11 +88,12 @@ room, a small or poor one a lot. Height tells through reach too, on the contest 
 
 import math
 import random
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import pairwise
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
     CommandRejected,

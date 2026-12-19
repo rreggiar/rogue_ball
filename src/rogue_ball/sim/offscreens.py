@@ -19,10 +19,10 @@ the same on either side of the floor and at either end.
 
 import logging
 import math
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import ComeOff
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import CameOff, CommandRejected, Event

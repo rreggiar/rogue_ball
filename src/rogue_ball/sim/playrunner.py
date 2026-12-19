@@ -38,10 +38,10 @@ names, so it sends him middle (user, 2026-12-15).
 """
 
 import logging
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import hand
 from rogue_ball.sim.commands import CallPlay, PostUp
 from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target

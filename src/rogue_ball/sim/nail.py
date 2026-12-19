@@ -20,10 +20,9 @@ Defenders with another job are not nail men: the ball's, the screener's (his cov
 a rolling man's, and the load's low man and splitter (sim/load.py).
 """
 
-from dataclasses import replace
-
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import help_sense
 from rogue_ball.sim.state import BallHeld, GameState, Help, Player, Scheme
 

@@ -14,9 +14,9 @@ as after a make.
 """
 
 import math
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, PossessionStarted, ShotClockViolation
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
