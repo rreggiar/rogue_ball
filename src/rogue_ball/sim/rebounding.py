@@ -22,9 +22,10 @@ any paint board (PAINT_BOARD). Once he goes, he keeps going. The rest have other
 Once the ball is down and someone is within GRAB_RANGE of it, the board is rolled among
 everyone within CONTEST_RANGE. Each contender's weight halves every DIST_HALF feet of grab
 distance (a long reach counts as being closer). A defender's weight is multiplied by
-DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot. That
-edge is calibrated so a balanced glass call gives about a quarter of misses back to the
-offense, as in the NBA. A missed free throw gets FREE_THROW_EDGE instead: there the defense
+DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot beyond
+what its box-outs (sim/boxout.py) win on the floor. With it a balanced glass call gives
+the offense .19 of live misses (512 games); the NBA's is about a quarter (see
+docs/working_plan.md, rebound pursuit). A missed free throw gets FREE_THROW_EDGE instead: there the defense
 really stands inside, on the low lane spots (sim/fouls.py), with no edge at all the offense
 got .139 of them, with 1.15 .107 (1024 games); the NBA's is .118 (2022-23, team rebounds
 included). Statistics rather than a footrace: a pure race made one early
@@ -70,7 +71,7 @@ PAINT_BOARD = 10.0  # feet from the rim: a carom this short is the bigs' to cont
 GRAB_RANGE = 2.5  # feet: once an average-reach player is this close, the board is decided
 CONTEST_RANGE = 6.0  # feet: grab distance within which a player is in the roll
 DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight
-DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> ~25% ORB
+DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> .19 ORB
 FREE_THROW_EDGE = 1.15  # the same off a missed free throw, the lane spots already inside
 REACH_GAIN = 1.0  # feet of grab distance per foot of reach over average
 AVERAGE_REACH = Body().reach
