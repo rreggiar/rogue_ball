@@ -3295,3 +3295,71 @@ Open:
   decision.
 - Awareness is not yet in the read (only rebounding and motor).
 - Free throws keep the lane spots and FREE_THROW_EDGE; there are no box-outs on them.
+
+## Continuous spacing (feature/continuous-spacing, 2026-12-18)
+
+User: "I want the offensive alignments to always be re-aligning (based on awareness) to maintain the alignment spacing and formation". Before this, the alignment refilled only when a man arrived somewhere, and during off-ball plays the set spots interfered with the play.
+
+**Design (sim/spacing.py `keep_spacing`, called each tick in step.py after `release_givers`):**
+- Every offensive player without a job keeps re-aligning to his team's alignment spots (sim/alignments.py, unchanged). Jobs are:
+  - the ball or the throw-in;
+  - a part still to come in the running play (`still_cast`);
+  - a run the play sent him on (`Player.sent`, until he arrives);
+  - a screen, a roll, a post-up, a hand-off run, or a cut (a route).
+- He looks on his own clock: every REFILL_EVERY s, sooner the more aware he is (REFILL_K).
+  - On a look he keeps the open spot he is on or heading to, unless it sits in an action's lane.
+  - Otherwise the free men who are looking share the open spots. The share minimises the sum of squared walks, plus IN_THE_WAY² for a spot in a lane. That gives the "outs slide one spot" rotation, not one man crossing the floor.
+- A busy man ending a job within CLAIM_NEAR of a spot claims that spot.
+- Lanes run along each busy man's path, from LANE_WIDTH ahead of him through his route, plus each screen user's run at his screener.
+- Awareness also sets misreads. The odds are MISREAD × (1 − awareness), and a misreader takes the nearest spot nobody stands on, even if a teammate is headed there, so a careless man can clog the floor.
+- `still_cast` now starts from `Play.receiver_roles`: the man coming for a hand-off and the cutter off an off-ball screen hold where they got to for the catch until the play ends. This folds in the off-ball agent's cutter fix and the wing hand-off fix, where the receiver had been refilled about 3 s in.
+- A free man headed somewhere off the set re-aligns on his next look. An "errand" rule that let him finish the walk was tried and dropped, because it put idle men back in the paint (see below).
+- Both teams run the same rules. The playrunner hook is one field: a move or pop sets `sent=True` (sim/playrunner.py `_apply`), and `possession.fresh` resets it.
+
+**Spec changes:**
+- test_vision: the two back-cut fixtures give the cut a route back, since a routeless free man now re-aligns.
+- test_offscreens' no-refill check exempts a target that is the player's own next route point. On main the cutter fell out of `still_cast` once use_screen fired, so the check never covered him. His fade read ends 0.5 ft from the corner spot.
+- test_cli: took main's two-game Screened check at the merge.
+
+**Measurements**
+
+Per-tick metric: home offense in the settled half court, 96 games per home awareness level (0.2/0.5/0.8), main 7d6f822 vs branch d0b2d03.
+
+| awareness | xP/trip | free off-spot | free min-pair | free idle in paint | play off-spot | play min-pair | play idle in paint |
+|---|---|---|---|---|---|---|---|
+| 0.2 | 1.249 → 1.233 | 4.28 → 4.02 | 8.57 → 9.04 | 0.368 → 0.344 | 6.23 → 5.91 | 7.04 → 6.87 | 0.138 → 0.124 |
+| 0.5 | 1.275 → 1.260 | 4.36 → 4.08 | 8.24 → 8.78 | 0.398 → 0.342 | 6.16 → 6.13 | 6.99 → 7.04 | 0.150 → 0.119 |
+| 0.8 | 1.283 → 1.261 | 4.20 → 4.08 | 8.18 → 9.04 | 0.378 → 0.344 | 6.17 → 6.00 | 7.07 → 7.22 | 0.161 → 0.101 |
+
+Distances in feet; idle in paint is free men in the lane per tick.
+
+- In free play, minimum spacing rises 0.5–0.9 ft, off-spot distance falls 0.1–0.3 ft, and idle men in the paint fall 6–14%.
+- During plays, idle men in the paint fall 10–37%.
+- The same pattern held against c35b28d and 519380d.
+- Errand-rule variant, at c35b28d: free min-pair 9.07 / 8.83 / 8.81, idle in paint 0.385 / 0.415 / 0.406, flat against main. Dropping the rule gave the gains above.
+- App path (the user's team without autopilot):
+  - floppy: the cutter is held until the play ends, then all five are on their spots within 3.5 s.
+  - wing hand-off with no hand-off made: the receiver waits by the handler until PlayBroken at about 6 s, with no refill at 3 s.
+  - The app runs with `--log` in the scratchpad.
+
+512 games, 4 workers, main 7d6f822 vs branch d0b2d03:
+
+| | main | branch |
+|---|---|---|
+| pts / trip | 1.2544 (se 0.0070) | 1.2578 (se 0.0071) |
+| xP / trip | 1.2850 | 1.2697 |
+| BeatenOnBall / 100 trips | 96.93 | 97.88 |
+| PassStolen / 100 trips | 3.93 | 3.89 |
+| ShotTaken / 100 trips | 102.51 | 101.70 |
+| PostedUp / 100 trips | 11.50 | 12.09 |
+
+- Points are flat.
+- xP falls about 0.015, in the 512 games and at every awareness level of the metric. That is probably beyond noise: the expected value of the shots taken drops while realized points hold. The cause is not traced.
+
+**Open:**
+- xP/trip −0.015 at flat pts/trip. A candidate cause is that fewer free men drift into the paint, so there are fewer dump-off and rim looks. The shot mix by zone, main vs branch, is the next check.
+- MISREAD (0.5), IN_THE_WAY (20 ft), CLAIM_NEAR (6 ft) and LANE_WIDTH (5 ft) are placeholders. They have not been fitted to any reference.
+- The walk cost is squared, so a lane moves a man only to a nearby open spot. A spot 30+ ft away is never worth the detour.
+- Idle men in the paint are still about 0.36 per tick in free play. Most are moving out (exits, ends of rolls), not standing.
+- A receiver held to the play's end stands where he came off. If the play runs long, he stays out of the shape until the play ends or breaks.
+- `Player.sent` is never cleared by a later retarget (such as a come-off read). It reads as busy only while he is more than ON_SPOT from his current target, so it does no harm.
