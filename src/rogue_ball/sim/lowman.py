@@ -27,10 +27,9 @@ a rolling man's, the nail man (sim/nail.py), and the load's low man and splitter
 (sim/load.py), who are already in the paint.
 """
 
-from dataclasses import replace
-
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import NORMAL_PRESSURE, defender_pressure, help_sense
 from rogue_ball.sim.leaving import shot_rating
 from rogue_ball.sim.nail import OUT_FROM, _busy, nail_defender

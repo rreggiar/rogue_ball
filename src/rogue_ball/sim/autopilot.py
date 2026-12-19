@@ -45,12 +45,13 @@ import logging
 import math
 import random
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from itertools import pairwise
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
@@ -81,7 +82,14 @@ from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target, short_of
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gather import expected_gather, gathering_left, in_stride, stride_spot
+from rogue_ball.sim.gather import (
+    expected_gather,
+    gathering_left,
+    in_stride,
+    step_out_seconds,
+    step_out_spot,
+    stride_spot,
+)
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
@@ -192,8 +200,7 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [outlet]
     if numbers_up(state):
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
-    if _hurried(state) and in_frontcourt(state, holder) \
-            and not court.behind_backboard(holder.position, state.basket):
+    if _hurried(state) and in_frontcourt(state, holder):  # from behind the board, a reverse
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = (state.ball.picked_up or trap_pair(state) is not None
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
@@ -490,8 +497,11 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     if front:
         gather = gathering_left(state, TICK_HZ)
         at = holder.position
-        if court.behind_backboard(at, state.basket):
-            pass  # no shot from behind the board, in stride or not
+        if court.behind_backboard(at, state.basket):  # a reverse: he steps out, then goes up
+            spot = step_out_spot(at, state.basket)
+            time = step_out_seconds(holder, spot, gather)
+            values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, time),
+                                                holder.id, spot)
         elif not gather:
             values[Shoot(holder.id)] = shot_value(state, holder.id)
         elif in_stride(state, holder):

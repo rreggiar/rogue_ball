@@ -16,10 +16,11 @@ so a lifted foot or a lowered hip folds the knee forward. On top of that:
 """
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import StrEnum
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 
 # proportions, as shares of the body height
 HIP = 0.52

@@ -39,10 +39,10 @@ a defensive rebound changes possession where the rebounder stands.
 
 import math
 import random
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import corner_lane, outlet_man, outlet_spot_at
 from rogue_ball.sim.events import Event, PossessionStarted, Rebound
 from rogue_ball.sim.glass import BIGS, back_targets, glass_roles

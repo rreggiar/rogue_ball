@@ -21,10 +21,9 @@ included) against the defenders between the ball and the rim: a 3 on 2. It is in
 for the handler; attacking it stays his call.
 """
 
-from dataclasses import replace
-
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetPace
 from rogue_ball.sim.events import PaceSet
 from rogue_ball.sim.handlers import primary

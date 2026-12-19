@@ -7,8 +7,7 @@ or a shot-clock violation (sim/inbound.py, sim/shot_clock.py); the secondary rec
 when the primary is the one taking it out. Both teams set it with the same command.
 """
 
-from dataclasses import replace
-
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetHandlers
 from rogue_ball.sim.events import CommandRejected, Event, HandlersSet
 from rogue_ball.sim.state import GameState, Team

@@ -32,10 +32,11 @@ give common random numbers, so the levels differ by the dose, not the draw.
 import math
 import random
 import statistics
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, fields
 
 from rogue_ball.court import Point
 from rogue_ball.drills import BIG_LEVELS, DEFENSES, Drill, drill_state
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import CallPlay, Drive, Pass, Shoot, Steer
 from rogue_ball.sim.defense import guard_back
 from rogue_ball.sim.events import (

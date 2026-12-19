@@ -42,10 +42,10 @@ to space, cut or screen again, or to post up anew.
 
 import logging
 import random
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import PostMove, PostUp
 from rogue_ball.sim.driving import drive_target
 from rogue_ball.sim.events import (

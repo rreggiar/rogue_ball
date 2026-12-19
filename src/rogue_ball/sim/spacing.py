@@ -18,10 +18,10 @@ ball-handler and anyone busy. An inside cutter just comes back.
 """
 
 import logging
-from dataclasses import replace
 from itertools import permutations
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.profile import tilt

@@ -3,8 +3,9 @@
 import logging
 import random
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.bounds import call_the_lines
 from rogue_ball.sim.boxout import box_out
 from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets

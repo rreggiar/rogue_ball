@@ -6,10 +6,9 @@ bring-up); the new defense starts from its natural matchups (slot i on slot i) a
 transition (sim/transition.py) until the offense settles.
 """
 
-from dataclasses import replace
-
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.commands import SetAlignment
 from rogue_ball.sim.events import AlignmentSet, CommandRejected, Event

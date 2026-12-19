@@ -15,8 +15,9 @@ the next possession) and lasts until it is set again.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.input import CallAlignment
 from rogue_ball.options import Option
 from rogue_ball.sim.alignments import LEFT

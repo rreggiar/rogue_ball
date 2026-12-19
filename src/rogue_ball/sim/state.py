@@ -1,10 +1,11 @@
 """Immutable game state. Positions in court feet, headings in radians (see court.py)."""
 
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import DEFAULT_ALIGNMENT
 from rogue_ball.sim.plays import Play
 from rogue_ball.sim.profile import Profile

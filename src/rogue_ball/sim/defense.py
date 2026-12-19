@@ -6,10 +6,10 @@ adding a scheme means adding a function, not editing `update_defense_targets`.
 
 import math
 from collections.abc import Callable
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
 from rogue_ball.sim.mismatch import crossed

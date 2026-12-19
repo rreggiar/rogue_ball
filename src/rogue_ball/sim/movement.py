@@ -23,10 +23,10 @@ still put a man over.
 """
 
 import math
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.state import BallDead, BallHeld, BallOut, GameState, Player

@@ -19,9 +19,9 @@ grab distance and nothing else. Once the ball is down, the boxers go for it.
 """
 
 import random
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import BoxedOut, Event
 from rogue_ball.sim.glass import glass_roles
 from rogue_ball.sim.profile import edge

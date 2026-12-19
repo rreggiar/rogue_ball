@@ -31,9 +31,9 @@ Once a blitz trap is on (sim/trap.py), the screen is jumped: the guard is not ca
 
 import logging
 import math
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import Event, Screened, ScreenSet
 from rogue_ball.sim.profile import edge

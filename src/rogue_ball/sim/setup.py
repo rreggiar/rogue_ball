@@ -2,10 +2,11 @@
 
 import math
 import random
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT
 from rogue_ball.sim.defense import man_target
 from rogue_ball.sim.profile import sample_profile

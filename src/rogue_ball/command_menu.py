@@ -18,8 +18,9 @@ is only the keys pressed so far (`OpenMenu.path`).
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.input import (
     Action,
     CallBreakDefense,

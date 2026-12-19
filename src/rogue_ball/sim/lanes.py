@@ -18,9 +18,9 @@ defender jumps each pass, a missed steal never deflects the ball.
 import logging
 import math
 import random
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import (
     Event,

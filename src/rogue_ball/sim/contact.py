@@ -29,10 +29,10 @@ spot, and spacing between teammates is a later concern.
 """
 
 import math
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team
 from rogue_ball.sim.vision import sees

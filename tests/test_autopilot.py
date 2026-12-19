@@ -1501,10 +1501,14 @@ def test_once_over_half_court_the_holder_never_passes_it_back():
                                                       random.Random(0))
 
 
-def test_the_autopilot_never_values_a_shot_from_behind_the_backboard():
+def test_the_autopilot_prices_a_shot_from_behind_the_board_as_the_reverse_out_front():
+    """Spec change, 2026-12-18: a Shoot from behind the board steps out and goes up in front
+    of it (sim/gather.py), so the autopilot prices it there, the nearest defender closing
+    for the step, rather than at nothing. A shot from where he stands is still worth 0."""
     from rogue_ball import court
     from rogue_ball.court import Point
-    from rogue_ball.sim.autopilot import holder_options, shot_value
+    from rogue_ball.sim.autopilot import close_one, holder_options, shot_value, value_at
+    from rogue_ball.sim.gather import step_out_seconds, step_out_spot
 
     state = five_out_vs_man()
     rim = state.basket
@@ -1514,8 +1518,13 @@ def test_the_autopilot_never_values_a_shot_from_behind_the_backboard():
         replace(p, position=at, target=at, heading=at.angle_to(rim)) if p.id == "home-1" else p
         for p in state.players))
     assert shot_value(state, "home-1") == 0.0
-    options = holder_options(state, state.player("home-1"), random.Random(0))
-    assert Shoot("home-1") not in options
+    holder = state.player("home-1")
+    spot = step_out_spot(at, rim)
+    reverse = value_at(close_one(state, holder, spot, step_out_seconds(holder, spot, 0.0)),
+                       "home-1", spot)
+    assert reverse > 0.0
+    options = holder_options(state, holder, random.Random(0))
+    assert options[Shoot("home-1")] == pytest.approx(reverse)
 
 
 def test_the_handler_holds_while_his_iso_clears_out():

@@ -15,8 +15,9 @@ There is no assist event, so there is no AST column.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import (
     Backcourt,
     BallStripped,

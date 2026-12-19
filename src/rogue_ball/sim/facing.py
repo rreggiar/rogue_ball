@@ -1,8 +1,8 @@
 """Heading math and who-looks-where policy."""
 
 import math
-from dataclasses import replace
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.state import (
     BallAtLine,
     BallFreeThrow,
