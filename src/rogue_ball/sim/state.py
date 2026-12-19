@@ -460,6 +460,16 @@ class Trapping:
 
 
 @dataclass(frozen=True)
+class BoxingOut:
+    """A box-out on a miss (sim/boxout.py): `defender` gets between `man`, a crasher, and
+    the ball. `held` he holds him; else the crasher beat it and is by him."""
+
+    defender: str
+    man: str
+    held: bool
+
+
+@dataclass(frozen=True)
 class Loading:
     """The roll covered from the weak side (sim/load.py): `low` left his man for the lane
     of `screener` (who screens for `holder` behind a hedge or a blitz, or with `tag` is any
@@ -503,6 +513,7 @@ class GameState:
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)
     trapping: Trapping | None = None  # the defense's trap on the ball (sim/trap.py)
     loading: Loading | None = None  # the low man on the roll (sim/load.py)
+    boxing: tuple[BoxingOut, ...] = ()  # box-outs on a shot or a loose ball (sim/boxout.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
     game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
     frontcourt: int | None = None  # the possession whose ball reached its frontcourt (sim/bounds.py)

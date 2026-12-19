@@ -9,6 +9,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
+    BoxedOut,
     CommandRejected,
     Inbounded,
     PossessionStarted,
@@ -128,7 +129,7 @@ def test_misses_go_to_both_kinds_of_rebound():
         state, events = run_shot(seed, state=inside)
         if events[0].made:
             continue
-        kinds = [type(e) for e in events[1:]]
+        kinds = [type(e) for e in events[1:] if not isinstance(e, BoxedOut)]  # box-outs interleave
         board = next(e for e in events if isinstance(e, Rebound))
         assert kinds[:2] == [ShotMissed, Rebound]
         if board.offensive:
