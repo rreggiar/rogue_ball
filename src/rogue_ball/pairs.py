@@ -11,8 +11,9 @@ difference in points allowed then carries less noise than two unrelated games.
 
 import random
 import zlib
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, fields
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.events import Event, FreeThrow, PossessionStarted, ShotMade, ShotTaken
 from rogue_ball.sim.profile import Profile

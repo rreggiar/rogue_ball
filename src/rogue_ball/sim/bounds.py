@@ -22,9 +22,9 @@ bounds). There is no eight-second count.
 """
 
 import logging
-from dataclasses import replace
 
 from rogue_ball import court
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Backcourt, Event, OutOfBounds
 from rogue_ball.sim.shot_clock import dead_ball_turnover
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState

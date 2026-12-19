@@ -35,9 +35,8 @@ rotator would then rather keep each other's men (`swaps.saving` > 0), they trade
 (`Scrambled`); a poor trade gets swapped back later in the half court (sim/swaps.py).
 """
 
-from dataclasses import replace
-
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetHelp
 from rogue_ball.sim.defense import denied, no_deeper
 from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled

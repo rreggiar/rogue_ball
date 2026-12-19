@@ -1,9 +1,9 @@
 """What a player can see: a cone around the heading. Placeholder width until ratings exist."""
 
 import math
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import GameState, Player, Scheme
 

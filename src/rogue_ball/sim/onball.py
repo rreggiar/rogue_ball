@@ -70,9 +70,10 @@ trap duel, moving or standing, on the trapper's schedule, from both defenders' o
 import logging
 import math
 import random
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import (
     BallStripped,

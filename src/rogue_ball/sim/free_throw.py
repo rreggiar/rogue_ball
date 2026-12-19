@@ -9,8 +9,8 @@ clock for it.
 
 import logging
 import random
-from dataclasses import replace
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import FreeThrow
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import GameState, Player, Team
