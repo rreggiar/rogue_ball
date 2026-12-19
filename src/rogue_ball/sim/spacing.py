@@ -7,8 +7,8 @@ gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route). The
 drift, lift and fill: as teammates vacate spots, the free men rotate into them, and when
 a man's job ends he rejoins the shape (user, 2026-12-18: "the offensive alignments always
 re-aligning, based on awareness, to maintain the alignment spacing and formation"). A
-free man running somewhere off the set (the end of an off-ball read, out of the lane)
-finishes that run first, then rejoins it.
+free man headed somewhere off the set re-aligns on his next look: a run that is a job has
+a route or a play part.
 
 Each free man looks up on his own clock, every REFILL_EVERY seconds for an average
 player, sooner the more aware he is (awareness, REFILL_K: x1.28 to x0.78), so a roller or
@@ -163,9 +163,8 @@ def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameStat
         mine = _spot_at(open_spots, p.target, ON_SPOT)
         if mine is not None and not (looking and in_the_way(mine)):
             open_spots.remove(mine)  # he keeps the open spot he is on or heading to
-        elif looking and (mine is not None or _spot_at(spots, p.target, ON_SPOT) is not None
-                          or p.position.distance_to(p.target) <= ON_SPOT):
-            readers.append(p)  # not one on an errand: running somewhere off the set
+        elif looking:
+            readers.append(p)
     go: dict[str, Point] = {}
     for p in list(readers):
         if rng.random() < MISREAD * (1.0 - p.profile.awareness):

@@ -25,15 +25,13 @@ def _spot(state, slot):
     return slot_spot(state, Team.HOME, slot)
 
 
-def test_a_free_man_off_the_set_finishes_his_run_then_re_aligns():
-    """Spec (user, 2026-12-18): free men re-align on every look, not once arrived, but a
-    run somewhere off the set (the end of an off-ball read) is finished first."""
+def test_a_free_man_headed_off_the_set_re_aligns_on_his_look():
+    """Spec (user, 2026-12-18): free men re-align on every look, not once arrived. The 4,
+    with no job, wanders toward the rim: he goes back to his corner."""
     state = _floor()
-    rim = state.basket
-    running = keep_spacing(_floor(**{"home-4": {"target": rim}}), random.Random(0), TICK_HZ)
-    assert running.player("home-4").target == rim
-    there = _floor(**{"home-4": {"target": rim, "position": rim}})
-    assert keep_spacing(there, random.Random(0), TICK_HZ).player("home-4").target == _spot(state, 4)
+    moved = keep_spacing(_floor(**{"home-4": {"target": state.basket}}), random.Random(0),
+                         TICK_HZ)
+    assert moved.player("home-4").target == _spot(state, 4)
 
 
 def test_a_free_man_headed_for_a_taken_spot_re_reads():
