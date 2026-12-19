@@ -3200,3 +3200,10 @@ The user's log (screens.jsonl) had home-4 stuck under the rim twice. The first t
 - **Shooting:** a Shoot from behind the plane is no longer refused. He steps out to a foot in front of it, at STEP_OUT_PACE (placeholder 0.5) of his top speed, and goes up from there (`gather.step_out`). The release waits while he is still stepping out.
 - **Spec change:** `test_no_shot_goes_up_from_behind_the_backboard` now checks that the shot goes up in front of the plane, not that it is refused.
 - The computer still prices any shot from behind the board at 0 (autopilot), so its decisions don't change.
+
+### Pricing the reverse (fix/price-step-out, 2026-12-18)
+
+A Shoot from behind the board steps out and goes up in front of it, so the autopilot now prices it there: `value_at` the step-out spot after `close_one` gives the nearest defender the step-out time (`gather.step_out_seconds`). The hurried late-clock Shoot no longer skips a man behind the board.
+
+- 128 games, shots within 2 s of holding it behind the board: main 134 of 8180 (1.6%, priced p .58, made .54, contest 5.5 ft); branch 324 of 8247 (3.9%, priced p .50, made .48, contest 4.4 ft). Priced odds match makes.
+- 512 games: pts/trip 1.2596 (se .0071), xP/trip 1.2736, against main 1.2678 / 1.2675, within noise. Suite 1045 passed.

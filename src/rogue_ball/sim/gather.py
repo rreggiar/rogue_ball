@@ -117,11 +117,17 @@ def step_out_spot(at: Point, rim: Point) -> Point:
     return Point(front if rim.x < court.HALF_LENGTH else court.LENGTH - front, at.y)
 
 
+def step_out_seconds(shooter: Player, spot: Point, left: float) -> float:
+    """Seconds until a man behind the board can go up from `spot`: the step out, or what is
+    left of his gather if that is longer."""
+    return max(left, shooter.position.distance_to(spot) / (STEP_OUT_PACE * shooter.max_speed))
+
+
 def step_out(state: GameState, shooter: Player, left: float, tick_hz: int) -> GameState:
     """Committed to shoot from behind the board: he steps out in front of it and goes up
     once there (and gathered)."""
     spot = step_out_spot(shooter.position, state.basket)
-    time = max(left, shooter.position.distance_to(spot) / (STEP_OUT_PACE * shooter.max_speed))
+    time = step_out_seconds(shooter, spot, left)
     log.debug("tick %d %s steps out from behind the board to shoot", state.tick, shooter.id)
     stepping = replace(shooter, target=spot, route=())
     players = tuple(stepping if p.id == shooter.id else p for p in state.players)
