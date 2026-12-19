@@ -3191,3 +3191,27 @@ Open:
 - The patience of 9 s from the call is a placeholder.
 - The off-ball cast and alignment fix (fix/off-ball-cast) should be reconciled at the merge.
   This branch did not change refill.
+
+## Faster replace (`perf/fast-replace`, 2026-12-18)
+
+cProfile on one computer game (seed 0) put `dataclasses.replace` at 57% of sim time:
+22.7 s of 39.5 s, over 937k calls. It reads every field with `getattr` and reruns `__init__`.
+
+- `rogue_ball/fastcopy.py`: `replace(obj, **changes)` copies the instance dict into
+  `object.__new__(cls)` and updates it with the changes. It caches the field names per class and
+  raises TypeError on an unknown name. It works on frozen classes because it writes the dict,
+  not the attributes.
+- It falls back to `dataclasses.replace` for any class with `__post_init__`, InitVar or
+  init=False fields, `init=False` on the class, or `__slots__`. Four classes have
+  `__post_init__` (autopilot `Autopilot`, bench, drills, pairs). None use slots.
+- Every `from dataclasses import replace` in src now imports it from `rogue_ball.fastcopy`.
+
+Measurements (scratchpad `perf/`; the box was oversubscribed, load 45-99 on 32 cores):
+- Seeded results: `duel/games.py 512 24` on main c35b28d and on the branch are identical,
+  byte for byte (pts/trip 1.2679, xP 1.2674, 32059 trips).
+- 512 games, 24 workers, back to back: wall 734.6 s → 557.4 s (1.32x, limited by the load);
+  user CPU 7979 s → 4413 s (1.81x).
+- One process, two games, run side by side: CPU 31.7 s → 18.7 s (1.70x).
+- cProfile, seed 0: 47.0 s → 24.3 s CPU. `replace` is now 3.2 s cumulative (13%). The profile
+  is flat after it: `GameState.team` (1.5 s, rebuilds a tuple per call), `movement.steer`,
+  `Point.distance_to`. None is a cheap, safe win on its own.
