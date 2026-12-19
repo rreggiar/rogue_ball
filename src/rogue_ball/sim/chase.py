@@ -29,9 +29,9 @@ geometry; the cutter's read (sim/offscreens.py) is what punishes it.
 import logging
 import math
 import random
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import GUARD_DISTANCE, goal_side
 from rogue_ball.sim.offscreens import read_spot
 from rogue_ball.sim.profile import tilt

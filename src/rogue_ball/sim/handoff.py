@@ -30,9 +30,9 @@ receiver is RELEASE feet away.
 import logging
 import math
 import random
-from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Command, Drive, HandOff, PullBack, Shoot, Steer
 from rogue_ball.sim.events import (
     BallStripped,

@@ -17,10 +17,10 @@ where it stands, the defense on the inside.
 import logging
 import math
 import random
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, PossessionStarted, ShotMade
 from rogue_ball.sim.free_throw import free_throw, free_throw_odds
 from rogue_ball.sim.inbound import dead_ball

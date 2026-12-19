@@ -2,8 +2,8 @@
 PASS_SPEED for an average one, so less time for a defender to read the lane."""
 
 import math
-from dataclasses import replace
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassStarted
 from rogue_ball.sim.profile import tilt

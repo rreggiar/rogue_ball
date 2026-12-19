@@ -23,9 +23,10 @@ import pickle
 import random
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS, LEFT
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach, Scout
 from rogue_ball.sim.commands import SetAlignment

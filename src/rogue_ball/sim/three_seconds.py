@@ -41,10 +41,10 @@ import logging
 import math
 import random
 from collections.abc import Callable
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import goal_side
 from rogue_ball.sim.events import DefensiveThreeSeconds, Event, ThreeSeconds
 from rogue_ball.sim.free_throw import free_throw

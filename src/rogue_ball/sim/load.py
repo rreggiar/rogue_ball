@@ -40,10 +40,10 @@ So the call sets that the roll is covered from the weak side; the defenders' awa
 and feet set how early and how well.
 """
 
-from dataclasses import replace
 from itertools import permutations
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import READ_HZ, low_man, reads_screen, tag_spot, weak_side
 from rogue_ball.sim.events import Event, Loaded, Rotated, Tagged
 from rogue_ball.sim.reaction import reaction_ticks

@@ -20,9 +20,8 @@ While the ball is loose the safeties keep going back; the crashers are left to
 `crash_boards`, which sends whoever is near the landing spot.
 """
 
-from dataclasses import replace
-
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
 from rogue_ball.sim.setup import BASKETS, spot_from_rim

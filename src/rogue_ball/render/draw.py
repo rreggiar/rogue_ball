@@ -4,7 +4,7 @@ import itertools
 import math
 import zlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 
 import pygame
@@ -12,6 +12,7 @@ import pygame
 from rogue_ball import court
 from rogue_ball.box_score import TeamBox
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.options import Option
 from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score

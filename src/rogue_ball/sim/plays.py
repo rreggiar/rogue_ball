@@ -42,9 +42,11 @@ Actions:
 """
 
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
+
+from rogue_ball.fastcopy import replace
 
 ACTIONS = ("move", "screen", "use_screen", "roll", "pop", "short_roll", "handoff", "post")
 SIDES = ("left", "right", "behind")

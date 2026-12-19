@@ -39,8 +39,9 @@ screen whose matchups have crossed under any coverage but blitz (`defense.switch
 """
 
 import random
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import (
     Command,

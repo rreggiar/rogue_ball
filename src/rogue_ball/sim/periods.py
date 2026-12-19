@@ -14,8 +14,8 @@ with the home side's ball). The teams do not change ends at the half.
 
 import logging
 import math
-from dataclasses import replace
 
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, GameOver, PeriodEnded, PossessionStarted
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot

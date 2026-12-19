@@ -23,10 +23,10 @@ it out).
 """
 
 import math
-from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass, SetInbounder
 from rogue_ball.sim.events import (
     CommandRejected,

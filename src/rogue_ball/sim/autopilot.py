@@ -45,12 +45,13 @@ import logging
 import math
 import random
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from itertools import pairwise
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet

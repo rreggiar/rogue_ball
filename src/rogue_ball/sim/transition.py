@@ -57,10 +57,10 @@ so a beaten press leaves fewer men back. Matchups are not changed: only where th
 """
 
 import math
-from dataclasses import replace
 from itertools import permutations
 
 from rogue_ball.court import Point
+from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
 from rogue_ball.sim.defense import GUARD_DISTANCE, denied, help_sense, man_targets, no_deeper
