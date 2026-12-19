@@ -3230,3 +3230,68 @@ Measurements (scratchpad `perf/`; the box was oversubscribed, load 45-99 on 32 c
 - cProfile, seed 0: 47.0 s → 24.3 s CPU. `replace` is now 3.2 s cumulative (13%). The profile
   is flat after it: `GameState.team` (1.5 s, rebuilds a tuple per call), `movement.steer`,
   `Point.distance_to`. None is a cheap, safe win on its own.
+
+## Rebound pursuit and box-outs (`fix/rebound-pursuit`, 2026-12-18)
+
+The old rule sent everyone within 15 ft of the carom (CRASH_RANGE), plus each team's nearest
+man. Now each player reads the carom himself (sim/rebounding.py `goes_for_it`). He goes for
+it if:
+- he is within PATH_RANGE 6 ft of the back half of its flight (DROP_FROM .5), scaled by
+  rebounding and motor; or
+- he is a big (slot 4 or 5) and it is a paint board (PAINT_BOARD 10 ft).
+
+The defense always sends its nearest man. Then:
+- Shooting team: only the glass call's crashers who read the carom go (plus the shooter);
+  the others get back to the safety spots (glass.py `back_targets`).
+- Defending team: the outlet man releases to `outlet_spot_at` (breaks.py). On a push the 2
+  and 3 leak to their corner lanes.
+- Box-outs (new sim/boxout.py): the man guarding a crasher (or a free defender within 16 ft
+  of the rim) gets on his ball side and holds him by body contact (contact.py: a boxer is
+  never "blind" to his man) until the ball is down.
+  - The crasher beats it with BEAT_CHANCE .25, tilted by rebounding and motor (BEAT_K 1.5).
+  - A releasing defender boxes nobody.
+  - No new statistical layer: position reaches the roll only as grab distance.
+
+Spec changes:
+- tests/test_rebounding.py: the radius test is replaced by per-player read tests.
+- tests/test_shooting.py `test_misses_go_to_both_kinds_of_rebound` skips the interleaved
+  BoxedOut events.
+
+Measurements, 512 computer games, main 519380d → branch (after merging it). Chasers are men
+whose target is the landing spot.
+
+- games.py: pts / trip 1.2596 → 1.2545 (se 0.0070); xP 1.2736 → 1.2839. Pars not refit.
+- Live-miss ORB: .155 → .168.
+  - Crash: .233 → .245.
+  - Balance: .177 → .193.
+  - Back: .004 → .003.
+- Chasers per miss (offense / defense):
+  - Crash: 4.23 / 4.37 → 3.09 / 2.14.
+  - Balance: 1.75 / 3.44 → 1.69 / 2.10.
+  - Back: 0 / 3.29 → 0 / 2.46.
+- In the roll (offense / defense): 1.53 / 2.35 → 1.19 / 1.80.
+- DREB → shot within 8 s: .487 (xP 1.327) → .527 (xP 1.318). First-shot xP after a DREB:
+  1.289 → 1.289.
+- Transition, tallest defender: low man .138 → .141; beyond the arc .709 → .698.
+- Box-outs per miss 2.19; held .729.
+  - ORB when the boxed man is held .073 (n 25267), when he beats it .083 (n 9412).
+  - ORBs by a free / held / beaten man: 43 / 1832 / 779.
+- Controlled (five-out, crash called, 600 seeds): crash ORB .25 with every box-out held,
+  .29 at BEAT_CHANCE .25, .42 with every one beaten. In-game the held / beaten gap is small
+  because most boards go to the nearest man under the rim either way.
+- Trace (6 games × 10 min, five-out, as the ball comes down): per balanced miss the defense
+  has 1.37 chasing and 1.30 boxing out, against 3.55 chasing on main. The outlet man shows
+  as releasing.
+- DEFENSIVE_EDGE (pursuit + box-outs, 512 games, balanced ORB):
+  - 4.25 → .195;
+  - 4.5 → .189 (kept).
+  - 160-game sweep: 3.5 → .206, 2.75 → .236.
+
+Open:
+- Box-outs did not let DEFENSIVE_EDGE shrink. Fewer defenders now run at the ball (they box
+  or release), so the held position only offsets that. To match main's balanced .18 the
+  edge would have to rise to about 5. "Balanced glass ≈ 25%" was never true on main (.18):
+  that needs an edge of about 2.5 at roughly +0.06 pts / trip. Left at 4.5 pending a
+  decision.
+- Awareness is not yet in the read (only rebounding and motor).
+- Free throws keep the lane spots and FREE_THROW_EDGE; there are no box-outs on them.
