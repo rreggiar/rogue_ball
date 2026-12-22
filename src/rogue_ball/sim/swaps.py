@@ -11,6 +11,12 @@ already charges for. No trades while help is on (sim/help.py): that scramble set
 
 A crossed pair (sim/mismatch.py) does not wait for the talk: when their men's paths cross
 (within CROSS_GAP of each other) they switch on the spot, as they would on a screen.
+
+A crossed pair also scrams: with both their men out of the action (at least AWAY from the
+ball) they trade at the same rate, whatever the run. The run is paid once, and readiness
+charges for it if the ball swings their way mid-trade; the mismatch would be paid every
+touch for the rest of the trip. Pricing it by `saving` kept most cross-matches from the
+break all trip (men 20-30 ft apart cost more seconds to reach than the inches saved).
 """
 
 import random
@@ -28,6 +34,7 @@ SWAP_MIN = 0.5  # seconds of matchup cost a trade must save to be worth calling
 SWAP_RATE = 0.5  # trades per second for an average pair that has one (about 2 s)
 AWARENESS_K = 1.0  # rate: x0.61 for the least aware pair, x1.65 for the most
 CROSS_GAP = 6.0  # feet between a crossed pair's men: their paths cross, and they switch
+AWAY = 15.0  # placeholder feet from the ball: a man this far is out of the action
 
 
 def saving(state: GameState, a: Player, b: Player) -> float:
@@ -47,15 +54,22 @@ def swap_back(state: GameState, rng: random.Random, hz: int) -> tuple[GameState,
     matched = [d for d in state.team(defense) if d.assignment not in (None, holder)]
     for a, b in combinations(matched, 2):
         x, y = state.player(a.assignment), state.player(b.assignment)
-        if crossed(a, x, b, y) and x.position.distance_to(y.position) <= CROSS_GAP:
+        is_crossed = crossed(a, x, b, y)
+        if is_crossed and x.position.distance_to(y.position) <= CROSS_GAP:
             return _trade(state, a, b), [Switched(state.tick, a.id, b.id)]
-        if saving(state, a, b) < SWAP_MIN:
+        if not (is_crossed and _away(state, x, y)) and saving(state, a, b) < SWAP_MIN:
             continue
         aware = statistics.mean((a.profile.awareness, b.profile.awareness))
         if rng.random() >= SWAP_RATE * tilt(aware, AWARENESS_K) / hz:
             continue
         return _trade(state, a, b), [SwappedBack(state.tick, a.id, b.id)]
     return state, []
+
+
+def _away(state: GameState, *men: Player) -> bool:
+    """Every one of `men` is out of the action: AWAY from the ball."""
+    ball = state.player(state.ball.holder).position
+    return all(m.position.distance_to(ball) >= AWAY for m in men)
 
 
 def _trade(state: GameState, a: Player, b: Player) -> GameState:
