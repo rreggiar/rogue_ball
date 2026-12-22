@@ -3363,3 +3363,45 @@ Distances in feet; idle in paint is free men in the lane per tick.
 - Idle men in the paint are still about 0.36 per tick in free play. Most are moving out (exits, ends of rolls), not standing.
 - A receiver held to the play's end stands where he came off. If the play runs long, he stays out of the shape until the play ends or breaks.
 - `Player.sent` is never cleared by a later retarget (such as a come-off read). It reads as busy only while he is more than ON_SPOT from his current target, so it does no harm.
+
+## Zone depth (`fix/zone-depth`, 2026-12-21)
+
+User: defense is often out of position, and dunking is too easy. In spacing.jsonl the computer went to a 2-3 zone at tick 3811. After that home got three rim shots (ticks 6352, 6838, 9221) with nobody between the shooter and the rim. With the ball at the top, the zone's nearest defender stood 11.6 ft from the rim (target 11.7 ft, 271 snapshots).
+
+**Cause:** `zone_2_3_targets` slid every spot ZONE_SHIFT (0.3) of the way toward the ball, in depth as well as width. A ball 25 ft out drew the back line (home spots 4-5 ft out) about 6 ft upcourt, so the whole zone stood at the free-throw line.
+
+**Fix (sim/defense.py):** the back line (ZONE_BACK_LINE: 3, 4, 5) holds its depth and slides only across. The guards still carry the ball's depth and width. With the ball on a wing, the centre slides to the ball-side block and the back-side forward to the rim. The nearest defender still steps out onto the ball, so a forward takes the corner or short corner. No spot, shift or rating changed. The defensive three-second clearing (discipline) still moves the centre out of the lane on its clock. Tests: back line home with the ball up top; back-side forward at the rim with the ball on a wing. No spec changes.
+
+**Measurements** (zone/zstats.py in the scratchpad, 512 computer games, main 299bf7c → branch). "Forced" drops SetDefense so both teams play the zone all game. Half-court shots only. Top = ball held 20-30 ft out, within 8 ft of the middle.
+
+| | forced before | forced after | natural zone before | natural zone after |
+|---|---|---|---|---|
+| half-court shots | 33900 | 34547 | 9491 | 9374 |
+| nearest defender to rim, ball at top (ft) | 11.2 | 6.1 | 11.2 | 6.1 |
+| rim share | 0.137 | 0.138 | 0.146 | 0.146 |
+| short share | 0.069 | 0.054 | 0.077 | 0.064 |
+| corner-3 share | 0.189 | 0.181 | 0.180 | 0.164 |
+| above-break-3 share | 0.590 | 0.614 | 0.581 | 0.610 |
+| rim FG% | 0.731 | 0.698 | 0.723 | 0.705 |
+| dunks / rim shot | 0.520 | 0.480 | 0.507 | 0.501 |
+| pts / shot | 1.231 | 1.225 | 1.201 | 1.221 |
+| xP / shot | 1.268 | 1.266 | 1.249 | 1.249 |
+| pts / trip (all) | 1.2750 | 1.2818 | 1.2597 | 1.2585 |
+
+games.py, 512 games: pts/trip 1.2578 (se 0.0071), xP/trip 1.2694. Main's baseline is 1.258 / 1.270, so the result is flat.
+
+- The rim is now manned. Rim FG% against the zone falls 2-3 points and short shots fall about 20%. The shot mix moves to above-the-break threes, which is the zone's trade.
+- Rim share against the zone is unchanged (0.14), and rim FG% is still above man's (0.70 vs 0.66).
+- Totals are flat. Calls set incidence and profiles set success: this fixes the shape and does not tune the zone to win.
+
+**Second log (spacing01.jsonl, zone ticks 3495-4667):** two corner threes by home-3 (3931, 4393), both on 35-38 ft skips from the top, contest about 6 ft. At the 3896 pass the ball-side forward stood 9.6 ft out, drawn up by the depth slide. He closed out about 19.6 ft; from the new spot it is about 17.9 ft. The skip to the corner stays the zone's weak spot, a valid zone-beater. Corner-3 share against the zone falls slightly (forced 0.189 → 0.181). The coach left the zone after those two threes, which is the coach's job.
+
+**Man depth (checked, not changed):** man has no zone-style depth drift. Each defender's help is goal side of his man toward the ball-rim midpoint, and is never deeper out than straight up (`no_deeper`). The low men (sim/lowman.py) sit at fixed paint-edge spots. With the ball at the top, the nearest man defender to the rim is 8.9-9.0 ft in sims and 9.2-11.2 ft in the logs, against five-out attackers 15-19 ft out. In spacing01, the man rim shots with an empty paint (5105, 9387) came off drives:
+- 5105: the screener's defender was 30 ft out, the helper came from the strong corner, and the low man sat on the far block at 10 ft.
+- 9387: crossed matchups (away-1 17 ft off home-2), with the one low man by the weak corner, 13.5 ft from the rim.
+These are help-rotation and assignment issues (sim/help.py, sim/lowman.py, crossed matchups), not the same root cause.
+
+**Open:**
+- Rim FG% against the zone (0.70) is still above man's (0.66) at an equal rim share. The next check is who contests zone rim shots. The back line now stands there, so look at the shot's contest calculation and the step-out (on-ball) pick, which can pull the centre out to a ball in the short middle.
+- Man drives that empty the paint (5105, 9387): low-man coverage with one corner filled, and help that comes from the strong corner.
+- ZONE_2_3_SPOTS and ZONE_SHIFT are still placeholders.
