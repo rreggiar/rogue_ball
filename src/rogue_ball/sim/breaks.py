@@ -11,8 +11,11 @@ The outlet man is the team's primary handler (sim/handlers.py), the 1 by default
 Pace. A team's standing call (`SetPace`), push or pull. Pull brings the ball up into the
 alignment at the normal pace. Push: the new offense sprints (`PUSH_SPRINT` times its
 speed) while in transition, the 2 and 3 fill the corner lanes on their alignment side and
-a big (the 4, or the 5 if the 4 has the ball) runs to the rim; each then flows on to his
-alignment spot. Lanes are filled once the ball is live (a rebound, a steal, the throw-in
+a big (the 4, or the 5 if the 4 has the ball) runs to the rim. The big flows on to his
+alignment spot; the corner runners stay in the corners, the last spots to empty, and the
+half court's spacing (sim/spacing.py) fills the shape around them (coordinator,
+2026-12-21: corner men were filling the corner lane, then lifting out of it as the ball
+came up). Lanes are filled once the ball is live (a rebound, a steal, the throw-in
 after a make), by runners still in the backcourt. A runner who catches the ball (a
 throw-ahead) stops filling his lane and heads for his spot; attacking is his call. Push will cost stamina, and defenses will counter it (get back, press).
 
@@ -128,10 +131,10 @@ def _off_lane_with_ball(state: GameState) -> GameState:
     if not isinstance(state.ball, BallHeld):
         return state
     holder = state.player(state.ball.holder)
-    if not holder.route or holder.target != _lane(state, holder, None):
+    if holder.target != _lane(state, holder, None):
         return state
     return replace(state, players=tuple(
-        replace(p, target=p.route[-1], route=()) if p.id == holder.id else p
+        replace(p, target=spot_for(state, p), route=()) if p.id == holder.id else p
         for p in state.players))
 
 
@@ -150,7 +153,9 @@ def fill_lanes(state: GameState) -> GameState:
         lane = _lane(state, p, holder) if p.team is state.offense else None
         if lane is not None and p.target != lane and not p.route \
                 and not in_frontcourt(state, p):
-            p = replace(p, target=lane, route=(spot_for(state, p),))
+            rim_lane = lane == spot_from_rim(state.basket, *RIM_LANE)
+            onward = (spot_for(state, p),) if rim_lane else ()
+            p = replace(p, target=lane, route=onward)  # the big flows on; corners stay
         players.append(p)
     return replace(state, players=tuple(players))
 

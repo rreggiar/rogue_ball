@@ -16,8 +16,21 @@ driver lingers a beat where he ended up, a careless one longer (user, 2026-12-17
 look:
 
 - A man with a job claims the spot nearest where his job ends (his last waypoint), if it
-  is within CLAIM_NEAR: a popper's corner, a cutter's exit, the ball-handler's spot. A
-  free man not looking keeps the spot he is on or heading to.
+  is within CLAIM_NEAR: a popper's corner, a cutter's exit. A free man not looking keeps
+  the spot he is on or heading to.
+- The ball-handler is different: his target is where he is dribbling toward, and a steer
+  points him at the boundary, so it is a direction, not a place he is going to stand.
+  He claims the spot he stands on, or one within CLAIM_NEAR of the point DRIBBLE_AHEAD
+  feet ahead of him, and his lane runs only that far. Shooters wait for the kick-out:
+  the corner man does not leave because the ball is pointed at his corner from 30 ft.
+  He leaves when the drive comes at him, on a cut, or when a play sends him (coordinator,
+  2026-12-21, from the user's "corner man too eager to rotate when he needed to stay
+  there to get the pass and shoot"). In the NBA the corners are the last spots to empty.
+- So a looking man standing in an open corner (within CLAIM_NEAR of a corner spot: an
+  out within the corner three's straight line) holds it, whatever spot he was heading
+  for, and he is read first so a teammate on his way there re-reads instead. He leaves it
+  on a read: when it is in the way of the action (the drive or a job's run comes at him),
+  when a play or cut sends him (a job), or when a teammate's job claims it.
 - A looking man misreads the floor with odds MISREAD x (1 - awareness): he heads for the
   spot nearest him that nobody stands on, blind to where teammates are going and to the
   action, and so is late or clogs a spot a teammate is taking.
@@ -31,7 +44,7 @@ look:
   to a spot on his own side, even if the shape is briefly off (user, 2026-12-21: "players
   should re-align away from the action whenever possible"). A man heading for a spot
   re-reads it once the ball is in his way.
-- One who must still cross goes round the back: BEHIND feet behind the handler, on the
+- One who must still cross goes round the back (so does a man a play sends to a spot): BEHIND feet behind the handler, on the
   far side from the rim (a man in front of the ball on the other side goes out beside it
   first), then on to his spot. This is checked every tick (`steer_clear`), not only on his look: when a
   pass makes a new handler or the handler comes into a man's way, he turns at once.
@@ -39,7 +52,9 @@ look:
 Spots are the alignment's (sim/alignments.py, `slot_spot`); the computer's players use
 this same rule.
 
-A cutter comes back to the alignment spot nearest where he left (`home_spot`). One who
+A cutter comes back to the alignment spot nearest where he left (`home_spot`), or, if a
+teammate stands on it (a corner man who held his corner), to the empty spot nearest it
+(`come_back`): the man on the spot does not clear it for him. One who
 cuts through (`cut_through`) comes out instead at the far end of the outs (the perimeter
 spots, OUT_FROM feet or more from the rim) on the other side of the rim from where he
 left, and each out between slides one spot back toward the spot he left, skipping the
@@ -51,6 +66,7 @@ import math
 import random
 from itertools import pairwise, permutations
 
+from rogue_ball import court
 from rogue_ball.court import Point, keep_inside
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
@@ -68,6 +84,7 @@ CLAIM_NEAR = 6.0  # feet: a man with a job ending this near a spot will stand on
 LANE_WIDTH = 5.0  # feet either side of an action's path: a spot there is in its way
 IN_THE_WAY = 20.0  # feet of walk a spot in the action's way is worth avoiding
 MISREAD = 0.5  # a look misreads with odds MISREAD x (1 - awareness): placeholder
+DRIBBLE_AHEAD = 12.0  # feet: how far ahead of the ball-handler his run claims and clears
 AROUND = 6.0  # feet: a walk passing this near the ball's rim side (handler or screen) crosses it
 CLEAR = 3.0  # feet: a walk passing this near the ball anywhere, even round its back, crosses it
 CROSS = 40.0  # feet of walk a walk across the ball is worth avoiding: placeholder
@@ -108,6 +125,12 @@ def _busy(state: GameState, p: Player, cast: set[str] | None = None) -> bool:
             or (p.sent and p.position.distance_to(p.target) > ON_SPOT))
 
 
+def _walking(state: GameState, p: Player) -> bool:
+    """He is only walking to a spot: no ball, screen, roll, post, hand-off or route."""
+    return not (_has_ball(state, p) or p.screen_for is not None or p.rolling or p.posting
+                or p.handoff_from is not None or p.route)
+
+
 def looks_up(p: Player, tick: int, tick_hz: int) -> bool:
     """This is a tick he looks for a spot: every REFILL_EVERY seconds, sooner if aware."""
     every = round(REFILL_EVERY * tick_hz / tilt(p.profile.awareness, REFILL_K))
@@ -132,11 +155,25 @@ def action_paths(state: GameState, busy: list[Player]) -> list[tuple[Point, Poin
     and each screen's user's run to his screener."""
     paths = []
     for p in busy:
+        if _has_ball(state, p):
+            paths.append((_ahead(p.position, p.target), _dribble_to(p)))
+            continue
         paths += pairwise([_ahead(p.position, p.target), p.target, *p.route])
         if p.screen_for is not None:
             user = state.player(p.screen_for).position
             paths.append((_ahead(user, p.position), p.position))
     return paths
+
+
+def _dribble_to(p: Player) -> Point:
+    """Where the ball-handler's run gets to soon: DRIBBLE_AHEAD feet toward his target (or
+    his target, if nearer). His target is a direction (a steer runs to the boundary)."""
+    d = p.position.distance_to(p.target)
+    if d <= DRIBBLE_AHEAD:
+        return p.target
+    k = DRIBBLE_AHEAD / d
+    return Point(p.position.x + (p.target.x - p.position.x) * k,
+                 p.position.y + (p.target.y - p.position.y) * k)
 
 
 def _ahead(at: Point, to: Point) -> Point:
@@ -213,21 +250,28 @@ def round_the_back(state: GameState, at: Point, to: Point,
 
 
 def steer_clear(state: GameState) -> GameState:
-    """Every tick, not only on a look: a free man whose walk now crosses the ball (a pass
-    made a new handler, or the handler came into his way) goes round the back to it."""
+    """Every tick, not only on a look: a man walking to a spot whose walk now crosses the
+    ball (a pass made a new handler, or the handler came into his way) goes round the back
+    to it. That is a free man or one a play sent to a spot (a move or pop): he still gets
+    there, the long way. A screen, roll, post, hand-off or cut keeps its own path."""
     team = state.team(state.offense)
     zone = ball_zone(state, team)
     crossing = [p for p in team if not p.route and crosses(state, zone, p.position, p.target)]
     if not crossing:
         return state
-    cast = still_cast(state)
     turn = {p.id: round_the_back(state, p.position, p.target, zone)
-            for p in crossing if not _busy(state, p, cast)}
+            for p in crossing if _walking(state, p)}
     for pid in turn:
         log.debug("tick %d %s goes round the ball", state.tick, pid)
     return replace(state, players=tuple(
         replace(p, target=turn[p.id][0], route=turn[p.id][1]) if p.id in turn else p
         for p in state.players))
+
+
+def _is_corner(state: GameState, s: Point) -> bool:
+    """An out on the corner three's straight line, not out past the arc's break."""
+    return (s.distance_to(state.basket) >= OUT_FROM
+            and abs(s.x - state.basket.x) <= court.CORNER_THREE_ALONG)
 
 
 def _spot_at(spots: list[Point], at: Point, within: float) -> Point | None:
@@ -253,7 +297,11 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     busy = [p for p in team if _busy(state, p, cast)]
     open_spots = list(spots)
     for p in busy:
-        claim = _spot_at(open_spots, p.route[-1] if p.route else p.target, CLAIM_NEAR)
+        if _has_ball(state, p):  # the spot he stands on, or the one he is about to reach
+            claim = (_spot_at(open_spots, p.position, CLAIM_NEAR)
+                     or _spot_at(open_spots, _dribble_to(p), CLAIM_NEAR))
+        else:
+            claim = _spot_at(open_spots, p.route[-1] if p.route else p.target, CLAIM_NEAR)
         if claim is not None:
             open_spots.remove(claim)
     paths = action_paths(state, busy)
@@ -262,19 +310,26 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     def in_the_way(s: Point) -> bool:
         return any(_off_segment(s, a, b) <= LANE_WIDTH for a, b in paths)
 
-    readers = []
+    readers, go = [], {}  # go: player id -> the spot he heads for
     free = sorted((p for p in team if p not in busy),  # nearest a spot, then nearest there
                   key=lambda p: (min(p.target.distance_to(s) for s in spots),
                                  p.position.distance_to(p.target)))
+    corners = [s for s in open_spots if _is_corner(state, s)]
+    holding = {p.id: c for p in free if looks_up(p, state.tick, tick_hz)
+               and (c := _spot_at(corners, p.position, CLAIM_NEAR)) is not None}
+    free.sort(key=lambda p: (p.id not in holding,  # the corners empty last; nearest holds
+                             p.position.distance_to(holding.get(p.id, p.position))))
     for p in free:
         looking = looks_up(p, state.tick, tick_hz)
-        mine = _spot_at(open_spots, p.target, ON_SPOT)
+        mine = holding.get(p.id) if holding.get(p.id) in open_spots else None
+        mine = mine or _spot_at(open_spots, p.target, ON_SPOT)
         if mine is not None and not (looking and (in_the_way(mine)
                                                   or crosses(state, zone, p.position, mine))):
             open_spots.remove(mine)  # he keeps the open spot he is on or heading to
+            if mine.distance_to(p.target) > ON_SPOT:
+                go[p.id] = mine  # he holds the corner he stands in
         elif looking:
             readers.append(p)
-    go: dict[str, Point] = {}
     for p in list(readers):
         if rng.random() < MISREAD * (1.0 - p.profile.awareness):
             stood_on = [q.position for q in team if q.id != p.id]
@@ -312,6 +367,15 @@ def home_spot(state: GameState, at: Point) -> Point:
     spots = [slot_spot(state, state.offense, slot)
              for slot in range(1, len(ALIGNMENTS[state.alignment[state.offense]]) + 1)]
     return min(spots, key=at.distance_to)
+
+
+def come_back(state: GameState, cutter: Player, left: Point) -> Point:
+    """Where a cutter who left the spot `left` comes back to (module docstring)."""
+    others = [p.position for p in state.team(state.offense) if p.id != cutter.id]
+    spots = [slot_spot(state, state.offense, slot)
+             for slot in range(1, len(ALIGNMENTS[state.alignment[state.offense]]) + 1)]
+    empty = [s for s in spots if all(s.distance_to(q) > ON_SPOT for q in others)]
+    return left if left in empty or not empty else min(empty, key=left.distance_to)
 
 
 def cut_through(state: GameState, cutter: Player, left: Point) -> tuple[Point, dict[str, Point]]:

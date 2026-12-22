@@ -133,3 +133,17 @@ def test_cutting_through_during_an_inbound_leaves_the_inbounder_be():
     result = step(state, [Cut("home-2", through=True)], random.Random(0))
     assert [(e.kind, e.through) for e in result.events] == [("CutStarted", True)]
     assert result.state.player("home-4").target == inbounder.target
+
+
+def test_a_cutter_whose_spot_a_teammate_holds_comes_back_to_the_empty_one():
+    """Coordinator, 2026-12-21: the corners empty last. The 2 has drifted down beside the
+    4, who holds the right corner; the 2's nearest spot is that corner. He cuts and comes
+    back to the empty wing, so the 4 is not moved off his corner."""
+    state = five_out_vs_man()
+    corner, wing = slot_spot(state, Team.HOME, 4), slot_spot(state, Team.HOME, 2)
+    beside = Point(corner.x + 3.0, corner.y - 2.0)
+    state = replace(state, players=tuple(replace(p, position=beside, target=beside)
+                                         if p.id == "home-2" else p for p in state.players))
+    state = step(state, [Cut("home-2")], random.Random(0)).state
+    assert state.player("home-2").route == (wing,)
+    assert state.player("home-4").target == corner

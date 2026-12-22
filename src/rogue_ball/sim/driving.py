@@ -33,7 +33,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.onball import ON_THE_MOVE, REACH, point
 from rogue_ball.sim.screens import off_the_hip, set_ball_screen
-from rogue_ball.sim.spacing import cut_through, home_spot
+from rogue_ball.sim.spacing import come_back, cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
 log = logging.getLogger(__name__)
@@ -183,7 +183,8 @@ def launch_cut(state: GameState, cmd: Cut) -> tuple[GameState, Event]:
         return state, CommandRejected(state.tick, repr(cmd), reason)
     cutter = state.player(cmd.player)
     left = home_spot(state, cutter.route[-1] if cutter.route else cutter.position)
-    exit_to, moves = cut_through(state, cutter, left) if cmd.through else (left, {})
+    exit_to, moves = (cut_through(state, cutter, left) if cmd.through
+                      else (come_back(state, cutter, left), {}))
     spot = drive_target(cutter.position, state.basket, CUT_STOP)
     players = tuple(replace(p, target=spot, route=(exit_to,)) if p.id == cutter.id
                     else replace(p, target=moves[p.id]) if p.id in moves else p

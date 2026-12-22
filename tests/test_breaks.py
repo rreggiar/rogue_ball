@@ -97,13 +97,15 @@ def test_pace_starts_at_pull_and_is_set_by_command():
 
 
 def test_on_a_push_the_wings_fill_the_corners_and_a_big_runs_to_the_rim():
+    """Spec change (coordinator, 2026-12-21: corners empty last): the corner runners stay
+    in the corners; the big flows on to his spot."""
     state = run(pushing_board("away-5"), 1)
     rim = state.basket
     two, three, four = (state.player(f"away-{n}") for n in (2, 3, 4))
     assert two.target.y != three.target.y  # opposite corners
     for wing in (two, three):
         assert abs(wing.target.x - rim.x) < 1.0  # level with the rim: the corner
-        assert wing.route == (spot_for(state, wing),)
+        assert wing.route == ()
     assert four.target.distance_to(rim) < 5.0 and four.route == (spot_for(state, four),)
 
 
@@ -245,7 +247,7 @@ def test_a_play_ending_in_the_half_court_leaves_its_players_where_it_sent_them()
 
 def test_a_runner_who_catches_a_throw_ahead_leaves_his_lane_for_his_spot():
     state = run(pushing_board("away-5"), 1)
-    assert state.player("away-2").route  # filling his corner lane
+    assert abs(state.player("away-2").target.x - state.basket.x) < 1.0  # his corner lane
     state = placed(state, {"away-1": (40, 25)})
     state = replace(state, ball=BallHeld("away-2"))  # he has caught the throw-ahead
     state = run(state, 1)

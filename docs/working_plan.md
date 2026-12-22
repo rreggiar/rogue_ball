@@ -3882,3 +3882,62 @@ side of the rim line (2 s window); wing = 12+ ft off the rim line.
   briefly. Whether the clear should yield while a drive is on was not supported in the
   diagnosis, and it still is not tested.
 - Pars not refit (xP moved .012-.017). Refit before merge.
+
+## Corners hold (fix/corner-holds, 2026-12-21)
+
+User, on the respace build: "corner man too eager to rotate when he needed to stay there to get the pass and shoot." Principle (coordinator, from the NBA): corners are the last spots to empty. A corner man leaves only on a read: the drive coming at him, a cut, or a play sending him.
+
+**Causes found** (traced from respace.jsonl, contest.jsonl and sampled sim games). None were play steps, apart from plays that really cast the man.
+1. **The steer's far point.** A steer sets the handler's target at the boundary, e.g. (5,49). He is busy, and a busy man claimed the spot near his target. So the corner was claimed from 30 ft away, and his lane ran all the way into it. The corner man lost his spot and filled the wing.
+   - Cases: respace 1460 (Spain, home-4 to the wing) and 6580 (lifted to the side point, then round the back). Also contest 660, 1200, 7620 and 8440.
+2. **Two men, one corner.** A man standing in the corner kept only the spot he was heading to. So off a break, or after a cut, the man in the corner walked out while the man heading in walked across him.
+   - Cases: contest 900 and 4320, and many sim cases.
+3. **Push lanes.** The 2 and 3 filled the corner lanes, then always flowed on to their wing spots as the ball came up. This was the largest group of free corner leaves in computer games.
+4. **Cut exits.** A cutter came back to the spot nearest where he left, even when a teammate held it. The man in the corner then lifted out of his way.
+
+**Changes:**
+- **spacing.py:**
+  - The ball-handler claims the spot he stands on, or the one within CLAIM_NEAR of the point DRIBBLE_AHEAD (12 ft) toward his target.
+  - His lane runs only that far.
+  - A looking man standing in an open corner (within CLAIM_NEAR of a corner spot) holds it, whatever he was heading for. He is read first; if two men are in it, the nearer holds it. He leaves when the corner is in the way of the action, or a job or a teammate's job claims it.
+  - Misreads are unchanged: they apply to readers.
+  - `steer_clear` also turns men a play sent to a spot (move/pop), not only free men. Screens, rolls, posts, hand-offs and cuts keep their own paths.
+  - New `come_back`: a cutter returns to his home spot, or to the nearest empty spot if a teammate stands on it.
+- **breaks.py (spec change):** corner runners on a push stay in the corner. The big still flows on from the rim lane.
+  - `_off_lane_with_ball` now sends a lane runner who catches the ball to `spot_for`, since he has no route.
+  - test_breaks was changed to match (two asserts).
+- **driving.py:** a non-through cut exits via `come_back`.
+
+**Tests** (each fails on main, passes here):
+- `test_the_corner_holds_while_the_ball_is_only_pointed_at_it`
+- `test_the_man_in_the_corner_holds_it_rather_than_swap_with_a_teammate`
+- `test_a_man_a_play_sends_across_the_ball_goes_round_its_back`
+- `test_a_cutter_whose_spot_a_teammate_holds_comes_back_to_the_empty_one`
+
+`test_the_corner_man_lifts_when_the_drive_comes_at_him` guards the read.
+
+**Diagnoses left out of scope:**
+- **Away corner-to-dunker** (contest 868, 970, 2636, 2728, 3146, 4710, 5110, 5246): computer back-cuts. The corner man's defender lost sight of him, and the rim look beat his spot-up. These are real reads; how often they happen is set by defensive vision, which is not touched here.
+- **Away 788, 2532 and 5034**: wing iso play steps cast the corner man.
+- **Through-handler play paths**: in contest.jsonl these are mostly screeners (high PnR 5, Spain back-screen 2). Screens keep their paths on purpose. Only move/pop men were routed round the ball.
+
+**Measured** (512 games, 6 workers, main f36281c vs branch ff2c5dd):
+
+| | main | branch |
+|---|---|---|
+| corner occupied | 0.368 | 0.380 |
+| free corner leaves / 100 trips | 32.6 | 22.6 |
+| corner-3 share | 0.164 | 0.149 |
+| corner-3 FG | .377 | .389 |
+| games.py pts/trip (se 0.0072) | 1.2157 | 1.2258 |
+| games.py xP | 1.2381 | 1.2377 |
+
+- The corner box is 14.2 ft wide along the corner-three line, within 6 ft of the corner spot's y. Its earlier 9 ft version is not comparable.
+- The corner-3 share falls while occupancy rises. The holds keep the corner filled, but fewer kick-outs go there. This is not explained yet and is worth a look.
+- Runs are not reproducible across processes without PYTHONHASHSEED=0.
+
+**App path** (applog with steer, 6 seeds, main 4011bb5 vs branch 1a3109e). Corner leaves:
+- main: play 32, cut 18, drive 11, eager 13 (74 in all)
+- branch: play 38, cut 15, drive 19, eager 12 (84 in all)
+
+The trajectories diverge, so these counts are noise-level. Eager leaves did not fall in the app path. The user-log episodes (above) are fixed one by one.
