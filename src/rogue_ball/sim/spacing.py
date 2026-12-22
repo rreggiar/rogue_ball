@@ -16,8 +16,16 @@ driver lingers a beat where he ended up, a careless one longer (user, 2026-12-17
 look:
 
 - A man with a job claims the spot nearest where his job ends (his last waypoint), if it
-  is within CLAIM_NEAR: a popper's corner, a cutter's exit, the ball-handler's spot. A
-  free man not looking keeps the spot he is on or heading to.
+  is within CLAIM_NEAR: a popper's corner, a cutter's exit. A free man not looking keeps
+  the spot he is on or heading to.
+- The ball-handler is different: his target is where he is dribbling toward, and a steer
+  points him at the boundary, so it is a direction, not a place he is going to stand.
+  He claims the spot he stands on, or one within CLAIM_NEAR of the point DRIBBLE_AHEAD
+  feet ahead of him, and his lane runs only that far. Shooters wait for the kick-out:
+  the corner man does not leave because the ball is pointed at his corner from 30 ft.
+  He leaves when the drive comes at him, on a cut, or when a play sends him (coordinator,
+  2026-12-21, from the user's "corner man too eager to rotate when he needed to stay
+  there to get the pass and shoot"). In the NBA the corners are the last spots to empty.
 - A looking man misreads the floor with odds MISREAD x (1 - awareness): he heads for the
   spot nearest him that nobody stands on, blind to where teammates are going and to the
   action, and so is late or clogs a spot a teammate is taking.
@@ -68,6 +76,7 @@ CLAIM_NEAR = 6.0  # feet: a man with a job ending this near a spot will stand on
 LANE_WIDTH = 5.0  # feet either side of an action's path: a spot there is in its way
 IN_THE_WAY = 20.0  # feet of walk a spot in the action's way is worth avoiding
 MISREAD = 0.5  # a look misreads with odds MISREAD x (1 - awareness): placeholder
+DRIBBLE_AHEAD = 12.0  # feet: how far ahead of the ball-handler his run claims and clears
 AROUND = 6.0  # feet: a walk passing this near the ball's rim side (handler or screen) crosses it
 CLEAR = 3.0  # feet: a walk passing this near the ball anywhere, even round its back, crosses it
 CROSS = 40.0  # feet of walk a walk across the ball is worth avoiding: placeholder
@@ -132,11 +141,25 @@ def action_paths(state: GameState, busy: list[Player]) -> list[tuple[Point, Poin
     and each screen's user's run to his screener."""
     paths = []
     for p in busy:
+        if _has_ball(state, p):
+            paths.append((_ahead(p.position, p.target), _dribble_to(p)))
+            continue
         paths += pairwise([_ahead(p.position, p.target), p.target, *p.route])
         if p.screen_for is not None:
             user = state.player(p.screen_for).position
             paths.append((_ahead(user, p.position), p.position))
     return paths
+
+
+def _dribble_to(p: Player) -> Point:
+    """Where the ball-handler's run gets to soon: DRIBBLE_AHEAD feet toward his target (or
+    his target, if nearer). His target is a direction (a steer runs to the boundary)."""
+    d = p.position.distance_to(p.target)
+    if d <= DRIBBLE_AHEAD:
+        return p.target
+    k = DRIBBLE_AHEAD / d
+    return Point(p.position.x + (p.target.x - p.position.x) * k,
+                 p.position.y + (p.target.y - p.position.y) * k)
 
 
 def _ahead(at: Point, to: Point) -> Point:
@@ -253,7 +276,11 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     busy = [p for p in team if _busy(state, p, cast)]
     open_spots = list(spots)
     for p in busy:
-        claim = _spot_at(open_spots, p.route[-1] if p.route else p.target, CLAIM_NEAR)
+        if _has_ball(state, p):  # the spot he stands on, or the one he is about to reach
+            claim = (_spot_at(open_spots, p.position, CLAIM_NEAR)
+                     or _spot_at(open_spots, _dribble_to(p), CLAIM_NEAR))
+        else:
+            claim = _spot_at(open_spots, p.route[-1] if p.route else p.target, CLAIM_NEAR)
         if claim is not None:
             open_spots.remove(claim)
     paths = action_paths(state, busy)

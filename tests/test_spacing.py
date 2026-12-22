@@ -4,6 +4,7 @@ import random
 from dataclasses import replace
 
 from rogue_ball.court import Point
+from rogue_ball.sim.driving import steer_target
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
@@ -76,6 +77,37 @@ def test_a_free_man_who_must_cross_the_ball_goes_round_its_back():
     assert three.route == (_spot(state, 3),)
     assert three.target.distance_to(state.basket) > ball.distance_to(state.basket)
     assert three.target.distance_to(ball) > 3.0
+
+
+def _steered_at_right_corner(at):
+    """The handler at `at`, steered toward the right corner: his target runs to the line."""
+    rim = _floor().basket
+    return {"position": at, "target": steer_target(at, -1.0, 1.0, rim)}
+
+
+def test_the_corner_holds_while_the_ball_is_only_pointed_at_it():
+    """Coordinator, 2026-12-21 (user: "corner man too eager to rotate when he needed to
+    stay there to get the pass and shoot"): the corners empty last. The 2 leaves the right
+    wing on a job and the handler, at the top, is steered toward the right corner: the
+    corner man stays for the kick-out; nobody lifts him to the wing."""
+    state = _floor()
+    job = {"target": state.basket, "sent": True}
+    handler = _steered_at_right_corner(_spot(state, 1))
+    state = keep_spacing(_floor(**{"home-1": handler, "home-2": job}), random.Random(0),
+                         TICK_HZ)
+    assert state.player("home-4").target == _spot(state, 4)
+
+
+def test_the_corner_man_lifts_when_the_drive_comes_at_him():
+    """A read still moves him: the handler is driving at his corner from 10 ft. He gets out
+    of the lane, to the wing the 2 left."""
+    state = _floor()
+    job = {"target": state.basket, "sent": True}
+    corner = _spot(state, 4)
+    handler = _steered_at_right_corner(Point(corner.x + 7.0, corner.y - 7.0))
+    state = keep_spacing(_floor(**{"home-1": handler, "home-2": job}), random.Random(0),
+                         TICK_HZ)
+    assert state.player("home-4").target != corner
 
 
 def test_a_careless_man_sometimes_clogs_the_spot_a_teammate_is_sent_to():
