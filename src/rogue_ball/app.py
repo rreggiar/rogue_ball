@@ -46,7 +46,7 @@ from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.effects import Effects
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.commands import Command
+from rogue_ball.sim.commands import Command, Steer
 from rogue_ball.sim.events import EventLog
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import (
@@ -58,7 +58,7 @@ from rogue_ball.sim.setup import (
 from rogue_ball.sim.state import GameState, Team
 from rogue_ball.sim.step import DT, TICK_HZ, step
 from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
-from rogue_ball.steering import STEER_KEYS, queue_steer, steer_command
+from rogue_ball.steering import STEER_KEYS, Control, queue_steer, steer_command
 
 WINDOW = (1280, 720)
 FPS = 60
@@ -94,9 +94,6 @@ def main(argv: list[str] | None = None) -> None:
                               "--roster-seed replays it")
     parser.add_argument("--log", type=Path, default=Path("runs/play.jsonl"))
     parser.add_argument("--screenshot", type=Path, help="save one frame after ~1 s and exit")
-    parser.add_argument("--steer", action="store_true",
-                        help="experimental: steer your ball-handler with h/j/k/l "
-                             "(those keys stop making their calls; rogue_ball/steering.py)")
     parser.add_argument("--drills", nargs="?", const="all", metavar="DEFENSES",
                         help="defense drills: one half-court trip against each defense and "
                              "big (rogue_ball/drills.py), looping; optionally a comma list "
@@ -151,7 +148,7 @@ def main(argv: list[str] | None = None) -> None:
             log.info("%s", drills.label)
         running = True
         taps = DoubleTap()
-        steering = False  # the user's handler is running where the keys point him
+        control = Control()  # who the steering keys move (rogue_ball/steering.py)
         while running:
             elapsed = frame_clock.tick(FPS) / 1000.0
             for ev in pygame.event.get():
@@ -170,7 +167,7 @@ def main(argv: list[str] | None = None) -> None:
                     search, action = picked.search, picked.call
                     if action is None:
                         continue
-                elif args.steer and name in STEER_KEYS:
+                elif name in STEER_KEYS:
                     continue  # held keys, read below
                 elif name in keymap:
                     action = taps.read(keymap[name], pygame.time.get_ticks() / 1000.0)
@@ -203,11 +200,10 @@ def main(argv: list[str] | None = None) -> None:
                         pending.append(cmd)
                         log.info("queued %s for tick %d", command_label(cmd), state.tick + 1)
 
-            if args.steer and search is None:
+            if search is None:
                 pressed_keys = pygame.key.get_pressed()
                 held = {k for k in STEER_KEYS if pressed_keys[pygame.key.key_code(k)]}
-                cmd = steer_command(state, USER_TEAM, held, steering)
-                steering = bool(held) and cmd is not None
+                cmd, control = steer_command(state, USER_TEAM, held, control)
                 pending = queue_steer(pending, cmd)
             menu_pause.menu(search is not None)
             for _ in range(sim_clock.advance(elapsed)):
@@ -242,7 +238,8 @@ def main(argv: list[str] | None = None) -> None:
             options = (on_ball_options(state, keymap, USER_TEAM)
                        + play_options(state, keymap, USER_TEAM)
                        + calls_options(state, keymap, USER_TEAM))
-            title = "on defense" if on_defense else "on ball"
+            title = ("on defense" if on_defense
+                     else "on ball: steering" if control.steering else "on ball")
             if isinstance(search, OpenMenu):
                 title, options = command_menu.panel(search, menu_root(search, state))
             elif isinstance(search, AlignmentSearch):
@@ -252,7 +249,8 @@ def main(argv: list[str] | None = None) -> None:
             overview = sim_clock.paused and search is None  # a menu keeps the screen
             hud = Hud(options=options,
                       title=title,
-                      queued=[command_label(c) for c in pending],
+                      queued=[command_label(c) for c in pending  # a steer is not a call
+                              if not isinstance(c, Steer)],
                       feed=list(feed), hint=hint_line(keymap),
                       callouts=({p.id: intent(state, p) for p in state.players}
                                 if show_callouts else {}),

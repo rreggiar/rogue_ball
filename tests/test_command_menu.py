@@ -49,6 +49,7 @@ from rogue_ball.sim.state import (
     Scheme,
     Team,
 )
+from rogue_ball.steering import STEER_KEYS
 
 SLOTS = range(1, 6)
 
@@ -80,11 +81,13 @@ def levels(menu: Menu) -> list[Menu]:
     return found
 
 
-def test_the_keymap_opens_the_menus_and_keeps_k_drive_and_j_pull_back():
+def test_the_keymap_opens_the_menus_and_leaves_the_steering_keys_free():
+    """Spec change (user, 2026-12-22: "going all in on steering"): h/j/k/l and the arrows
+    always steer, so k and j no longer drive and pull back; d and a do."""
     assert DEFAULT_KEYMAP["/"] == OpenCalls()
     assert DEFAULT_KEYMAP["p"] == OpenPlays()
-    assert DEFAULT_KEYMAP["k"] == AttackRim() and DEFAULT_KEYMAP["j"] == PullOut()
-    for key in ("h", "l", "up", "down", "left", "right"):
+    assert DEFAULT_KEYMAP["d"] == AttackRim() and DEFAULT_KEYMAP["a"] == PullOut()
+    for key in STEER_KEYS:
         assert key not in DEFAULT_KEYMAP
 
 

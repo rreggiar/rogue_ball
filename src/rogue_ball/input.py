@@ -9,9 +9,9 @@ Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePo
 
 The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
 cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
-(`command_menu`); every other call lives there. k drives and j pulls back, as before the
-menu (also d and a); with `--steer` the app reads h/j/k/l as steering first (rogue_ball/steering.py).
-h, l and the arrows are left unbound. A number key on a teammate running at the holder
+(`command_menu`); every other call lives there. d drives and a pulls back; h/j/k/l and the
+arrows steer the ball-handler (the app reads them first, rogue_ball/steering.py), so they
+are left unbound here. A number key on a teammate running at the holder
 for a hand-off (or in reach of him) hands it off instead of passing (sim/handoff.py); a
 drive keeps it.
 
@@ -304,9 +304,7 @@ DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},  # top row: the ball goes to that number
     **{key: SendCut(n) for n, key in enumerate("qwert", start=1)},  # under each number
-    "k": AttackRim(),  # first, so the panel shows them; --steer reads them as steering
-    "j": PullOut(),
-    "a": PullOut(),  # home row, left hand: pull back, shoot, drive
+    "a": PullOut(),  # home row, left hand: pull back, shoot, drive (h/j/k/l steer)
     "s": TakeShot(),
     "d": AttackRim(),
     "f": PostUpHere(),  # with the ball near the rim; posting, `d` backs down and `s` is a hook
