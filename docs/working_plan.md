@@ -3771,3 +3771,6 @@ about 70k of 185k ticks per 16 games). The call waits on the men crossing half c
 that time is not reduced. Calls in the break are few (89 vs 508 in the half court per 16
 games). CALL_RATE and AWAY are placeholders and not fitted. The share is still about 2x
 the floor.
+
+After merging main (c508fda): suite 1084 passed, ruff clean. 512 games 1.2145 pts/trip
+(se .0072), xP 1.2390; main 1.2254, xP 1.2439 (difference about 1 combined se).
