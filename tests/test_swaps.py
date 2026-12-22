@@ -5,7 +5,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.events import SwappedBack, Switched
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Scheme
-from rogue_ball.sim.swaps import CROSS_GAP, SWAP_MIN, saving, swap_back
+from rogue_ball.sim.swaps import AWAY, CROSS_GAP, SWAP_MIN, saving, swap_back
 
 HZ = 20
 
@@ -71,3 +71,28 @@ def test_a_crossed_pair_switches_on_the_spot_when_their_men_cross():
     after, events = swap_back(state, random.Random(0), HZ)
     assert events == [Switched(state.tick, "away-2", "away-5")]
     assert after.player("away-2").assignment == "home-2"
+
+
+def on_their_men(state):
+    """Each defender stands at the man he guards: no run is free."""
+    return replace(state, players=tuple(
+        replace(p, position=state.player(p.assignment).position) if p.assignment else p
+        for p in state.players))
+
+
+def test_a_crossed_pair_away_from_the_ball_scrams_however_far_apart_their_men():
+    state = on_their_men(crossed())
+    assert saving(state, state.player("away-2"), state.player("away-5")) < SWAP_MIN
+    _, after, events = ticks_to_swap(state, 0)
+    assert events == [SwappedBack(state.tick, "away-2", "away-5")]
+    assert after.player("away-5").assignment == "home-5"
+
+
+def test_a_crossed_pair_does_not_scram_with_one_man_near_the_ball():
+    state = on_their_men(crossed())
+    near = state.player("home-2").position
+    state = replace(state, players=tuple(
+        replace(p, position=Point(near.x + AWAY - 3.0, near.y)) if p.id == "home-1" else p
+        for p in state.players))
+    _, _, events = ticks_to_swap(state, 0)
+    assert events == []
