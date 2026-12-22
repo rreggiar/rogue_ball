@@ -1,10 +1,20 @@
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball.court import Point
 from rogue_ball.sim.defense import update_defense_targets
-from rogue_ball.sim.lowman import low_man_help, low_men, low_spot
-from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Help, Pressure, Scheme, Team
+from rogue_ball.sim.lowman import (
+    low_man_help,
+    low_men,
+    low_spot,
+    reach_depth,
+    sink_low_man,
+    sinker,
+)
+from rogue_ball.sim.nail import nail_help
+from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
+from rogue_ball.sim.state import BallHeld, Help, Helping, Pressure, Scheme, Team
 
 
 def _state(ball="home-1", help_=Help.NORMAL, awareness=None, pressure=Pressure.NORMAL):
@@ -85,3 +95,95 @@ def test_on_a_drive_the_low_men_hold_their_spots_as_the_ball_comes_inside():
     walked = replace(state, players=tuple(replace(p, target=p.position) if p.id == "home-1"
                                           else p for p in state.players))
     assert low_men(walked) == []
+
+
+# The sink: the weak side's nearest man protects the rim when nobody else can.
+
+def _wing(dist=20.0, corner_up=True, help_=Help.NORMAL, awareness=None):
+    """home-2 holds the ball on the right wing `dist` ft out; with `corner_up` the left
+    corner (home-5) has lifted to the left slot, so only one corner is filled and no low
+    man is home. Targets through the nail and the low men, as in the step."""
+    state = five_out_vs_man()
+    rim = state.basket
+    moved = {"home-2": spot_from_rim(rim, dist, 45)}
+    if corner_up:
+        moved["home-5"] = spot_from_rim(rim, 24.0, -40)
+    players = tuple(replace(p, position=moved.get(p.id, p.position)) for p in state.players)
+    if awareness is not None:
+        players = tuple(replace(p, profile=replace(p.profile, awareness=awareness))
+                        if p.team is Team.AWAY else p for p in players)
+    calls = state.calls.set_help(Team.AWAY, help_)
+    state = replace(state, ball=BallHeld("home-2"), players=players, calls=calls)
+    return low_man_help(nail_help(update_defense_targets(state)))
+
+
+def _depth(state, d):
+    return state.player(d).target.distance_to(state.basket)
+
+
+def test_with_one_corner_filled_the_weak_side_man_nearest_the_rim_sinks():
+    state = _wing()
+    assert low_men(state) == []
+    d = sinker(state)
+    assert d is not None and d.assignment in ("home-3", "home-5")
+    after = sink_low_man(state)
+    assert _depth(after, d.id) < _depth(state, d.id)
+    # in along his own line to the rim: on the rim side of his spot, not off toward the ball
+    assert after.player(d.id).target.distance_to(d.target) \
+        == pytest.approx(_depth(state, d.id) - _depth(after, d.id), abs=1e-6)
+
+
+def test_he_sinks_only_as_deep_as_the_ball_needs():
+    near, far = _wing(16.0), _wing(22.0)
+    dn, df = sinker(near), sinker(far)
+    assert _depth(sink_low_man(near), dn.id) < _depth(sink_low_man(far), df.id)
+    assert reach_depth(near, dn) < reach_depth(far, df)
+
+
+def test_no_sink_with_the_ball_far_out():
+    assert sinker(_wing(30.0)) is None
+
+
+def test_no_sink_when_a_low_man_is_home():
+    state = _wing(corner_up=False)
+    assert [d.id for d in low_men(state)] == ["away-5"]
+    assert sinker(state) is None
+
+
+def test_the_next_man_sinks_when_the_sinker_is_pulled_away():
+    state = _wing()
+    first = sinker(state)
+    pulled = replace(state, helping=Helping(holder="home-2", since=0, helper=first.id))
+    second = sinker(pulled)
+    assert second is not None and second.id != first.id
+
+
+def test_an_aware_sinker_gets_to_his_reach_and_an_unaware_one_falls_short():
+    """Same man, same floor: the aware one stands where he meets the drive in time;
+    the unaware one hugs his man and is still outside it."""
+    def sunk(awareness):
+        state = _wing(18.0)
+        d = sinker(state)
+        state = replace(state, players=tuple(
+            replace(p, profile=replace(p.profile, awareness=awareness)) if p.id == d.id else p
+            for p in state.players))
+        d = state.player(d.id)
+        return _depth(sink_low_man(state), d.id), reach_depth(state, d)
+    depth, reach = sunk(0.9)
+    assert depth <= reach + 1e-6
+    depth, reach = sunk(0.1)
+    assert depth > reach
+
+
+def test_no_sink_under_stay_home_or_in_zone():
+    assert sinker(_wing(help_=Help.STAY_HOME)) is None
+    state = _wing()
+    assert sinker(replace(state, calls=state.calls.set(Team.AWAY, Scheme.ZONE_2_3))) is None
+
+
+def test_the_defender_denying_his_man_does_not_sink():
+    state = _wing()
+    first = sinker(state)
+    slot = int(first.assignment.split("-")[1])
+    denying = replace(state, calls=state.calls.set_deny(Team.AWAY, slot))
+    assert sinker(denying) is None or sinker(denying).id != first.id
