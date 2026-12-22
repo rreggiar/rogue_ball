@@ -3364,6 +3364,85 @@ Distances in feet; idle in paint is free men in the lane per tick.
 - A receiver held to the play's end stands where he came off. If the play runs long, he stays out of the shape until the play ends or breaks.
 - `Player.sent` is never cleared by a later retarget (such as a come-off read). It reads as busy only while he is more than ON_SPOT from his current target, so it does no harm.
 
+## Re-space around the action (fix/respace-around-action, 2026-12-21)
+
+**Ask** (user): "sometimes players re-align to maintain spacing by running directly into the ballhandler/action/etc -- this should be strongly discouraged and players should re-align away from the action whenever possible."
+
+**What changed** (src/rogue_ball/sim/spacing.py)
+
+- The ball's action is the handler plus any man screening for him (`ball_zone`).
+- `crosses`: a walk crosses the ball when it passes a point of the action within CLEAR (3 ft) anywhere, or within AROUND (6 ft) on its rim side. It counts only if it brings him nearer than he already stands, so walking away never crosses.
+- Path pricing: in the readers' assignment a crossing walk costs CROSS (40 ft) more, on top of IN_THE_WAY for the spot. A man re-aligns to the spot on his own side even when that briefly bends the shape.
+- Keep rule: a looking man re-reads his spot when the walk to it now crosses the ball, not only when the spot is in a lane.
+- `round_the_back`: a man who must still cross goes round the back:
+  - Behind the ball, or on his spot's side of it: he goes first to the point BEHIND (8 ft) behind the handler on his spot's side, at 45° away from the rim.
+  - In front of it on the other side: he goes out beside it, then straight behind it.
+  - He then walks on to his spot. These detours are routes, so he commits to the run.
+- `steer_clear` runs every tick after the look, not only on a look. A free man whose walk now crosses the ball, because a pass made a new handler or the handler moved into his way, turns round the back at once.
+- `keep_spacing` is now `steer_clear(re_align(...))`. `re_align` is the old look body.
+
+**Tests:** two new ones in tests/test_spacing.py, both failing on main. No existing test was changed. 1068 pass, and ruff is clean.
+
+- Own side: the 3 stands behind the handler's right shoulder, and both the left wing and the right corner are open. He takes the right corner, which is on his side but a longer walk.
+- Round the back: the left wing is the only open spot. He routes behind the ball, then to the wing.
+
+**Measurements**
+
+The episode follows the coordinator's definition: an offensive non-handler within 5 ft of the holder whose walk to a target 3–50 ft away passes within 4 ft of him. Each man counts once per 20 ticks.
+
+User logs, main build (before), with the cast and other causes filtered out (scratchpad respace/logcheck.py):
+
+| log | all | in a play | screener | cut | walking away | free |
+|---|---|---|---|---|---|---|
+| spacing | 20 | 4 | 2 | 0 | 5 | 9 |
+| spacing01 | 44 | 9 | 7 | 3 | 8 | 17 |
+| spacing02 | 18 | 9 | 0 | 0 | 5 | 4 |
+| spacing03 | 21 | 15 | 1 | 0 | 1 | 4 |
+
+- "Walking away" means a man who starts within 4 ft and never gets nearer. The unfiltered definition counts him, but he is not crossing.
+- Not every free episode comes from spacing. Traced cases include targets from the autopilot or plays held for a tick, offensive-rebound scrums, and men coming up from the backcourt.
+
+App path: a headless copy of the app loop. The user's home team has no autopilot, and a scripted user passes, drives or calls a play every 2–4 s; the away team is the Computer. Eight full games per build, counted in process. A crossing here is a not-busy man walking 2–50 ft to pass within 4 ft of the holder, nearer than he stands, with the ball held in the frontcourt.
+
+| | main 299bf7c | branch |
+|---|---|---|
+| episodes (home + away) | 74 | 57 |
+| ticks | 450 | 181 |
+
+What is left on the branch is mostly 1–2 tick flashes: targets set after `keep_spacing` within a tick and turned the next tick, or detour points clipped by a sideline.
+
+Sims: per-tick metric with the home offense in the settled half court, 96 games per home awareness level, main 299bf7c vs branch b4f8bbb.
+
+| awareness | toward-the-ball episodes /100 trips | toward ticks /100 trips | any crossing ticks /100 trips | free off-spot | free min-pair | free idle in paint | xP/trip |
+|---|---|---|---|---|---|---|---|
+| 0.2 | 35.9 → 18.2 | 324 → 60 | 528 → 171 | 4.01 → 4.04 | 9.04 → 9.21 | 0.344 → 0.299 | 1.235 → 1.213 |
+| 0.5 | 37.4 → 19.5 | 334 → 57 | 549 → 169 | 4.09 → 4.14 | 8.80 → 8.82 | 0.346 → 0.300 | 1.266 → 1.266 |
+| 0.8 | 39.4 → 21.4 | 350 → 67 | 548 → 187 | 4.09 → 4.13 | 9.03 → 8.60 | 0.343 → 0.313 | 1.260 → 1.278 |
+
+- Walks toward and through the handler fall by about 80% in ticks and by half in episodes.
+- Off-spot distance rises 0.03–0.05 ft, as expected when a man takes his own-side spot over the shape.
+- Min-pair is mixed, from +0.17 to −0.43 ft. Idle men in the paint fall 9–13%.
+
+512 games, main 299bf7c vs branch b4f8bbb:
+
+| | main | branch |
+|---|---|---|
+| pts / trip | 1.2580 (se 0.0071) | 1.2562 (se 0.0071) |
+| xP / trip | 1.2685 | 1.2678 |
+| BeatenOnBall / 100 trips | 97.84 | 99.13 |
+| PassStolen / 100 trips | 3.93 | 3.79 |
+| ShotTaken / 100 trips | 101.63 | 101.57 |
+| PostedUp / 100 trips | 12.05 | 12.55 |
+
+- Scoring is flat, within noise.
+
+**Open:**
+
+- AROUND (6 ft), CLEAR (3 ft), CROSS (40 ft) and BEHIND (8 ft) are placeholders and have not been fitted.
+- Near a sideline, `keep_inside` clips the detour points, so a man rounding a sideline handler can pass about 4 ft from him.
+- A detour aims at the handler's position when it is set. If the handler drives, the detour goes stale, and the man re-checks only when the route is spent.
+- Not handled here: targets set by the autopilot or plays (`sent` men, the cast) that run through the ball. Spacing does not touch those.
+
 ## Zone depth (`fix/zone-depth`, 2026-12-21)
 
 User: defense is often out of position, and dunking is too easy. In spacing.jsonl the computer went to a 2-3 zone at tick 3811. After that home got three rim shots (ticks 6352, 6838, 9221) with nobody between the shooter and the rim. With the ball at the top, the zone's nearest defender stood 11.6 ft from the rim (target 11.7 ft, 271 snapshots).
@@ -3401,7 +3480,24 @@ games.py, 512 games: pts/trip 1.2578 (se 0.0071), xP/trip 1.2694. Main's baselin
 - 9387: crossed matchups (away-1 17 ft off home-2), with the one low man by the weak corner, 13.5 ft from the rim.
 These are help-rotation and assignment issues (sim/help.py, sim/lowman.py, crossed matchups), not the same root cause.
 
+**Rush contest test (test_transition.py, spec change):** after the branch, `test_a_rush_after_a_change_of_possession_meets_a_contest` failed at merge (mean contest 4.287 against the < 4.2 limit). Reruns over 36 seeds gave 4.0-4.19 on the branch and 3.82-3.97 on main. The value moves with PYTHONHASHSEED, so the sim is not reproducible across hash seeds (cause not traced). Over 1296 seeds the gap is small (zone/rush4.py):
+
+| | main | branch |
+|---|---|---|
+| mean contest, all shots | 3.619 (se 0.035) | 3.657 (se 0.035) |
+| man shots | 3.92 | 3.96 |
+| zone shots | 2.90 | 2.95 |
+| zone half-court pull-ups | 2.61 | 2.70 |
+| zone pull-ups 10-16 ft | 2.72 | 2.86 |
+| zone pull-ups 16+ ft | 2.94 | 3.13 |
+| zone pull-ups whose nearest defender is a guard | 1246 / 2542 | 1421 / 2555 |
+
+- The real effect is small and expected. The back line no longer stands at 11-12 ft, so a guard meets the mid-range pull-up a little later. That mid-range gap is the 2-3's trade for manning the rim.
+- The test failed because seeds 0-35 are an unlucky window for the branch, not because of a mechanics break.
+- Fix: 144 seeds (se 0.11 ft) with the same 4.2 limit. The branch gives 3.78-3.79 across hash seeds.
+
 **Open:**
 - Rim FG% against the zone (0.70) is still above man's (0.66) at an equal rim share. The next check is who contests zone rim shots. The back line now stands there, so look at the shot's contest calculation and the step-out (on-ball) pick, which can pull the centre out to a ball in the short middle.
 - Man drives that empty the paint (5105, 9387): low-man coverage with one corner filled, and help that comes from the strong corner.
 - ZONE_2_3_SPOTS and ZONE_SHIFT are still placeholders.
+- Sim results depend on PYTHONHASHSEED (likely iteration over a set of strings). Seeded runs are not reproducible across processes.

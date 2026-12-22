@@ -3,6 +3,7 @@
 import random
 from dataclasses import replace
 
+from rogue_ball.court import Point
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
@@ -51,6 +52,30 @@ def test_a_free_man_steps_out_of_the_actions_lane():
     state = keep_spacing(_floor(**{"home-4": cut}), random.Random(0), TICK_HZ)
     assert state.player("home-2").target == _spot(state, 4)
     assert state.player("home-3").target == _spot(state, 3)  # out of the lane: he stays
+
+
+def test_a_free_man_re_aligns_to_his_own_side_rather_than_cross_the_ball():
+    """User, 2026-12-21: players re-align away from the action. The 3 has drifted behind the
+    handler's right shoulder and the 4 cuts, so the left wing (across the ball, nearer) and
+    the right corner (his side, farther) are open: he takes the corner."""
+    state = _floor()
+    drifted = {"position": Point(34.0, 30.0), "target": _spot(state, 3)}
+    cut = {"target": state.basket, "sent": True}
+    state = keep_spacing(_floor(**{"home-3": drifted, "home-4": cut}), random.Random(0), TICK_HZ)
+    assert state.player("home-3").target == _spot(state, 4)
+
+
+def test_a_free_man_who_must_cross_the_ball_goes_round_its_back():
+    """User, 2026-12-21: no running into the handler. The 3 is behind the handler's right
+    shoulder and his left wing is the only open spot: he goes behind the ball (away from
+    the rim) first, then on to it."""
+    state = _floor()
+    drifted = {"position": Point(34.0, 30.0), "target": _spot(state, 3)}
+    state = keep_spacing(_floor(**{"home-3": drifted}), random.Random(0), TICK_HZ)
+    three, ball = state.player("home-3"), state.player("home-1").position
+    assert three.route == (_spot(state, 3),)
+    assert three.target.distance_to(state.basket) > ball.distance_to(state.basket)
+    assert three.target.distance_to(ball) > 3.0
 
 
 def test_a_careless_man_sometimes_clogs_the_spot_a_teammate_is_sent_to():
