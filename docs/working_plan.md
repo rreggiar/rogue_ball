@@ -3720,6 +3720,61 @@ not reproduce on this tree.
 - Suite on the merged tree: 1079 passed. Ruff is clean.
 - Pars were not refit after this odds change; refitting is required before merge.
 
+## Matchup recovery 2: the match-up call (fix/matchup-recovery-2, 2026-12-22)
+
+**Cause.** Matchups picked up in the break last the possession: 76% of mismatched
+half-court time starts with a break pickup. The old fixes were pairwise swaps with a
+lateness test, so a three-way cross, or one called during a pass, never resolved.
+
+**Changes (sim/swaps.py, sim/events.py).**
+- The match-up call (`call_match_up`, event `MatchedUp`). The defenders whose men are out of
+  the action (at least AWAY, 10 ft, from the holder, or from the receiver while a pass is in
+  the air) trade at once to the natural deal: the permutation of their men with the least
+  summed `misfit`. It goes only when the gain is at least CROSSED. It goes at
+  CALL_RATE (0.5/s, placeholder) x tilt(mean awareness) x tilt(mean discipline) of the movers.
+- In the break, the call needs the ball held, and the mover's new man must be over half
+  court and not past him (`passed`). Defenders behind the play are not called. The ball's
+  defender and the receiver's defender keep their men, so stopping the ball comes first.
+- A saving swap no longer undoes a call: it is skipped when it would give a worse fit
+  (`_worse_fit`).
+- The handler's own mismatch: no change. `switches` (sim/defense.py) already switches a
+  crossed pair on the next screen. Over 16 games the handler was mismatched in 27% of held
+  half-court frames, and 43 screens came while he was. A crossed partner existed for 46% of
+  those frames, so a switch-back would fix at most that share, and only when a screen
+  comes. Help shading lives in help/nail code, which is out of this branch's scope.
+- Tests (test_swaps): the call fires and deals three crossed men at once. A disciplined
+  group calls sooner. It fires mid-pass but leaves the receiver alone. The ball's defender
+  keeps the handler. In the break it waits until the men are over half court. The old scram
+  and no-trade tests are renamed to expect `MatchedUp` (spec change).
+
+**Measured (160 games, half-court man time; main = 4011bb5).**
+
+| | main | branch |
+|---|---|---|
+| mismatched share (floor) | 26.5% (10.9%) | 24.0% (11.0%) |
+| mean / median episode | 4.23 / 3.10 s | 4.13 / 3.00 s |
+| episodes lasting to trip end | 62% | 60% |
+| big screens with a non-top-two screener defender | 28.7% | 28.0% |
+| open rim shots (contest > 6 ft) | 28.0% of 2592 | 30.2% of 2540 |
+| open rim shots, defender mid-trade | 26.4% of 299 | 29.4% of 306 |
+| open threes | 50.3% of 5557 | 50.0% of 5723 |
+| open threes, defender mid-trade | 46.7% of 642 | 45.6% of 731 |
+| big within 8 ft of rim at rim shots | 37.0% | 38.4% |
+
+The 64-game run gave 25.4% vs 22.2% on the same AWAY. Mid-trade shots are about 12% of
+shots and are not more open than other shots. The overall open-rim rise (+2.2 pts) is
+not explained by mid-trade shots or by the big leaving the rim, and is within 160-game
+noise (the open-rim cause belongs to the dunk work).
+
+**Left.** Most break mismatch time is with the ball still in the backcourt (break_back,
+about 70k of 185k ticks per 16 games). The call waits on the men crossing half court, so
+that time is not reduced. Calls in the break are few (89 vs 508 in the half court per 16
+games). CALL_RATE and AWAY are placeholders and not fitted. The share is still about 2x
+the floor.
+
+After merging main (c508fda): suite 1084 passed, ruff clean. 512 games 1.2145 pts/trip
+(se .0072), xP 1.2390; main 1.2254, xP 1.2439 (difference about 1 combined se).
+
 ## Corners hold (fix/corner-holds, 2026-12-21)
 
 User, on the respace build: "corner man too eager to rotate when he needed to stay there to get the pass and shoot." Principle (coordinator, from the NBA): corners are the last spots to empty. A corner man leaves only on a read: the drive coming at him, a cut, or a play sending him.
