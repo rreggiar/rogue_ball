@@ -8,7 +8,7 @@ from rogue_ball.sim.driving import steer_target
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
-from rogue_ball.sim.spacing import keep_spacing, still_cast
+from rogue_ball.sim.spacing import keep_spacing, looks_up, still_cast
 from rogue_ball.sim.state import RunningPlay, Team
 from rogue_ball.sim.step import TICK_HZ
 
@@ -132,6 +132,27 @@ def test_the_man_in_the_corner_holds_it_rather_than_swap_with_a_teammate():
                                    "home-3": {"position": Point(10.0, 20.0), "target": corner}}),
                          random.Random(0), TICK_HZ)
     assert (state.player("home-5").target, state.player("home-3").target) == (corner, wing)
+
+
+def test_a_man_passing_a_corner_a_teammate_stands_in_does_not_hold_it():
+    """User log overnight.jsonl, tick 110: the 3 walked past the left corner the 5 stood
+    in, on a tick the 5 was not looking, and held it too: two men in one corner. A corner
+    is held only by the man nearest it."""
+    state = _floor()
+    corner, wing = _spot(state, 5), _spot(state, 3)
+    state = _floor(**{"home-5": {"position": corner, "target": corner},
+                      "home-3": {"position": Point(corner.x + 2.0, corner.y + 4.0),
+                                 "target": wing}})
+    state = replace(state, players=tuple(  # the 5 is slow to look up
+        replace(p, profile=replace(p.profile, awareness=0.0)) if p.id == "home-5" else p
+        for p in state.players))
+    tick = next(t for t in range(1, 200)
+                if looks_up(state.player("home-3"), t, TICK_HZ)
+                and not looks_up(state.player("home-5"), t, TICK_HZ))
+    state = replace(state, tick=tick)
+    state = keep_spacing(state, random.Random(0), TICK_HZ)
+    assert state.player("home-3").target != corner
+    assert state.player("home-5").target == corner
 
 
 def test_a_careless_man_sometimes_clogs_the_spot_a_teammate_is_sent_to():

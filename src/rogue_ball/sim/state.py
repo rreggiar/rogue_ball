@@ -78,7 +78,7 @@ class Player:
     handed_off: bool = False  # offense: his screen is the body of a hand-off he just made (sim/handoff.py)
     posting: bool = False  # offense: posting up, back to the basket: sealing on the block, or backing down with the ball (sim/post.py)
     post_until: int = 0  # offense: off the ball, the tick his post-up ends unless the entry comes (sim/post.py)
-    sent: bool = False  # offense: running where a play sent him (a move or pop): his part until he gets there (sim/spacing.py)
+    sent: bool = False  # offense: running where a play or an alignment call sent him: his part until he gets there (sim/spacing.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
 

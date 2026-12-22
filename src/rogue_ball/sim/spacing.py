@@ -2,8 +2,8 @@
 
 In the half court, every offensive player without a job keeps re-aligning to his team's
 alignment spots. A job is the ball (or the throw-in), a part still to come in a running
-play (`still_cast`) or the run it sent him on (`Player.sent`: a move or pop, until he
-gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route). The rest
+play (`still_cast`) or the run it sent him on (`Player.sent`: a move or pop, or his run to
+a newly called alignment's spot, until he gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route). The rest
 drift, lift and fill: as teammates vacate spots, the free men rotate into them, and when
 a man's job ends he rejoins the shape (user, 2026-12-18: "the offensive alignments always
 re-aligning, based on awareness, to maintain the alignment spacing and formation"). A
@@ -28,7 +28,10 @@ look:
   there to get the pass and shoot"). In the NBA the corners are the last spots to empty.
 - So a looking man standing in an open corner (within CLAIM_NEAR of a corner spot: an
   out within the corner three's straight line) holds it, whatever spot he was heading
-  for, and he is read first so a teammate on his way there re-reads instead. He leaves it
+  for, and he is read first so a teammate on his way there re-reads instead. Only the man
+  nearest the corner holds it: one passing near a corner a teammate stands in, on a tick
+  the teammate is not looking, does not (user log overnight.jsonl, 2026-12-22: two men
+  in one corner). He leaves it
   on a read: when it is in the way of the action (the drive or a job's run comes at him),
   when a play or cut sends him (a job), or when a teammate's job claims it.
 - A looking man misreads the floor with odds MISREAD x (1 - awareness): he heads for the
@@ -279,6 +282,10 @@ def _spot_at(spots: list[Point], at: Point, within: float) -> Point | None:
     return near if near is not None and near.distance_to(at) <= within else None
 
 
+def _nearest(team: tuple[Player, ...], at: Point) -> Player:
+    return min(team, key=lambda q: q.position.distance_to(at))
+
+
 def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     """Free offensive players re-align to the open spots, and none walks across the ball
     (module docstring)."""
@@ -316,7 +323,8 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
                                  p.position.distance_to(p.target)))
     corners = [s for s in open_spots if _is_corner(state, s)]
     holding = {p.id: c for p in free if looks_up(p, state.tick, tick_hz)
-               and (c := _spot_at(corners, p.position, CLAIM_NEAR)) is not None}
+               and (c := _spot_at(corners, p.position, CLAIM_NEAR)) is not None
+               and _nearest(team, c) is p}  # not one a teammate stands nearer
     free.sort(key=lambda p: (p.id not in holding,  # the corners empty last; nearest holds
                              p.position.distance_to(holding.get(p.id, p.position))))
     for p in free:

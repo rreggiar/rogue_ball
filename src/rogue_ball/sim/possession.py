@@ -46,21 +46,25 @@ def _free(state: GameState, p: Player) -> bool:
     return p.id != holder and p.screen_for is None and not p.rolling and not p.route
 
 
-def to_spots(state: GameState, team: Team) -> GameState:
-    """`team`'s free players head for their alignment spots."""
+def to_spots(state: GameState, team: Team, sent: bool = False) -> GameState:
+    """`team`'s free players head for their alignment spots. `sent`: the run is a job
+    till each gets there (sim/spacing.py), so a teammate's re-read does not undo it."""
     return replace(state, players=tuple(
-        replace(p, target=spot_for(state, p)) if p.team is team and _free(state, p) else p
-        for p in state.players))
+        replace(p, target=spot_for(state, p), sent=sent) if p.team is team and _free(state, p)
+        else p for p in state.players))
 
 
 def apply_alignment_call(state: GameState, cmd: SetAlignment) -> tuple[GameState, Event]:
     """Set a team's alignment. If that team has the ball and no play is running, its free
-    players head for their new spots now; otherwise the alignment waits for them."""
+    players head for their new spots now, a job till each gets there: the corner men leave
+    the corners a new set does not have (user log overnight.jsonl, 2026-12-22: horns
+    called from five out, the 4 and 5 held the corners and the set never formed).
+    Otherwise the alignment waits for them."""
     if cmd.name not in ALIGNMENTS:
         return state, CommandRejected(state.tick, repr(cmd), f"no alignment named {cmd.name!r}")
     state = replace(state, alignment=state.alignment.set(cmd.team, cmd.name))
     if cmd.team is state.offense and state.play is None:
-        state = to_spots(state, cmd.team)
+        state = to_spots(state, cmd.team, sent=True)
     return state, AlignmentSet(state.tick, str(cmd.team), cmd.name)
 
 

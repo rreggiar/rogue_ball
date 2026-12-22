@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -10,7 +11,7 @@ from rogue_ball.sim.plays import load_playbook, parse_play
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.setup import BASKETS, five_out_vs_man, spot_from_rim
 from rogue_ball.sim.state import Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 
 def call(state, *commands):
@@ -43,6 +44,22 @@ def test_setting_an_alignment_sends_the_free_offense_to_its_spots_but_not_the_ha
     assert four.target == spot_from_rim(state.basket, *elbow_l)
     assert five.target == spot_from_rim(state.basket, *elbow_r)
     assert handler.target.distance_to(handler.position) < 1.0  # he keeps the ball where he is
+
+
+def test_a_called_alignment_forms_even_when_its_men_stand_in_the_corners():
+    """User log overnight.jsonl, tick 70: from five out (4 and 5 in the corners) the user
+    called horns. The corner hold kept the 4 and 5 in the corners and the 3 joined the 5
+    in his: the set never formed. A called alignment is a job till each man gets there."""
+    state = replace(five_out_vs_man(Team.HOME), transition=False,  # the half court
+                    tick=19)  # the call comes just before the corner men look up
+    state, _ = call(state, SetAlignment(Team.HOME, "horns"))
+    rng = random.Random(0)
+    for _ in range(8 * TICK_HZ):
+        state = step(state, [], rng).state
+    for p in state.team(Team.HOME)[1:]:
+        assert p.position.distance_to(spot_for(state, p)) < 3.0, p.id
+    spots = [p.position for p in state.team(Team.HOME)]
+    assert all(a.distance_to(b) > 3.0 for i, a in enumerate(spots) for b in spots[i + 1:])
 
 
 def test_an_unknown_alignment_is_rejected_and_changes_nothing():
