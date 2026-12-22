@@ -40,7 +40,10 @@ floater, a hook), so the step changes open finishes and leaves contested ones al
 does he step into a man in his path: he stops STEP_BODY short of him. In the stride he
 turns to the rim, as far as his turn rate takes him in STEP_TIME (`at_release`): a layup
 off a run past the rim goes up square, as the computer's straight-line drives always did,
-and a man with his back to the basket still pays most of facing away. The odds,
+and a man with his back to the basket still pays most of facing away. The defense moves
+on through the stride (`in_stride`): a man chasing him keeps up, one running at him gets
+to him (body contact) but not through him, so the step does not leave a trailer behind
+who is running with him. The odds,
 contest, traffic, blocks and dunk are all taken from the release; the event's distance is
 the release's, as the NBA's shot charts record it.
 
@@ -53,7 +56,10 @@ at the rim and short ones (layups, floaters, hooks) are made on the move and pay
 Contest is each defender's effective distance: real distance, less his reach over the
 shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and when
 he is not set (sim/readiness.py: still running to his spot, or flying at the shooter): a
-closeout out of control bothers less. The contest fades from CONTESTED_FACTOR on top of
+closeout out of control bothers less. Both are a jumper's; a finish (by `jumper_share`) is
+different. It goes up toward the rim and past a man at his side, so only a man behind his
+line to the rim trails it (`behind`), and a man arriving at speed is the help that meets
+him, so closing momentum does not unset him (still running to some other spot does). The contest fades from CONTESTED_FACTOR on top of
 him to nothing at OPEN_AT, slowly at first (`closeness`): a set hand 3 ft off still costs
 three quarters of it, so a contested finish stays near 0.60, not 0.70, the best any finisher
 has ever managed (user, 2026-12-16). A two's full contest is TWO_CONTESTED_FACTOR, milder:
@@ -73,7 +79,8 @@ out the better one. A three goes up over the top and is not crowded.
 Blocks. At the release of a two, every defender within BLOCK_REACH feet of the shooter
 may block it: likelier the closer he is, the more his jump reach (standing reach plus
 vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
-chase-down), and never past MAX_BLOCK for one man. A blocked shot never reaches the rim: it comes loose off the shooter, and the
+chase-down; `behind`, so beside a finish counts as in front), and never past MAX_BLOCK for
+one man. A blocked shot never reaches the rim: it comes loose off the shooter, and the
 rebound race decides who has it. A shot nobody can reach keeps its open rate.
 
 Post shots. A posting holder (sim/post.py) shoots a hook inside HOOK_WITHIN and a
@@ -201,11 +208,14 @@ class ShotOdds:
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
-    spot = state.player(shooter_id).position
-    distance = spot.distance_to(state.basket)
-    three = court.is_three_point(spot, state.basket)
-    if three:
-        along = abs(spot.x - state.basket.x)
+    return zone_at(state.player(shooter_id).position, state.basket)
+
+
+def zone_at(spot: Point, rim: Point) -> tuple[str, float, bool]:
+    """(zone, feet from the rim, a three) of a shot from `spot`."""
+    distance = spot.distance_to(rim)
+    if court.is_three_point(spot, rim):
+        along = abs(spot.x - rim.x)
         return ("corner3" if along <= court.CORNER_THREE_ALONG else "three"), distance, True
     if distance < RIM_WITHIN:
         return "rim", distance, False
@@ -214,17 +224,28 @@ def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
     return "mid", distance, False
 
 
+def behind(shooter: Point, defender: Point, rim: Point, jumper: float) -> float:
+    """How far behind the shooter the defender is, 0 (in front) to 1 (directly behind), for
+    a shot `jumper` of the way from a finish (0) to a jumper (1): a jumper is shot facing
+    the rim, so a man beside him is half behind; a finish goes up toward the rim and past a
+    man beside him, so only a man behind his line to the rim trails it."""
+    if defender == shooter:
+        return 0.0
+    cos = math.cos(shooter.angle_to(defender) - shooter.angle_to(rim))
+    return jumper * (1.0 - cos) / 2.0 + (1.0 - jumper) * max(0.0, -cos)
+
+
 def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> float:
     """How far off the shot the defender effectively is, in feet (see module docstring)."""
     gap = defender.position.distance_to(shooter.position)
     reach = max(0.0, gap - REACH_GAIN * (defender.body.reach - shooter.body.reach))
     if gap == 0.0:
         return reach
-    to_rim = shooter.position.angle_to(rim)
-    to_defender = shooter.position.angle_to(defender.position)
-    behind = (1.0 - math.cos(to_defender - to_rim)) / 2.0  # 0 in front ... 1 directly behind
-    return reach * (1.0 + TRAILING_STRETCH * behind) \
-        * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter)))
+    zone, distance, _ = zone_at(shooter.position, rim)
+    jumper = jumper_share(zone, distance)
+    trailing = behind(shooter.position, defender.position, rim, jumper)
+    return reach * (1.0 + TRAILING_STRETCH * trailing) \
+        * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter, closing=jumper)))
 
 
 def closeness(contest: float) -> float:
@@ -326,7 +347,8 @@ def release_spot(state: GameState, shooter_id: str) -> Point:
 
 def at_release(state: GameState, shooter_id: str) -> GameState:
     """The state with the shooter at his release spot, a finisher (inside SHORT_WITHIN)
-    turned toward the rim for STEP_TIME at his turn rate."""
+    turned toward the rim for STEP_TIME at his turn rate, and the defense carried on through
+    his stride (`in_stride`)."""
     shooter = state.player(shooter_id)
     spot = release_spot(state, shooter_id)
     heading = shooter.heading
@@ -335,8 +357,35 @@ def at_release(state: GameState, shooter_id: str) -> GameState:
     if spot == shooter.position and heading == shooter.heading:
         return state
     stepped = replace(shooter, position=spot, heading=heading)
-    return replace(state, players=tuple(stepped if p.id == shooter_id else p
-                                        for p in state.players))
+    stride = STEP_TIME * spot.distance_to(shooter.position) / FINAL_STEP
+    return replace(state, players=tuple(
+        stepped if p.id == shooter_id
+        else in_stride(p, stepped, stride) if p.team is not shooter.team else p
+        for p in state.players))
+
+
+def in_stride(defender: Player, shooter: Player, seconds: float) -> Player:
+    """The defender `seconds` on at his velocity while `shooter` (at his release spot)
+    strides there: a man chasing him keeps up; one running at him gets to him but not
+    through him: he stops at body contact, or where he passes nearest him."""
+    v = defender.velocity
+    speed2 = v.x * v.x + v.y * v.y
+    if speed2 == 0.0 or seconds <= 0.0:
+        return defender
+    at, spot = defender.position, shooter.position
+    rx, ry = at.x - spot.x, at.y - spot.y
+    toward = rx * v.x + ry * v.y  # < 0: closing on the spot
+    t = seconds
+    if toward < 0.0:
+        room = defender.body.radius + shooter.body.radius
+        gap2 = rx * rx + ry * ry - room * room
+        if gap2 <= 0.0:
+            return defender  # already in contact: no closer
+        t = min(t, -toward / speed2)  # nearest approach
+        disc = toward * toward - speed2 * gap2
+        if disc >= 0.0:
+            t = min(t, (-toward - math.sqrt(disc)) / speed2)  # contact
+    return replace(defender, position=Point(at.x + v.x * t, at.y + v.y * t))
 
 
 def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
@@ -400,19 +449,19 @@ def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
     """Each defender's odds of blocking the shot `shooter_id` would take from where he
     stands (only those who can); see the module docstring. Pass the state `at_release`."""
     shooter = state.player(shooter_id)
-    if zone_of(state, shooter_id)[2]:
+    zone, distance, three = zone_of(state, shooter_id)
+    if three:
         return {}
-    to_rim = shooter.position.angle_to(state.basket)
+    jumper = jumper_share(zone, distance)
     odds = {}
     for d in state.team(shooter.team.opponent):
         gap = d.position.distance_to(shooter.position) * post_room(shooter, d)
         if gap > BLOCK_REACH or d.held_until > state.tick:
             continue
-        behind = 0.0 if gap == 0.0 else \
-            (1.0 - math.cos(shooter.position.angle_to(d.position) - to_rim)) / 2.0
+        trailing = behind(shooter.position, d.position, state.basket, jumper)
         lift = math.exp((jump_reach(d) - jump_reach(shooter)) / BLOCK_INCHES)
         p = BASE_BLOCK * (1.0 - gap / BLOCK_REACH) * lift \
-            * (1.0 - (1.0 - TRAILING_BLOCK) * behind) * tilt(d.profile.contest, BLOCK_K)
+            * (1.0 - (1.0 - TRAILING_BLOCK) * trailing) * tilt(d.profile.contest, BLOCK_K)
         odds[d.id] = MAX_BLOCK * (1.0 - math.exp(-p / MAX_BLOCK))  # ~p when small
     return odds
 
