@@ -3604,7 +3604,7 @@ by the guard's speed, so a 7-footer on a 6'2" guard plus a wing on a forward oft
 | swap-backs per game | 8.5 | 36 |
 | big screens with a non-top-two screener defender | 29% | 26% |
 
-512 games: 1.2450 pts/trip (se .0072), xP 1.2504; main 1.2424, xP 1.2530. Suite 1079 passed.
+512 games: 1.2450 pts/trip (se .0072), xP 1.2504; main 1.2424, xP 1.2530. Suite 1077 passed.
 
 **Left.** Of remaining fixable mismatched frames (man): ball not held (pass, shot, board)
 41%, the handler's own defender 18%, waiting on the rate 14%, not crossed at the 3"
