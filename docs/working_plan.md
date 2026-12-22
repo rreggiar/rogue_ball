@@ -3960,3 +3960,27 @@ bf8e301) kept the 4 and 5 in five out's corners, which horns gives to the 2 and 
   `test_a_man_passing_a_corner_a_teammate_stands_in_does_not_hold_it`; both failed on main.
 - Suite 1099. 512 games (PYTHONHASHSEED=0): main bf8e301 1.2006 / xP 1.2244; branch
   1.2093 / xP 1.2195 (se .0073): within noise.
+
+## Steering is the default control (feature/steering-default)
+
+The user, 2026-12-22: "we are going all in on steering ... the tooltip freaking out when
+steering is used and all the rejections". In overnight_fix.jsonl, 64 steers were refused
+with "he has picked up his dribble" and 15 with "only the ball-handler is steered". The
+second group was a steer queued in the same step as a pass or shot, or a held key steering
+the receiver as the catch landed (tick 264, toward the sideline). The panel jumped because
+each steer was listed as a `queued: Steer(...)` line, which came and went every frame and
+moved `options_top`.
+
+- The `--steer` flag is gone. h/j/k/l and the arrows always steer; d and a drive and pull
+  back, and the on-ball panel lists them.
+- steering.py `Control` tracks who the keys move. Keys held through a change of hands or a
+  picked-up dribble steer nobody until they are let go. The receiver takes control on a
+  fresh press.
+- `queue_steer` drops any steer while a pass, shot or hand-off is pending.
+- Steers are left out of the HUD's queued calls; the panel title reads "on ball: steering".
+- Not changed: the passer keeps his steer target after the pass until his next look
+  re-aligns him, the same as a driver who kicks out.
+- Backlog: computer steering parity (the computer uses only the user's levers); steering
+  off-ball men.
+
+Suite 1102 passed; ruff clean. A headless app run started and logged without error.
