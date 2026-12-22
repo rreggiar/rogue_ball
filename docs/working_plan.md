@@ -3774,3 +3774,111 @@ the floor.
 
 After merging main (c508fda): suite 1084 passed, ruff clean. 512 games 1.2145 pts/trip
 (se .0072), xP 1.2390; main 1.2254, xP 1.2439 (difference about 1 combined se).
+
+## Geometric low man (fix/geometric-low-man, 2026-12-22)
+
+Item 1 of the open-rim order above. The low men in sim/lowman.py sit at a fixed paint-edge
+spot, and only for men below the free-throw line extended who are two passes away. With one
+corner filled, the ball high, or the low man pulled away, nobody was home.
+
+**Change (sim/lowman.py `sinker`, `reach_depth`, `sink_low_man`; step order after
+`low_man_help`).** In man, in the half court, with help on (not stay home):
+- The rim must have a protector: a defender (not the ball's, the helper or the trapper)
+  whose target is within his `reach_depth` of the rim. Reach is how far out he can stand
+  and still meet the quickest attack, the ball's drive (or the receiver's in a pass) or a
+  roll, HELP_FLOOR (4 ft) from the rim and HELP_LEAD (0.25 s) before it. It uses his
+  reaction time and speed, and where he reads the attackers (`read_point`, awareness).
+  HELP_FLOOR and HELP_LEAD are sim/help.py's own, so there are no new constants.
+- If nobody qualifies, the weak-side defender whose target is nearest the rim sinks. Excluded:
+  the load's men, the nail man, the screener's and roller's defenders, and the defender
+  denying his man. Weak side is his man on the other side of the rim line from the ball, or
+  either side with the ball in the middle. His target comes in along its own line to the rim
+  to his reach, so he ends up rim side of the ball and his man, as deep as the threat needs:
+  none with the ball far out, and about 10 ft with the ball 15 ft out.
+- He goes `low_share` of the way, the existing low man's share (factored out): help call x
+  awareness (`help_sense`) x pressure (discipline's gamble) x his man's shot.
+- When he is pulled away (helping, trapping), the next tick the next one sinks.
+- Coexists: the existing low men count as protectors when they are within reach. The tag,
+  load, nail, X-out, `clear_the_paint` (runs after) and swaps are untouched.
+- Tests (tests/test_lowman.py, 8 new; all fail on main, where the names don't exist): one
+  corner filled, the weak side's nearest sinks along his line to the rim; deeper for a
+  nearer ball; none with the ball 30 ft out or a low man home; the next one sinks when the
+  first is helping; an aware sinker gets to his reach and an unaware one falls short; none
+  under stay home or zone; the denier doesn't sink.
+- Spec change (tests/test_cli.py): "the coach changes coverage on damage" is now checked
+  over seeds 1 and 2, like the screen check beside it. With less rim damage, seed 1 no
+  longer changes coverage. Over 48 seeds, games with a change went 43 → 40 and
+  CoverageSet 113 → 86.
+
+**Measured** (512 computer games, same seeds; scratchpad `lowman/sim.py`, `stats.py`,
+`classify.py`; main f36281c → merged branch 15661f9+).
+
+| | main | branch |
+|---|---|---|
+| half-court rim att / 100 trips | 20.60 | 19.40 |
+| open (no one within 6 ft) share | .163 | .133 |
+| open / 100 trips | 3.36 | 2.59 |
+| open FG / contested FG | .877 / .657 | .885 / .649 |
+| rim FG, all (NBA .654) | .689 | .677 |
+| rim blocked (NBA .097) | .105 | .115 |
+| dunk share, all (NBA .19) | .262 | .249 |
+| pts / trip, sim.py | 1.2146 | 1.2260 |
+| xP / trip, sim.py | 1.2380 | 1.2258 |
+| pts / trip, games.py (se .0072) | 1.2150 | 1.2220 |
+| xP / trip, games.py | 1.2418 | 1.2245 |
+
+Open causes (count, share of open):
+
+| cause | main | branch |
+|---|---|---|
+| no low man | 294 (.275) | 181 (.222) |
+| lost matchup | 258 (.241) | 183 (.224) |
+| scramble / transition | 148 (.138) | 148 (.181) |
+| three-second clear | 118 (.110) | 132 (.162) |
+| late / wrong help | 66 (.062) | 50 (.061) |
+| rotating away | 70 (.065) | 48 (.059) |
+| other | 74 (.069) | 44 (.054) |
+| coverage pulled big | 36 (.034) | 25 (.031) |
+| no rotation behind help | 7 | 5 |
+
+The weak-side three is the cost. Weak = a catch-and-shoot three off a pass from the other
+side of the rim line (2 s window); wing = 12+ ft off the rim line.
+
+| | main share / contest ft / FG / xP | branch |
+|---|---|---|
+| weak corner 3 | .058 / 8.72 / .390 / 1.176 | .060 / 8.95 / .396 / 1.184 |
+| weak wing 3 | .086 / 8.24 / .377 / 1.150 | .091 / 8.28 / .378 / 1.138 |
+| all weak 3 | .176 / 7.95 / .376 / 1.154 | .184 / 8.12 / .382 / 1.154 |
+| all threes (share, FG) | .618, .378 | .636, .384 |
+
+- Open rim looks fall by about a quarter per trip (3.36 → 2.59 / 100), and no-low-man ones
+  by 38%. Rim FG falls 1.2 points and blocks rise 1 point. Dunk share barely moves
+  (.262 → .249), so the excess dunks are not mainly a low-man problem.
+- The offense takes about 0.8 more weak-side threes per 100 trips, a little more open
+  (contest +0.2 ft). xP per weak three is unchanged. Corner threes went in a little more
+  often in this sample (.390 → .396), within noise for about 1.8k shots.
+- Three-second clears of the protector rise (118 → 132): a sinker who stands in the lane
+  guarding nobody is cleared on his clock, which stays. That is the next thing to price.
+- Totals: xP falls about .012-.017 in both scripts. Realized pts are flat to up (+.007-.011,
+  about 1 se). The two disagree within noise; neither side is tuned.
+- Pre-merge (c508fda → 3c075dd, sim.py): open .160 → .134, rim FG .689 → .661, pts
+  1.2271 → 1.2147, xP 1.2429 → 1.2275. Same direction.
+
+**User logs** (scratchpad `lowman/replay.py`: snapshot → targets with this code).
+- spacing02 7206 (away-4 catches 15.5 ft out on the right, beats home-5 and dunks):
+  home-4, on the weak wing, is denying away-2 (home's deny call on slot 2), so he isn't the
+  sinker. home-1, on away-1 at the top (25 ft, in the middle), sinks from 21.8 to 8.8 ft at
+  (79.9, 25.0), reach 7.6; at 7212 he is at 7.4 ft. Before, nobody's target was inside
+  12.5 ft except the ball's defender.
+- spacing01 2759 (home-1's long steered baseline drive, gap 6.9): away-3, guarding the weak
+  wing, was already the protector at 9.2 ft (reach 9.3 at 2740), so no sink. As the ball
+  comes to 12 ft and 5.5 ft, he sinks from 9.2 to 5.6-5.8 ft. This one is mostly a late help
+  commit (item 2), not a missing low man.
+
+**Open.**
+- Lost matchup (cutters behind the defense) is still a quarter of open shots. Help that
+  commits on time (item 2) and the first man back (item 3) are next.
+- The protector's three-second clear: the sinker is legal only while he guards a man or
+  briefly. Whether the clear should yield while a drive is on was not supported in the
+  diagnosis, and it still is not tested.
+- Pars not refit (xP moved .012-.017). Refit before merge.
