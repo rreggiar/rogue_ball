@@ -26,6 +26,11 @@ look:
   He leaves when the drive comes at him, on a cut, or when a play sends him (coordinator,
   2026-12-21, from the user's "corner man too eager to rotate when he needed to stay
   there to get the pass and shoot"). In the NBA the corners are the last spots to empty.
+- So a looking man standing in an open corner (within CLAIM_NEAR of a corner spot: an
+  out within the corner three's straight line) holds it, whatever spot he was heading
+  for, and he is read first so a teammate on his way there re-reads instead. He leaves it
+  on a read: when it is in the way of the action (the drive or a job's run comes at him),
+  when a play or cut sends him (a job), or when a teammate's job claims it.
 - A looking man misreads the floor with odds MISREAD x (1 - awareness): he heads for the
   spot nearest him that nobody stands on, blind to where teammates are going and to the
   action, and so is late or clogs a spot a teammate is taking.
@@ -59,6 +64,7 @@ import math
 import random
 from itertools import pairwise, permutations
 
+from rogue_ball import court
 from rogue_ball.court import Point, keep_inside
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
@@ -253,6 +259,12 @@ def steer_clear(state: GameState) -> GameState:
         for p in state.players))
 
 
+def _is_corner(state: GameState, s: Point) -> bool:
+    """An out on the corner three's straight line, not out past the arc's break."""
+    return (s.distance_to(state.basket) >= OUT_FROM
+            and abs(s.x - state.basket.x) <= court.CORNER_THREE_ALONG)
+
+
 def _spot_at(spots: list[Point], at: Point, within: float) -> Point | None:
     near = min(spots, key=at.distance_to, default=None)
     return near if near is not None and near.distance_to(at) <= within else None
@@ -289,19 +301,25 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     def in_the_way(s: Point) -> bool:
         return any(_off_segment(s, a, b) <= LANE_WIDTH for a, b in paths)
 
-    readers = []
+    readers, go = [], {}  # go: player id -> the spot he heads for
     free = sorted((p for p in team if p not in busy),  # nearest a spot, then nearest there
                   key=lambda p: (min(p.target.distance_to(s) for s in spots),
                                  p.position.distance_to(p.target)))
+    corners = [s for s in open_spots if _is_corner(state, s)]
+    holding = {p.id: c for p in free if looks_up(p, state.tick, tick_hz)
+               and (c := _spot_at(corners, p.position, CLAIM_NEAR)) is not None}
+    free.sort(key=lambda p: p.id not in holding)  # the corners empty last
     for p in free:
         looking = looks_up(p, state.tick, tick_hz)
-        mine = _spot_at(open_spots, p.target, ON_SPOT)
+        mine = holding.get(p.id) if holding.get(p.id) in open_spots else None
+        mine = mine or _spot_at(open_spots, p.target, ON_SPOT)
         if mine is not None and not (looking and (in_the_way(mine)
                                                   or crosses(state, zone, p.position, mine))):
             open_spots.remove(mine)  # he keeps the open spot he is on or heading to
+            if mine.distance_to(p.target) > ON_SPOT:
+                go[p.id] = mine  # he holds the corner he stands in
         elif looking:
             readers.append(p)
-    go: dict[str, Point] = {}
     for p in list(readers):
         if rng.random() < MISREAD * (1.0 - p.profile.awareness):
             stood_on = [q.position for q in team if q.id != p.id]

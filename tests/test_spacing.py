@@ -110,6 +110,18 @@ def test_the_corner_man_lifts_when_the_drive_comes_at_him():
     assert state.player("home-4").target != corner
 
 
+def test_the_man_in_the_corner_holds_it_rather_than_swap_with_a_teammate():
+    """Coordinator, 2026-12-21: the corners empty last. Off a break the 5 has run to the
+    left corner and the 3 to the paint, each headed for the other's spot: the 5 stays in
+    the corner and the 3 takes the wing, rather than the two crossing."""
+    state = _floor()
+    corner, wing = _spot(state, 5), _spot(state, 3)
+    state = keep_spacing(_floor(**{"home-5": {"position": corner, "target": wing},
+                                   "home-3": {"position": Point(10.0, 20.0), "target": corner}}),
+                         random.Random(0), TICK_HZ)
+    assert (state.player("home-5").target, state.player("home-3").target) == (corner, wing)
+
+
 def test_a_careless_man_sometimes_clogs_the_spot_a_teammate_is_sent_to():
     """The 5 is sent to the right corner; its man should rotate to the left corner the 5
     left. A sharp one always does; a careless one sometimes stays and clogs it."""
