@@ -44,7 +44,7 @@ SWAP_MIN = 0.5  # seconds of matchup cost a trade must save to be worth calling
 SWAP_RATE = 0.5  # trades per second for an average pair that has one (about 2 s)
 AWARENESS_K = 1.0  # rate: x0.61 for the least aware, x1.65 for the most
 CROSS_GAP = 6.0  # feet between a crossed pair's men: their paths cross, and they switch
-AWAY = 15.0  # placeholder feet from the ball: a man this far is out of the action
+AWAY = 10.0  # placeholder feet from the ball (or receiver): a man this far is out of the action
 CALL_RATE = 0.5  # placeholder match-up calls per second for an average group (about 2 s)
 DISCIPLINE_K = 1.0  # call rate: x0.61 for the least disciplined, x1.65 for the most
 
