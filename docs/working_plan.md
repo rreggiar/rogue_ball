@@ -3555,3 +3555,60 @@ Front-set contests and open finishes are unchanged. Side and back contests are n
 - Rim FG .701 vs NBA .654, and dunk share .36 vs .18. The excess is in the frequency of open and trailed looks (24% of half-court rim shots have no one within 6 ft, at .91). That is defensive positioning, not the contest. Forcing .654 through pricing would push set contests below the spec band.
 - REST_PAR: realized hold value runs about 0.06 over predicted. Compare against main before refitting.
 - xP −0.015 at pts −0.006 on the merged tree.
+
+## Matchup recovery (fix/matchup-recovery, 2026-12-22)
+
+User: "so often my 5 is on the perimeter and the smalls are tasked with drop coverage."
+
+**Metric.** Half-court, man-to-man defender time; a size mismatch is defender height minus
+his man's beyond ±4". Floor = the same share under the height-sorted matching of the ten
+on the floor (some rosters cannot avoid one). Scripts: scratchpad `matchup/mstats.py`,
+`logstats.py`, `simstats.py` (64 computer games), `swapdiag.py`, `whynot.py`.
+
+**Cause (user log contest.jsonl, before).** Mismatched 36.6% of defender time (floor 20%;
+home D 32%, away D 40%). By where the assignment came from: break pickup 80%, X-out
+(load scramble) 9%, swap 6%, switch 2%, help trade 2%. 61 of 82 mismatch episodes lasted
+until the possession ended. A height-fixing trade between two defenders was on the table
+in 56% of mismatched frames. Screens: 3 of 14 had a defender outside his team's tallest
+two on the screener. (The log's 18 `Crossed` events are on-ball crossovers, not crossed
+matchups.)
+
+**Cause (sims, main).** Same picture: 89% of mismatched time comes from the break pickup,
+84% of episodes last to the end of the trip. Swap-backs rarely fired: of crossed pairs off
+the ball, only 10% passed SWAP_MIN, because `saving` charges the run to the other man
+(median 1.4 s, men 20-30 ft apart) against a mismatch saving of 0.8 s. A one-time run was
+priced against a mismatch paid every touch. Second: `crossed` priced a big on a guard only
+by the guard's speed, so a 7-footer on a 6'2" guard plus a wing on a forward often was not
+"crossed" at all.
+
+**Fix.**
+- sim/swaps.py: a crossed pair whose men are both at least AWAY (15 ft, placeholder) from
+  the ball scrams, at the existing SWAP_RATE x awareness, whatever the run. Readiness
+  already charges for the run if the ball swings their way. Other pairs keep the `saving`
+  rule.
+- sim/mismatch.py: `crossed` uses `misfit` = mismatch + the inches the defender has on his
+  man (same HEIGHT_COST), so a big wasted on a small counts. Also drives `switches` (a
+  crossed pair switches a screen under drop/hedge) and the CROSS_GAP switch.
+- Coverage by role: not changed. The screener's defender already plays the big's role in
+  drop/hedge with his own ratings; crossed pairs now switch those screens more often.
+- Tests: test_swaps (scram far from the ball, not near it), test_mismatch (big on a guard
+  crossed at equal speed). Both fail on main.
+
+**Measured (64 games, half-court man time).**
+
+| | main | branch |
+|---|---|---|
+| mismatched share (floor) | 29.8% (9.7%) | 25.2% (9.1%) |
+| mean / median episode | 5.5 / 4.4 s | 4.2 / 3.1 s |
+| episodes lasting to trip end | 79% | 62% |
+| swap-backs per game | 8.5 | 36 |
+| big screens with a non-top-two screener defender | 29% | 26% |
+
+512 games: 1.2450 pts/trip (se .0072), xP 1.2504; main 1.2424, xP 1.2530. Suite 1077 passed.
+
+**Left.** Of remaining fixable mismatched frames (man): ball not held (pass, shot, board)
+41%, the handler's own defender 18%, waiting on the rate 14%, not crossed at the 3"
+threshold 12%, a man near the ball 10%, help on 5%. Next levers, untried: SWAP_RATE
+(placeholder, 2 s), scramming during a pass when neither man is the receiver, and the
+handler's mismatch (only a screen fixes it now). AWAY not fitted. Results depend on
+PYTHONHASHSEED (known), so 16-game diagnostics vary run to run.
