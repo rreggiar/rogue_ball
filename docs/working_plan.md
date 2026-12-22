@@ -3612,3 +3612,110 @@ threshold 12%, a man near the ball 10%, help on 5%. Next levers, untried: SWAP_R
 (placeholder, 2 s), scramming during a pass when neither man is the receiver, and the
 handler's mismatch (only a screen fixes it now). AWAY not fitted. Results depend on
 PYTHONHASHSEED (known), so 16-game diagnostics vary run to run.
+
+## Open rim shots and who dunks (diag/open-rim-and-dunks, fix/dunk-vertical, 2026-12-22)
+
+**Part A: why half-court rim shots are open.** Diagnosis only; no positioning code changed.
+Every half-court rim shot with no defender within 6 ft was classified by the defenders'
+state over the 2 s before it: 512 instrumented games on cfb31f7, each defender's target
+tagged with the step stage that set it. Scratch tools are in `scratchpad/openrim`
+(`sim.py`, `classify.py`, `show.py`). Open share: 1154 of 7171 (.161), at FG .913 against
+.670 contested. rim.py agrees (hcopen .159). The "24%" in the rim help section above does
+not reproduce on this tree.
+
+| cause (first that applies) | share | FG | note |
+|---|---|---|---|
+| no low man: nobody within 10 ft of the rim behind the play | .258 | .923 | 223 catches, 75 drives |
+| lost matchup: the shooter's man more than 10 ft off at the window start (catches) | .225 | .942 | dunk .79; cutters behind the defense |
+| scramble or early offense (OREB, transition window, putback) | .144 | .898 | |
+| three-second clear moved the would-be protector in the last 1 s | .111 | .906 | weak cause, see below |
+| late or no help on a beaten drive | .085 | .908 | |
+| other | .076 | .852 | |
+| rotating man running away from the finish | .068 | .923 | |
+| coverage pulled the big (hedge, blitz, show) | .025 | .897 | |
+| no rotation behind the helper | .008 | .778 | |
+
+- Overlapping flags: no protector within 10 ft at the window start .53; one corner filled .33;
+  a drive with no Helped event .18. Nobody within 8 ft of the rim at release: .64 of open
+  shots against .09 of contested ones. Open shots happen when the paint is empty.
+- The three-second clear is not a cause. A defender within 12 ft of the rim was on
+  `clear_the_paint` in the 2 s before .37 of open and .36 of contested shots. The class
+  above counts only the protector cleared in the last second.
+- Targets of the protector and the shooter's man come from `defense.update_defense_targets`
+  (`man_target`: sag toward the ball–rim line, no deeper than the man) in most frames,
+  `lowman.low_man_help` in a minority, and `help.help_the_ball` almost never. That last
+  one starts only after BeatenOnBall with no `ball_defender`.
+- Both teams are affected equally (home 51%, away 49%). Man schemes are drop 41%, hedge 30%,
+  switch 19%; 2-3 zone appears only in the scramble class.
+- User logs (spacing, 01–03, respace, contest, plus older logs): 52 of 320 open (.163).
+  - Examples, by class:
+    - no low man: spacing02 7232 (protector 21 ft off), spacing01 2759, spacing03 4048.
+    - lost matchup: spacing 9425, spacing03 3183.
+    - running away: spacing02 8006.
+    - late or no help: contest 6411.
+    - scramble: spacing 707, 2736.
+  - contest 412 and 6411 are away-3's dunks. away-3 is 6'9" with 16 ft/s, a forward, not a guard.
+    - At 6411, home-1 was beaten at 12 ft. home-3 stood 9 ft from the rim guarding the
+      weak corner and never helped (no Helped event). Meanwhile home-5, 7'3", was guarding
+      the 6'2" away-1 in the far corner, 24 ft out.
+    - At 412, home-5 was in the corner with away-4.
+    - Both plays are no help on a beaten drive with the big pulled to the perimeter by the
+      matchup (fix/matchup-recovery).
+
+**Recommended order for positioning work:**
+1. A geometric low man (weak-side sink when one corner is filled). It addresses no low man
+   (.26) and much of lost matchup, since those cutters finish behind a defense with nobody home.
+2. Help that commits on time to the rim, scaled by awareness and help. It addresses the .085
+   beaten drives with no help and the .18 no-Helped flag. contest 6411 is this case.
+3. First man back protects the rim. It addresses the scramble class (.14).
+4. A three-second exemption while a drive is on. Not supported: the clear is just as common
+   before contested shots.
+
+**Part B: who dunks.** Before, sim dunk share was flat across sizes. NBA 2018–23 play-by-play
+(Kaggle, 280k rim attempts within 4 ft) is far more size-dependent:
+
+| height | sim before | sim after | NBA |
+|---|---|---|---|
+| ≤75 in | .182 | .030 | .048 |
+| 76–78 | .354 | .105 | .122 |
+| 79–81 | .381 | .272 | .238 |
+| 82+ | .427 | .421 | .308 |
+| all | .359 | .269 | .190 |
+
+- Guards (slots 1–2) in the half court: .317 before, .153 after. Open guards 6+ ft: .603
+  before, .251 after; NBA guards in the half court are at .058. Guards in the open floor:
+  .249 after; NBA fast-break guards are at .169.
+- Cause: vertical was `28 * sqrt(burst / avg)`. A slot-1 guard jumped 32 in and a slot-5
+  center 23.6 in, so every slot cleared the rim. In the combine, standing vertical falls only
+  0.26 in per inch of height (max vertical exponent on burst is about 0.2, not 0.5), with a
+  spread of about 3 in within a position.
+- Fix (`shooting.vertical`, `lift_over_rim`):
+  - Vertical is a standing jump: AVERAGE_VERTICAL at 79 in, minus 0.26 per inch, plus 26 in
+    per unit of log burst above his size's usual. The archetypes' log burst falls .066 per inch.
+  - A run-up on the break multiplies it by RUN_UP 1.15 (combine max/standing is 1.19).
+  - DUNK_CLEARS 126 → 131 and DUNK_LIFT 8 → 5, fit offline to the NBA's share by height.
+  - jump_reach (blocks, posters) uses the new vertical.
+- Caveat: a player tall for his slot gets a positive burst residual, because the size draw's
+  burst slope (−4%/SD) is shallower than the archetypes'. Taller players in a slot are a
+  little springier.
+- Remaining excess: 82+ in at .42, mostly through contests. Dunks with the nearest defender
+  0–3 ft are .12 and did not change; those are trailed contests and posters. Rim FG barely
+  moved (.704 → .701 unmerged) because the lost dunks became open layups at about .9. The
+  FG excess is the open looks in Part A.
+
+**Measurements** (rim.py / games.py, 512 games):
+
+| | main cfb31f7 | fix 14f0317 | merged d7ab369 | main 4011bb5 |
+|---|---|---|---|---|
+| pts / trip (rim.py) | 1.2427 | 1.2302 | 1.2270 | |
+| xP / trip (rim.py) | 1.2538 | 1.2447 | 1.2461 | |
+| pts / trip (games.py, se .0072) | | | 1.2254 | 1.2450 |
+| xP / trip (games.py) | | | 1.2439 | 1.2504 |
+| rim att / 100 trips | 24.38 | 23.15 | 22.60 | |
+| rim FG | .704 | .701 | .691 | |
+| rim blocked (NBA .097) | .093 | .097 | .100 | |
+| dunk share | .363 | .271 | .253 | |
+| half court open FG | .920 | .890 | .862 | |
+
+- Suite on the merged tree: 1079 passed. Ruff is clean.
+- Pars were not refit after this odds change; refitting is required before merge.

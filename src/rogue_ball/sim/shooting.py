@@ -6,12 +6,18 @@ Placeholder model, until item 7 calibrates it:
 The open rate of a two falls smoothly with distance (OPEN_TWO: near-certain at the rim,
 easing to mid-range), so no zone edge is a cliff; a three's is its zone's.
 
-A dunk: near the rim, a player whose lift (standing reach + vertical, from his height and
-burst) clears the rim by enough has his open rate raised toward DUNK_RATE, all the way
-for a lift of DUNK_LIFT or more, fading out between DUNK_FULL and DUNK_WITHIN feet, and
+A dunk: near the rim, a player whose lift (standing reach + vertical) clears the rim by
+enough has his open rate raised toward DUNK_RATE, all the way for a lift of DUNK_LIFT or
+more, fading out between DUNK_FULL and DUNK_WITHIN feet, and
 only as far as the rim is open: a defender on top of him (the nearest contest's closeness)
 takes the dunk away, and he has to finish it (finishing). Contest and facing still apply.
 A shot inside DUNK_CALL that is at least half a dunk by that measure is a dunk.
+His vertical (`vertical`) is a standing, gathered jump, the half court's: AVERAGE_VERTICAL
+at AVERAGE_HEIGHT, a little less per inch taller (VERTICAL_PER_INCH, the combine's slope),
+and more as his burst (top speed x acceleration) beats what is usual for his size
+(VERTICAL_PER_BURST): athleticism, not size, makes the leaper. On the break he has a run-up
+(RUN_UP). So a guard dunks mostly in the open floor, and a big's reach makes him the
+half court's dunker. DUNK_CLEARS and DUNK_LIFT are fit to the NBA's dunk share by height.
 
 Through the contest. A contested player who can dunk may still go up and dunk on the man
 in front of him (posterize): a small chance, POSTER_BASE for an average finisher with as
@@ -131,8 +137,9 @@ DEEP_PENALTY = 0.015
 MIN_RATE = 0.02
 MAX_RATE = 0.95
 DUNK_RATE = 0.99  # an open dunk by a player with lift to spare
-DUNK_LIFT = 8.0  # inches over DUNK_CLEARS that earn the full dunk rate
-DUNK_CLEARS = 126.0  # inches: the rim (120) plus room to put the ball through
+DUNK_LIFT = 5.0  # inches over DUNK_CLEARS that earn the full dunk rate
+DUNK_CLEARS = 131.0  # inches: the rim (120) plus room to throw it down in a game; fit with
+# DUNK_LIFT to NBA 2018-23 dunk share of rim attempts by height (<=75 in .05 ... 82+ in .31)
 DUNK_FULL = 2.0  # feet from the rim: inside this the dunk counts in full
 DUNK_WITHIN = 5.0  # feet: beyond this no dunk
 POSTER_BASE = 0.03  # chance to dunk through a contest: average finisher, even jump reach
@@ -141,8 +148,15 @@ POSTER_K = 1.5  # finishing: x0.47 worst .. x2.1 best
 POSTER_MAX = 0.3
 DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a dunk
 REACH_PER_HEIGHT = 1.33  # standing reach as a multiple of height
-AVERAGE_VERTICAL = 28.0  # inches, for a player of AVERAGE_BURST
+AVERAGE_VERTICAL = 28.0  # inches, standing: a player of AVERAGE_HEIGHT and the usual burst for it
+AVERAGE_HEIGHT = 79.0  # inches: the middle archetype (setup.py)
 AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype (setup.py)
+BURST_PER_INCH = 0.066  # the archetypes' log burst falls this much per inch of height
+VERTICAL_PER_INCH = -0.26  # combine standing vertical vs height, all positions
+VERTICAL_PER_BURST = 26.0  # inches per unit of log burst over his size's usual: one SD of
+# athleticism (about 12% burst) is about 3 in, the combine's spread within a position
+RUN_UP = 1.15  # his jump on the break, with a run-up, over his standing one (combine max /
+# standing vertical 1.19; fit a little under it to the NBA's fast-break dunk share)
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
@@ -409,7 +423,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
 
     rate *= post_skill(shooter.profile, distance) if post else \
         skill_factor(shooter.profile, zone, distance)
-    can_dunk = dunk_share(lift_over_rim(shooter), distance)
+    can_dunk = dunk_share(lift_over_rim(shooter, running=state.transition), distance)
     share = can_dunk * (1.0 - closeness(contest))
     dunk_rate = rate + (DUNK_RATE - rate) * can_dunk
     rate += (DUNK_RATE - rate) * share
@@ -492,15 +506,20 @@ def open_two(distance: float) -> float:
     return OPEN_TWO[-1][1]
 
 
-def lift_over_rim(player: Player) -> float:
-    """Inches his reach at the top of his jump clears DUNK_CLEARS by (negative: short)."""
-    return REACH_PER_HEIGHT * player.body.height_in + vertical(player) - DUNK_CLEARS
+def lift_over_rim(player: Player, running: bool = False) -> float:
+    """Inches his reach at the top of his jump clears DUNK_CLEARS by (negative: short);
+    `running`: on the break, with a run-up."""
+    jump = vertical(player) * (RUN_UP if running else 1.0)
+    return REACH_PER_HEIGHT * player.body.height_in + jump - DUNK_CLEARS
 
 
 def vertical(player: Player) -> float:
-    """Inches he jumps: from his burst (top speed x acceleration)."""
+    """Inches he jumps standing: less the taller he is, more as his burst (top speed x
+    acceleration) beats the usual for his height."""
+    taller = player.body.height_in - AVERAGE_HEIGHT
     burst = player.max_speed * player.acceleration
-    return AVERAGE_VERTICAL * math.sqrt(burst / AVERAGE_BURST)
+    athletic = math.log(burst / AVERAGE_BURST) + BURST_PER_INCH * taller
+    return AVERAGE_VERTICAL + VERTICAL_PER_INCH * taller + VERTICAL_PER_BURST * athletic
 
 
 def dunk_share(lift: float, distance: float) -> float:
