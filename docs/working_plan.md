@@ -3941,3 +3941,22 @@ User, on the respace build: "corner man too eager to rotate when he needed to st
 - branch: play 38, cut 15, drive 19, eager 12 (84 in all)
 
 The trajectories diverge, so these counts are noise-level. Eager leaves did not fall in the app path. The user-log episodes (above) are fixed one by one.
+
+## Called alignments form past the corner holds (2026-12-22, bug/alignment-call-holds)
+
+User log overnight.jsonl: horns called from five out at tick 70. The corner hold (merged
+bf8e301) kept the 4 and 5 in five out's corners, which horns gives to the 2 and 3, and the
+3 then stood in the 5's corner: two men in one corner, one elbow empty, until the shot.
+
+- Cause 1: the call's new targets were free walks, so each man's next look re-read them and
+  a man standing in a corner held it. Fix: `to_spots(..., sent=True)` from
+  `apply_alignment_call`: the run to a called spot is a job till he gets there (round the
+  ball via `steer_clear`, like a play's move).
+- Cause 2: a man counted as holding any open corner within CLAIM_NEAR (6 ft) on his look,
+  even one a teammate stood in who was not looking that tick. Fix: only the man nearest the
+  corner holds it.
+- Tests: `test_a_called_alignment_forms_even_when_its_men_stand_in_the_corners` (half court,
+  call one tick before the corner men look, as in the log) and
+  `test_a_man_passing_a_corner_a_teammate_stands_in_does_not_hold_it`; both failed on main.
+- Suite 1099. 512 games (PYTHONHASHSEED=0): main bf8e301 1.2006 / xP 1.2244; branch
+  1.2093 / xP 1.2195 (se .0073): within noise.
