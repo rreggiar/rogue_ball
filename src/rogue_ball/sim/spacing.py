@@ -52,7 +52,9 @@ look:
 Spots are the alignment's (sim/alignments.py, `slot_spot`); the computer's players use
 this same rule.
 
-A cutter comes back to the alignment spot nearest where he left (`home_spot`). One who
+A cutter comes back to the alignment spot nearest where he left (`home_spot`), or, if a
+teammate stands on it (a corner man who held his corner), to the empty spot nearest it
+(`come_back`): the man on the spot does not clear it for him. One who
 cuts through (`cut_through`) comes out instead at the far end of the outs (the perimeter
 spots, OUT_FROM feet or more from the rim) on the other side of the rim from where he
 left, and each out between slides one spot back toward the spot he left, skipping the
@@ -365,6 +367,15 @@ def home_spot(state: GameState, at: Point) -> Point:
     spots = [slot_spot(state, state.offense, slot)
              for slot in range(1, len(ALIGNMENTS[state.alignment[state.offense]]) + 1)]
     return min(spots, key=at.distance_to)
+
+
+def come_back(state: GameState, cutter: Player, left: Point) -> Point:
+    """Where a cutter who left the spot `left` comes back to (module docstring)."""
+    others = [p.position for p in state.team(state.offense) if p.id != cutter.id]
+    spots = [slot_spot(state, state.offense, slot)
+             for slot in range(1, len(ALIGNMENTS[state.alignment[state.offense]]) + 1)]
+    empty = [s for s in spots if all(s.distance_to(q) > ON_SPOT for q in others)]
+    return left if left in empty or not empty else min(empty, key=left.distance_to)
 
 
 def cut_through(state: GameState, cutter: Player, left: Point) -> tuple[Point, dict[str, Point]]:
