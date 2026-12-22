@@ -20,7 +20,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
-from rogue_ball.sim.shooting import MOVE_COST, contest_distance, shot_odds, zone_of
+from rogue_ball.sim.shooting import MOVE_COST, contest_distance, shot_odds, vertical, zone_of
 from rogue_ball.sim.state import BallHeld, BallOut, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -326,6 +326,30 @@ def test_lift_decides_how_sure_the_dunk_is():
                     acceleration=16.0, max_speed=14.0)
     s_small = replace(s, players=tuple(small if p.id == "home-5" else p for p in s.players))
     assert shot_odds(s_small, "home-5").probability < big
+
+
+def _athletic(state, shooter, share):
+    """`shooter` with his top speed and acceleration raised by `share`."""
+    p = state.player(shooter)
+    p = replace(p, max_speed=p.max_speed * (1 + share), acceleration=p.acceleration * (1 + share))
+    return replace(state, players=tuple(p if q.id == shooter else q for q in state.players))
+
+
+def test_athleticism_not_size_makes_the_leaper():
+    """The big's low burst is his size's usual, so he jumps only a little less than the
+    guard; burst beyond his size's usual is what adds inches."""
+    s = five_out_vs_man()
+    guard, big = vertical(s.player("home-1")), vertical(s.player("home-5"))
+    assert 0.0 < guard - big < 4.0
+    assert vertical(_athletic(s, "home-5", 0.15).player("home-5")) > guard
+
+
+def test_a_guard_rarely_dunks_in_the_half_court_but_an_athletic_one_can_on_the_break():
+    s = _alone_at(2.0, "home-1")
+    assert not shot_odds(s, "home-1").dunk  # an average guard lays it in
+    flying = _athletic(s, "home-1", 0.1)  # about two SD of athleticism
+    assert not shot_odds(flying, "home-1").dunk  # even he gathers into a layup in the half court
+    assert shot_odds(replace(flying, transition=True), "home-1").dunk  # with a run-up he flies
 
 
 def test_no_dunk_away_from_the_rim():
