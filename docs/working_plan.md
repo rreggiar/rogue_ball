@@ -3501,3 +3501,57 @@ These are help-rotation and assignment issues (sim/help.py, sim/lowman.py, cross
 - Man drives that empty the paint (5105, 9387): low-man coverage with one corner filled, and help that comes from the strong corner.
 - ZONE_2_3_SPOTS and ZONE_SHIFT are still placeholders.
 - Sim results depend on PYTHONHASHSEED (likely iteration over a set of strings). Seeded runs are not reproducible across processes.
+
+## Rim help contest (fix/rim-help-contest, 2026-12-21)
+
+User report: dunks come too easily, often with a defender beside or behind the finisher. In the logs, rim shots with a man 2–4 ft away were priced as nearly open (eff 7–14 ft, p .81–.99).
+
+**Cause.** Three stretches stacked on the man who meets a finish:
+- the shooter's last stride (up to 3 ft) moved him while the defense stood frozen, so a trailer running with him was left 2–3 ft behind;
+- the trailing stretch used (1 − cos)/2, so a man at 90° beside a finish counted as half behind (×1.5);
+- the closing-momentum part of readiness unset help arriving at speed (×1.5), the jump-shot closeout rule.
+
+**Change** (sim/shooting.py, sim/readiness.py), weighted by `jumper_share` so jumpers are unchanged:
+- `behind`: on a finish only a man behind the shooter's line to the rim trails (max(0, −cos)); beside counts as in front. Used for contest and blocks.
+- `readiness(..., closing=jumper)`: closing momentum unsets a closeout but not help meeting a finisher. Still running to another spot (arrival) still unsets.
+- `in_stride`: through the last stride each defender moves on his velocity. A chaser keeps up; a man running at the shooter stops at body contact or nearest approach.
+- BASE_BLOCK 0.6 → 0.5, refit to NBA rim blocks (9.7%).
+- Tests added: beside == in front at the rim; arriving help contests a finish fully but a closeout less; a chaser keeps up through the last step. No spec changes.
+
+**Rim report** (scratch rim.py, 512 computer games; nearest defender measured at the plant spot), main 299bf7c → branch 4662568:
+
+| | main | branch | NBA |
+|---|---|---|---|
+| pts / trip | 1.2552 | 1.2350 | |
+| rim (0–4 ft) att / 100 trips | 24.43 | 23.98 | |
+| rim FG | .754 | .701 | .654 |
+| rim blocked | .087 | .104 | .097 |
+| dunk share | .462 | .357 | .18 |
+| dunk FG | .922 | .918 | .899 |
+| 4–8 ft FG | .573 | .549 | |
+| FG, nearest 0–3 ft (front / side / back) | .626 (.470 / .646 / .767) | .543 (.476 / .511 / .657) | |
+| FG, nearest 3–6 ft (front / side / back) | .805 (.641 / .871 / .925) | .759 (.613 / .785 / .884) | |
+| FG, nearest 6+ ft | .920 | .912 | |
+| half court open / contested FG | .918 / .726 | .913 / .647 | |
+
+Front-set contests and open finishes are unchanged. Side and back contests are now priced as contests.
+
+**App-path replays** (each logged rim shot re-priced from its snapshot; main reproduces the logged p). Logged p → branch p:
+- spacing: 1275 .90→.43, 6086 .95→.75, 8982 .97→.65, 9221 .93→.58, 5124 .91→.69.
+- spacing01: 356 .95→.59, 814 .98→.62, 1305 .95→.71, 5105 .76→.38, 5773 .99→.82, 9387 .86→.35.
+- spacing02: 894 .83→.27, 3831 .91→.41, 7773 .87→.49. The open dunks 7232 (.97) and 8006 (.95) are unchanged: positioning, not pricing.
+- spacing03: 2180 .99→.68, 2752 .81→.35, 9462 .81→.41, 7987 .95→.73, 7113 .96→.92.
+  - 7113: the nearest man is a 7'4" center at 4.5 ft running away from the finish at 9 ft/s to a spot 11 ft off. The next man is standing 5.3 ft in front. Positioning, not pricing.
+  - 7987: a 7'4" center finishing over a 6'10" man (reach −0.86 ft) from 2.3 ft. The reach gap prices it at .73. This is the big-through-contact case, with the reach rule unchanged.
+- Set-in-front cases are unchanged (spacing01 5610 .47, 7762 .39; spacing03 2306, 2569, 9205, 9625 .48–.53).
+
+**Dump-off at spacing 6086.** It is not a half-court low-man/tag failure. After an offensive-rebound scramble, two bigs were still at the far baseline, and the lone man back helped on the drive. The dump-off went to a 7'1" trailer whose man was 16 ft behind. The pricing part is fixed (.95→.75); the positioning (transition get-back) is not the same mechanism and is not touched.
+
+**512 games** (games.py, merged with main b3c8d59 → ed77df5): pts / trip 1.2562 → 1.2502 (se 0.0072); xP 1.2678 → 1.2528. Before the merge, branch 4662568 vs 299bf7c measured 1.2373 vs about 1.258.
+
+**Pars** (offense/measure.py + pars.py, 128 games on ed77df5): OWN_PAR 1.253 (constant 1.25), GLASS_PAR 0.087 (0.10, se 0.012). Hold calibration is pred 1.14–1.18 / real 1.20–1.25 by clock. Pars not refit: OWN_PAR stands, and the REST_PAR gap was not compared against main.
+
+**Open:**
+- Rim FG .701 vs NBA .654, and dunk share .36 vs .18. The excess is in the frequency of open and trailed looks (24% of half-court rim shots have no one within 6 ft, at .91). That is defensive positioning, not the contest. Forcing .654 through pricing would push set contests below the spec band.
+- REST_PAR: realized hold value runs about 0.06 over predicted. Compare against main before refitting.
+- xP −0.015 at pts −0.006 on the merged tree.

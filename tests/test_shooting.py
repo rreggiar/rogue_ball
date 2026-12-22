@@ -170,6 +170,57 @@ def test_a_trailing_defender_contests_less_than_one_in_front():
     assert behind == pytest.approx(2 * front)
 
 
+STILL = Point(0.0, 0.0)
+
+
+def _at_rim(defender_at: Point, feet: float = 2.0, velocity: Point = STILL):
+    """(shooter, defender, rim): the shooter `feet` in front of the rim, an even-reach
+    defender standing at `defender_at` (his own target) moving at `velocity`."""
+    state = _alone_at(feet)
+    shooter = state.player("home-1")
+    defender = replace(state.player("away-1"), position=defender_at, target=defender_at,
+                       body=shooter.body, velocity=velocity)
+    return shooter, defender, state.basket
+
+
+def test_at_the_rim_a_man_beside_the_finisher_contests_as_one_in_front():
+    """A finish goes up toward the rim and past a man at his side (help arriving from the
+    weak side is the shot blocker); only a man behind his line to the rim trails it."""
+    rim = court.LEFT_RIM
+    me = Point(rim.x + 2.0, rim.y)
+    front = contest_distance(*_at_rim(Point(me.x - 2.0, me.y)))
+    side = contest_distance(*_at_rim(Point(me.x, me.y + 2.0)))
+    behind = contest_distance(*_at_rim(Point(me.x + 2.0, me.y)))
+    assert side == pytest.approx(front) == pytest.approx(2.0)
+    assert behind == pytest.approx(2 * front)
+
+
+def test_help_arriving_at_speed_contests_a_finish_fully_but_a_closeout_less():
+    """Closing momentum unsets a closeout on a jumper; at the rim the man arriving at
+    speed is the help that meets the finisher."""
+    rim = court.LEFT_RIM
+    for feet, finish in ((2.0, True), (20.0, False)):
+        me = Point(rim.x + feet, rim.y)
+        beside = Point(me.x, me.y + 3.0)
+        still = contest_distance(*_at_rim(beside, feet))
+        flying = contest_distance(*_at_rim(beside, feet, velocity=Point(0.0, -16.0)))
+        assert (flying == pytest.approx(still)) if finish else (flying > still)
+
+
+def test_a_man_chasing_the_finisher_keeps_up_through_his_last_step():
+    """The defense moves on through the shooter's stride: a trailer running with him is
+    still on him at the release (stopped at body contact), one standing is left behind."""
+    s = _alone_at(5.0)
+    me = s.player("home-1").position
+    behind = Point(me.x + 2.5, me.y)
+    standing = move(s, "away-1", behind)
+    chasing = replace(standing, players=tuple(
+        replace(p, velocity=Point(-16.0, 0.0)) if p.id == "away-1" else p
+        for p in standing.players))
+    left, kept = shot_odds(standing, "home-1"), shot_odds(chasing, "home-1")
+    assert kept.contest < left.contest and kept.probability < left.probability
+
+
 def rate(state, pid, **ratings):
     return replace(state, players=tuple(
         replace(p, profile=replace(p.profile, **ratings)) if p.id == pid else p
