@@ -3442,3 +3442,116 @@ Sims: per-tick metric with the home offense in the settled half court, 96 games 
 - Near a sideline, `keep_inside` clips the detour points, so a man rounding a sideline handler can pass about 4 ft from him.
 - A detour aims at the handler's position when it is set. If the handler drives, the detour goes stale, and the man re-checks only when the route is spent.
 - Not handled here: targets set by the autopilot or plays (`sent` men, the cast) that run through the ball. Spacing does not touch those.
+
+## Zone depth (`fix/zone-depth`, 2026-12-21)
+
+User: defense is often out of position, and dunking is too easy. In spacing.jsonl the computer went to a 2-3 zone at tick 3811. After that home got three rim shots (ticks 6352, 6838, 9221) with nobody between the shooter and the rim. With the ball at the top, the zone's nearest defender stood 11.6 ft from the rim (target 11.7 ft, 271 snapshots).
+
+**Cause:** `zone_2_3_targets` slid every spot ZONE_SHIFT (0.3) of the way toward the ball, in depth as well as width. A ball 25 ft out drew the back line (home spots 4-5 ft out) about 6 ft upcourt, so the whole zone stood at the free-throw line.
+
+**Fix (sim/defense.py):** the back line (ZONE_BACK_LINE: 3, 4, 5) holds its depth and slides only across. The guards still carry the ball's depth and width. With the ball on a wing, the centre slides to the ball-side block and the back-side forward to the rim. The nearest defender still steps out onto the ball, so a forward takes the corner or short corner. No spot, shift or rating changed. The defensive three-second clearing (discipline) still moves the centre out of the lane on its clock. Tests: back line home with the ball up top; back-side forward at the rim with the ball on a wing. No spec changes.
+
+**Measurements** (zone/zstats.py in the scratchpad, 512 computer games, main 299bf7c → branch). "Forced" drops SetDefense so both teams play the zone all game. Half-court shots only. Top = ball held 20-30 ft out, within 8 ft of the middle.
+
+| | forced before | forced after | natural zone before | natural zone after |
+|---|---|---|---|---|
+| half-court shots | 33900 | 34547 | 9491 | 9374 |
+| nearest defender to rim, ball at top (ft) | 11.2 | 6.1 | 11.2 | 6.1 |
+| rim share | 0.137 | 0.138 | 0.146 | 0.146 |
+| short share | 0.069 | 0.054 | 0.077 | 0.064 |
+| corner-3 share | 0.189 | 0.181 | 0.180 | 0.164 |
+| above-break-3 share | 0.590 | 0.614 | 0.581 | 0.610 |
+| rim FG% | 0.731 | 0.698 | 0.723 | 0.705 |
+| dunks / rim shot | 0.520 | 0.480 | 0.507 | 0.501 |
+| pts / shot | 1.231 | 1.225 | 1.201 | 1.221 |
+| xP / shot | 1.268 | 1.266 | 1.249 | 1.249 |
+| pts / trip (all) | 1.2750 | 1.2818 | 1.2597 | 1.2585 |
+
+games.py, 512 games: pts/trip 1.2578 (se 0.0071), xP/trip 1.2694. Main's baseline is 1.258 / 1.270, so the result is flat.
+
+- The rim is now manned. Rim FG% against the zone falls 2-3 points and short shots fall about 20%. The shot mix moves to above-the-break threes, which is the zone's trade.
+- Rim share against the zone is unchanged (0.14), and rim FG% is still above man's (0.70 vs 0.66).
+- Totals are flat. Calls set incidence and profiles set success: this fixes the shape and does not tune the zone to win.
+
+**Second log (spacing01.jsonl, zone ticks 3495-4667):** two corner threes by home-3 (3931, 4393), both on 35-38 ft skips from the top, contest about 6 ft. At the 3896 pass the ball-side forward stood 9.6 ft out, drawn up by the depth slide. He closed out about 19.6 ft; from the new spot it is about 17.9 ft. The skip to the corner stays the zone's weak spot, a valid zone-beater. Corner-3 share against the zone falls slightly (forced 0.189 → 0.181). The coach left the zone after those two threes, which is the coach's job.
+
+**Man depth (checked, not changed):** man has no zone-style depth drift. Each defender's help is goal side of his man toward the ball-rim midpoint, and is never deeper out than straight up (`no_deeper`). The low men (sim/lowman.py) sit at fixed paint-edge spots. With the ball at the top, the nearest man defender to the rim is 8.9-9.0 ft in sims and 9.2-11.2 ft in the logs, against five-out attackers 15-19 ft out. In spacing01, the man rim shots with an empty paint (5105, 9387) came off drives:
+- 5105: the screener's defender was 30 ft out, the helper came from the strong corner, and the low man sat on the far block at 10 ft.
+- 9387: crossed matchups (away-1 17 ft off home-2), with the one low man by the weak corner, 13.5 ft from the rim.
+These are help-rotation and assignment issues (sim/help.py, sim/lowman.py, crossed matchups), not the same root cause.
+
+**Rush contest test (test_transition.py, spec change):** after the branch, `test_a_rush_after_a_change_of_possession_meets_a_contest` failed at merge (mean contest 4.287 against the < 4.2 limit). Reruns over 36 seeds gave 4.0-4.19 on the branch and 3.82-3.97 on main. The value moves with PYTHONHASHSEED, so the sim is not reproducible across hash seeds (cause not traced). Over 1296 seeds the gap is small (zone/rush4.py):
+
+| | main | branch |
+|---|---|---|
+| mean contest, all shots | 3.619 (se 0.035) | 3.657 (se 0.035) |
+| man shots | 3.92 | 3.96 |
+| zone shots | 2.90 | 2.95 |
+| zone half-court pull-ups | 2.61 | 2.70 |
+| zone pull-ups 10-16 ft | 2.72 | 2.86 |
+| zone pull-ups 16+ ft | 2.94 | 3.13 |
+| zone pull-ups whose nearest defender is a guard | 1246 / 2542 | 1421 / 2555 |
+
+- The real effect is small and expected. The back line no longer stands at 11-12 ft, so a guard meets the mid-range pull-up a little later. That mid-range gap is the 2-3's trade for manning the rim.
+- The test failed because seeds 0-35 are an unlucky window for the branch, not because of a mechanics break.
+- Fix: 144 seeds (se 0.11 ft) with the same 4.2 limit. The branch gives 3.78-3.79 across hash seeds.
+
+**Open:**
+- Rim FG% against the zone (0.70) is still above man's (0.66) at an equal rim share. The next check is who contests zone rim shots. The back line now stands there, so look at the shot's contest calculation and the step-out (on-ball) pick, which can pull the centre out to a ball in the short middle.
+- Man drives that empty the paint (5105, 9387): low-man coverage with one corner filled, and help that comes from the strong corner.
+- ZONE_2_3_SPOTS and ZONE_SHIFT are still placeholders.
+- Sim results depend on PYTHONHASHSEED (likely iteration over a set of strings). Seeded runs are not reproducible across processes.
+
+## Rim help contest (fix/rim-help-contest, 2026-12-21)
+
+User report: dunks come too easily, often with a defender beside or behind the finisher. In the logs, rim shots with a man 2–4 ft away were priced as nearly open (eff 7–14 ft, p .81–.99).
+
+**Cause.** Three stretches stacked on the man who meets a finish:
+- the shooter's last stride (up to 3 ft) moved him while the defense stood frozen, so a trailer running with him was left 2–3 ft behind;
+- the trailing stretch used (1 − cos)/2, so a man at 90° beside a finish counted as half behind (×1.5);
+- the closing-momentum part of readiness unset help arriving at speed (×1.5), the jump-shot closeout rule.
+
+**Change** (sim/shooting.py, sim/readiness.py), weighted by `jumper_share` so jumpers are unchanged:
+- `behind`: on a finish only a man behind the shooter's line to the rim trails (max(0, −cos)); beside counts as in front. Used for contest and blocks.
+- `readiness(..., closing=jumper)`: closing momentum unsets a closeout but not help meeting a finisher. Still running to another spot (arrival) still unsets.
+- `in_stride`: through the last stride each defender moves on his velocity. A chaser keeps up; a man running at the shooter stops at body contact or nearest approach.
+- BASE_BLOCK 0.6 → 0.5, refit to NBA rim blocks (9.7%).
+- Tests added: beside == in front at the rim; arriving help contests a finish fully but a closeout less; a chaser keeps up through the last step. No spec changes.
+
+**Rim report** (scratch rim.py, 512 computer games; nearest defender measured at the plant spot), main 299bf7c → branch 4662568:
+
+| | main | branch | NBA |
+|---|---|---|---|
+| pts / trip | 1.2552 | 1.2350 | |
+| rim (0–4 ft) att / 100 trips | 24.43 | 23.98 | |
+| rim FG | .754 | .701 | .654 |
+| rim blocked | .087 | .104 | .097 |
+| dunk share | .462 | .357 | .18 |
+| dunk FG | .922 | .918 | .899 |
+| 4–8 ft FG | .573 | .549 | |
+| FG, nearest 0–3 ft (front / side / back) | .626 (.470 / .646 / .767) | .543 (.476 / .511 / .657) | |
+| FG, nearest 3–6 ft (front / side / back) | .805 (.641 / .871 / .925) | .759 (.613 / .785 / .884) | |
+| FG, nearest 6+ ft | .920 | .912 | |
+| half court open / contested FG | .918 / .726 | .913 / .647 | |
+
+Front-set contests and open finishes are unchanged. Side and back contests are now priced as contests.
+
+**App-path replays** (each logged rim shot re-priced from its snapshot; main reproduces the logged p). Logged p → branch p:
+- spacing: 1275 .90→.43, 6086 .95→.75, 8982 .97→.65, 9221 .93→.58, 5124 .91→.69.
+- spacing01: 356 .95→.59, 814 .98→.62, 1305 .95→.71, 5105 .76→.38, 5773 .99→.82, 9387 .86→.35.
+- spacing02: 894 .83→.27, 3831 .91→.41, 7773 .87→.49. The open dunks 7232 (.97) and 8006 (.95) are unchanged: positioning, not pricing.
+- spacing03: 2180 .99→.68, 2752 .81→.35, 9462 .81→.41, 7987 .95→.73, 7113 .96→.92.
+  - 7113: the nearest man is a 7'4" center at 4.5 ft running away from the finish at 9 ft/s to a spot 11 ft off. The next man is standing 5.3 ft in front. Positioning, not pricing.
+  - 7987: a 7'4" center finishing over a 6'10" man (reach −0.86 ft) from 2.3 ft. The reach gap prices it at .73. This is the big-through-contact case, with the reach rule unchanged.
+- Set-in-front cases are unchanged (spacing01 5610 .47, 7762 .39; spacing03 2306, 2569, 9205, 9625 .48–.53).
+
+**Dump-off at spacing 6086.** It is not a half-court low-man/tag failure. After an offensive-rebound scramble, two bigs were still at the far baseline, and the lone man back helped on the drive. The dump-off went to a 7'1" trailer whose man was 16 ft behind. The pricing part is fixed (.95→.75); the positioning (transition get-back) is not the same mechanism and is not touched.
+
+**512 games** (games.py, merged with main b3c8d59 → ed77df5): pts / trip 1.2562 → 1.2502 (se 0.0072); xP 1.2678 → 1.2528. Before the merge, branch 4662568 vs 299bf7c measured 1.2373 vs about 1.258.
+
+**Pars** (offense/measure.py + pars.py, 128 games on ed77df5): OWN_PAR 1.253 (constant 1.25), GLASS_PAR 0.087 (0.10, se 0.012). Hold calibration is pred 1.14–1.18 / real 1.20–1.25 by clock. Pars not refit: OWN_PAR stands, and the REST_PAR gap was not compared against main.
+
+**Open:**
+- Rim FG .701 vs NBA .654, and dunk share .36 vs .18. The excess is in the frequency of open and trailed looks (24% of half-court rim shots have no one within 6 ft, at .91). That is defensive positioning, not the contest. Forcing .654 through pricing would push set contests below the spec band.
+- REST_PAR: realized hold value runs about 0.06 over predicted. Compare against main before refitting.
+- xP −0.015 at pts −0.006 on the merged tree.
