@@ -3807,3 +3807,29 @@ User, on the respace build: "corner man too eager to rotate when he needed to st
 - `test_a_cutter_whose_spot_a_teammate_holds_comes_back_to_the_empty_one`
 
 `test_the_corner_man_lifts_when_the_drive_comes_at_him` guards the read.
+
+**Diagnoses left out of scope:**
+- **Away corner-to-dunker** (contest 868, 970, 2636, 2728, 3146, 4710, 5110, 5246): computer back-cuts. The corner man's defender lost sight of him, and the rim look beat his spot-up. These are real reads; how often they happen is set by defensive vision, which is not touched here.
+- **Away 788, 2532 and 5034**: wing iso play steps cast the corner man.
+- **Through-handler play paths**: in contest.jsonl these are mostly screeners (high PnR 5, Spain back-screen 2). Screens keep their paths on purpose. Only move/pop men were routed round the ball.
+
+**Measured** (512 games, 6 workers, main f36281c vs branch ff2c5dd):
+
+| | main | branch |
+|---|---|---|
+| corner occupied | 0.368 | 0.380 |
+| free corner leaves / 100 trips | 32.6 | 22.6 |
+| corner-3 share | 0.164 | 0.149 |
+| corner-3 FG | .377 | .389 |
+| games.py pts/trip (se 0.0072) | 1.2157 | 1.2258 |
+| games.py xP | 1.2381 | 1.2377 |
+
+- The corner box is 14.2 ft wide along the corner-three line, within 6 ft of the corner spot's y. Its earlier 9 ft version is not comparable.
+- The corner-3 share falls while occupancy rises. The holds keep the corner filled, but fewer kick-outs go there. This is not explained yet and is worth a look.
+- Runs are not reproducible across processes without PYTHONHASHSEED=0.
+
+**App path** (applog with steer, 6 seeds, main 4011bb5 vs branch 1a3109e). Corner leaves:
+- main: play 32, cut 18, drive 11, eager 13 (74 in all)
+- branch: play 38, cut 15, drive 19, eager 12 (84 in all)
+
+The trajectories diverge, so these counts are noise-level. Eager leaves did not fall in the app path. The user-log episodes (above) are fixed one by one.
