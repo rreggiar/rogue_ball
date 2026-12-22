@@ -206,6 +206,12 @@ class Switched(Event):
 
 
 @dataclass(frozen=True)
+class MatchedUp(Event):
+    defender: str
+    man: str  # his new man, on the match-up call (sim/swaps.py)
+
+
+@dataclass(frozen=True)
 class SwappedBack(Event):
     defender: str
     other: str  # the two traded men
