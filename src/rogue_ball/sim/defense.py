@@ -372,6 +372,7 @@ def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
 # 2-3 zone home spots by defender number: (feet out from the rim toward half court, feet across).
 # Guards at the elbows, forwards at the short corners, centre in front of the rim. Placeholder.
 ZONE_2_3_SPOTS = {1: (12.0, 7.0), 2: (12.0, -7.0), 3: (4.0, -10.0), 4: (4.0, 10.0), 5: (5.0, 0.0)}
+ZONE_BACK_LINE = (3, 4, 5)  # hold their depth: they slide only across with the ball
 ZONE_SHIFT = 0.3  # fraction of the way each zone spot slides toward the ball
 ZONE_PICKUP_DEPTH = 30.0  # feet from the rim: the zone meets the ball no farther out than this
 
@@ -382,16 +383,22 @@ def zone_spot(rim: Point, out: float, across: float) -> Point:
 
 
 def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
-    """Shift every spot toward the ball; the defender nearest the ball steps out onto it,
-    unless he is held on a screen: then the next nearest does, so a screened zone still
-    meets the ball. A ball beyond ZONE_PICKUP_DEPTH counts as being there: the zone waits
-    for it rather than picking it up full court (only a press does that, sim/transition.py)."""
+    """Shift every spot ZONE_SHIFT of the way toward the ball: the guards in depth and
+    width, the back line (ZONE_BACK_LINE) only across, so it stays at the rim with the ball
+    up top and, with it on a wing, the centre slides to the ball-side block and the
+    back-side forward to the rim (user log spacing.jsonl, 2026-12-21: sliding in depth too
+    drew the back line to the free-throw line and emptied the rim). The defender nearest
+    the ball steps out onto it (a forward, to the corner or short corner), unless he is
+    held on a screen: then the next nearest does, so a screened zone still meets the ball.
+    A ball beyond ZONE_PICKUP_DEPTH counts as being there: the zone waits for it rather
+    than picking it up full court (only a press does that, sim/transition.py)."""
     ball = no_deeper(ball_position(state), state.basket, ZONE_PICKUP_DEPTH)
     targets = {}
     for d in defenders:
-        home = zone_spot(state.basket, *ZONE_2_3_SPOTS[int(d.id.split("-")[1])])
-        targets[d.id] = Point(home.x + (ball.x - home.x) * ZONE_SHIFT,
-                              home.y + (ball.y - home.y) * ZONE_SHIFT)
+        number = int(d.id.split("-")[1])
+        home = zone_spot(state.basket, *ZONE_2_3_SPOTS[number])
+        spot = _toward(home, ball, ZONE_SHIFT)
+        targets[d.id] = Point(home.x, spot.y) if number in ZONE_BACK_LINE else spot
     free = [d.id for d in defenders if d.held_until <= state.tick] or list(targets)
     on_ball = min(free, key=lambda pid: targets[pid].distance_to(ball))
     targets[on_ball] = goal_side(ball, state.basket, GUARD_DISTANCE)

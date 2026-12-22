@@ -142,6 +142,32 @@ def test_a_zone_defender_held_on_a_screen_does_not_take_the_ball():
     assert meet in targets.values()
 
 
+def _ball_at(state, at):
+    return replace(state, players=tuple(replace(p, position=at) if p.id == "home-1" else p
+                                        for p in state.players))
+
+
+def test_zone_back_line_stays_home_with_the_ball_up_top():
+    """With the ball 25 ft out at the top, the back three hold their depth (the centre at
+    the rim, the forwards at the blocks) instead of sliding up to the free-throw line
+    (user log spacing.jsonl, 2026-12-21)."""
+    state = five_out_vs_man()
+    rim = state.basket
+    targets = zone_2_3_targets(_ball_at(state, Point(rim.x + 25.0, rim.y)), state.team(Team.AWAY))
+    assert all(targets[f"away-{n}"].distance_to(rim) <= 11.0 for n in (3, 4, 5))
+    assert targets["away-5"].distance_to(rim) <= 5.0
+
+
+def test_zone_back_side_forward_drops_to_the_rim_with_the_ball_on_a_wing():
+    state = five_out_vs_man()
+    rim = state.basket
+    wing = Point(rim.x + 15.0, rim.y + 20.0)
+    targets = zone_2_3_targets(_ball_at(state, wing), state.team(Team.AWAY))
+    back_side = min((targets["away-3"], targets["away-4"]), key=lambda t: t.y)
+    assert back_side.distance_to(rim) <= 5.0
+    assert targets["away-5"].y > rim.y  # the centre slides to the ball side
+
+
 def test_zone_closes_out_to_the_corner():
     state = zone_settled([Pass("home-1", "home-2")])
     state = settle(state, [Pass("home-2", "home-4")])
