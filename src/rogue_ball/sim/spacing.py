@@ -44,7 +44,7 @@ look:
   to a spot on his own side, even if the shape is briefly off (user, 2026-12-21: "players
   should re-align away from the action whenever possible"). A man heading for a spot
   re-reads it once the ball is in his way.
-- One who must still cross goes round the back: BEHIND feet behind the handler, on the
+- One who must still cross goes round the back (so does a man a play sends to a spot): BEHIND feet behind the handler, on the
   far side from the rim (a man in front of the ball on the other side goes out beside it
   first), then on to his spot. This is checked every tick (`steer_clear`), not only on his look: when a
   pass makes a new handler or the handler comes into a man's way, he turns at once.
@@ -121,6 +121,12 @@ def _busy(state: GameState, p: Player, cast: set[str] | None = None) -> bool:
     return (p.id in cast or _has_ball(state, p) or p.screen_for is not None or p.rolling
             or p.posting or p.handoff_from is not None or bool(p.route)
             or (p.sent and p.position.distance_to(p.target) > ON_SPOT))
+
+
+def _walking(state: GameState, p: Player) -> bool:
+    """He is only walking to a spot: no ball, screen, roll, post, hand-off or route."""
+    return not (_has_ball(state, p) or p.screen_for is not None or p.rolling or p.posting
+                or p.handoff_from is not None or p.route)
 
 
 def looks_up(p: Player, tick: int, tick_hz: int) -> bool:
@@ -242,16 +248,17 @@ def round_the_back(state: GameState, at: Point, to: Point,
 
 
 def steer_clear(state: GameState) -> GameState:
-    """Every tick, not only on a look: a free man whose walk now crosses the ball (a pass
-    made a new handler, or the handler came into his way) goes round the back to it."""
+    """Every tick, not only on a look: a man walking to a spot whose walk now crosses the
+    ball (a pass made a new handler, or the handler came into his way) goes round the back
+    to it. That is a free man or one a play sent to a spot (a move or pop): he still gets
+    there, the long way. A screen, roll, post, hand-off or cut keeps its own path."""
     team = state.team(state.offense)
     zone = ball_zone(state, team)
     crossing = [p for p in team if not p.route and crosses(state, zone, p.position, p.target)]
     if not crossing:
         return state
-    cast = still_cast(state)
     turn = {p.id: round_the_back(state, p.position, p.target, zone)
-            for p in crossing if not _busy(state, p, cast)}
+            for p in crossing if _walking(state, p)}
     for pid in turn:
         log.debug("tick %d %s goes round the ball", state.tick, pid)
     return replace(state, players=tuple(
@@ -308,7 +315,8 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     corners = [s for s in open_spots if _is_corner(state, s)]
     holding = {p.id: c for p in free if looks_up(p, state.tick, tick_hz)
                and (c := _spot_at(corners, p.position, CLAIM_NEAR)) is not None}
-    free.sort(key=lambda p: p.id not in holding)  # the corners empty last
+    free.sort(key=lambda p: (p.id not in holding,  # the corners empty last; nearest holds
+                             p.position.distance_to(holding.get(p.id, p.position))))
     for p in free:
         looking = looks_up(p, state.tick, tick_hz)
         mine = holding.get(p.id) if holding.get(p.id) in open_spots else None

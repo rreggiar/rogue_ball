@@ -79,6 +79,18 @@ def test_a_free_man_who_must_cross_the_ball_goes_round_its_back():
     assert three.target.distance_to(ball) > 3.0
 
 
+def test_a_man_a_play_sends_across_the_ball_goes_round_its_back():
+    """Coordinator, 2026-12-21: play runs into the handler were the biggest group of walks
+    through him. The 3 is sent (a play's move) from behind the handler's right shoulder to
+    the left wing: he still goes there, behind the ball first."""
+    state = _floor()
+    sent = {"position": Point(34.0, 30.0), "target": _spot(state, 3), "sent": True}
+    state = keep_spacing(_floor(**{"home-3": sent}), random.Random(0), TICK_HZ)
+    three, ball = state.player("home-3"), state.player("home-1").position
+    assert three.route == (_spot(state, 3),)
+    assert three.target.distance_to(state.basket) > ball.distance_to(state.basket)
+
+
 def _steered_at_right_corner(at):
     """The handler at `at`, steered toward the right corner: his target runs to the line."""
     rim = _floor().basket
