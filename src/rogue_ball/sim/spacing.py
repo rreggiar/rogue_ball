@@ -25,7 +25,16 @@ look:
   squared walks least, so the outs slide one spot each rather than one man crossing the
   floor. A spot within LANE_WIDTH of a running action's path (a job's route, a screen's
   user's run to his screener) costs IN_THE_WAY feet more: they space around the action,
-  out of its lanes, and never touch the cast.
+  out of its lanes, and never touch the cast. A walk across the ball (passing in front
+  of the handler or a man screening for him within AROUND, or anywhere within CLEAR,
+  nearer than he already is) costs CROSS feet more, so a man re-aligns away from the ball,
+  to a spot on his own side, even if the shape is briefly off (user, 2026-12-21: "players
+  should re-align away from the action whenever possible"). A man heading for a spot
+  re-reads it once the ball is in his way.
+- One who must still cross goes round the back: BEHIND feet behind the handler, on the
+  far side from the rim (a man in front of the ball on the other side goes out beside it
+  first), then on to his spot. This is checked every tick (`steer_clear`), not only on his look: when a
+  pass makes a new handler or the handler comes into a man's way, he turns at once.
 
 Spots are the alignment's (sim/alignments.py, `slot_spot`); the computer's players use
 this same rule.
@@ -38,10 +47,11 @@ ball-handler and anyone busy. An inside cutter just comes back.
 """
 
 import logging
+import math
 import random
 from itertools import pairwise, permutations
 
-from rogue_ball.court import Point
+from rogue_ball.court import Point, keep_inside
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.possession import slot_spot
@@ -58,6 +68,10 @@ CLAIM_NEAR = 6.0  # feet: a man with a job ending this near a spot will stand on
 LANE_WIDTH = 5.0  # feet either side of an action's path: a spot there is in its way
 IN_THE_WAY = 20.0  # feet of walk a spot in the action's way is worth avoiding
 MISREAD = 0.5  # a look misreads with odds MISREAD x (1 - awareness): placeholder
+AROUND = 6.0  # feet: a walk passing this near the ball's rim side (handler or screen) crosses it
+CLEAR = 3.0  # feet: a walk passing this near the ball anywhere, even round its back, crosses it
+CROSS = 40.0  # feet of walk a walk across the ball is worth avoiding: placeholder
+BEHIND = 8.0  # feet behind the handler (away from the rim) a man goes round the ball
 
 
 def still_cast(state: GameState) -> set[str]:
@@ -100,12 +114,17 @@ def looks_up(p: Player, tick: int, tick_hz: int) -> bool:
     return tick % max(1, every) == 0
 
 
-def _off_segment(at: Point, a: Point, b: Point) -> float:
-    """Feet from `at` to the segment from `a` to `b`."""
+def _nearest_on(at: Point, a: Point, b: Point) -> Point:
+    """The point of the segment from `a` to `b` nearest `at`."""
     dx, dy = b.x - a.x, b.y - a.y
     span = dx * dx + dy * dy
     t = 0.0 if span == 0 else max(0.0, min(1.0, ((at.x - a.x) * dx + (at.y - a.y) * dy) / span))
-    return at.distance_to(Point(a.x + dx * t, a.y + dy * t))
+    return Point(a.x + dx * t, a.y + dy * t)
+
+
+def _off_segment(at: Point, a: Point, b: Point) -> float:
+    """Feet from `at` to the segment from `a` to `b`."""
+    return at.distance_to(_nearest_on(at, a, b))
 
 
 def action_paths(state: GameState, busy: list[Player]) -> list[tuple[Point, Point]]:
@@ -129,15 +148,103 @@ def _ahead(at: Point, to: Point) -> Point:
     return Point(at.x + (to.x - at.x) * LANE_WIDTH / d, at.y + (to.y - at.y) * LANE_WIDTH / d)
 
 
+def ball_zone(state: GameState, busy: list[Player]) -> list[Point]:
+    """Where the ball's action is: the handler, and any man screening for him."""
+    holder = state.ball.holder
+    return [state.player(holder).position] + [p.position for p in busy if p.screen_for == holder]
+
+
+def _round(state: GameState, ball: Point) -> dict[str, Point]:
+    """The points BEHIND feet round the ball a man walks by to go round it: straight
+    behind it (away from the rim), behind it to either side, and beside it either side."""
+    rim = state.basket
+    d = ball.distance_to(rim) or 1.0
+    ux, uy = (ball.x - rim.x) / d, (ball.y - rim.y) / d  # out, away from the rim
+    lx, ly = -uy, ux  # across
+    k = math.sqrt(0.5)
+
+    def at(out: float, across: float) -> Point:
+        return keep_inside(Point(ball.x + (ux * out + lx * across) * BEHIND,
+                                 ball.y + (uy * out + ly * across) * BEHIND), ON_SPOT)
+    return {"back": at(1, 0), "back+": at(k, k), "back-": at(k, -k), "side+": at(0, 1), "side-": at(0, -1)}
+
+
+def _out_across(state: GameState, ball: Point, at: Point) -> tuple[float, float]:
+    """`at` from the ball: feet out (away from the rim) and across."""
+    rim = state.basket
+    d = ball.distance_to(rim) or 1.0
+    ux, uy = (ball.x - rim.x) / d, (ball.y - rim.y) / d
+    dx, dy = at.x - ball.x, at.y - ball.y
+    return dx * ux + dy * uy, -dx * uy + dy * ux
+
+
+def crosses(state: GameState, zone: list[Point], at: Point, to: Point) -> bool:
+    """The walk from `at` to `to` runs into the ball's action: it passes a point of it
+    within CLEAR, or within AROUND on its rim side, nearer it than he already is (walking
+    away from the ball does not cross it). A man on his way round the ball (at one of its
+    `_round` points) walks on."""
+    if any(at.distance_to(w) <= ON_SPOT for w in _round(state, zone[0]).values()):
+        return False
+    for q in zone:
+        near = _nearest_on(q, at, to)
+        gap = q.distance_to(near)
+        if gap > min(AROUND, q.distance_to(at) - 0.5):
+            continue
+        if gap <= CLEAR or _out_across(state, q, near)[0] < 0:
+            return True
+    return False
+
+
+def round_the_back(state: GameState, at: Point, to: Point,
+                   zone: list[Point]) -> tuple[Point, tuple[Point, ...]]:
+    """His target and route to `to`: straight there, or, if that crosses the ball, round
+    its back (away from the rim). A man behind it, or on the spot's side, goes behind it on
+    the spot's side; a man in front of it on the other side goes out beside it, then
+    straight behind it. Then on to his spot."""
+    if not crosses(state, zone, at, to):
+        return to, ()
+    ball = zone[0]
+    ways = _round(state, ball)
+    out, across = _out_across(state, ball, at)
+    side = "+" if _out_across(state, ball, to)[1] >= 0 else "-"
+    if out >= 0 or (across >= 0) == (side == "+"):
+        return ways["back" + side], (to,)
+    return ways["side" + ("+" if across >= 0 else "-")], (ways["back"], to)
+
+
+def steer_clear(state: GameState) -> GameState:
+    """Every tick, not only on a look: a free man whose walk now crosses the ball (a pass
+    made a new handler, or the handler came into his way) goes round the back to it."""
+    team = state.team(state.offense)
+    zone = ball_zone(state, team)
+    crossing = [p for p in team if not p.route and crosses(state, zone, p.position, p.target)]
+    if not crossing:
+        return state
+    cast = still_cast(state)
+    turn = {p.id: round_the_back(state, p.position, p.target, zone)
+            for p in crossing if not _busy(state, p, cast)}
+    for pid in turn:
+        log.debug("tick %d %s goes round the ball", state.tick, pid)
+    return replace(state, players=tuple(
+        replace(p, target=turn[p.id][0], route=turn[p.id][1]) if p.id in turn else p
+        for p in state.players))
+
+
 def _spot_at(spots: list[Point], at: Point, within: float) -> Point | None:
     near = min(spots, key=at.distance_to, default=None)
     return near if near is not None and near.distance_to(at) <= within else None
 
 
 def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
-    """Free offensive players re-align to the open spots (module docstring)."""
+    """Free offensive players re-align to the open spots, and none walks across the ball
+    (module docstring)."""
     if state.transition or not isinstance(state.ball, BallHeld):
         return state
+    return steer_clear(re_align(state, rng, tick_hz))
+
+
+def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
+    """The men looking up re-read the floor and take open spots (module docstring)."""
     team = state.team(state.offense)
     if not any(looks_up(p, state.tick, tick_hz) for p in team):
         return state
@@ -150,6 +257,7 @@ def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameStat
         if claim is not None:
             open_spots.remove(claim)
     paths = action_paths(state, busy)
+    zone = ball_zone(state, busy)
 
     def in_the_way(s: Point) -> bool:
         return any(_off_segment(s, a, b) <= LANE_WIDTH for a, b in paths)
@@ -161,7 +269,8 @@ def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameStat
     for p in free:
         looking = looks_up(p, state.tick, tick_hz)
         mine = _spot_at(open_spots, p.target, ON_SPOT)
-        if mine is not None and not (looking and in_the_way(mine)):
+        if mine is not None and not (looking and (in_the_way(mine)
+                                                  or crosses(state, zone, p.position, mine))):
             open_spots.remove(mine)  # he keeps the open spot he is on or heading to
         elif looking:
             readers.append(p)
@@ -178,17 +287,24 @@ def keep_spacing(state: GameState, rng: random.Random, tick_hz: int) -> GameStat
 
     def cost(p: Player, s: Point) -> float:
         walk = p.position.distance_to(s)
-        return walk * walk + (IN_THE_WAY * IN_THE_WAY if in_the_way(s) else 0.0)
+        return (walk * walk + (IN_THE_WAY * IN_THE_WAY if in_the_way(s) else 0.0)
+                + (CROSS * CROSS if crosses(state, zone, p.position, s) else 0.0))
 
     if readers:
         best = min(permutations(open_spots, len(readers)),
                    key=lambda pick: sum(cost(p, s) for p, s in zip(readers, pick, strict=True)))
         go |= {p.id: s for p, s in zip(readers, best, strict=True)}
-    moved = {pid: s for pid, s in go.items() if state.player(pid).target != s}
-    for pid, s in moved.items():
-        log.debug("tick %d %s re-aligns to (%.1f, %.1f)", state.tick, pid, s.x, s.y)
-    return replace(state, players=tuple(replace(p, target=moved[p.id], sent=False) if p.id in moved else p
-                                        for p in state.players))
+    moved = {}
+    for pid, s in go.items():
+        p = state.player(pid)
+        target, route = round_the_back(state, p.position, s, zone)
+        if (target, route) != (p.target, p.route):
+            moved[pid] = target, route
+            log.debug("tick %d %s re-aligns to (%.1f, %.1f)%s", state.tick, pid, s.x, s.y,
+                      " round the back" if route else "")
+    return replace(state, players=tuple(
+        replace(p, target=moved[p.id][0], route=moved[p.id][1], sent=False) if p.id in moved
+        else p for p in state.players))
 
 
 def home_spot(state: GameState, at: Point) -> Point:
