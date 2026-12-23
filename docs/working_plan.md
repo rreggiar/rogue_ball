@@ -4051,4 +4051,4 @@ steered); half-court catches had 5-10 ft spot targets.
 
 The carry costs 0.024 pts/trip (about 2.4 combined se), 0.006 xP, and 0.6% of trips. The
 inbound commit changes nothing the computer does (it never steers a receiver), so its
-tree was not re-measured. The par refit after the mechanics merges should take this in.
+tree measured the same, to the digit (1.1979, xP 1.2148). The par refit after the mechanics merges should take this in.
