@@ -34,7 +34,7 @@ from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.onball import ON_THE_MOVE, REACH, point
 from rogue_ball.sim.screens import off_the_hip, set_ball_screen
 from rogue_ball.sim.spacing import come_back, cut_through, home_spot
-from rogue_ball.sim.state import BallHeld, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player
 
 log = logging.getLogger(__name__)
 
@@ -153,6 +153,8 @@ def steer_target(start: Point, dx: float, dy: float, rim: Point) -> Point:
 
 
 def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]:
+    if isinstance(state.ball, BallOut) and state.ball.receiver == cmd.player:
+        return steer_receiver(state, cmd)
     if not (isinstance(state.ball, BallHeld) and state.ball.holder == cmd.player):
         return state, CommandRejected(state.tick, repr(cmd), "only the ball-handler is steered")
     if state.ball.picked_up:
@@ -165,6 +167,21 @@ def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]
     players = tuple(pointed if p.id == handler.id else p for p in state.players)
     event = Steered(state.tick, handler.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
+
+
+def steer_receiver(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]:
+    """The inbound's receiver, steered to get open before the throw (user, 2026-12-23:
+    "steering should be enabled on inbounds to the designated receiver"). He runs where
+    pointed, as a handler does, without the ball's moves; the throw meets him there."""
+    ball = state.ball
+    receiver = state.player(cmd.player)
+    target = steer_target(receiver.position, cmd.dx, cmd.dy, state.basket)
+    if ball.steered and target.distance_to(receiver.target) < RESTEER:
+        return state, None  # still running where he was pointed
+    pointed = replace(receiver, target=target, route=())
+    players = tuple(pointed if p.id == receiver.id else p for p in state.players)
+    event = Steered(state.tick, receiver.id, round(target.x, 2), round(target.y, 2))
+    return replace(state, players=players, ball=replace(ball, steered=True)), event
 
 
 def _reject_cut(state: GameState, cmd: Cut) -> str | None:

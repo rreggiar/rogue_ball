@@ -5,7 +5,9 @@ the same); two keys held together go diagonally. The court is drawn isometricall
 (render/iso.py: screen x follows court x + y, screen y follows court x - y), so each screen
 direction is a diagonal on the court.
 
-Control follows the ball: whoever on the user's team holds it with a live dribble. Keys
+Control follows the ball: whoever on the user's team holds it with a live dribble, or,
+while the ball is out, the inbound's receiver getting open; steered through the throw, he
+keeps the keys on the catch. Otherwise keys
 held through a change of hands (a pass, a shot and its rebound, a hand-off) or through a
 picked-up dribble steer nobody until they are let go: the receiver does not inherit the
 passer's run, and the sim is not sent steers it must refuse (user, 2026-12-22: "the
@@ -15,7 +17,7 @@ tooltip freaking out when steering is used and all the rejections").
 from dataclasses import dataclass
 
 from rogue_ball.sim.commands import Command, HandOff, Pass, Shoot, Steer
-from rogue_ball.sim.state import BallHeld, GameState, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, BallOut, GameState, Team
 
 STEER_KEYS: dict[str, tuple[float, float]] = {  # key -> court direction of that screen move
     "h": (-1.0, -1.0),  # left
@@ -47,11 +49,14 @@ def steer_direction(held: set[str]) -> tuple[float, float]:
 
 
 def _handler(state: GameState, team: Team) -> str | None:
-    """`team`'s ball-handler with a live dribble, if any."""
+    """`team`'s man to steer, if any: its ball-handler with a live dribble, or its
+    inbound's receiver."""
     ball = state.ball
     if (isinstance(ball, BallHeld) and not ball.picked_up
             and state.player(ball.holder).team is team):
         return ball.holder
+    if isinstance(ball, BallOut) and state.player(ball.receiver).team is team:
+        return ball.receiver
     return None
 
 
@@ -61,6 +66,8 @@ def steer_command(state: GameState, team: Team, held: set[str],
     held, one stop when they are let go, else nothing (module docstring)."""
     holder = _handler(state, team)
     keys = bool(held)
+    if isinstance(state.ball, BallInFlight) and state.ball.receiver == control.steering:
+        return None, control  # thrown to the man he steers: the keys carry on at the catch
     if holder is None or (control.steering not in (None, holder)) or control.held_over:
         return None, Control(held_over=keys)  # nobody to steer, or keys held over a change
     dx, dy = steer_direction(held)

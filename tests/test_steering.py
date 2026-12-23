@@ -4,7 +4,7 @@ from rogue_ball.court import Point
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.commands import Cut, Pass, Shoot, Steer
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallInFlight, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, BallOut, Team
 from rogue_ball.steering import (
     STEER_KEYS,
     Control,
@@ -77,3 +77,17 @@ def test_a_tap_released_before_the_sim_steps_still_stops_him():
     pending = queue_steer(queue_steer([other], go), stop)
     assert pending == [other, stop]
     assert queue_steer(pending, None) == pending
+
+
+def test_the_keys_steer_the_inbound_receiver_and_carry_on_through_the_catch():
+    """User, 2026-12-23: steering on inbounds to the designated receiver."""
+    state = five_out_vs_man()
+    state = replace(state, ball=BallOut("home-4", "home-1", Point(-1.0, 20.0), state.tick))
+    go, control = steer_command(state, Team.HOME, {"l"}, Control())
+    assert go == Steer("home-1", 1.0, 1.0) and control == Control(steering="home-1")
+    one = state.player("home-1")
+    thrown = replace(state, ball=BallInFlight("home-4", "home-1", Point(-1.0, 20.0),
+                                              one.position, state.tick, state.tick + 5))
+    assert steer_command(thrown, Team.HOME, {"l"}, control) == (None, control)
+    caught = replace(state, ball=BallHeld("home-1"))
+    assert steer_command(caught, Team.HOME, {"l"}, control)[0] == Steer("home-1", 1.0, 1.0)

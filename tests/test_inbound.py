@@ -7,7 +7,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import run_offense
-from rogue_ball.sim.commands import Drive, Pass, SetInbounder, Shoot
+from rogue_ball.sim.commands import Drive, Pass, SetInbounder, Shoot, Steer
 from rogue_ball.sim.events import CommandRejected, FiveSeconds, Inbounded, PassCaught
 from rogue_ball.sim.inbound import (
     COUNT_SECONDS,
@@ -257,3 +257,36 @@ def test_the_press_guards_the_inbounder_and_fronts_the_receiver():
 def test_without_the_press_the_throw_in_is_left_alone():
     state = pressing(BreakDefense.NORMAL)
     assert press_break(state) == state
+
+
+def _out(state, rng, limit=8 * TICK_HZ):
+    """Step until the dead ball is out with its inbounder."""
+    for _ in range(limit):
+        if isinstance(state.ball, BallOut):
+            return state
+        state = step(state, [], rng).state
+    raise AssertionError("never out")
+
+
+def test_a_steered_receiver_gets_open_where_pointed_and_catches_it_there():
+    """User, 2026-12-23: steering on inbounds to the designated receiver."""
+    rng = random.Random(0)
+    state = _out(made_basket(), rng)
+    receiver = state.ball.receiver
+    start = state.player(receiver).position
+    for _ in range(TICK_HZ):  # a second up the sideline, away from the meet spot
+        state = step(state, [Steer(receiver, 1.0, 1.0)], rng).state
+    assert state.ball.steered
+    moved = state.player(receiver).position
+    assert moved.x > start.x + 3.0 and moved.y > start.y
+    assert state.player(receiver).target != meet_spot(state.ball.spot)  # not pulled back
+    run_to = state.player(receiver).target
+    for _ in range(8 * TICK_HZ):
+        result = step(state, [Pass(state.ball.inbounder, receiver)]
+                      if isinstance(state.ball, BallOut) else [], rng)
+        state = result.state
+        if isinstance(state.ball, BallInFlight):
+            assert state.player(receiver).target == run_to  # thrown to his run
+        if any(isinstance(e, PassCaught) for e in result.events):
+            break
+    assert state.ball.holder == receiver

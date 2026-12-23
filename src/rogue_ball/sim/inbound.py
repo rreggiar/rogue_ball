@@ -193,7 +193,8 @@ def _open_man(state: GameState, ball: BallOut, tick_hz: int) -> str | None:
 def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list[Event]]:
     """The inbounder throws the ball in to any teammate (a pass a defender may read), once
     he is out at his spot; called before then, the throw waits for him (`BallOut.called`).
-    The inbounder and the receiver head on to their spots."""
+    The inbounder and the receiver head on to their spots; a steered receiver keeps the
+    run he was pointed on, and catches it on the move."""
     ball = state.ball
     if not isinstance(ball, BallOut) or cmd.passer != ball.inbounder:
         return state, [CommandRejected(state.tick, repr(cmd), "passer does not hold the ball")]
@@ -203,7 +204,8 @@ def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list
     if not isinstance(thrown.ball, BallInFlight):
         return state, [event]
     thrown, jumped = jump_lane(thrown, tick_hz)
-    going = (ball.inbounder, ball.receiver, cmd.receiver)
+    running = cmd.receiver if ball.steered and cmd.receiver == ball.receiver else None
+    going = {ball.inbounder, ball.receiver, cmd.receiver} - {running}
     players = tuple(replace(p, target=spot_for(thrown, p)) if p.id in going else p
                     for p in thrown.players)
     return (replace(thrown, players=players),
@@ -212,12 +214,14 @@ def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list
 
 def inbound_targets(state: GameState) -> GameState:
     """While the ball is dead: the inbounder goes to it, then out to his spot; the
-    receiver comes back to meet it."""
+    receiver comes back to meet it, unless he is steered to get open."""
     ball = state.ball
     if isinstance(ball, BallDead):
         go = {ball.inbounder: ball.end, ball.receiver: meet_spot(ball.spot)}
     elif isinstance(ball, BallOut):
-        go = {ball.inbounder: ball.spot, ball.receiver: meet_spot(ball.spot)}
+        go = {ball.inbounder: ball.spot}
+        if not ball.steered:
+            go[ball.receiver] = meet_spot(ball.spot)
     else:
         return state
     players = tuple(replace(p, target=go[p.id]) if p.id in go else p for p in state.players)

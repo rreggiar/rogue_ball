@@ -169,7 +169,8 @@ class BallOut:
     five-second count runs from `since`, the tick he got it. `out`: the tick he reached his
     spot (None until then). `called`: a throw-in called before he was set, to this teammate;
     he makes it once he is. `handed`: the referee hands it to him at his spot (after a
-    violation), so the count runs from `out`, the ball first at his disposal there."""
+    violation), so the count runs from `out`, the ball first at his disposal there. `steered`:
+    once his handler steers the receiver, he goes where pointed, not back to meet it."""
 
     inbounder: str
     receiver: str
@@ -178,6 +179,7 @@ class BallOut:
     called: str | None = None
     out: int | None = None
     handed: bool = False
+    steered: bool = False  # the receiver is steered to get open (sim/driving.py launch_steer)
 
 
 @dataclass(frozen=True)
