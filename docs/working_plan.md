@@ -3984,3 +3984,30 @@ moved `options_top`.
   off-ball men.
 
 Suite 1102 passed; ruff clean. A headless app run started and logged without error.
+
+## A move needs a defender who bit (fix/move-needs-a-bite, 2026-12-23)
+
+Evidence: user log steering_2.jsonl. Home moves beat the defender on 17 of 21 duels. The
+user toggled h/k about every 0.1 s (redirects of about 90 deg toward the rim), so every duel
+was a move duel with the full bonus, whether or not the defender had left his spot.
+
+Change: a move's beaten bonus scales with `onball.sold`, the defender's speed along the part
+of the old heading the new one gave up, against SOLD_SHARE (0.5, placeholder) of his top
+speed (`Player.moved_from` stores the old heading). A drive from a stand at a faced-up man
+keeps the full bonus. The move's strip risk is unchanged.
+
+Sold at move duels (12 games each): wiggle 0.1 s mean 0.35 (44% zero); zigzag 0.6 s 0.58;
+one 70 deg cross 0.56.
+
+Steer lab (256 games per policy, about 6,300 windows each):
+
+| policy | beat % main / fix | beats / 10 s main / fix | finish % main / fix | pts / trip main / fix | xP main / fix |
+|---|---|---|---|---|---|
+| straight | 51.8 / 51.8 | 2.67 / 2.69 | 25.5 / 25.5 | 1.241 / 1.247 | 1.239 / 1.241 |
+| wiggle 0.1 s | 69.6 / 60.3 | 3.84 / 3.19 | 32.3 / 28.9 | 1.195 / 1.189 | 1.220 / 1.208 |
+| zigzag 0.6 s | 66.9 / 62.1 | 3.58 / 3.21 | 27.0 / 25.0 | 1.222 / 1.179 | 1.231 / 1.219 |
+| one cross | 60.6 / 55.2 | 3.30 / 2.88 | 32.9 / 27.5 | 1.235 / 1.206 | 1.242 / 1.226 |
+
+SOLD_SHARE 0.3 gave the same picture within noise. Open: the wiggle still beats its man
+more often than a straight drive (60 vs 52% of windows), with no gain in points. The single
+cross now trails straight by about 0.015 xP (about 2.5 se), a cost of the move's strip.
