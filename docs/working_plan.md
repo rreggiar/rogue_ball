@@ -4052,3 +4052,26 @@ steered); half-court catches had 5-10 ft spot targets.
 The carry costs 0.024 pts/trip (about 2.4 combined se), 0.006 xP, and 0.6% of trips. The
 inbound commit changes nothing the computer does (it never steers a receiver), so its
 tree measured the same, to the digit (1.1979, xP 1.2148). The par refit after the mechanics merges should take this in.
+
+## A stop pulls up on the run (fix/stop-without-a-back-step, 2026-12-23)
+
+User, steering_fixes.jsonl: "ballhandler does a weird back step after inbounds". In all four
+home inbounds the receiver sprints at his spot during the throw. The catch then set his
+target to where he stood, so he overran it by about 3.4 ft (75.8 → 72.4) and walked back.
+Key-release stops did the same, less often (3.4-5.0 ft at ticks 311 and 7584).
+
+- `Player.pull_up`: position + v·|v|/2a along his run, kept 1 ft inside the lines. Used for
+  the catch stop (`caught_run`), the new holder (`change_possession`), the throw-ahead
+  runner (`breaks`), and every Steer(0, 0) (`driving.stop_or_steer`). The computer's carry
+  lets go once his pull-up is within ARRIVE of the spot.
+- A 0.4 ft settle is left, from the tick's stride before braking. Adding that stride
+  (+v·dt) cut it, but it moved a stopped PnP handler about 1 ft deeper, and spacing then
+  re-read the popper off his spot (test_playrunner). It was dropped.
+- Spec changes in the tests: test_driving (at rest by 1.1 s, not 1.0: he brakes over his
+  full stop rather than at once); test_inbound (gives back under 0.5 ft over the second
+  after the catch).
+- Log, the rest: the computer's handler never stands in its backcourt (median 0.0 s); the
+  user's median is 0.2 s. Home moves beat their man 9 of 32 (28%), against 17 of 21 in
+  steering_2. Only 2 rejections, both a Shoot while already gathering.
+
+512 games: 30977 trips, 1.2152 pts/trip (se 0.0073), xP 1.2196 (carry tree: 1.1979, 1.2148).
