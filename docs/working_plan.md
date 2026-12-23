@@ -4011,3 +4011,44 @@ Steer lab (256 games per policy, about 6,300 windows each):
 SOLD_SHARE 0.3 gave the same picture within noise. Open: the wiggle still beats its man
 more often than a straight drive (60 vs 52% of windows), with no gain in points. The single
 cross now trails straight by about 0.015 xP (about 2.5 se), a cost of the move's strip.
+
+## The handler goes only where he is steered (feature/handler-goes-where-steered, 2026-12-23)
+
+User notes on steering_2.jsonl: (2) the ball-handler should no longer run himself to his
+alignment spot, (3) steering on inbounds to the designated receiver, (4) off-ball men move
+by cuts, cut-throughs and plays, (5) the computer has the same capability.
+
+Log: transition catches had targets 40-47 ft away (the handler ran 18 ft before the user
+steered); half-court catches had 5-10 ft spot targets.
+
+- The sim never targets a holder at his spot. `change_possession` stops the new holder
+  where he took it. `passing.caught_run`: a catch ends the catcher's run unless it is at
+  the rim, in the frontcourt (a cutter, a roller, a curl finishes it), checked before the
+  route is cleared. `breaks`: a lane runner who catches stops filling his lane, and the
+  outlet man with the ball is left to his handler.
+- The computer carries with the user's lever (`sim/carrying.py` `Carry`, held by
+  `Computer`). In transition or the backcourt, a standing live-dribble handler more than
+  CARRY_FROM (6 ft) from his spot is steered at it, and stopped within ARRIVE (2 ft). Any
+  on-ball decision ends the carry. In a settled half court nobody carries him.
+- Inbounds: a Steer for `BallOut.receiver` points him (`driving.steer_receiver`), sets
+  `BallOut.steered`, and `inbound_targets` stops pulling him back to the meet spot. A throw
+  to him keeps his run, so he catches on the move. On the keys, `steering._handler`
+  includes the BallOut receiver, and keys held through a throw to the man they steer carry
+  on at the catch. Still open: choosing the inbounder from the keys, and BLOB/SLOB plays.
+- Item 4 needed nothing: q/w/e/r/t cut (a double tap cuts through), c/x/z/b read off-ball
+  screens, and plays are on p. No off-ball man is steered.
+- Spec changes in the tests (each test notes it): test_breaks (the outlet 1, the 1 who
+  rebounds, the throw-ahead runner now stand; the sprint-back tests bring the ball up with
+  `Carry`), test_possession, test_inbound (the inbound catcher stops), test_transition (the
+  rush test's away offense carries).
+
+512 games, PYTHONHASHSEED=0:
+
+| tree | trips | pts/trip (se) | xP/trip | Crossed /100 |
+|---|---|---|---|---|
+| main 9fd5aa8 (sold fix) | 31282 | 1.2223 (0.0073) | 1.2207 | 27.97 |
+| carry 26f74b0 | 31080 | 1.1979 (0.0073) | 1.2148 | 34.31 |
+
+The carry costs 0.024 pts/trip (about 2.4 combined se), 0.006 xP, and 0.6% of trips. The
+inbound commit changes nothing the computer does (it never steers a receiver), so its
+tree was not re-measured. The par refit after the mechanics merges should take this in.
