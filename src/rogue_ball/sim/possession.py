@@ -69,12 +69,15 @@ def apply_alignment_call(state: GameState, cmd: SetAlignment) -> tuple[GameState
 
 
 def change_possession(state: GameState, offense: Team, holder: str) -> GameState:
-    """`offense` now has the ball, held by `holder` where he stands."""
+    """`offense` now has the ball, held by `holder` where he stands: his teammates head
+    for their spots; he goes where his handler takes him (sim/carrying.py)."""
     basket = BASKETS[offense]
     players = []
     for p in state.players:
         p = fresh(p)
-        if p.team is offense:
+        if p.id == holder:
+            p = replace(p, target=p.position)
+        elif p.team is offense:
             p = replace(p, target=spot_for(state, p))
         players.append(p)  # the defense starts the break without men: get_back deals them
     return replace(state, players=tuple(players), ball=BallHeld(holder), offense=offense,

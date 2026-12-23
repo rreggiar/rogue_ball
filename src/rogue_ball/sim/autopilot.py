@@ -55,6 +55,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
+from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import (
     CallPlay,
     ComeOff,
@@ -1788,7 +1789,8 @@ class Reader:
 @dataclass
 class Computer:
     """Every decision for `team`, as commands: its defensive coach, its style coach, its
-    offensive coach and the on-ball play, in that order. One `scout` watches the game for
+    offensive coach and the on-ball play, in that order, its handler carried up the floor
+    by steering (sim/carrying.py). One `scout` watches the game for
     all three coaches, so each call leans to what has worked in this game."""
 
     team: Team
@@ -1797,8 +1799,10 @@ class Computer:
     offense: OffensiveCoach | None = None
     scout: Scout | None = None
     reader: Reader = field(default_factory=Reader)
+    carry: Carry | None = None
 
     def __post_init__(self) -> None:
+        self.carry = self.carry or Carry(self.team)
         self.scout = self.scout or Scout(self.team)
         self.defense = self.defense or DefensiveCoach(self.team, scout=self.scout)
         self.style = self.style or StyleCoach(self.team, scout=self.scout)
@@ -1811,6 +1815,8 @@ class Computer:
         on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
+        steer = self.carry.command(state, on_ball)  # he brings it up with the user's lever
+        on_ball = on_ball if steer is None else [*on_ball, steer]
         return (calls + on_ball + off_ball(state, self.team)
                 + ([] if shooting else post_read(state, self.team))
                 + off_screen_reads(state, self.team, rng))

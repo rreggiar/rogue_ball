@@ -8,6 +8,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
+from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import Drive, Shoot
 from rogue_ball.sim.defense import update_defense_targets, zone_2_3_targets
 from rogue_ball.sim.inbound import autopilot_throw
@@ -177,10 +178,12 @@ def _rush_contests(seed: int) -> list[float]:
     contests = []
     rng, state = random.Random(seed), five_out_vs_man()
     coaches = [DefensiveCoach(Team.AWAY), OffensiveCoach(Team.AWAY), DefensiveCoach(Team.HOME)]
-    driving, got_back = None, False
+    driving, got_back, carry = None, False, Carry(Team.AWAY)
     for _ in range(5 * 60 * 20):
         cmds = [c for co in coaches for c in co.call(state, rng)]
-        cmds += run_offense(state, rng, Team.AWAY)
+        on_ball = run_offense(state, rng, Team.AWAY)
+        steer = carry.command(state, on_ball)  # away brings it up as the computer does
+        cmds += on_ball + ([] if steer is None else [steer])
         if state.offense is Team.HOME and isinstance(state.ball, BallOut):
             throw = autopilot_throw(state, TICK_HZ)  # the scripted user throws it in
             cmds += [throw] if throw else []

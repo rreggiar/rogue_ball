@@ -3,6 +3,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.sim.breaks import numbers, outlet_spot, wants_outlet
+from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.possession import change_possession, in_frontcourt, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
@@ -16,6 +17,13 @@ def run(state, ticks, commands=()):
     for i in range(ticks):
         state = step(state, list(commands) if i == 0 else [], rng).state
     return state
+
+
+def carried(state, rng, carry):
+    """One step with the offense's handler brought up as the computer does (sim/carrying.py):
+    the sim no longer runs a handler anywhere himself (spec, 2026-12-23)."""
+    steer = carry.command(state, [])
+    return step(state, [] if steer is None else [steer], rng).state
 
 
 def defensive_board(rebounder: str):
@@ -39,19 +47,21 @@ def test_after_a_defensive_board_the_1_releases_to_the_outlet_on_the_rebound_sid
     assert one.target == outlet_spot(state, state.player("away-3").position.y)
 
 
-def test_the_1_heads_up_the_floor_once_he_catches_the_outlet():
+def test_the_1_who_catches_the_outlet_goes_where_his_handler_takes_him():
+    """Spec change, 2026-12-23: he used to run himself to his spot; now he stops on the
+    catch and his handler (the keys, or the computer's carry) brings it up."""
     state = run(defensive_board("away-3"), 40)
     state = run(state, 40, [Pass("away-3", "away-1")])
     assert isinstance(state.ball, BallHeld) and state.ball.holder == "away-1"
     one = state.player("away-1")
-    assert one.target == spot_for(state, one)
+    assert one.target == one.position
 
 
 def test_no_outlet_run_when_the_1_rebounds_he_brings_it_up():
     state = run(defensive_board("away-1"), 1)
     assert not wants_outlet(state)
     one = state.player("away-1")
-    assert one.target == spot_for(state, one)
+    assert one.target == one.position  # his handler brings it up (spec, 2026-12-23)
 
 
 def test_the_panel_offers_the_outlet_to_the_1():
@@ -245,14 +255,15 @@ def test_a_play_ending_in_the_half_court_leaves_its_players_where_it_sent_them()
     assert two.target != spot_for(result.state, two)
 
 
-def test_a_runner_who_catches_a_throw_ahead_leaves_his_lane_for_his_spot():
+def test_a_runner_who_catches_a_throw_ahead_stops_filling_his_lane():
+    """Spec change, 2026-12-23: he used to head for his spot; now his handler moves him."""
     state = run(pushing_board("away-5"), 1)
     assert abs(state.player("away-2").target.x - state.basket.x) < 1.0  # his corner lane
     state = placed(state, {"away-1": (40, 25)})
     state = replace(state, ball=BallHeld("away-2"))  # he has caught the throw-ahead
     state = run(state, 1)
     two = state.player("away-2")
-    assert two.route == () and two.target == spot_for(state, two)
+    assert two.route == () and two.target == two.position
 
 
 def breaking(call: BreakDefense, rebounder: str = "away-5", pace: Pace = Pace.PUSH):
@@ -275,12 +286,12 @@ def test_break_defense_starts_normal_and_is_set_by_command():
 
 
 def _ticks_until_all_back(state, limit=400):
-    rng = random.Random(0)
+    rng, carry = random.Random(0), Carry(Team.AWAY)
     for tick in range(limit):
         ball = ball_position(state)
         if all(is_back(d, ball, state.basket) for d in state.team(Team.HOME)):
             return tick
-        state = step(state, [], rng).state
+        state = carried(state, rng, carry)
     return limit
 
 
@@ -294,7 +305,9 @@ def test_under_any_call_a_defender_behind_the_ball_sprints_back():
     """Effort is not the call: whoever is behind the ball sprints back (his motor sets how
     hard). Get back is the whole defense sprinting, those already back too."""
     for call in (BreakDefense.NORMAL, BreakDefense.PRESS):
-        state = run(breaking(call), 20)
+        state, rng, carry = breaking(call), random.Random(0), Carry(Team.AWAY)
+        for _ in range(20):
+            state = carried(state, rng, carry)
         ball = ball_position(state)
         behind = [d for d in state.team(Team.HOME) if not is_back(d, ball, state.basket)]
         assert behind

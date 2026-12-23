@@ -3,6 +3,7 @@ PASS_SPEED for an average one, so less time for a defender to read the lane."""
 
 import math
 
+from rogue_ball import court
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassStarted
@@ -11,6 +12,7 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player
 
 PASS_SPEED = 35.0  # feet per second, for an average passer
 PASSING_K = 0.3  # 30 ft/s for the worst passer, 41 for the best
+AT_THE_RIM = 2.0  # feet: a run that gains at least this on the rim is a run at it
 
 
 def pass_speed(passer: Player) -> float:
@@ -51,14 +53,30 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, E
     return replace(state, ball=ball), event
 
 
+def at_the_rim(state: GameState, p: Player) -> bool:
+    """He is running at the rim he attacks, in the frontcourt: a cut, a roll, a curl."""
+    rim = state.basket
+    frontcourt = (p.position.x < court.HALF_LENGTH) == (rim.x < court.HALF_LENGTH)
+    return frontcourt and p.target.distance_to(rim) < p.position.distance_to(rim) - AT_THE_RIM
+
+
+def caught_run(state: GameState, p: Player) -> Player:
+    """The catcher's run after the catch: a run at the rim goes on (a cutter finishes it
+    instead of heading back out); any other ends where he catches it. With the ball, where
+    he goes is his handler's call, the user's keys or the computer's (sim/carrying.py)
+    (user, 2026-12-23: the handler should no longer run himself to his alignment spot)."""
+    if at_the_rim(state, p):
+        return replace(p, route=())
+    return replace(p, target=p.position, route=())
+
+
 def resolve_flight(state: GameState) -> tuple[GameState, list[Event]]:
-    """Complete a pass whose arrival tick has been reached. The catch ends the receiver's
-    route: he finishes the run he is on (a cutter to the rim) instead of heading back out.
-    His gather runs from the catch (sim/gather.py)."""
+    """Complete a pass whose arrival tick has been reached; the catcher's run is
+    `caught_run`. His gather runs from the catch (sim/gather.py)."""
     ball = state.ball
     if isinstance(ball, BallInFlight) and state.tick >= ball.arrival_tick:
         caught = PassCaught(state.tick, ball.passer, ball.receiver)
-        players = tuple(replace(p, route=()) if p.id == ball.receiver else p
+        players = tuple(caught_run(state, p) if p.id == ball.receiver else p
                         for p in state.players)
         return replace(state, ball=BallHeld(ball.receiver, caught=state.tick), players=players), [caught]
     return state, []

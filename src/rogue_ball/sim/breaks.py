@@ -3,8 +3,8 @@
 Outlet. While a teammate holds the ball in the backcourt in transition (a defensive
 rebounder, say), the 1 releases to the outlet spot: the free-throw line extended on the
 ball's side, near the sideline, at the end where the ball is. Once he has the ball, or the
-ball is over half court, he heads for his alignment spot. If the 1 rebounds, he brings it
-up himself. The outlet pass is the holder's decision (a `Pass` like any other).
+ball is over half court, he heads for his alignment spot, the ball in his hands where his
+handler takes it (sim/carrying.py). If the 1 rebounds, he brings it up himself. The outlet pass is the holder's decision (a `Pass` like any other).
 
 The outlet man is the team's primary handler (sim/handlers.py), the 1 by default.
 
@@ -17,7 +17,7 @@ half court's spacing (sim/spacing.py) fills the shape around them (coordinator,
 2026-12-21: corner men were filling the corner lane, then lifting out of it as the ball
 came up). Lanes are filled once the ball is live (a rebound, a steal, the throw-in
 after a make), by runners still in the backcourt. A runner who catches the ball (a
-throw-ahead) stops filling his lane and heads for his spot; attacking is his call. Push will cost stamina, and defenses will counter it (get back, press).
+throw-ahead) stops filling his lane; where he takes it is his handler's call. Push will cost stamina, and defenses will counter it (get back, press).
 
 Numbers. In transition, the attackers level with or ahead of the ball (the handler
 included) against the defenders between the ball and the rim: a 3 on 2. It is information
@@ -83,6 +83,8 @@ def outlet_targets(state: GameState) -> GameState:
     if state.play is not None:
         return state
     man = state.player(outlet_man(state, state.offense))
+    if isinstance(state.ball, BallHeld) and state.ball.holder == man.id:
+        return state  # the ball is in his hands: his handler takes him on
     if wants_outlet(state):
         target = outlet_spot(state, state.player(state.ball.holder).position.y)
     elif man.target in (outlet_spot(state, 0.0), outlet_spot(state, court.WIDTH)):
@@ -127,14 +129,14 @@ def corner_lane(rim: Point, side_y: float) -> Point:
 
 
 def _off_lane_with_ball(state: GameState) -> GameState:
-    """A runner who has the ball leaves his lane for his alignment spot."""
+    """A runner who has the ball stops filling his lane."""
     if not isinstance(state.ball, BallHeld):
         return state
     holder = state.player(state.ball.holder)
     if holder.target != _lane(state, holder, None):
         return state
     return replace(state, players=tuple(
-        replace(p, target=spot_for(state, p), route=()) if p.id == holder.id else p
+        replace(p, target=p.position, route=()) if p.id == holder.id else p
         for p in state.players))
 
 

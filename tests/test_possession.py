@@ -23,11 +23,13 @@ def test_change_possession_flips_the_ball_where_it_is():
 
 
 def test_new_offense_heads_for_its_spots_and_new_defense_starts_the_break_without_men():
+    """The new holder stands where he took it: his handler moves him (spec, 2026-12-23)."""
     nxt = change_possession(five_out_vs_man(), Team.AWAY, "away-1")
     spots = [spot_from_rim(BASKETS[Team.AWAY], d, a) for d, a in FIVE_OUT]
     for i in range(1, 6):
         attacker, defender = nxt.player(f"away-{i}"), nxt.player(f"home-{i}")
-        assert attacker.target == spots[i - 1] and attacker.assignment is None
+        spot = attacker.position if i == 1 else spots[i - 1]
+        assert attacker.target == spot and attacker.assignment is None
         assert defender.assignment is None  # get_back deals the matchups
 
 
