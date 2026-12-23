@@ -5,7 +5,7 @@ sim/possession.py `change_possession`): where he dribbles is his handler's call.
 steers with the keys (rogue_ball/steering.py). The computer, a handler with nobody at the
 keys, brings it up: while its team is in transition, or its handler is in the backcourt,
 and he stands with a live dribble more than CARRY_FROM feet from his alignment spot, it
-points him at the spot; once he is within ARRIVE of it, it lets go (a stop) and his
+points him at the spot; once he would pull up within ARRIVE of it, it lets go (a stop) and his
 on-ball play takes over. Any other decision for him (a drive, a pass, a pull back) ends
 the carry. Inside a settled half court a computer handler stands where he caught it, as a
 user's does, until his play moves him.
@@ -41,7 +41,7 @@ class Carry:
             return None
         spot = spot_for(state, holder)
         if self.carrying is not None:
-            if holder.position.distance_to(spot) <= ARRIVE:
+            if holder.pull_up.distance_to(spot) <= ARRIVE:  # he pulls up on it
                 self.carrying = None
                 return Steer(holder.id, 0.0, 0.0)
             return _toward(holder, spot)

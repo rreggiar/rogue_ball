@@ -136,7 +136,7 @@ def _off_lane_with_ball(state: GameState) -> GameState:
     if holder.target != _lane(state, holder, None):
         return state
     return replace(state, players=tuple(
-        replace(p, target=p.position, route=()) if p.id == holder.id else p
+        replace(p, target=p.pull_up, route=()) if p.id == holder.id else p
         for p in state.players))
 
 

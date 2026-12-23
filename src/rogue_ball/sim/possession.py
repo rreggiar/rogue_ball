@@ -76,7 +76,7 @@ def change_possession(state: GameState, offense: Team, holder: str) -> GameState
     for p in state.players:
         p = fresh(p)
         if p.id == holder:
-            p = replace(p, target=p.position)
+            p = replace(p, target=p.pull_up)
         elif p.team is offense:
             p = replace(p, target=spot_for(state, p))
         players.append(p)  # the defense starts the break without men: get_back deals them

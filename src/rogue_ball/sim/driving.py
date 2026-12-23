@@ -152,6 +152,14 @@ def steer_target(start: Point, dx: float, dy: float, rim: Point) -> Point:
     return end
 
 
+def stop_or_steer(p: Player, cmd: Steer, rim: Point) -> Point:
+    """Where a Steer sends him: a stop (0, 0) pulls him up (`Player.pull_up`), not back to
+    the spot he was on when it came; a direction runs him as `steer_target` says."""
+    if (cmd.dx, cmd.dy) == (0.0, 0.0):
+        return p.pull_up
+    return steer_target(p.position, cmd.dx, cmd.dy, rim)
+
+
 def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]:
     if isinstance(state.ball, BallOut) and state.ball.receiver == cmd.player:
         return steer_receiver(state, cmd)
@@ -160,7 +168,7 @@ def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]
     if state.ball.picked_up:
         return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     handler = state.player(cmd.player)
-    target = steer_target(handler.position, cmd.dx, cmd.dy, state.basket)
+    target = stop_or_steer(handler, cmd, state.basket)
     if target.distance_to(handler.target) < RESTEER and not handler.route:
         return state, None  # still running where he was pointed
     pointed = replace(point(handler, target, state.tick), route=())
@@ -175,7 +183,7 @@ def steer_receiver(state: GameState, cmd: Steer) -> tuple[GameState, Event | Non
     pointed, as a handler does, without the ball's moves; the throw meets him there."""
     ball = state.ball
     receiver = state.player(cmd.player)
-    target = steer_target(receiver.position, cmd.dx, cmd.dy, state.basket)
+    target = stop_or_steer(receiver, cmd, state.basket)
     if ball.steered and target.distance_to(receiver.target) < RESTEER:
         return state, None  # still running where he was pointed
     pointed = replace(receiver, target=target, route=())

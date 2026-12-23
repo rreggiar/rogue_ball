@@ -191,7 +191,9 @@ def test_a_steered_handler_runs_where_he_is_pointed_and_stops_when_let_go():
     moved = state.player("home-1").position
     assert moved.y - start.y > 5.0 and abs(moved.x - start.x) < 1.0
     assert sum(e.kind == "Steered" for e in events) == 1  # held, not re-sent as news
-    state, _ = steer(0.0, 0.0, seconds=1.0, state=state)
+    # Spec change, 2026-12-23: a stop pulls him up on his run (Player.pull_up) rather than
+    # aiming back at the spot he was on, so he brakes a tick longer: at rest by 1.05 s.
+    state, _ = steer(0.0, 0.0, seconds=1.1, state=state)
     assert state.player("home-1").velocity.distance_to(Point(0.0, 0.0)) < 0.5
 
 

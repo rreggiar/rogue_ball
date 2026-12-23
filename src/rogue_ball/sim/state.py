@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import DEFAULT_ALIGNMENT
@@ -23,6 +24,8 @@ class Team(StrEnum):
 BASE_RADIUS = 1.0  # feet of court an average (215 lb) body takes, centre to edge
 AVERAGE_WEIGHT = 215.0  # lb
 
+
+PULL_UP_INSIDE = 1.0  # feet: a pull-up stays this far inside the lines (driving.INSIDE_LINES)
 
 @dataclass(frozen=True)
 class Body:
@@ -82,6 +85,21 @@ class Player:
     sent: bool = False  # offense: running where a play or an alignment call sent him: his part until he gets there (sim/spacing.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
+
+    @property
+    def pull_up(self) -> Point:
+        """Where he comes to rest if he stops now: on along his run by his braking distance
+        (v^2 / 2a), kept PULL_UP_INSIDE inside the lines. A stop aimed at the spot he is on
+        overruns it and walks back (user log steering_fixes.jsonl: a back step after every
+        inbound catch). The tick's stride before he brakes still carries him a few inches
+        past it, to settle back (0.4 ft at a sprint)."""
+        speed = math.hypot(self.velocity.x, self.velocity.y)
+        if speed == 0.0:
+            return self.position
+        brake = speed / (2.0 * self.acceleration)  # braking distance over speed
+        rest = Point(self.position.x + self.velocity.x * brake,
+                     self.position.y + self.velocity.y * brake)
+        return court.keep_inside(rest, PULL_UP_INSIDE)
 
 
 @dataclass(frozen=True)

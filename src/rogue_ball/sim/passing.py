@@ -67,7 +67,7 @@ def caught_run(state: GameState, p: Player) -> Player:
     (user, 2026-12-23: the handler should no longer run himself to his alignment spot)."""
     if at_the_rim(state, p):
         return replace(p, route=())
-    return replace(p, target=p.position, route=())
+    return replace(p, target=p.pull_up, route=())
 
 
 def resolve_flight(state: GameState) -> tuple[GameState, list[Event]]:

@@ -96,9 +96,19 @@ def test_the_autopilot_inbounder_steps_out_and_throws_it_in_to_the_point_guard()
             break
     assert thrown_from is not None and thrown_from.x < 0.0
     assert state.ball.holder == "away-1"
-    one = state.player("away-1")
-    assert one.target.distance_to(one.position) < 1.0  # he stops: his handler takes him on
-    # (spec, 2026-12-23)
+    # He pulls up on the catch, his handler to take him on (spec, 2026-12-23), and never
+    # steps back against his run (user, steering_fixes.jsonl: "a weird back step").
+    caught = state.player("away-1")
+    run = math.atan2(caught.velocity.y, caught.velocity.x)
+    back = 0.0  # feet he gives back against his run: 3.4 before the fix, a 0.4 settle now
+    for _ in range(TICK_HZ):
+        before = state.player("away-1").position
+        state = step(state, [], rng).state
+        after = state.player("away-1").position
+        along = (after.x - before.x) * math.cos(run) + (after.y - before.y) * math.sin(run)
+        back += max(0.0, -along)
+    assert back < 0.5
+    assert state.player("away-1").velocity.distance_to(Point(0.0, 0.0)) < 0.5
 
 
 def chosen(slot):
