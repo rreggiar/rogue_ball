@@ -330,6 +330,23 @@ def test_a_move_puts_the_duel_to_the_handle(pair):
     assert risk[0.2] > risk[0.8] > 1.0  # and the ball out front costs the poor handle more
 
 
+def test_a_move_beats_only_a_defender_who_bit_on_the_run_it_left(pair):
+    """User log steering_2.jsonl: rapid h/k toggles beat 17 of 21 duels. A man wiggled at
+    has not moved off his spot, so the move has nothing to wrong-foot."""
+    _, defender, holder = pair
+    holder = rated(holder, handle=0.8)
+    left, right = Point(0.0, -1.0), Point(holder.position.x, holder.position.y + 20.0)
+    crossing = replace(holder, target=right, moved_from=left)  # was going left, now right
+    base = duel_odds(defender, crossing).beaten
+    square = replace(defender, velocity=Point(0.0, 0.0))
+    sliding = replace(defender, velocity=Point(0.0, -0.5 * defender.max_speed))  # with the run
+    assert move_odds(duel_odds(square, crossing), square, crossing).beaten == base
+    assert move_odds(duel_odds(sliding, crossing), sliding, crossing).beaten \
+        == move_odds(duel_odds(sliding, holder), sliding, holder).beaten > 2.0 * base
+    assert move_odds(duel_odds(square, crossing), square, crossing).strip \
+        > duel_odds(square, crossing).strip  # the ball out in front is still a risk
+
+
 def test_a_move_is_spent_on_the_next_duel_and_goes_stale_after_one_duel_time(pair):
     state = driving_into(pair, from_rim=PICKUP_WITHIN + 5.0)
     holder = state.player("home-1")

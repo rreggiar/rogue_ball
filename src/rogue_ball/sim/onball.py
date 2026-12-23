@@ -55,7 +55,12 @@ defender's on-ball D (CROSS_K): a great handle wrong-foots his man, a poor one b
 him. His strip odds rise CROSS_STRIP times, more for a poor handle (CROSS_STRIP_K): the ball
 is out in front of the defender. The move costs what the turn costs: speed (movement.py), the ground a
 straight drive would have made. The duel's schedule is the cap: changing direction more
-often does not roll more often.
+often does not roll more often. And a move only works on a man who bit: the bonus is in
+proportion to how far the defender is sold (`sold`), his momentum along the run the handler
+just left, out to SOLD_SHARE of his top speed. A man sliding with a long drive is wrong-footed
+by the cross; a man the handler has wiggled at every tenth of a second has not moved off his
+spot and is not (user, steering_2.jsonl: rapid h/k toggles beat 17 of 21 duels). A drive
+from a stand at a faced-up man (sim/driving.py) is a move with no run to sell: its full bonus.
 
 Trapped (sim/trap.py: the trapper and another defender both within REACH), the duel is a
 trap duel, moving or standing, on the trapper's schedule, from both defenders' odds:
@@ -117,6 +122,7 @@ CROSS_BEATEN = 2.0  # placeholder: a move by an even handle doubles his beaten o
 CROSS_STRIP = 3.0  # placeholder: and triples his strip odds
 CROSS_K = 3.0  # handle vs on-ball D on the move's beaten odds: x1.1 at 0.3 vs 0.5, x3.6 at 0.7
 CROSS_STRIP_K = 2.0  # handle alone on the move's strip odds: x4.5 at 0.3, x2.0 at 0.7
+SOLD_SHARE = 0.5  # placeholder: a defender carried this share of his top speed along the run left is fully sold
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
 TRAP_PICKUP = 1.5  # x their pickup odds summed
@@ -205,16 +211,36 @@ def point(holder: Player, target: Point, tick: int) -> Player:
     turned = a > 0.0 and b > 0.0 and \
         (ax * bx + ay * by) / (a * b) <= math.cos(math.radians(CROSS_TURN))
     if turned and _speed(holder) >= ON_THE_MOVE:
-        return replace(holder, target=target, moved_at=tick)
+        return replace(holder, target=target, moved_at=tick, moved_from=Point(ax / a, ay / a))
     return replace(holder, target=target)
 
 
+def sold(defender: Player, holder: Player) -> float:
+    """0..1: how far `defender` bit on the run `holder`'s move turned off (the module
+    docstring). His speed along the part of the old heading the new one gave up, against
+    SOLD_SHARE of his top speed; 1 for a move from a stand."""
+    old = holder.moved_from
+    if old is None:
+        return 1.0
+    nx, ny = holder.target.x - holder.position.x, holder.target.y - holder.position.y
+    n = math.hypot(nx, ny)
+    if n == 0.0:
+        return 0.0
+    gx, gy = old.x - nx / n, old.y - ny / n  # the part of the old run given up
+    g = math.hypot(gx, gy)
+    if g == 0.0:
+        return 0.0
+    along = (defender.velocity.x * gx + defender.velocity.y * gy) / g
+    return min(1.0, max(0.0, along / (SOLD_SHARE * defender.max_speed)))
+
+
 def move_odds(odds: DuelOdds, defender: Player, holder: Player) -> DuelOdds:
-    """A duel on a move (see the module docstring)."""
+    """A duel on a move (see the module docstring): the strip risk is the ball's, out in
+    front; the beat is the handle's, as far as the defender was sold."""
     h = holder.profile
     strip = min(odds.strip * CROSS_STRIP * tilt(h.handle, -CROSS_STRIP_K), 1.0)
-    beaten = min(odds.beaten * CROSS_BEATEN * edge(h.handle, defender.profile.on_ball_d, CROSS_K),
-                 1.0 - strip)
+    full = CROSS_BEATEN * edge(h.handle, defender.profile.on_ball_d, CROSS_K)
+    beaten = min(odds.beaten * (1.0 + (full - 1.0) * sold(defender, holder)), 1.0 - strip)
     return DuelOdds(strip=strip, beaten=beaten, pickup=min(odds.pickup, 1.0 - strip - beaten))
 
 
@@ -303,11 +329,11 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     to_rim = holder.position.distance_to(state.basket)
     moves: list[Event] = []
     if holder.moved_at is not None and state.tick - holder.moved_at <= every:
-        state = _update(state, replace(holder, moved_at=None))  # one duel per move
-        holder = state.player(holder.id)
         if not retreating(state, holder):
             odds = move_odds(odds, defender, holder)
             moves = [Crossed(state.tick, holder.id, defender.id)]
+        state = _update(state, replace(holder, moved_at=None, moved_from=None))  # one duel per move
+        holder = state.player(holder.id)
     if meeting:
         odds = replace(odds, strip=0.0)
     roll = rng.random()

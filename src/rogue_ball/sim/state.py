@@ -73,6 +73,7 @@ class Player:
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while contained (sim/onball.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
+    moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
     handoff_from: str | None = None  # offense: the teammate whose hand-off he is running at (sim/handoff.py)
     handed_off: bool = False  # offense: his screen is the body of a hand-off he just made (sim/handoff.py)

@@ -64,6 +64,8 @@ POLICIES = {
     "zigzag_0.3": lambda u, t: _turn(*u, 60 if _phase(t, 0.3) else -60),
     "zigzag_0.6": lambda u, t: _turn(*u, 60 if _phase(t, 0.6) else -60),
     "cross_0.4": lambda u, t: _turn(*u, 100 if _phase(t, 0.4) else -100),
+    "wiggle_0.1": lambda u, t: _turn(*u, 45 if _phase(t, 0.1) else -45),  # user, steering_2.jsonl
+    "wiggle_0.2": lambda u, t: _turn(*u, 45 if _phase(t, 0.2) else -45),
     "in_out": lambda u, t: u if (t % 0.75) < 0.5 else (-u[0], -u[1]),
     "hesi": lambda u, t: u if (t % 0.85) < 0.6 else (0.0, 0.0),
     "slide": lambda u, t: _turn(*u, 90) if t < 1.0 else u,
