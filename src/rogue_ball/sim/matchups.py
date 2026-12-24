@@ -61,3 +61,9 @@ def apply_matchup_call(state: GameState, cmd: SetMatchup) -> tuple[GameState, Ev
     calls = tuple(calls)
     state = replace(state, matchups=state.matchups.set(cmd.team, calls))
     return state, MatchupSet(state.tick, str(cmd.team), calls)
+
+
+def matchups_text(calls: tuple[int | None, ...]) -> str:
+    """The calls for the panels and the log, e.g. "2 on 5, 5 on 2"; "natural" if none."""
+    called = [f"{d} on {m}" for d, m in zip(SLOTS, calls, strict=True) if m is not None]
+    return ", ".join(called) or "natural"

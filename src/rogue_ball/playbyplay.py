@@ -30,6 +30,7 @@ from rogue_ball.sim.events import (
     InbounderSet,
     LaneJumped,
     Loaded,
+    MatchupSet,
     OutOfBounds,
     PaceSet,
     PassStarted,
@@ -57,6 +58,7 @@ from rogue_ball.sim.events import (
     ThreeSeconds,
     Trapped,
 )
+from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -163,6 +165,8 @@ def describe(event: Event) -> str | None:
         case DenySet():
             text = f"{event.team} defense: " + ("no deny" if event.slot is None
                                                  else f"deny {event.slot}")
+        case MatchupSet():
+            text = f"{event.team} defense: matchups {matchups_text(event.calls)}"
         case HelpSet():
             text = f"{event.team} defense: {event.help}"
         case Helped():

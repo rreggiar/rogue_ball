@@ -3,7 +3,8 @@
     /  calls   o offense   a alignment (opens the alignment search), p pace (toggle),
                            g glass, h handlers, i inbounder
                d defense   s scheme, p pressure, c screens, h help, t transition,
-                           d double, n deny
+                           d double, n deny, m matchups (our 1-5, then their 1-5
+                           or n: natural)
                v view      r ratings, c callouts, b box score
     P  plays   p pnr, o off ball, i iso; then the play (1-9); then who comes for its
                hand-offs or off its off-ball screens (1-5, or d: as the play has it);
@@ -32,6 +33,7 @@ from rogue_ball.input import (
     CallHandlers,
     CallHelp,
     CallInbounder,
+    CallMatchup,
     CallPressure,
     PostUpMate,
     RunPlay,
@@ -42,6 +44,7 @@ from rogue_ball.input import (
     ToggleRatings,
 )
 from rogue_ball.options import Option
+from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.plays import CATEGORIES, Play
 from rogue_ball.sim.state import (
     BallHeld,
@@ -116,6 +119,16 @@ def _whom(title: str, call, current: int | None, none_label: str) -> Menu:
     return Menu(title, (*entries, Entry("n", none_label, call(None), current is None)))
 
 
+def _matchups(calls: tuple[int | None, ...]) -> Menu:
+    """Our defender in slot 1-5, then whom he guards (their 1-5, or n: the natural matchup)."""
+    def whom(defender: int) -> Menu:
+        return _whom(f"our {defender} guards?", lambda man: CallMatchup(defender, man),
+                     calls[defender - 1], "natural")
+    return Menu("matchup: our who?", tuple(
+        Entry(str(d), f"our {d} ({'natural' if m is None else f'on their {m}'})", whom(d))
+        for d, m in zip(SLOTS, calls, strict=True)))
+
+
 def _handlers(current: tuple[int, int]) -> Menu:
     def secondary(primary: int) -> Menu:
         return Menu(f"primary {primary}; secondary?",
@@ -165,6 +178,8 @@ def defense_menu(state: GameState, team: Team) -> Menu:
               _whom("double whom?", CallDouble, double, "no double")),
         Entry("n", f"deny ({'none' if deny is None else deny})",
               _whom("deny whom?", CallDeny, deny, "no deny")),
+        Entry("m", f"matchups ({matchups_text(state.matchups[team])})",
+              _matchups(state.matchups[team])),
     ))
 
 

@@ -16,6 +16,7 @@ the code is doing, not a guess at it:
 
 from rogue_ball.sim.defense import screen_coverage_target
 from rogue_ball.sim.lowman import low_men
+from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.nail import nail_defender
 from rogue_ball.sim.onball import ball_defender, trap_pair
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Team
@@ -106,6 +107,7 @@ def coach_lines(state: GameState, team: Team) -> list[str]:
             f"help     {calls.help(team)}",
             f"double   {_double(calls.double(team))}",
             f"deny     {_double(calls.deny(team))}",
+            f"matchups {matchups_text(state.matchups[team])}",
             f"break    {calls.break_defense(team)}",
             f"offense  {state.alignment[team]}  {state.pace[team]}",
             f"glass    {state.glass[team]}",

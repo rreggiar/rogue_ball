@@ -24,6 +24,7 @@ from rogue_ball.input import (
     CallHandlers,
     CallHelp,
     CallInbounder,
+    CallMatchup,
     CallPressure,
     OpenCalls,
     OpenPlays,
@@ -98,6 +99,7 @@ def test_every_standing_call_is_in_the_calls_menu():
               | {CallHelp(h) for h in Help} | {CallGlass(g) for g in Glass}
               | {CallDouble(s) for s in (None, *SLOTS)} | {CallDeny(s) for s in (None, *SLOTS)}
               | {CallInbounder(s) for s in (None, *SLOTS)}
+              | {CallMatchup(d, m) for d in SLOTS for m in (None, *SLOTS)}
               | {CallHandlers(a, b) for a in SLOTS for b in SLOTS if a != b}
               | {TogglePace(), SearchAlignments(), ToggleRatings(), ToggleCallouts(),
                  ToggleBoxScore()})
@@ -121,6 +123,8 @@ def test_keys_are_unique_at_every_level():
     ("dtg", CallBreakDefense(BreakDefense.GET_BACK)),
     ("dd3", CallDouble(3)),
     ("dnn", CallDeny(None)),
+    ("dm25", CallMatchup(2, 5)),
+    ("dm4n", CallMatchup(4, None)),
     ("ogc", CallGlass(Glass.CRASH)),
     ("op", TogglePace()),
     ("oh31", CallHandlers(3, 1)),

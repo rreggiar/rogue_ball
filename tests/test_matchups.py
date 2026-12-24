@@ -1,6 +1,7 @@
 import random
 from dataclasses import replace
 
+from rogue_ball.input import CallMatchup, action_to_command
 from rogue_ball.sim.commands import SetMatchup
 from rogue_ball.sim.defense import switches
 from rogue_ball.sim.events import CommandRejected, MatchupSet
@@ -89,3 +90,8 @@ def test_a_screen_between_a_called_pair_does_not_switch_them_off_their_men():
     assert not switches(state, state.player("home-5"))
     switch = replace(state, calls=state.calls.set_coverage(AWAY, Coverage.SWITCH))
     assert switches(switch, switch.player("home-5"))  # a switch call still switches
+
+
+def test_the_user_s_matchup_key_path_becomes_the_command():
+    action = CallMatchup(2, 5)
+    assert action_to_command(five_out_vs_man(), action, AWAY) == SetMatchup(AWAY, 2, 5)

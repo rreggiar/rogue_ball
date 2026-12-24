@@ -48,6 +48,7 @@ from rogue_ball.sim.commands import (
     SetHandlers,
     SetHelp,
     SetInbounder,
+    SetMatchup,
     SetPace,
     SetPressure,
     Shoot,
@@ -55,6 +56,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.offscreens import READS
 from rogue_ball.sim.onball import duel_odds, in_post
 from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
@@ -204,7 +206,8 @@ def calls_options(state: GameState, keymap: dict[str, Action], user_team: Team) 
                  f"help: {calls.help(user_team)}",
                  f"transition: {calls.break_defense(user_team)}",
                  f"double: {'none' if double is None else double}",
-                 f"deny: {'none' if deny is None else deny}"]
+                 f"deny: {'none' if deny is None else deny}",
+                 f"matchups: {matchups_text(state.matchups[user_team])}"]
     return menu + [Option("", line) for line in lines]
 
 
@@ -251,6 +254,8 @@ def command_label(cmd: Command) -> str:
             return f"deny: {'none' if cmd.slot is None else cmd.slot}"
         case SetHelp():
             return f"help: {cmd.help}"
+        case SetMatchup():
+            return f"matchup: {cmd.defender} on {'natural' if cmd.man is None else cmd.man}"
         case SetHandlers():
             return f"handlers: {cmd.primary}, {cmd.secondary}"
         case SetInbounder():

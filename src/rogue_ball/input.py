@@ -45,6 +45,7 @@ from rogue_ball.sim.commands import (
     SetHandlers,
     SetHelp,
     SetInbounder,
+    SetMatchup,
     SetPace,
     SetPressure,
     Shoot,
@@ -216,6 +217,15 @@ class CallDeny:
 
 
 @dataclass(frozen=True)
+class CallMatchup:
+    """Input action: in man, our defender in slot `defender` guards their `man` (None: no
+    call, the natural matchup)."""
+
+    defender: int
+    man: int | None
+
+
+@dataclass(frozen=True)
 class CallHandlers:
     """Input action: the user's ball handlers by slot, primary then secondary (from the
     handlers menu)."""
@@ -267,7 +277,7 @@ class Quit:
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
              | ComeOffScreen | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CallInbounder | CallHelp | CallDouble | CallDeny | CallHandlers)
+             | CallInbounder | CallHelp | CallDouble | CallDeny | CallMatchup | CallHandlers)
 AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
              | ToggleRatings | ToggleCallouts | ToggleBoxScore | Quit)
 Action = SimAction | AppAction
@@ -367,6 +377,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetDouble(user_team, action.slot)
     if isinstance(action, CallDeny):
         return SetDeny(user_team, action.slot)
+    if isinstance(action, CallMatchup):
+        return SetMatchup(user_team, action.defender, action.man)
     if isinstance(action, CallHandlers):
         return SetHandlers(user_team, action.primary, action.secondary)
     if isinstance(action, CallInbounder):
