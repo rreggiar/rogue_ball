@@ -74,6 +74,7 @@ from rogue_ball.sim.commands import (
     SetGlass,
     SetHandlers,
     SetHelp,
+    SetMatchup,
     SetPace,
     SetPressure,
     Shoot,
@@ -951,7 +952,7 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 # The coaches' families of calls, as the scout records them.
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
-HELP, DOUBLE = "help", "double"  # defensive calls the scout does not record
+HELP, DOUBLE, MATCHUP = "help", "double", "matchup"  # defensive calls the scout does not record
 NO_PLAY = "no play"  # the play family's option of calling none
 
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
@@ -1455,7 +1456,8 @@ class DefensiveCoach:
                 state: GameState) -> list[tuple[str, object]]:
         """His answers to one kind of damage, (family, call) in order (placeholder table):
 
-        - downhill: in a zone, pack the paint, then go man. In man: stop pressing shooters
+        - downhill: in a zone, pack the paint, then go man. In man: if one man did it all,
+          put the defender who stops him best on him (`stopper_for`); stop pressing shooters
           (tight on the ball is beaten off the dribble); the coverage whose record leans
           best of the others, blitz included (untried ones are even with the team's, so
           each gets a try); a zone, to pack it in; if one man did it all, double him;
@@ -1471,8 +1473,12 @@ class DefensiveCoach:
         if kind is Damage.DOWNHILL:
             if not man:
                 return [(PRESSURE, Pressure.PACK), (SCHEME, Scheme.MAN)]
-            steps = [(PRESSURE, Pressure.NORMAL)] if calls.pressure(me) is Pressure.PRESS \
-                else []
+            steps = []
+            if len(shooters) == 1:
+                matchup = self._matchup_answer(state, state.player(next(iter(shooters))))
+                steps += [(MATCHUP, matchup)] if matchup is not None else []
+            if calls.pressure(me) is Pressure.PRESS:
+                steps.append((PRESSURE, Pressure.NORMAL))
             steps.append((COVERAGE, self._best_of(*(c for c in Coverage if c is not coverage))))
             steps.append((SCHEME, Scheme.ZONE_2_3))
             if len(shooters) == 1:
@@ -1489,13 +1495,23 @@ class DefensiveCoach:
                 (SCHEME, Scheme.MAN), (PRESSURE, Pressure.PRESS),
                 *([(HELP, Help.STAY_HOME)] if help_ is Help.NORMAL else [])]
 
+    def _matchup_answer(self, state: GameState, man: Player) -> tuple[int, int] | None:
+        """(defender slot, man slot): the defender who stops `man` best (`stopper_for`), if
+        he is not the one on him now (`guarding_now`)."""
+        best = stopper_for(state, self.team, man)
+        if best.id == guarding_now(state, self.team, man).id:
+            return None
+        return _slot_of(best.id), _slot_of(man.id)
+
     def _call(self, family: str, state: GameState):
         calls = state.calls
         return {SCHEME: calls[self.team], PRESSURE: calls.pressure(self.team),
                 COVERAGE: calls.coverage(self.team), HELP: calls.help(self.team),
-                DOUBLE: calls.double(self.team)}[family]
+                DOUBLE: calls.double(self.team), MATCHUP: None}[family]
 
     def _command(self, family: str, option) -> Command:
+        if family == MATCHUP:
+            return SetMatchup(self.team, *option)
         make = {SCHEME: SetDefense, PRESSURE: SetPressure, COVERAGE: SetCoverage,
                 HELP: SetHelp, DOUBLE: SetDouble}[family]
         return make(self.team, option)
@@ -1580,8 +1596,39 @@ class DefensiveCoach:
         return sum(points >= GOOD_LOOK for points in trips) >= self.patience
 
 
+def _slot_of(player_id: str) -> int:
+    return int(player_id.rsplit("-", 1)[1])
+
+
+def stop_odds(defender: Player, man: Player) -> float:
+    """`man`'s odds of beating `defender` in an on-ball duel by his better way at him: off
+    the dribble (burst, handle against on-ball D) or in the post (weight, finishing against
+    on-ball D), with `defender` set (`onball.duel_odds`). Lower is better for the defense."""
+    set_up = replace(defender, target=defender.position, velocity=Point(0.0, 0.0))
+    return max(duel_odds(set_up, man).beaten, duel_odds(set_up, man, post=True).beaten)
+
+
+def guarding_now(state: GameState, team: Team, man: Player) -> Player:
+    """`team`'s defender on `man`: the one assigned to him, else the one called on him,
+    else his own slot's (the matchup a new defense starts from)."""
+    defenders = state.team(team)
+    calls = state.matchups[team]
+    slot = _slot_of(man.id)
+    called = calls.index(slot) + 1 if slot in calls else slot
+    return next((d for d in defenders if d.assignment == man.id),
+                state.player(f"{team}-{called}"))
+
+
+def stopper_for(state: GameState, team: Team, man: Player) -> Player:
+    """`team`'s defender who stops `man` best (`stop_odds`); on a tie, the one on him now."""
+    now = guarding_now(state, team, man)
+    return min(state.team(team), key=lambda d: (stop_odds(d, man), d.id != now.id))
+
+
 def call_label(command: Command) -> str:
     """A call command as "<family> <value>", e.g. "coverage hedge" (`SetCoverage`)."""
+    if isinstance(command, SetMatchup):
+        return f"matchup {command.defender} on {command.man}"
     value = getattr(command, fields(command)[-1].name)
     return f"{type(command).__name__.removeprefix('Set').lower()} {value}"
 

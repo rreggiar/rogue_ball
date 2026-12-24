@@ -1543,3 +1543,40 @@ def test_the_handler_holds_while_his_iso_clears_out():
     for _ in range(6 * TICK_HZ):
         state = step(state, [], rng).state
     assert state.play is not None and not clearing_for(state, state.player("home-1"))
+
+
+def _rated(state, player_id, **ratings):
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, **ratings)) if p.id == player_id else p
+        for p in state.players))
+
+
+def test_one_man_downhill_puts_the_defender_who_stops_him_best_on_him():
+    from rogue_ball.sim.autopilot import Damage, call_label, stopper_for
+    from rogue_ball.sim.commands import SetMatchup
+
+    state, coach = _hurt([(Damage.DOWNHILL, "home-5")] * 2)
+    state = _rated(state, "home-5", handle=0.85)
+    state = _rated(state, "away-3", on_ball_d=0.9)
+    assert stopper_for(state, Team.AWAY, state.player("home-5")).id == "away-3"
+    assert coach.call(state, random.Random(0)) == [SetMatchup(Team.AWAY, 3, 5)]
+    assert call_label(SetMatchup(Team.AWAY, 3, 5)) == "matchup 3 on 5"
+
+
+def test_the_stopper_already_on_him_leaves_the_matchup_and_moves_on():
+    from rogue_ball.sim.autopilot import Damage
+
+    state, coach = _hurt([(Damage.DOWNHILL, "home-5")] * 2)
+    state = _rated(state, "away-5", on_ball_d=0.9)
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.HEDGE)]
+
+
+def test_the_pick_is_by_ratings_a_slow_stopper_does_not_get_the_quick_man():
+    from rogue_ball.sim.autopilot import stop_odds
+
+    state = five_out_vs_man(Team.HOME)
+    state = _rated(state, "away-3", on_ball_d=0.6)
+    home1 = state.player("home-1")
+    slow = state.player("away-3")
+    slow = replace(slow, max_speed=slow.max_speed * 0.8, acceleration=slow.acceleration * 0.8)
+    assert stop_odds(slow, home1) > stop_odds(state.player("away-1"), home1)
