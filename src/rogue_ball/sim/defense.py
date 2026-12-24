@@ -12,7 +12,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
-from rogue_ball.sim.mismatch import crossed
+from rogue_ball.sim.matchups import fits_crossed
 from rogue_ball.sim.profile import AVERAGE, tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.state import (
@@ -336,7 +336,8 @@ def _on(state: GameState, man_id: str | None) -> Player | None:
 
 def switches(state: GameState, screener: Player) -> bool:
     """The defenders of `screener` and of the man he screens for will switch his screen:
-    the call is switch, or they are crossed (sim/mismatch.py), so the screen is their
+    the call is switch, or they are crossed (sim/mismatch.py; or one is off his called man,
+    sim/matchups.py), so the screen is their
     chance to get back to men who suit them under any call but a blitz (a trap is not a
     switch)."""
     defending = screener.team.opponent
@@ -347,7 +348,7 @@ def switches(state: GameState, screener: Player) -> bool:
         return False
     coverage = state.calls.coverage(defending)
     return coverage is Coverage.SWITCH or coverage is not Coverage.BLITZ \
-        and crossed(a, screener, b, state.player(screener.screen_for))
+        and fits_crossed(state, a, screener, b, state.player(screener.screen_for))
 
 
 def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:

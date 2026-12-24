@@ -31,6 +31,7 @@ from rogue_ball.sim.commands import (
     SetHandlers,
     SetHelp,
     SetInbounder,
+    SetMatchup,
     SetPace,
     SetPressure,
     Shoot,
@@ -58,6 +59,7 @@ from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
 from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.lowman import low_man_help, sink_low_man
+from rogue_ball.sim.matchups import apply_matchup_call
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import launch_come_off
@@ -166,6 +168,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_inbound_call(state, cmd)
         elif isinstance(cmd, SetHandlers):
             state, event = apply_handlers_call(state, cmd)
+        elif isinstance(cmd, SetMatchup):
+            state, event = apply_matchup_call(state, cmd)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
         elif isinstance(cmd, HandOff):

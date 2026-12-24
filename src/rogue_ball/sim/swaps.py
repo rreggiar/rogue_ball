@@ -8,7 +8,8 @@ badly: a guard on a big, a big on a guard. Three ways back, none while help is o
   court with the ball held, the defenders who are back and whose men are out of the action
   (at least AWAY from the ball, or from a pass's receiver while it is in the air) call out
   the natural matchup among themselves: the deal of those men that fits them best
-  (`mismatch.misfit`, so the big takes the big). When it beats the current deal by at least
+  (`matchups.fit`: `mismatch.misfit`, so the big takes the big, and any called matchup
+  first, sim/matchups.py). When it beats the current deal by at least
   CROSSED they all take their new men at once, whatever the run (in the break, not to a man
   already past him: that one is the rim's). Stopping the ball and protecting the rim come
   first: the ball's stopper keeps the ball, and the break picks its low man after the call
@@ -34,7 +35,8 @@ from itertools import combinations, permutations
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
-from rogue_ball.sim.mismatch import CROSSED, crossed, misfit
+from rogue_ball.sim.matchups import fit, fits_crossed
+from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Scheme
@@ -69,7 +71,7 @@ def swap_back(state: GameState, rng: random.Random, hz: int) -> tuple[GameState,
     matched = [d for d in state.team(defense) if d.assignment not in (None, holder)]
     for a, b in combinations(matched, 2):
         x, y = state.player(a.assignment), state.player(b.assignment)
-        if crossed(a, x, b, y) and x.position.distance_to(y.position) <= CROSS_GAP:
+        if fits_crossed(state, a, x, b, y) and x.position.distance_to(y.position) <= CROSS_GAP:
             return _trade(state, {a.id: b.assignment, b.id: a.assignment}), \
                 [Switched(state.tick, a.id, b.id)]
     state, events = call_match_up(state, rng, hz)
@@ -87,9 +89,10 @@ def swap_back(state: GameState, rng: random.Random, hz: int) -> tuple[GameState,
 
 
 def _worse_fit(state: GameState, a: Player, b: Player) -> bool:
-    """Trading men would fit `a` and `b` worse (`misfit`): it would undo a match-up call."""
+    """Trading men would fit `a` and `b` worse (`matchups.fit`): it would undo a match-up
+    call, or take one of them off his called man."""
     x, y = state.player(a.assignment), state.player(b.assignment)
-    return misfit(a, y) + misfit(b, x) > misfit(a, x) + misfit(b, y)
+    return fit(state, a, y) + fit(state, b, x) > fit(state, a, x) + fit(state, b, y)
 
 
 def action(state: GameState) -> tuple[str, Point] | None:
@@ -105,10 +108,11 @@ def action(state: GameState) -> tuple[str, Point] | None:
 
 
 def natural(state: GameState, defenders: list[Player]) -> dict[str, str]:
-    """Defender id -> man id: the deal of `defenders`' men that fits them best (`misfit`)."""
+    """Defender id -> man id: the deal of `defenders`' men that fits them best
+    (`matchups.fit`: by size, and any called matchup first)."""
     men = [state.player(d.assignment) for d in defenders]
     best = min(permutations(men),
-               key=lambda deal: sum(misfit(d, m) for d, m in zip(defenders, deal, strict=True)))
+               key=lambda deal: sum(fit(state, d, m) for d, m in zip(defenders, deal, strict=True)))
     return {d.id: m.id for d, m in zip(defenders, best, strict=True)}
 
 
@@ -131,8 +135,8 @@ def call_match_up(state: GameState, rng: random.Random,
     moving = [d for d in free if deal[d.id] != d.assignment]
     if state.transition and any(passed(state, d, state.player(deal[d.id])) for d in moving):
         return state, []
-    fit = {d.id: state.player(d.assignment) for d in free}
-    gain = sum(misfit(d, fit[d.id]) - misfit(d, state.player(deal[d.id])) for d in moving)
+    now = {d.id: state.player(d.assignment) for d in free}
+    gain = sum(fit(state, d, now[d.id]) - fit(state, d, state.player(deal[d.id])) for d in moving)
     if gain < CROSSED:
         return state, []
     aware = statistics.mean(d.profile.awareness for d in moving)

@@ -236,6 +236,12 @@ class DenySet(Event):
 
 
 @dataclass(frozen=True)
+class MatchupSet(Event):
+    team: str
+    calls: tuple[int | None, ...]  # for defender slot i, his called man's slot (or None)
+
+
+@dataclass(frozen=True)
 class Helped(Event):
     defender: str  # left his man to stop the drive
     holder: str

@@ -375,6 +375,25 @@ class AlignmentCalls:
         return replace(self, **{str(team): name})
 
 
+NO_MATCHUPS: tuple[int | None, ...] = (None,) * 5
+
+
+@dataclass(frozen=True)
+class MatchupCalls:
+    """Each team's called matchups in man (sim/matchups.py): for defender slot i, the
+    opponent's slot he is called on (index i - 1), or None to leave him to the natural
+    matchup. Lasts until changed (`SetMatchup`)."""
+
+    home: tuple[int | None, ...] = NO_MATCHUPS
+    away: tuple[int | None, ...] = NO_MATCHUPS
+
+    def __getitem__(self, team: Team) -> tuple[int | None, ...]:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, calls: tuple[int | None, ...]) -> "MatchupCalls":
+        return replace(self, **{str(team): calls})
+
+
 PRESSURE_LEVEL = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.5, Pressure.PRESS: 0.85}
 
 
@@ -531,6 +550,7 @@ class GameState:
     handlers: HandlerCalls = HandlerCalls()
     alignment: AlignmentCalls = AlignmentCalls()
     pace: PaceCalls = PaceCalls()
+    matchups: MatchupCalls = MatchupCalls()
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)

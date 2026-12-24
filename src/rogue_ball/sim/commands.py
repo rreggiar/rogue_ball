@@ -177,6 +177,17 @@ class SetHandlers(Command):
 
 
 @dataclass(frozen=True)
+class SetMatchup(Command):
+    """In man, call a team's defender in slot `defender` (1-5) onto the opponent in slot
+    `man` (None: no call, the natural matchup); whoever was called on that man takes the
+    defender's old call. Lasts until changed (sim/matchups.py)."""
+
+    team: Team
+    defender: int
+    man: int | None
+
+
+@dataclass(frozen=True)
 class CallPlay(Command):
     """The offense starts a play; it replaces any play in progress. Passing, shooting
     and driving stay available throughout. `screeners` (player ids) fill the play's
