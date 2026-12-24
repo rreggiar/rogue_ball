@@ -5,12 +5,13 @@ matchup (None, the default). The calls stay one man per defender: calling a defe
 a man hands whoever was called on that man the defender's old call.
 
 The call holds the way the natural matchup does, by the same mechanics:
-- The break deals men by the race (sim/transition.py `match_up`): a call does not send a
-  defender past an open man to his own.
+- The break deals men by the race (sim/transition.py `match_up`), a called man CALL_PULL
+  cheaper: a defender takes his called man when it costs him little of the race, not
+  when it would leave an open man running past him.
 - Once the break or a switch, a help rotation or a scramble has crossed it, the defenders
   get back to their called men as they get back to their natural ones (sim/swaps.py): the
-  match-up call, a
-  crossed pair's paths crossing, a screen between their men (sim/defense.py `switches`).
+  match-up call, a crossed pair's paths crossing, a screen between their men
+  (sim/defense.py `switches`).
   All three price a deal by `fit`: the misfit (sim/mismatch.py), less CALLED for a
   defender on his called man, so a deal that keeps a call beats any that breaks one, and a
   called defender is never traded off his man for size. How soon he gets back is the

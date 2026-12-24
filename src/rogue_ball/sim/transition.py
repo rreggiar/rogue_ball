@@ -67,6 +67,7 @@ from rogue_ball.sim.defense import GUARD_DISTANCE, denied, help_sense, man_targe
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.leaving import leave_cost
+from rogue_ball.sim.matchups import called_man
 from rogue_ball.sim.mismatch import mismatch
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE
@@ -85,6 +86,7 @@ from rogue_ball.sim.state import (
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
 RUN_PAST_RIM = 4.0  # feet: a run whose line passes this close to the rim is a drive at it
 STICKY = 0.25  # seconds: a defender keeps his man unless another assignment saves this much
+CALL_PULL = 1.0  # placeholder seconds: a defender takes his called man unless it costs more
 BALL_LATE = 4.0  # stop the ball first: a second late on it outweighs the worst mismatch
 PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
 BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
@@ -151,14 +153,17 @@ def match_up(state: GameState, free: list[Player], men: list[Player] | None = No
              in_the_break: bool = False) -> dict[str, str]:
     """Defender id -> man id: the cheapest assignment (`matchup_cost`) of `free` to the
     most threatening of `men` (default: the whole offense, by threat order); a defender's
-    current man costs STICKY less so matchups do not flicker between ticks. In the break a
+    current man costs STICKY less so matchups do not flicker between ticks, and his called
+    man (sim/matchups.py) CALL_PULL less, so the deal honours the call when it costs little
+    of the race and leaves it to the half court when not. In the break a
     defender does not pick up a man already past him (`passed`): that one is the rim's."""
     men = (_threat_order(state) if men is None else men)[:len(free)]
     first = ball_man(state)
 
     cost = {(d.id, m.id): math.inf if in_the_break and passed(state, d, m) else
             matchup_cost(state, d, m, BALL_LATE if m.id == first else 1.0)
-            - (STICKY if d.assignment == m.id else 0.0) for d in free for m in men}
+            - (STICKY if d.assignment == m.id else 0.0)
+            - (CALL_PULL if called_man(state, d) == m.id else 0.0) for d in free for m in men}
     best = min(permutations(free, len(men)),
                key=lambda ds: sum(cost[d.id, m.id] for d, m in zip(ds, men, strict=True)),
                default=())

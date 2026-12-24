@@ -1,6 +1,7 @@
 import random
 from dataclasses import replace
 
+from rogue_ball.court import Point
 from rogue_ball.input import CallMatchup, action_to_command
 from rogue_ball.sim.commands import SetMatchup
 from rogue_ball.sim.defense import switches
@@ -95,3 +96,17 @@ def test_a_screen_between_a_called_pair_does_not_switch_them_off_their_men():
 def test_the_user_s_matchup_key_path_becomes_the_command():
     action = CallMatchup(2, 5)
     assert action_to_command(five_out_vs_man(), action, AWAY) == SetMatchup(AWAY, 2, 5)
+
+
+def test_the_break_deals_a_called_man_when_he_costs_little_of_the_race():
+    from rogue_ball.sim.transition import match_up
+
+    state = five_out_vs_man()
+    state = replace(state, players=tuple(replace(p, assignment=None) for p in state.players))
+    far = called(state, 2, 3)  # home-3 is on the other wing: the race wins
+    assert match_up(far, list(far.team(AWAY)))["away-2"] == "home-2"
+    middle = Point(20.0, 25.0)  # both wings about as far: the call wins
+    state = replace(state, players=tuple(
+        replace(p, position=middle) if p.id in ("away-2", "away-3") else p for p in state.players))
+    state = called(state, 2, 3)
+    assert match_up(state, list(state.team(AWAY)))["away-2"] == "home-3"
