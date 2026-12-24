@@ -577,3 +577,28 @@ def test_no_shot_goes_up_from_behind_the_backboard(off_baseline, at_once):
             assert not court.behind_backboard(s.player("home-1").position, rim)
             return
     raise AssertionError("no shot went up")
+
+
+def test_two_men_half_there_take_the_dunk_away_and_an_open_one_stays_a_dunk():
+    """User, 2026-12-24: "open open dunks/layups should still be basically guaranteed, but
+    if the defense is there it should change". One man 4 ft off a big's side leaves him the
+    dunk; two, one either side, close the rim between them."""
+    rim = court.LEFT_RIM
+    left = {"away-4": (4, Point(rim.x + 2.0, rim.y + 4.0))}
+    both = {**left, "away-3": (3, Point(rim.x + 2.0, rim.y - 4.0))}
+    assert shot_odds(_alone_at(2.0, "home-5"), "home-5").probability >= 0.97
+    assert shot_odds(_contested_at(2.0, left, "home-5"), "home-5").dunk
+    two = shot_odds(_contested_at(2.0, both, "home-5"), "home-5")
+    assert not two.dunk and two.probability < 0.6
+
+
+def test_a_man_on_the_shooters_hip_is_traffic():
+    """User log keypress02.jsonl, 2026-12-24: three men within 4 ft cost a short shot little.
+    A second man beside and a little behind a 5-ft shot, out of contest range, still walls
+    off the finish."""
+    rim = court.LEFT_RIM
+    one = {"away-1": (1, Point(rim.x + 3.0, rim.y))}
+    off = math.radians(180 - 110)  # 110 degrees off his line to the rim
+    hip = {**one, "away-5": (5, Point(rim.x + 5.0 + 6.8 * math.cos(off), rim.y + 6.8 * math.sin(off)))}
+    alone = shot_odds(_contested_at(5.0, one), "home-1").probability
+    assert shot_odds(_contested_at(5.0, hip), "home-1").probability < 0.9 * alone

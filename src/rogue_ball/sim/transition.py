@@ -83,6 +83,7 @@ from rogue_ball.sim.state import (
 )
 
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
+RUN_PAST_RIM = 4.0  # feet: a run whose line passes this close to the rim is a drive at it
 STICKY = 0.25  # seconds: a defender keeps his man unless another assignment saves this much
 BALL_LATE = 4.0  # stop the ball first: a second late on it outweighs the worst mismatch
 PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
@@ -176,9 +177,24 @@ def matchup_cost(state: GameState, defender: Player, man: Player, late: float = 
 
 
 def driving_at_rim(state: GameState) -> bool:
-    """The ball handler is on a drive to the rim (his target is the drive's stop)."""
+    """The ball handler is on a drive to the rim: his target is the drive's stop, or his run
+    to it passes within RUN_PAST_RIM of the rim on the way. A steered handler is pointed in
+    one of eight directions, so most runs at the rim are not straight at it (user log
+    keypress02.jsonl, 2026-12-24: help never saw ten steered drives that ended in dunks)."""
     holder = state.player(state.ball.holder)
-    return holder.target.distance_to(state.basket) <= DRIVE_STOP + 0.5
+    rim = state.basket
+    if holder.target.distance_to(rim) <= DRIVE_STOP + 0.5:
+        return True
+    at, to = holder.position, holder.target
+    dx, dy = to.x - at.x, to.y - at.y
+    length2 = dx * dx + dy * dy
+    if length2 == 0.0:
+        return False
+    t = ((rim.x - at.x) * dx + (rim.y - at.y) * dy) / length2  # nearest the rim along his run
+    if t <= 0.0:
+        return False  # running away from it
+    t = min(t, 1.0)
+    return Point(at.x + t * dx, at.y + t * dy).distance_to(rim) <= RUN_PAST_RIM
 
 
 def matched_up(state: GameState) -> bool:

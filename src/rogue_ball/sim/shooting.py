@@ -9,8 +9,8 @@ easing to mid-range), so no zone edge is a cliff; a three's is its zone's.
 A dunk: near the rim, a player whose lift (standing reach + vertical) clears the rim by
 enough has his open rate raised toward DUNK_RATE, all the way for a lift of DUNK_LIFT or
 more, fading out between DUNK_FULL and DUNK_WITHIN feet, and
-only as far as the rim is open: a defender on top of him (the nearest contest's closeness)
-takes the dunk away, and he has to finish it (finishing). Contest and facing still apply.
+only as far as the rim is open past every hand (each contest's closeness): a defender on
+top of him, or two half there, take the dunk away, while an open one stays a dunk, and he has to finish it (finishing). Contest and facing still apply.
 A shot inside DUNK_CALL that is at least half a dunk by that measure is a dunk.
 His vertical (`vertical`) is a standing, gathered jump, the half court's: AVERAGE_VERTICAL
 at AVERAGE_HEIGHT, a little less per inch taller (VERTICAL_PER_INCH, the combine's slope),
@@ -78,7 +78,7 @@ the event reports the nearest.
 
 Traffic. A two inside SHORT_WITHIN has to be finished through the bodies in the paint:
 every defender within CROWD_AT of the shooter and not trailing him (in front or beside,
-between him and the rim) walls off the finish, beyond his contest. The first is the man on
+between him and the rim, or on his hip, up to CROWD_BESIDE) walls off the finish, beyond his contest. The first is the man on
 him; each one after costs TRAFFIC_FACTOR, so a crowded paint is a poor shot and the kick
 out the better one. A three goes up over the top and is not crowded.
 
@@ -181,6 +181,7 @@ POST_ROOM_K = 2.0  # post against on-ball D on that room, as post against it in 
 TRAILING_STRETCH = 1.0  # a defender directly behind contests as if (1 + this) times as far
 UNSET_STRETCH = 0.5  # a defender not set at all contests as if (1 + this) times as far
 CROWD_AT = 8.0  # feet from the shooter: a defender here, not trailing, is traffic for a two
+CROWD_BESIDE = math.radians(120)  # off his line to the rim: a man up to here is beside, not trailing
 TRAFFIC_FACTOR = 0.7  # multiplier per body in the paint after the first
 FINAL_STEP = 3.0  # placeholder feet: the stride a finish is released at the end of
 FINISH_AT = 2.0  # feet from the rim: a step takes him no closer (OPEN_TWO's first point)
@@ -270,11 +271,13 @@ def closeness(contest: float) -> float:
 
 
 def crowd(state: GameState, shooter: Player) -> int:
-    """Defenders within CROWD_AT of the shooter and not trailing him: in front or beside."""
+    """Defenders within CROWD_AT of the shooter and not trailing him: in front or beside,
+    up to CROWD_BESIDE off his line to the rim (a man on his hip is in the way of the finish;
+    user log keypress02.jsonl, 2026-12-24: three men within 4 ft cost a short shot little)."""
     to_rim = shooter.position.angle_to(state.basket)
     return sum(1 for d in state.team(shooter.team.opponent)
                if 0.0 < d.position.distance_to(shooter.position) <= CROWD_AT
-               and math.cos(shooter.position.angle_to(d.position) - to_rim) >= 0.0)
+               and math.cos(shooter.position.angle_to(d.position) - to_rim) >= math.cos(CROWD_BESIDE))
 
 
 def jumper_share(zone: str, distance: float) -> float:
@@ -424,7 +427,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     rate *= post_skill(shooter.profile, distance) if post else \
         skill_factor(shooter.profile, zone, distance)
     can_dunk = dunk_share(lift_over_rim(shooter, running=state.transition), distance)
-    share = can_dunk * (1.0 - closeness(contest))
+    share = can_dunk * math.prod(1.0 - closeness(c) for c in contests)  # open past every hand
     dunk_rate = rate + (DUNK_RATE - rate) * can_dunk
     rate += (DUNK_RATE - rate) * share
     dunk = distance < DUNK_CALL and share >= 0.5

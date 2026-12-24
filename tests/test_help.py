@@ -224,3 +224,13 @@ def test_the_denier_never_helps_or_rotates():
     _, events = run(state, 40)
     assert all(e.defender != helped.defender
                for e in kinds(events, "Helped") + kinds(events, "Rotated"))
+
+
+def test_a_steered_run_that_passes_the_rim_draws_help():
+    """User log keypress02.jsonl, 2026-12-24: help never saw ten steered drives to dunks,
+    as a steered handler runs to the lines, not to the drive's stop. A run past the rim on
+    its way to the baseline is a drive at it."""
+    state = drive()
+    past = replace(state, players=tuple(replace(p, target=Point(1.0, 22.0)) if p.id == "home-1"
+                                        else p for p in state.players))
+    assert run(past)[0].helping is not None
