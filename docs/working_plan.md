@@ -4088,3 +4088,41 @@ one rejection all game, so the presses never reached the sim. Two input-side dro
   the catch. Headless app run: shoot pressed at tick 5, queued for tick 16, caught at 15.
 - Unchanged, by design: a shot on the catch waits for the gather, 0.4 s ready / 0.8 s not
   (gather.py). The log's catch-to-shot times are 8, 8, 8, 12, 16, 16, 16, 16 ticks.
+
+## Crowded finishes and steered drives (fix/paint-contests, 2026-12-24)
+
+User log keypress02.jsonl: a tall, good-handling home-3 dunked 10 of 10, help came in 2 of
+10; three defenders within 4 ft barely cost a short shot; the zone's back line let drivers
+through. User spec: a truly open dunk or layup stays all but certain; defenders who are
+there must change it.
+
+- **Help saw only straight drives.** `transition.driving_at_rim` needed the handler's target
+  at the drive stop; a steered handler runs to the lines, so his drives flickered in and out.
+  A run whose line passes within RUN_PAST_RIM 4 ft of the rim now counts. The same check
+  drives help, the low man, swap-backs and the computer, so both sides get it.
+- **Crowd** counts defenders up to CROWD_BESIDE 120 deg off the shooter's line to the rim
+  (was 90): a man on his hip walls off the finish.
+- **Dunk** is open only past every contest (product of 1 - closeness), not just the nearest.
+  A big at 2 ft: open .99 dunk; one man 4 ft off his side .76 dunk; two, either side, .43, no dunk.
+- **Zone back line** needs no rule of its own: scratchpad `catch/zoneprobe.py` (steered run
+  from the right wing past the rim into a set 2-3) drew no help on main and a helper plus a
+  rotating centre on the branch, which walled the driver off at about 9 ft.
+
+**Measured** (main 6e314ad → branch e362fc9).
+
+| | main | branch |
+|---|---|---|
+| pts / trip, games.py 512 (se .0073) | 1.2152 | 1.1914 |
+| xP / trip, games.py | 1.2196 | 1.2010 |
+| rim att / 100 trips, lowman/sim.py 512 | 22.06 | 21.24 |
+| rim FG (NBA .654) | .664 | .646 |
+| rim blocked (NBA .097) | .105 | .108 |
+| dunk share (NBA .19) | .252 | .257 |
+| half-court open rim share | .137 | .137 |
+
+Paint shots by defenders within 5 ft at release (catch/paint3.py, 128 sampled-roster games),
+p before → after: rim 0: .874 → .862, 1: .625 → .590, 2: .502 → .461, 3+: .436 → .342;
+short 0: .596 → .613, 1: .487 → .460, 2: .455 → .447, 3+: .462 → .370.
+
+Still open: dunk share stays above NBA, and it comes from open looks (open share unchanged),
+so it is a positioning question, not pricing. Pars need refitting with the next refit.
