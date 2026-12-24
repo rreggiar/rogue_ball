@@ -4126,3 +4126,40 @@ short 0: .596 → .613, 1: .487 → .460, 2: .455 → .447, 3+: .462 → .370.
 
 Still open: dunk share stays above NBA, and it comes from open looks (open share unchanged),
 so it is a positioning question, not pricing. Pars need refitting with the next refit.
+
+## Assigned matchups (feature/assigned-matchups, 2026-12-24)
+
+A user's 6'10" big with a 0.85 handle dunked 10 of 10 against the computer's bigs; its coach
+changed coverages but never who guarded him. Now who guards whom is a lever for both sides.
+
+- **The call** (`SetMatchup(team, defender, man)`, `GameState.matchups`, sim/matchups.py):
+  per defender slot, the opponent slot he is called on, or None (natural). Calling a
+  defender onto a man hands that man's old caller the defender's old call. Event `MatchupSet`.
+- **How it holds**: by the existing recovery mechanics, no new rule. `matchups.fit` is the
+  misfit less CALLED (5 s) for a called pair; the swap-back match-up call, the crossed-path
+  switch, the screen switch (`defense.switches`) and the SWAP_MIN trade veto all price by
+  it, so a recovery deal honours calls ahead of size and never trades a called man away.
+  The break deals by race with the called man CALL_PULL (1 s) cheaper
+  (`transition.match_up`): taken when cheap, not past an open man. In a zone it does nothing.
+- **User keys**: `/` `d` `m` `<our slot 1-5>` `<their slot 1-5, or n: natural>`. The defense
+  panel shows `matchups: 2 on 5` (or `natural`); intent and play-by-play log it.
+- **Computer coach**: on DOWNHILL damage by one man in man, the first answer is to put
+  `stopper_for` on him: the defender with the lowest `stop_odds`, the max of drive and post
+  beaten odds from `onball.duel_odds` with the defender set (burst, handle vs on-ball D,
+  discipline; weight, finishing vs on-ball D). No counter is hardcoded; if the best stopper
+  is already on him the coach goes on to coverage, zone, double, help as before. Logged as
+  CoachRead `matchup D on M`.
+
+**Measured.** games.py 512 (se .0074): main e1892e7 1.1914 pts / trip, xP 1.2010 → branch
+1.1938, xP 1.1990 (no change: the coach calls about 0.37 matchups a game, 47 in 128).
+Hold share, scratchpad `duel/hold.py` (half-court ticks, ball settled, man D, called
+defender assigned to his called man), 128 games: coach calls .565; forced crossed calls
+(1-2, 2-1, 4-5, 5-4 both teams) .560 before the break pull → .643 after (CALL_PULL 2 s: .635,
+no better). Of the forced-call misses (`duel/hold_why.py`), most are in the first second
+after the ball is settled, waiting on the awareness-paced match-up call (CALL_RATE);
+the rest are the ball's defender keeping the ball, help rotations and the called man being
+the action, which are the intended exceptions.
+
+Still open: the pick does not price reach or rim contest (a long rim protector on a driving
+big); the match-up call's delay for a standing call is the same as for reading a scramble;
+CALLED and CALL_PULL are placeholders.
