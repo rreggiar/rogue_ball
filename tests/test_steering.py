@@ -91,3 +91,15 @@ def test_the_keys_steer_the_inbound_receiver_and_carry_on_through_the_catch():
     assert steer_command(thrown, Team.HOME, {"l"}, control) == (None, control)
     caught = replace(state, ball=BallHeld("home-1"))
     assert steer_command(caught, Team.HOME, {"l"}, control)[0] == Steer("home-1", 1.0, 1.0)
+
+
+def test_keys_pressed_while_the_pass_is_in_the_air_steer_the_receiver_on_the_catch():
+    """User, 2026-12-24: "I hit move/shoot/pass key etc but need to hit again". A press
+    during the flight was taken as keys held over and waited to be let go."""
+    state = five_out_vs_man()
+    at = state.player("home-1").position
+    flying = replace(state, ball=BallInFlight("home-1", "home-2", at, at, 0, 10))
+    sent, control = steer_command(flying, Team.HOME, {"l"}, Control())
+    assert sent is None and control == Control(steering="home-2")
+    caught = replace(state, ball=replace(state.ball, holder="home-2"))
+    assert steer_command(caught, Team.HOME, {"l"}, control)[0] == Steer("home-2", 1.0, 1.0)

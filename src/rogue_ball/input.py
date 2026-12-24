@@ -54,6 +54,7 @@ from rogue_ball.sim.offscreens import off_ball_screener
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.state import (
     BallHeld,
+    BallInFlight,
     BallOut,
     BreakDefense,
     Coverage,
@@ -404,3 +405,15 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if target == holder.id:
         return None
     return HandOff(holder.id, target) if can_hand_off(state, holder.id, target) else Pass(holder.id, target)
+
+
+BALL_ACTIONS = (PassTo, TakeShot, AttackRim, PullOut, PostUpHere, MakePostMove)  # need it in hand
+
+
+def for_the_catch(state: GameState, action: Action, user_team: Team) -> bool:
+    """A ball key pressed while a pass is in the air to one of `user_team`: the app holds it
+    and sends it on the catch, rather than dropping it (user, 2026-12-24: "I hit
+    move/shoot/pass key etc but need to hit again")."""
+    ball = state.ball
+    return (isinstance(action, BALL_ACTIONS) and isinstance(ball, BallInFlight)
+            and state.player(ball.receiver).team is user_team)

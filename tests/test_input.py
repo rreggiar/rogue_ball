@@ -18,6 +18,7 @@ from rogue_ball.input import (
     TakeShot,
     TogglePause,
     action_to_command,
+    for_the_catch,
     key_name,
 )
 from rogue_ball.sim.commands import (
@@ -31,7 +32,7 @@ from rogue_ball.sim.commands import (
     Shoot,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallOut, Coverage, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, BallOut, Coverage, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -127,3 +128,18 @@ def test_capital_letters_are_named_by_what_they_type():
     assert key_name("p", "p") == "p"
     assert key_name("space", " ") == "space"
     assert key_name("/", "/") == "/"
+
+
+def test_a_ball_key_pressed_with_the_pass_in_the_air_waits_for_the_catch():
+    """User, 2026-12-24: "I hit move/shoot/pass key etc but need to hit again". A shot
+    pressed a moment before the catch was dropped; it is held and sent on the catch."""
+    state = five_out_vs_man()
+    at = state.player("home-1").position
+    flying = replace(state, ball=BallInFlight("home-1", "home-2", at, at, 0, 10))
+    assert action_to_command(flying, TakeShot(), Team.HOME) is None
+    assert for_the_catch(flying, TakeShot(), Team.HOME)
+    assert for_the_catch(flying, PassTo(3), Team.HOME)
+    assert not for_the_catch(flying, CallDefense(Scheme.ZONE_2_3), Team.HOME)
+    assert not for_the_catch(flying, TakeShot(), Team.AWAY)
+    caught = replace(state, ball=BallHeld("home-2"))
+    assert action_to_command(caught, TakeShot(), Team.HOME) == Shoot("home-2")

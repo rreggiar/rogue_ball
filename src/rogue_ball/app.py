@@ -28,6 +28,7 @@ from rogue_ball.input import (
     TogglePause,
     ToggleRatings,
     action_to_command,
+    for_the_catch,
     key_name,
 )
 from rogue_ball.intent import coach_lines, intent
@@ -55,7 +56,7 @@ from rogue_ball.sim.setup import (
     with_sampled_bodies,
     with_sampled_profiles,
 )
-from rogue_ball.sim.state import GameState, Team
+from rogue_ball.sim.state import BallInFlight, GameState, Team
 from rogue_ball.sim.step import DT, TICK_HZ, step
 from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 from rogue_ball.steering import STEER_KEYS, Control, queue_steer, steer_command
@@ -149,6 +150,7 @@ def main(argv: list[str] | None = None) -> None:
         running = True
         taps = DoubleTap()
         control = Control()  # who the steering keys move (rogue_ball/steering.py)
+        waiting = None  # a ball key pressed with the pass in the air, sent on the catch
         while running:
             elapsed = frame_clock.tick(FPS) / 1000.0
             for ev in pygame.event.get():
@@ -194,7 +196,10 @@ def main(argv: list[str] | None = None) -> None:
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
                 else:
                     cmd = action_to_command(state, action, USER_TEAM)
-                    if cmd is None:
+                    if cmd is None and for_the_catch(state, action, USER_TEAM):
+                        waiting = action  # the latest ball key wins
+                        log.info("holding %s for the catch at tick %d", action, state.tick)
+                    elif cmd is None:
                         log.info("ignored %s at tick %d", action, state.tick)
                     else:
                         pending.append(cmd)
@@ -212,6 +217,11 @@ def main(argv: list[str] | None = None) -> None:
                 result = step(state, commands, rng)
                 prev = state
                 state = result.state
+                if waiting is not None and not isinstance(state.ball, BallInFlight):
+                    cmd, waiting = action_to_command(state, waiting, USER_TEAM), None
+                    if cmd is not None:  # caught (a steal sends nothing)
+                        pending.append(cmd)
+                        log.info("queued %s on the catch for tick %d", command_label(cmd), state.tick + 1)
                 event_log.write(computer.take_reads())  # read before this step
                 event_log.write(result.events)
                 box = box.record_all(result.events)
@@ -227,7 +237,7 @@ def main(argv: list[str] | None = None) -> None:
                     drills.advance()
                     state = prev = drill_state(opening, drills.drill, state)
                     computer = drill_computer(drills.drill)
-                    pending = []
+                    pending, waiting = [], None
                     f.write(json.dumps(drills.start(state)) + "\n")
                     log.info("%s", drills.label)
                     feed.append(drills.label)

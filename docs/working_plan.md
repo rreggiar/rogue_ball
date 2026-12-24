@@ -4075,3 +4075,16 @@ Key-release stops did the same, less often (3.4-5.0 ft at ticks 311 and 7584).
   steering_2. Only 2 rejections, both a Shoot while already gathering.
 
 512 games: 30977 trips, 1.2152 pts/trip (se 0.0073), xP 1.2196 (carry tree: 1.1979, 1.2148).
+
+## Keys pressed with the pass in the air (bug/keys-on-the-catch, 2026-12-24)
+
+User, new23rd.jsonl: "I hit move/shoot/pass key etc but need to hit again". The log has
+one rejection all game, so the presses never reached the sim. Two input-side drops:
+- `steer_command`: keys first pressed during the flight were taken as keys held over a
+  change of hands and waited to be let go. Now a fresh press claims the receiver and steers
+  him from the catch. Keys held over from the passer still wait.
+- `action_to_command` returns None with the ball in the air, so a shoot/pass/drive a beat
+  before the catch was dropped. The app now holds it (`input.for_the_catch`) and sends it on
+  the catch. Headless app run: shoot pressed at tick 5, queued for tick 16, caught at 15.
+- Unchanged, by design: a shot on the catch waits for the gather, 0.4 s ready / 0.8 s not
+  (gather.py). The log's catch-to-shot times are 8, 8, 8, 12, 16, 16, 16, 16 ticks.

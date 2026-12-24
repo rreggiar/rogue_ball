@@ -11,7 +11,9 @@ keeps the keys on the catch. Otherwise keys
 held through a change of hands (a pass, a shot and its rebound, a hand-off) or through a
 picked-up dribble steer nobody until they are let go: the receiver does not inherit the
 passer's run, and the sim is not sent steers it must refuse (user, 2026-12-22: "the
-tooltip freaking out when steering is used and all the rejections").
+tooltip freaking out when steering is used and all the rejections"). Keys first pressed
+while a pass is in the air to a teammate are his: they steer him from the catch (user,
+2026-12-24: "I hit move ... but need to hit again").
 """
 
 from dataclasses import dataclass
@@ -66,8 +68,12 @@ def steer_command(state: GameState, team: Team, held: set[str],
     held, one stop when they are let go, else nothing (module docstring)."""
     holder = _handler(state, team)
     keys = bool(held)
-    if isinstance(state.ball, BallInFlight) and state.ball.receiver == control.steering:
+    ball = state.ball
+    if isinstance(ball, BallInFlight) and ball.receiver == control.steering:
         return None, control  # thrown to the man he steers: the keys carry on at the catch
+    if (isinstance(ball, BallInFlight) and keys and control == Control()
+            and state.player(ball.receiver).team is team):
+        return None, Control(steering=ball.receiver)  # pressed fresh in the air: his on the catch
     if holder is None or (control.steering not in (None, holder)) or control.held_over:
         return None, Control(held_over=keys)  # nobody to steer, or keys held over a change
     dx, dy = steer_direction(held)
