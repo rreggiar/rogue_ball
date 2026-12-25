@@ -4174,3 +4174,27 @@ dunk (823). The call deals only men out of the action; a man whose run passes th
 
 Measured, 512 games (games.py): main bb87712 1.1938 pts/trip (se .0074), xP 1.1990 →
 branch 1.1893, xP 1.2065. No change beyond noise.
+
+## Called matchups hold (fix/called-matchups-hold, 2026-12-24)
+
+User log matchups.jsonl (home-3 called on away-1, their handler): home-3 was on him 5% of
+the time 0-4 s into away trips, 21% at 4-8 s, 61% after. The half-court call skipped any
+man within AWAY of the ball, and the handler always was; dead balls never called at all.
+
+- `swaps.out_of_the_action`: at a dead ball (BallDead, BallOut, BallAtLine) every man can
+  be dealt; live, a man someone is called on can be dealt near the ball (not while he is
+  the action or cutting at the rim).
+- CALLED_RATE 2.0/s (placeholder) for a trade onto a standing call; CALL_RATE 0.5 otherwise.
+
+| run (128 games, forced call 3 on 1) | held |
+|---|---|
+| main f28785b | .541 |
+| dead ball + near ball | .555 |
+| + CALLED_RATE | .657 |
+
+512 games: 1.1931 pts/trip (se .0074), xP 1.2104; main 1.1893.
+
+Open (user, 2026-12-24): the call trades men however far apart; cutfix.jsonl tick 8813 sent
+two defenders 22 and 29 ft next to the ball and a cutter dunked. Proposed: price leaving a
+man by exposure (pass time to him from the ball) times open time, for help, rotation and
+trades alike, so strong-side-corner help needs load up. Pending the user's go.

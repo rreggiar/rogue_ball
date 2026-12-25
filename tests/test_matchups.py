@@ -142,3 +142,15 @@ def test_the_call_is_made_at_a_dead_ball():
     assert run_swaps(state).player("away-2").assignment == "home-2"
     out = replace(state, ball=BallOut("home-1", "home-2", Point(47.0, 0.0), state.tick))
     assert run_swaps(out).player("away-2").assignment == "home-1"
+
+
+def test_a_trade_onto_a_standing_call_comes_within_a_second_mostly():
+    """The call is talked through before the trip: CALLED_RATE, not CALL_RATE (at 0.5/s,
+    about 40% of trades would come within a second)."""
+    from rogue_ball.sim.state import BallOut
+
+    state = on_their_men(called(five_out_vs_man(), 2, 1))
+    state = replace(state, ball=BallOut("home-1", "home-2", Point(47.0, 0.0), state.tick))
+    quick = sum(run_swaps(state, seed, limit=HZ).player("away-2").assignment == "home-1"
+                for seed in range(40))
+    assert quick >= 28
