@@ -65,6 +65,7 @@ AWARENESS_K = 1.0  # rate: x0.61 for the least aware, x1.65 for the most
 CROSS_GAP = 6.0  # feet between a crossed pair's men: their paths cross, and they switch
 AWAY = 10.0  # placeholder feet from the ball (or receiver): a man this far is out of the action
 CALL_RATE = 0.5  # placeholder match-up calls per second for an average group (about 2 s)
+CALLED_RATE = 2.0  # placeholder: a trade onto a standing call, talked through before the trip
 DISCIPLINE_K = 1.0  # call rate: x0.61 for the least disciplined, x1.65 for the most
 
 
@@ -175,7 +176,8 @@ def call_match_up(state: GameState, rng: random.Random,
         return state, []
     aware = statistics.mean(d.profile.awareness for d in moving)
     disciplined = statistics.mean(d.profile.discipline for d in moving)
-    if rng.random() >= CALL_RATE * tilt(aware, AWARENESS_K) * tilt(disciplined, DISCIPLINE_K) / hz:
+    rate = CALLED_RATE if any(deal[d.id] == called_man(state, d) for d in moving) else CALL_RATE
+    if rng.random() >= rate * tilt(aware, AWARENESS_K) * tilt(disciplined, DISCIPLINE_K) / hz:
         return state, []
     return _trade(state, {d.id: deal[d.id] for d in moving}), \
         [MatchedUp(state.tick, d.id, deal[d.id]) for d in moving]
