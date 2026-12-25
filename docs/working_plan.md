@@ -4198,3 +4198,43 @@ Open (user, 2026-12-24): the call trades men however far apart; cutfix.jsonl tic
 two defenders 22 and 29 ft next to the ball and a cutter dunked. Proposed: price leaving a
 man by exposure (pass time to him from the ball) times open time, for help, rotation and
 trades alike, so strong-side-corner help needs load up. Pending the user's go.
+
+## Exposure pricing (feature/exposure-pricing, 2026-12-25)
+
+User (2026-12-24): help and trades should follow consensus NBA defense: help off the
+strong-side corner only under higher help calls, help from the weak side / two passes away
+is fine; fold travel in. In the user logs, 46% of the computer's helps came off the strong
+side (strong wing .26, strong corner .20).
+
+- `leaving.exposure`: how fast the ball reaches the man, 1.0 within ONE_PASS (0.6 s at
+  PASS_SPEED, ~21 ft), falling exp(-(t - ONE_PASS)/PASS_TAU) past it (PASS_TAU 0.3,
+  placeholder); 0 at a dead ball. `leave_cost` (help, rotation) is multiplied by it.
+- `help.dump_off_covered`: under normal, the defender of a man within DUNKER (10 ft,
+  placeholder) of the rim helps only if another defender can reach the rotate spot within
+  HELP_BUDGET. Load up skips the check.
+- `swaps.deal_cost`: fit + run time x the new man's exposure. Weak-side crosses still trade
+  at any distance; a cross next to the ball waits for a dead ball. Spec change (approved):
+  test_swaps/test_matchups geometry moved to weak-side crosses.
+- Consequence: stay home now helps off a weak-corner shooter too (low exposure).
+- Not in exposure: blocked passing lanes (lanes.lane_risk is too heavy per tick).
+
+| 256 computer games | main d2f4429 | branch |
+|---|---|---|
+| helps / 100 trips | 31.5 | 31.2 |
+| rotations / 100 | 46.0 | 45.9 |
+| match-up trades / 100 | 76.2 | 48.6 |
+| mean trade run, ft | 20.8 | 18.1 |
+| trades over 15 ft | .69 | .59 |
+| normal help off the strong side | .36 | .36 |
+| normal help off the weak side | .23 | .28 |
+
+Where normal help came from did not move. At each help pick (128 games, branch): .57 picked
+weak with a weak defender in budget; .06 picked strong with one in budget; .36 picked strong
+because no weak-side defender could reach the drive at all. Pricing works when it has a
+choice; most strong-side help is positioning: weak-side defenders are not sagging deep
+enough to be in reach (defense.man_target, MAX_SAG 0.4). Next: that, with the user.
+
+512 games: 1.1945 pts/trip (se .0074), xP 1.2074; main 1.1931.
+
+User log matchups02.jsonl (call home-3 on away-2, this build's hold fix): held .20 / .48 /
+.74 at 0-4 / 4-8 / 8+ s (matchups.jsonl .05 / .21 / .61).
