@@ -44,7 +44,7 @@ from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.load import scramble
 from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.reaction import reaction_ticks
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Helping, Player
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Help, Helping, Player
 from rogue_ball.sim.swaps import saving
 from rogue_ball.sim.transition import driving_at_rim
 
@@ -54,6 +54,7 @@ LANE_HALF = 3.0  # feet either side of the driver's line to the rim that count a
 STEP = 1.0  # feet between the points of the driver's path tried as meet spots
 HELP_BUDGET = 1.5  # seconds: the most a help or rotation may cost (run + leaving his man)
 ROTATE_GAP = 3.0  # feet goal side of the helper's man the rotator picks him up
+DUNKER = 10.0  # placeholder feet from the rim: a man this close is a dump-off behind the help
 
 
 def apply_help_call(state: GameState, cmd: SetHelp) -> tuple[GameState, Event]:
@@ -144,11 +145,25 @@ def noticed(state: GameState, since: int, hz: int, exclude: set[str | None]) -> 
             and state.tick - since >= reaction_ticks(d, hz)]
 
 
+def dump_off_covered(state: GameState, helper: Player, holder: Player) -> bool:
+    """`helper` may leave his man: he is not at the rim (DUNKER), or the team loads up, or
+    another defender could rotate to him within HELP_BUDGET. Leaving the dunker spot with
+    nobody behind is a dump-off dunk (user log cutfix.jsonl, 2026-12-24, tick 4488)."""
+    man = state.player(helper.assignment) if helper.assignment else None
+    if man is None or man.position.distance_to(state.basket) > DUNKER \
+            or state.calls.help(helper.team) is Help.LOAD:
+        return True
+    spot = rotate_spot(state, man)
+    return any(cost(state, d, spot) <= HELP_BUDGET for d in state.team(helper.team)
+               if d.id != helper.id and d.assignment not in (None, holder.id)
+               and d.held_until <= state.tick)
+
+
 def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
     rim = state.basket
     options = [(d, spot) for d in noticed(state, h.since, hz, {holder.id})
                if (spot := meet_spot(d, holder, rim) or meet_spot(d, holder, rim, lead=0.0))
-               is not None]
+               is not None and dump_off_covered(state, d, holder)]
     options = [(d, spot) for d, spot in options if cost(state, d, spot) <= HELP_BUDGET]
     return min(options, key=lambda o: cost(state, *o), default=(None, None))[0]
 

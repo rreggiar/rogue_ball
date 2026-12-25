@@ -37,6 +37,7 @@ from itertools import combinations, permutations
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
+from rogue_ball.sim.leaving import exposure
 from rogue_ball.sim.matchups import called_man, fit, fits_crossed
 from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
@@ -125,12 +126,22 @@ def action(state: GameState) -> tuple[str, Point] | None:
     return man.id, man.position
 
 
+def deal_cost(state: GameState, defender: Player, man: Player) -> float:
+    """Seconds: `defender`'s fit on `man` (`matchups.fit`: by size, a called matchup first)
+    plus his run to him, by how exposed `man` is meanwhile (`leaving.exposure`): a trade far
+    from the ball goes however far apart the men, but one beside it leaves them open (user
+    log cutfix.jsonl, 2026-12-24: a call sent two defenders 22 and 29 ft beside the ball,
+    and a cutter dunked)."""
+    run = defender.position.distance_to(man.position) / defender.max_speed
+    return fit(state, defender, man) + run * exposure(state, man)
+
+
 def natural(state: GameState, defenders: list[Player]) -> dict[str, str]:
-    """Defender id -> man id: the deal of `defenders`' men that fits them best
-    (`matchups.fit`: by size, and any called matchup first)."""
+    """Defender id -> man id: the deal of `defenders`' men that costs them least
+    (`deal_cost`)."""
     men = [state.player(d.assignment) for d in defenders]
-    best = min(permutations(men),
-               key=lambda deal: sum(fit(state, d, m) for d, m in zip(defenders, deal, strict=True)))
+    best = min(permutations(men), key=lambda deal: sum(
+        deal_cost(state, d, m) for d, m in zip(defenders, deal, strict=True)))
     return {d.id: m.id for d, m in zip(defenders, best, strict=True)}
 
 
@@ -171,7 +182,8 @@ def call_match_up(state: GameState, rng: random.Random,
     if state.transition and any(passed(state, d, state.player(deal[d.id])) for d in moving):
         return state, []
     now = {d.id: state.player(d.assignment) for d in free}
-    gain = sum(fit(state, d, now[d.id]) - fit(state, d, state.player(deal[d.id])) for d in moving)
+    gain = sum(deal_cost(state, d, now[d.id]) - deal_cost(state, d, state.player(deal[d.id]))
+               for d in moving)
     if gain < CROSSED:
         return state, []
     aware = statistics.mean(d.profile.awareness for d in moving)

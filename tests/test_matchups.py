@@ -8,7 +8,7 @@ from rogue_ball.sim.defense import switches
 from rogue_ball.sim.events import CommandRejected, MatchupSet
 from rogue_ball.sim.matchups import apply_matchup_call, called_man
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Coverage, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
 from rogue_ball.sim.swaps import swap_back
 
@@ -72,13 +72,14 @@ def test_called_defenders_take_their_men_off_the_ball():
 
 
 def test_a_called_defender_on_his_man_is_not_traded_back_for_size():
-    state = five_out_vs_man()
-    men = {"away-2": "home-5", "away-5": "home-2"}
+    """Two passes away (the ball on the right wing), the 2 and 4 crossed on the left."""
+    state = replace(five_out_vs_man(), ball=BallHeld("home-3"))
+    men = {"away-2": "home-4", "away-4": "home-2"}
     state = on_their_men(replace(state, players=tuple(
         replace(p, assignment=men.get(p.id, p.assignment)) for p in state.players)))
     assert run_swaps(state).player("away-2").assignment == "home-2"  # uncalled: back by size
-    state = called(called(state, 2, 5), 5, 2)
-    assert run_swaps(state).player("away-2").assignment == "home-5"  # called: he stays
+    state = called(called(state, 2, 4), 4, 2)
+    assert run_swaps(state).player("away-2").assignment == "home-4"  # called: he stays
 
 
 def test_a_screen_between_a_called_pair_does_not_switch_them_off_their_men():

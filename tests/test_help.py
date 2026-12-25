@@ -140,8 +140,10 @@ def test_once_help_has_gone_another_rotates_goal_side_of_the_helpers_man():
 
 
 def test_nobody_rotates_when_the_helpers_man_is_out_of_everyones_reach():
-    """The wing helps from the gap: no one can get to his man inside the budget."""
-    _, events = run(drive(**GAPS), 40)
+    """The wing helps from the gap: no one can get to his man, deep on the wing, inside the
+    budget."""
+    far = {"home-2": Point(30.0, 47.0), "home-3": Point(30.0, 3.0)}
+    _, events = run(drive(**GAPS, **far), 40)
     assert kinds(events, "Helped") and not kinds(events, "Rotated")
 
 
@@ -234,3 +236,38 @@ def test_a_steered_run_that_passes_the_rim_draws_help():
     past = replace(state, players=tuple(replace(p, target=Point(1.0, 22.0)) if p.id == "home-1"
                                         else p for p in state.players))
     assert run(past)[0].helping is not None
+
+
+SIDE = {"home-1": Point(24.0, 39.0), "away-1": Point(28.0, 41.0),  # a drive from the left wing
+        "home-2": Point(32.0, 47.0), "away-2": Point(31.0, 45.5),
+        "home-3": Point(32.0, 3.0), "away-3": Point(31.0, 4.5),
+        "home-4": Point(5.25, 47.0), "away-4": Point(8.0, 40.0),  # strong corner, sagged
+        "home-5": Point(5.25, 3.0), "away-5": Point(8.0, 14.0)}  # weak corner, sagged
+
+
+def test_normal_help_comes_from_the_weak_side_and_load_up_takes_the_strong_corner():
+    """The strong-corner man is nearer the drive, but the kick to his man is one short pass;
+    the weak corner is a skip across the floor (`leaving.exposure`)."""
+    _, events = run(drive(help_call=Help.NORMAL, **SIDE), 40)
+    assert [e.defender for e in kinds(events, "Helped")] == ["away-5"]
+    _, events = run(drive(help_call=Help.LOAD, **SIDE), 40)
+    assert [e.defender for e in kinds(events, "Helped")] == ["away-4"]
+
+
+DUNKER_SPOT = {"home-5": Point(8.0, 33.0), "away-5": Point(9.0, 31.0),
+               "home-2": Point(30.0, 47.0), "away-2": Point(29.0, 46.0),
+               "home-3": Point(30.0, 3.0), "away-3": Point(29.0, 4.0)}
+
+
+def test_the_dunker_spot_man_s_defender_helps_only_with_a_rotation_behind_him():
+    """User log cutfix.jsonl, 2026-12-24, tick 4488: the dunker spot left with nobody
+    behind is a dump-off dunk. Load up sends him anyway."""
+    alone = {**DUNKER_SPOT, "home-4": Point(5.25, 3.0), "away-4": Point(5.25, 4.0)}
+    _, events = run(drive(help_call=Help.NORMAL, **alone), 40)
+    assert kinds(events, "Helped") == []
+    _, events = run(drive(help_call=Help.LOAD, **alone), 40)
+    assert [e.defender for e in kinds(events, "Helped")] == ["away-5"]
+    behind = {**DUNKER_SPOT, "home-4": Point(5.25, 49.0), "away-4": Point(6.0, 38.0)}
+    _, events = run(drive(help_call=Help.NORMAL, **behind), 40)
+    assert [e.defender for e in kinds(events, "Helped")] == ["away-5"]
+    assert [e.defender for e in kinds(events, "Rotated")] == ["away-4"]

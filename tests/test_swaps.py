@@ -4,7 +4,7 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.events import MatchedUp, SwappedBack, Switched
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallInFlight, Scheme
+from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, Scheme
 from rogue_ball.sim.swaps import AWAY, CROSS_GAP, SWAP_MIN, saving, swap_back
 
 HZ = 20
@@ -20,6 +20,11 @@ def crossed(awareness=0.5, discipline=0.5, men=None, **changes):
                                             discipline=discipline))
                     for p in state.players)
     return replace(state, players=players, **changes)
+
+
+WEAK_SIDE = {"men": {"away-2": "home-4", "away-4": "home-2"}, "ball": BallHeld("home-3")}
+"""Home's 3 has the ball on the right wing; away's 2 and 4 have traded the men on the left
+wing and in the left corner: both two passes away (`leaving.exposure`)."""
 
 
 def ticks_to_swap(state, seed, limit=40 * HZ):
@@ -68,8 +73,10 @@ def test_an_aware_pair_trades_back_sooner():
 
 
 def test_a_disciplined_group_calls_the_match_up_sooner():
-    sharp = sum(ticks_to_swap(on_their_men(crossed(discipline=1.0)), s)[0] for s in range(40))
-    loose = sum(ticks_to_swap(on_their_men(crossed(discipline=0.0)), s)[0] for s in range(40))
+    sharp = sum(ticks_to_swap(on_their_men(crossed(discipline=1.0, **WEAK_SIDE)), s)[0]
+                for s in range(40))
+    loose = sum(ticks_to_swap(on_their_men(crossed(discipline=0.0, **WEAK_SIDE)), s)[0]
+                for s in range(40))
     assert sharp < loose
 
 
@@ -92,28 +99,43 @@ def on_their_men(state):
 
 
 def test_a_crossed_pair_away_from_the_ball_calls_the_match_up_however_far_apart_their_men():
-    state = on_their_men(crossed())
-    assert saving(state, state.player("away-2"), state.player("away-5")) < SWAP_MIN
+    state = on_their_men(crossed(**WEAK_SIDE))
+    assert saving(state, state.player("away-2"), state.player("away-4")) < SWAP_MIN
     _, after, events = ticks_to_swap(state, 0)
     assert events == [MatchedUp(state.tick, "away-2", "home-2"),
-                      MatchedUp(state.tick, "away-5", "home-5")]
-    assert after.player("away-5").assignment == "home-5"
+                      MatchedUp(state.tick, "away-4", "home-4")]
+    assert after.player("away-4").assignment == "home-4"
+
+
+def test_a_crossed_pair_beside_the_ball_waits_rather_than_leave_a_man_open_on_the_run():
+    """User log cutfix.jsonl, 2026-12-24: a call sent two defenders 22 and 29 ft beside the
+    ball, and a cutter dunked. The guard on the corner big would run 2.6 s to the wing, one
+    pass from the ball at the top: the trade waits for a dead ball."""
+    _, _, events = ticks_to_swap(on_their_men(crossed()), 0)
+    assert events == []
+    rim = Point(5.25, 25.0)
+    made = BallDead(rim, rim, 0, 10, "away-1", "away-2", Point(5.25, -1.0))
+    _, after, events = ticks_to_swap(on_their_men(crossed(ball=made)), 0)
+    assert after.player("away-2").assignment == "home-2"
 
 
 def test_the_call_deals_three_crossed_men_back_at_once():
-    men = {"away-2": "home-5", "away-5": "home-4", "away-4": "home-2"}
-    _, after, events = ticks_to_swap(on_their_men(crossed(men=men)), 0)
+    """The ball in the right corner: the left wing, the left corner and the top are two
+    passes away, or close to it."""
+    men = {"away-1": "home-4", "away-4": "home-2", "away-2": "home-1"}
+    _, after, events = ticks_to_swap(on_their_men(crossed(men=men, ball=BallHeld("home-5"))), 0)
     assert len(events) == 3
     assert {d: after.player(d).assignment for d in men} == \
-        {"away-2": "home-2", "away-4": "home-4", "away-5": "home-5"}
+        {"away-1": "home-1", "away-2": "home-2", "away-4": "home-4"}
 
 
 def test_the_call_goes_while_a_pass_is_in_the_air_but_leaves_the_receiver_alone():
-    in_the_air = BallInFlight("home-1", "home-3", Point(0, 0), Point(0, 0), 0, 20)
-    state = on_their_men(crossed(ball=in_the_air))
+    to = five_out_vs_man().player("home-3").position
+    in_the_air = BallInFlight("home-1", "home-3", Point(0, 0), to, 0, 20)
+    state = on_their_men(crossed(men=WEAK_SIDE["men"], ball=in_the_air))
     _, _, events = ticks_to_swap(state, 0)
-    assert {e.defender for e in events} == {"away-2", "away-5"}
-    caught = on_their_men(crossed(ball=replace(in_the_air, receiver="home-2")))
+    assert {e.defender for e in events} == {"away-2", "away-4"}
+    caught = on_their_men(crossed(men=WEAK_SIDE["men"], ball=replace(in_the_air, receiver="home-2")))
     assert ticks_to_swap(caught, 0)[2] == []
 
 
@@ -134,10 +156,10 @@ def test_a_crossed_pair_does_not_scram_with_one_man_near_the_ball():
 
 
 def test_the_break_calls_the_match_up_once_the_ball_is_up():
-    state = replace(on_their_men(crossed()), transition=True)
+    state = replace(on_their_men(crossed(**WEAK_SIDE)), transition=True)
     _, after, events = ticks_to_swap(state, 0)
-    assert {e.defender for e in events} == {"away-2", "away-5"}
-    assert after.player("away-5").assignment == "home-5"
+    assert {e.defender for e in events} == {"away-2", "away-4"}
+    assert after.player("away-4").assignment == "home-4"
 
 
 def test_the_call_leaves_a_man_cutting_at_the_rim_to_the_man_on_him():
