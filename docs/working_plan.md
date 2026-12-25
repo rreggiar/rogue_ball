@@ -4238,3 +4238,47 @@ enough to be in reach (defense.man_target, MAX_SAG 0.4). Next: that, with the us
 
 User log matchups02.jsonl (call home-3 on away-2, this build's hold fix): held .20 / .48 /
 .74 at 0-4 / 4-8 / 8+ s (matchups.jsonl .05 / .21 / .61).
+
+## Weak-side sag, passing lanes, help waits (feature/weak-side-sag + fix/help-waits-for-cheapest, 2026-12-25)
+
+User asked for the weak-side sag and passing-lane logic, then a trace of the out-of-reach drives.
+
+- `sim/exposure.py` (split from leaving.py: possession → defense → leaving import cycle).
+  `lane_blocked`: a defender other than the man's own within LANE_WIDTH 3 ft of the
+  ball→man line, LANE_CLEAR 4 ft clear of either end, adds LANE_DETOUR 0.4 s of flight.
+- `defense.help_depth`: depth x (1 + WEAK_SAG[call] x (1 - exposure(man))). WEAK_SAG
+  stay home 0 (the driving duel tests isolate the duel with stay home), normal and load up 1.
+- `movement.passed`: a cutter within MISSED_BY 3 ft of his waypoint and moving away from it
+  has gone by it. The sag bodied cutters off their waypoint and they circled back.
+- `help.pick_helper`: the cheapest helper counting the reaction time he has left; if that
+  one is still reacting, nobody goes yet. Before, the first defender to react went.
+- Spec changes: test_far_side_defender_sags_toward_ball asserts > 4 x GUARD_DISTANCE off
+  his man; test_lowman sink test at 14/20 ft (at 22 ft the sag already has him deep).
+- Checks: toggling constants with sed needs PYTHONDONTWRITEBYTECODE=1 and a cleared
+  `__pycache__`; a stale .pyc gave a false all-pass. Background sims run from a worktree.
+
+Trace (reach.py, sag build, 272 picks where the strong side went because no weak-side
+defender could reach): the weak-side man was still reacting in .83 (3-6 ticks since the
+drive), noticed but late in .17. The sag had put him in place; the pick did not wait.
+
+| At each help pick, 128 games | exposure | + sag | + wait |
+|---|---|---|---|
+| picked weak, weak in budget | .57 | .585 | .604 |
+| picked strong, weak out of reach | .36 | .369 | .281 |
+| picked strong, weak in budget | .06 | .039 | .109 |
+
+| 256 computer games | sag | + wait |
+|---|---|---|
+| pts / trip | 1.1892 | 1.1933 |
+| helps / 100 trips | 32.6 | 29.8 |
+| rotations / 100 | 51.5 | 50.3 |
+| match-up trades / 100 | 57.7 | 54.9 |
+| normal help off the strong side | .36 | .34 |
+| normal help off the weak side | .29 | .36 |
+
+512 games: sag 1.1820 pts/trip (se .0074), xP 1.2042; + wait 1.1895, xP 1.2027; main 1.1945.
+
+User drill log help_drills02.jsonl (main 33339a5, before this work): all 14 computer helps
+off the weak wing/corner, under load up too. Normal 20 shots 16 pts (xP 16.7); load up 24
+shots 15 pts (xP 18.3), 12 of them home-1 mid pull-ups off the drop at 6-10 ft (~.72 xP).
+Weak-corner kick-outs: 6 of 8 closed out to ~3 ft, all missed.
