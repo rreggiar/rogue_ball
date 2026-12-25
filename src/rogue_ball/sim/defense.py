@@ -12,12 +12,14 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
+from rogue_ball.sim.exposure import exposure
 from rogue_ball.sim.matchups import fits_crossed
 from rogue_ball.sim.profile import AVERAGE, tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
     BallHeld,
+    BallInFlight,
     Coverage,
     GameState,
     Help,
@@ -39,6 +41,10 @@ MAX_SAG = 0.4
 # one hugs his man; an aware one sits in the paint). 1.0 for an average one at normal help.
 HELP_DEPTH = {Help.STAY_HOME: 0.7, Help.NORMAL: 1.0, Help.LOAD: 1.25}
 DEPTH_K = 0.8  # awareness: x0.73 (least aware) to x1.38 (most)
+# Two passes away he may sag deeper: depth x (1 + WEAK_SAG x (1 - exposure)), so the weak
+# side builds the help wall and the strong side stays home (sim/exposure.py). Stay home
+# keeps everyone attached. Placeholders.
+WEAK_SAG = {Help.STAY_HOME: 0.0, Help.NORMAL: 1.0, Help.LOAD: 1.0}
 # Pressure (0..1) trades help for denial; NORMAL_PRESSURE reproduces the numbers above.
 NORMAL_PRESSURE = 0.5
 GAMBLE_PRESSURE = 0.6  # pressure added by zero discipline (taken off by full discipline)
@@ -122,8 +128,15 @@ def help_sense(defender: Player) -> float:
 
 
 def help_depth(state: GameState, defender: Player) -> float:
-    """How deep he sags off his man (x MAX_SAG): the team's help call, by his `help_sense`."""
-    return HELP_DEPTH[state.calls.help(defender.team)] * help_sense(defender)
+    """How deep he sags off his man (x MAX_SAG): the team's help call, by his `help_sense`,
+    deeper the slower a pass gets to his man (WEAK_SAG, by `exposure`) while the ball is
+    live in someone's hands or the air."""
+    call = state.calls.help(defender.team)
+    depth = HELP_DEPTH[call] * help_sense(defender)
+    if defender.assignment is None or not isinstance(state.ball, BallHeld | BallInFlight):
+        return depth
+    man = state.player(defender.assignment)
+    return depth * (1.0 + WEAK_SAG[call] * (1.0 - exposure(state, man)))
 
 
 def read_point(state: GameState, defender: Player, player: Player) -> Point:

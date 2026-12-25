@@ -7,17 +7,20 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import Pass, SetDefense, SetPressure
 from rogue_ball.sim.defense import (
     GUARD_DISTANCE,
+    HELP_DEPTH,
     NORMAL_PRESSURE,
     ZONE_PICKUP_DEPTH,
     defender_pressure,
     goal_side,
+    help_depth,
+    help_sense,
     man_target,
     zone_2_3_targets,
 )
 from rogue_ball.sim.lowman import low_men, low_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, Help, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -59,8 +62,9 @@ def test_far_side_defender_sags_toward_ball():
     defender = state.player("away-5")
     straight_up = goal_side(man, state.basket, GUARD_DISTANCE)
     assert defender.position.distance_to(ball) < straight_up.distance_to(ball) - 5
-    # and it moved there from where it started
-    assert defender.position.distance_to(start.player("away-5").position) > 3
+    # two passes away he has left his man for the help line (spec 2026-12-25: was "moved
+    # over 3 ft from his start", which the deeper weak-side sag already sits near)
+    assert defender.position.distance_to(man) > 4 * GUARD_DISTANCE
 
 
 def test_sag_is_capped():
@@ -230,3 +234,17 @@ def test_the_denier_plays_full_pressure_in_the_passing_lane():
             / man.distance_to(ball)
 
     assert off_lane(denied) < off_lane(state)
+
+
+def test_the_weak_side_sags_deeper_and_the_strong_side_stays_home():
+    """User (2026-12-24): help from two passes away. Ball on the right wing: the left
+    corner's defender sags deeper than his call and awareness alone would have him; the
+    right corner's (one pass away) does not; under stay home neither does."""
+    state = replace(five_out_vs_man(), ball=BallHeld("home-3"))
+    weak = next(d for d in state.players if d.assignment == "home-4")
+    strong = next(d for d in state.players if d.assignment == "home-5")
+    base = HELP_DEPTH[Help.NORMAL] * help_sense(weak)
+    assert help_depth(state, weak) > 1.5 * base
+    assert help_depth(state, strong) == pytest.approx(HELP_DEPTH[Help.NORMAL] * help_sense(strong))
+    home = replace(state, calls=state.calls.set_help(Team.AWAY, Help.STAY_HOME))
+    assert help_depth(home, weak) == pytest.approx(HELP_DEPTH[Help.STAY_HOME] * help_sense(weak))

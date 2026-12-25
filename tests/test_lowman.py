@@ -134,7 +134,9 @@ def test_with_one_corner_filled_the_weak_side_man_nearest_the_rim_sinks():
 
 
 def test_he_sinks_only_as_deep_as_the_ball_needs():
-    near, far = _wing(16.0), _wing(22.0)
+    """Spec (2026-12-25): 14 and 20 ft, was 16 and 22; at 22 the weak-side sag
+    (defense.WEAK_SAG) already has him deep enough, so he need not sink."""
+    near, far = _wing(14.0), _wing(20.0)
     dn, df = sinker(near), sinker(far)
     assert _depth(sink_low_man(near), dn.id) < _depth(sink_low_man(far), df.id)
     assert reach_depth(near, dn) < reach_depth(far, df)
