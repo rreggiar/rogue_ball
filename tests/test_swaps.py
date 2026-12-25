@@ -24,7 +24,7 @@ def crossed(awareness=0.5, discipline=0.5, men=None, **changes):
 
 WEAK_SIDE = {"men": {"away-2": "home-4", "away-4": "home-2"}, "ball": BallHeld("home-3")}
 """Home's 3 has the ball on the right wing; away's 2 and 4 have traded the men on the left
-wing and in the left corner: both two passes away (`leaving.exposure`)."""
+wing and in the left corner: both two passes away (`exposure.exposure`)."""
 
 
 def ticks_to_swap(state, seed, limit=40 * HZ):

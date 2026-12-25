@@ -37,7 +37,7 @@ from itertools import combinations, permutations
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
-from rogue_ball.sim.leaving import exposure
+from rogue_ball.sim.exposure import exposure
 from rogue_ball.sim.matchups import called_man, fit, fits_crossed
 from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
@@ -128,7 +128,7 @@ def action(state: GameState) -> tuple[str, Point] | None:
 
 def deal_cost(state: GameState, defender: Player, man: Player) -> float:
     """Seconds: `defender`'s fit on `man` (`matchups.fit`: by size, a called matchup first)
-    plus his run to him, by how exposed `man` is meanwhile (`leaving.exposure`): a trade far
+    plus his run to him, by how exposed `man` is meanwhile (`exposure.exposure`): a trade far
     from the ball goes however far apart the men, but one beside it leaves them open (user
     log cutfix.jsonl, 2026-12-24: a call sent two defenders 22 and 29 ft beside the ball,
     and a cutter dunked)."""

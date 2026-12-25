@@ -247,7 +247,7 @@ SIDE = {"home-1": Point(24.0, 39.0), "away-1": Point(28.0, 41.0),  # a drive fro
 
 def test_normal_help_comes_from_the_weak_side_and_load_up_takes_the_strong_corner():
     """The strong-corner man is nearer the drive, but the kick to his man is one short pass;
-    the weak corner is a skip across the floor (`leaving.exposure`)."""
+    the weak corner is a skip across the floor (`exposure.exposure`)."""
     _, events = run(drive(help_call=Help.NORMAL, **SIDE), 40)
     assert [e.defender for e in kinds(events, "Helped")] == ["away-5"]
     _, events = run(drive(help_call=Help.LOAD, **SIDE), 40)
