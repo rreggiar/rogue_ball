@@ -254,6 +254,19 @@ def test_normal_help_comes_from_the_weak_side_and_load_up_takes_the_strong_corne
     assert [e.defender for e in kinds(events, "Helped")] == ["away-4"]
 
 
+def test_a_quick_strong_side_man_does_not_jump_ahead_of_the_weak_side_help():
+    """Sim trace, 2026-12-25: help went to whoever reacted first, so the strong side jumped
+    in while the weak-side help was still reacting. A sharper reader in the strong corner,
+    a slower one in the weak corner: the weak corner still helps. Far slower, and he can
+    no longer get ahead of the drive, so the strong corner goes."""
+    ratings = {"away-4": {"awareness": 0.6}, "away-5": {"awareness": 0.4}}
+    _, events = run(drive(ratings=ratings, help_call=Help.NORMAL, **SIDE), 40)
+    assert [e.defender for e in kinds(events, "Helped")] == ["away-5"]
+    ratings = {"away-4": {"awareness": 1.0}, "away-5": {"awareness": 0.0}}
+    _, events = run(drive(ratings=ratings, help_call=Help.NORMAL, **SIDE), 40)
+    assert [e.defender for e in kinds(events, "Helped")] == ["away-4"]
+
+
 DUNKER_SPOT = {"home-5": Point(8.0, 33.0), "away-5": Point(9.0, 31.0),
                "home-2": Point(30.0, 47.0), "away-2": Point(29.0, 46.0),
                "home-3": Point(30.0, 3.0), "away-3": Point(29.0, 4.0)}
