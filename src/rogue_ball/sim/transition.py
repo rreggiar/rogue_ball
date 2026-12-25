@@ -187,10 +187,14 @@ def driving_at_rim(state: GameState) -> bool:
     one of eight directions, so most runs at the rim are not straight at it (user log
     keypress02.jsonl, 2026-12-24: help never saw ten steered drives that ended in dunks)."""
     holder = state.player(state.ball.holder)
-    rim = state.basket
-    if holder.target.distance_to(rim) <= DRIVE_STOP + 0.5:
-        return True
-    at, to = holder.position, holder.target
+    return holder.target.distance_to(state.basket) <= DRIVE_STOP + 0.5 \
+        or running_at_rim(holder, state.basket)
+
+
+def running_at_rim(player: Player, rim: Point) -> bool:
+    """`player`'s run to his target passes within RUN_PAST_RIM of the rim: a drive or a cut
+    at it."""
+    at, to = player.position, player.target
     dx, dy = to.x - at.x, to.y - at.y
     length2 = dx * dx + dy * dy
     if length2 == 0.0:

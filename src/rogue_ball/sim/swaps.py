@@ -6,7 +6,9 @@ badly: a guard on a big, a big on a guard. Three ways back, none while help is o
 
 - The match-up call. In the half court, and in the break once their men are over half
   court with the ball held, the defenders who are back and whose men are out of the action
-  (at least AWAY from the ball, or from a pass's receiver while it is in the air) call out
+  (at least AWAY from the ball, or from a pass's receiver while it is in the air, and not
+  cutting at the rim: `transition.running_at_rim`; user log onethru3.jsonl, 2026-12-24, a
+  call handed a cutter from the man 10 ft behind him to one 24 ft off, for a dunk) call out
   the natural matchup among themselves: the deal of those men that fits them best
   (`matchups.fit`: `mismatch.misfit`, so the big takes the big, and any called matchup
   first, sim/matchups.py). When it beats the current deal by at least
@@ -40,7 +42,13 @@ from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Scheme
-from rogue_ball.sim.transition import behind_the_play, driving_at_rim, matchup_cost, passed
+from rogue_ball.sim.transition import (
+    behind_the_play,
+    driving_at_rim,
+    matchup_cost,
+    passed,
+    running_at_rim,
+)
 
 SWAP_MIN = 0.5  # seconds of matchup cost a trade must save to be worth calling
 SWAP_RATE = 0.5  # trades per second for an average pair that has one (about 2 s)
@@ -127,6 +135,7 @@ def call_match_up(state: GameState, rng: random.Random,
     free = [d for d in state.team(state.offense.opponent)
             if d.assignment not in (None, man_id)
             and state.player(d.assignment).position.distance_to(spot) >= AWAY
+            and not running_at_rim(state.player(d.assignment), state.basket)
             and not (state.transition and (behind_the_play(state, d) or not in_frontcourt(
                 state, state.player(d.assignment))))]
     if len(free) < 2:

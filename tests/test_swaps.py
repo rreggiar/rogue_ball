@@ -138,3 +138,13 @@ def test_the_break_calls_the_match_up_once_the_ball_is_up():
     _, after, events = ticks_to_swap(state, 0)
     assert {e.defender for e in events} == {"away-2", "away-5"}
     assert after.player("away-5").assignment == "home-5"
+
+
+def test_the_call_leaves_a_man_cutting_at_the_rim_to_the_man_on_him():
+    """User log onethru3.jsonl, 2026-12-24: the call handed a cutter from the man 10 ft
+    behind him to one 24 ft off, for a dunk. A man cutting at the rim is in the action."""
+    state = on_their_men(crossed())
+    rim = state.basket
+    cutting = replace(state, players=tuple(replace(p, target=rim) if p.id == "home-5" else p
+                                           for p in state.players))
+    assert ticks_to_swap(cutting, 0)[2] == []
