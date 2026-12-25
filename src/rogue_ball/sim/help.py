@@ -11,9 +11,12 @@ the break, where a stopper leaves his man for the ball (`leaving.leave_cost`).
 The episode (`state.helping`) lasts while the same handler is still driving past his man.
 
 Help. Each off-ball defender notices the loose drive after his reaction time (REACT_TIME,
-shorter for an aware one). Of those who have noticed, the one who helps is the cheapest:
-his run to his meet spot plus what leaving his man costs, if that fits HELP_BUDGET. His
-meet spot is the farthest point of the driver's path he reaches HELP_LEAD before the
+shorter for an aware one). The one who helps is the cheapest: the reaction he has left,
+his run to his meet spot and what leaving his man costs, if run and leaving fit
+HELP_BUDGET. He goes once he has noticed; until then nobody does, so a quicker man on the
+strong side does not jump in ahead of the weak-side help the call wants (sim game trace,
+2026-12-25: 83% of strong-side helps with the weak side out of reach were weak-side men
+still reacting). His meet spot is the farthest point of the driver's path he reaches HELP_LEAD before the
 driver (so he is set there; never deeper than HELP_FLOOR); a defender who beats the
 driver to none of it in time to be set may still be sent if he gets to some of it no later
 than the driver (he arrives unset, sim/readiness.py); one trailing the play cannot help. In front of the driver
@@ -136,13 +139,21 @@ def cost(state: GameState, defender: Player, spot: Point) -> float:
     return defender.position.distance_to(spot) / defender.max_speed + leave_cost(state, defender)
 
 
-def noticed(state: GameState, since: int, hz: int, exclude: set[str | None]) -> list[Player]:
-    """Defenders free to help or rotate (not frozen, not in `exclude`, not denying) who
-    have had their reaction time since tick `since`."""
+def free(state: GameState, exclude: set[str | None]) -> list[Player]:
+    """Defenders free to help or rotate: not frozen, not in `exclude`, not denying."""
     exclude = exclude | {denied(state, state.offense.opponent)} - {None}
     return [d for d in state.team(state.offense.opponent)
-            if d.id not in exclude and d.assignment not in exclude and d.held_until <= state.tick
-            and state.tick - since >= reaction_ticks(d, hz)]
+            if d.id not in exclude and d.assignment not in exclude and d.held_until <= state.tick]
+
+
+def reacting(state: GameState, d: Player, since: int, hz: int) -> float:
+    """Seconds of his reaction time he still has to go, counted from tick `since`."""
+    return max(0, reaction_ticks(d, hz) - (state.tick - since)) / hz
+
+
+def noticed(state: GameState, since: int, hz: int, exclude: set[str | None]) -> list[Player]:
+    """Free defenders who have had their reaction time since tick `since`."""
+    return [d for d in free(state, exclude) if reacting(state, d, since, hz) == 0]
 
 
 def dump_off_covered(state: GameState, helper: Player, holder: Player) -> bool:
@@ -160,12 +171,21 @@ def dump_off_covered(state: GameState, helper: Player, holder: Player) -> bool:
 
 
 def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
+    """The cheapest helper, counting the reaction he has left; None while he is still
+    reacting (or nobody can help)."""
     rim = state.basket
-    options = [(d, spot) for d in noticed(state, h.since, hz, {holder.id})
-               if (spot := meet_spot(d, holder, rim) or meet_spot(d, holder, rim, lead=0.0))
-               is not None and dump_off_covered(state, d, holder)]
-    options = [(d, spot) for d, spot in options if cost(state, d, spot) <= HELP_BUDGET]
-    return min(options, key=lambda o: cost(state, *o), default=(None, None))[0]
+    options = []
+    for d in free(state, {holder.id}):
+        lag = reacting(state, d, h.since, hz)
+        spot = meet_spot(d, holder, rim, HELP_LEAD + lag) or meet_spot(d, holder, rim, lag)
+        if spot is None or not dump_off_covered(state, d, holder):
+            continue
+        if cost(state, d, spot) <= HELP_BUDGET:
+            options.append((lag + cost(state, d, spot), lag, d))
+    if not options:
+        return None
+    _, lag, d = min(options, key=lambda o: o[0])
+    return d if lag == 0 else None
 
 
 def pick_rotator(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
