@@ -4163,3 +4163,14 @@ the action, which are the intended exceptions.
 Still open: the pick does not price reach or rim contest (a long rim protector on a driving
 big); the match-up call's delay for a standing call is the same as for reading a scramble;
 CALLED and CALL_PULL are placeholders.
+
+## A rim cutter stays with the man on him (fix/cutter-match-up, 2026-12-24)
+
+User log onethru3.jsonl, tick 784: the half-court match-up call took home-1 (10 ft behind
+away-3, who was cutting from the wing to the rim) onto away-2 for size, and gave away-3 to
+home-2, 24 ft off, who chased where away-3 had been; a 45-ft pass found away-3 for an open
+dunk (823). The call deals only men out of the action; a man whose run passes the rim
+(`transition.running_at_rim`, the steered-drive test, now shared) is now in it.
+
+Measured, 512 games (games.py): main bb87712 1.1938 pts/trip (se .0074), xP 1.1990 →
+branch 1.1893, xP 1.2065. No change beyond noise.
