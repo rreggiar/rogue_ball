@@ -8,7 +8,9 @@ and body contact (contact.py) stops him running through.
 A route's waypoints are run through, not stopped at: a player slows into a waypoint only
 as much as the turn there needs (`corner_speed`: none going straight on, to a stop for an
 about-face), and takes the next waypoint once within PASS_THROUGH of the current one, so a
-cut through the lane is one motion while a cut back out the way he came still stops.
+cut through the lane is one motion while a cut back out the way he came still stops. One
+bodied off his line goes on once within MISSED_BY of it and already past it (moving away):
+he does not circle back to touch it.
 
 A defender far from his spot (over RECOVER_FROM: back to his man after helping, or a
 closeout across the floor) sprints to it, as one getting back does; arriving at full tilt
@@ -36,6 +38,7 @@ ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto
 LOOKAHEAD = 8.0  # feet: opponents farther along the path than this are not avoided yet
 AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
+MISSED_BY = 3.0  # feet: this close and moving away from it, he has gone by the waypoint
 RECOVER_FROM = 10.0  # feet: a defender this far from his spot sprints to it
 
 
@@ -170,6 +173,15 @@ def recovering(state: GameState, p: Player) -> bool:
     return p.team is state.offense.opponent and p.position.distance_to(p.target) > RECOVER_FROM
 
 
+def passed(p: Player) -> bool:
+    """He is through his waypoint: within PASS_THROUGH, or within MISSED_BY and moving away."""
+    gap = p.position.distance_to(p.target)
+    if gap <= PASS_THROUGH:
+        return True
+    away = (p.position.x - p.target.x) * p.velocity.x + (p.position.y - p.target.y) * p.velocity.y
+    return gap <= MISSED_BY and away > 0
+
+
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A player held on a screen (or beaten on the ball), or a handler who has picked up his
@@ -197,7 +209,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
             pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
                                    p.acceleration, dt)
         p = replace(p, position=pos, velocity=vel)
-        if p.route and pos.distance_to(p.target) <= PASS_THROUGH:
+        if p.route and passed(p):
             p = replace(p, target=p.route[0], route=p.route[1:])
         elif p.rolling and pos == p.target:
             p = replace(p, rolling=False)
