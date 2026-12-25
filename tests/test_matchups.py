@@ -110,3 +110,35 @@ def test_the_break_deals_a_called_man_when_he_costs_little_of_the_race():
         replace(p, position=middle) if p.id in ("away-2", "away-3") else p for p in state.players))
     state = called(state, 2, 3)
     assert match_up(state, list(state.team(AWAY)))["away-2"] == "home-3"
+
+
+def _near_the_ball():
+    """Home's 1 has the ball; away's 2 is called on home-1's neighbour home-2, set 6 ft from
+    the ball, but away-3 guards him and away-2 guards home-3."""
+    state = called(five_out_vs_man(), 2, 2)
+    ball = state.player("home-1").position
+    men = {"away-2": "home-3", "away-3": "home-2"}
+    state = replace(state, players=tuple(
+        replace(p, assignment=men.get(p.id, p.assignment),
+                position=Point(ball.x, ball.y + 6.0) if p.id == "home-2" else p.position)
+        for p in state.players))
+    return on_their_men(state)
+
+
+def test_a_called_man_near_the_ball_is_traded_back():
+    """User log matchups.jsonl, 2026-12-24: a call on the other team's handler held 21% of
+    the time 4-8 s into the trip, as he was always near the ball. Near it, he is still
+    given back to his called defender; only the man with the ball is kept."""
+    after = run_swaps(_near_the_ball())
+    assert after.player("away-2").assignment == "home-2"
+
+
+def test_the_call_is_made_at_a_dead_ball():
+    """An inbound: there is no action, so even the man with the ball is dealt. Away's 2 is
+    called on home-1, whom away-1 guards: on a live ball away-1 keeps him."""
+    from rogue_ball.sim.state import BallOut
+
+    state = on_their_men(called(five_out_vs_man(), 2, 1))
+    assert run_swaps(state).player("away-2").assignment == "home-2"
+    out = replace(state, ball=BallOut("home-1", "home-2", Point(47.0, 0.0), state.tick))
+    assert run_swaps(out).player("away-2").assignment == "home-1"

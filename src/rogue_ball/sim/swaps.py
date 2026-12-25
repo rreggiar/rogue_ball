@@ -37,11 +37,20 @@ from itertools import combinations, permutations
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
-from rogue_ball.sim.matchups import fit, fits_crossed
+from rogue_ball.sim.matchups import called_man, fit, fits_crossed
 from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, Scheme
+from rogue_ball.sim.state import (
+    BallAtLine,
+    BallDead,
+    BallHeld,
+    BallInFlight,
+    BallOut,
+    GameState,
+    Player,
+    Scheme,
+)
 from rogue_ball.sim.transition import (
     behind_the_play,
     driving_at_rim,
@@ -124,18 +133,34 @@ def natural(state: GameState, defenders: list[Player]) -> dict[str, str]:
     return {d.id: m.id for d, m in zip(defenders, best, strict=True)}
 
 
+def out_of_the_action(state: GameState, man: Player, at: tuple[str, Point] | None,
+                      called: set[str]) -> bool:
+    """`man` can be traded for in a match-up call. At a dead ball (an inbound, between free
+    throws) anyone can: there is no action. Otherwise not the man at the action (`at`), nor one
+    cutting at the rim (`transition.running_at_rim`), and AWAY from the action, unless a
+    defender is called on him: a standing call is talked through before the trip, so his
+    defenders give him up at the first chance short of the ball itself (user log
+    matchups.jsonl, 2026-12-24: a call on the other team's handler held 21% of the time
+    4-8 s into the trip, as he was always near the ball)."""
+    if isinstance(state.ball, BallDead | BallOut | BallAtLine):
+        return True
+    if at is None:
+        return False
+    man_id, spot = at
+    return man.id != man_id and not running_at_rim(man, state.basket) \
+        and (man.id in called or man.position.distance_to(spot) >= AWAY)
+
+
 def call_match_up(state: GameState, rng: random.Random,
                   hz: int) -> tuple[GameState, list[Event]]:
     """The defenders whose men are out of the action maybe call out and take the natural
     matchup among themselves."""
     at = action(state)
-    if at is None:
-        return state, []
-    man_id, spot = at
-    free = [d for d in state.team(state.offense.opponent)
-            if d.assignment not in (None, man_id)
-            and state.player(d.assignment).position.distance_to(spot) >= AWAY
-            and not running_at_rim(state.player(d.assignment), state.basket)
+    defense = state.team(state.offense.opponent)
+    called = {called_man(state, d) for d in defense} - {None}
+    free = [d for d in defense
+            if d.assignment is not None
+            and out_of_the_action(state, state.player(d.assignment), at, called)
             and not (state.transition and (behind_the_play(state, d) or not in_frontcourt(
                 state, state.player(d.assignment))))]
     if len(free) < 2:
