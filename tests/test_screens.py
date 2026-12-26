@@ -9,6 +9,8 @@ from rogue_ball.sim.screens import (
     catch_on_screens,
     end_screen,
     hold_ticks,
+    screen_spot,
+    set_screens,
 )
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.step import step
@@ -123,3 +125,45 @@ def test_two_screens_side_by_side_catch_a_defender_once_each():
     assert sorted(c[1] for c in caught) == ["home-2", "home-5"]
     first_hold_ends = caught[0][0] + caught[0][2]
     assert caught[1][0] >= first_hold_ends
+
+
+def _guard_running(state, at, to):
+    """away-1, home-1's guard, at `at` heading for `to`."""
+    return _with(state, "away-1", position=at, target=to)
+
+
+def _set_by(state, craft):
+    """home-5 sets a ball screen on home-1's right with this screening and awareness."""
+    state = _with(state, "home-5", screen_for="home-1", screen_side="right")
+    spot = screen_spot(state, state.player("home-5"))
+    s = state.player("home-5")
+    state = _with(state, "home-5", position=spot, target=spot,
+                  profile=replace(s.profile, screening=craft, awareness=craft))
+    state, (event,) = set_screens(state)
+    assert event.kind == "ScreenSet"
+    return state
+
+
+def test_a_defender_running_along_the_screens_face_slips_by():
+    """The screen is a wall squared to the man it screens, not a circle: a path through it
+    is held, one along its face, though within CONTACT, is not (user, 2026-12-25)."""
+    state = _set_by(five_out_vs_man(), 0.5)  # set square: its face across the guard's way
+    s, g = state.player("home-5").position, state.player("away-1").position
+    ux, uy = (s.x - g.x) / 3.0, (s.y - g.y) / 3.0  # from the guard to the screener
+    through = _guard_running(state, Point(s.x - 2.0 * ux, s.y - 2.0 * uy),
+                             Point(s.x + 4.0 * ux, s.y + 4.0 * uy))
+    assert [e.defender for e in catch_on_screens(through)[1]] == ["away-1"]
+    start = Point(s.x - 1.2 * ux + 2.0 * uy, s.y - 1.2 * uy - 2.0 * ux)
+    along = _guard_running(state, start, Point(start.x - 6.0 * uy, start.y + 6.0 * ux))
+    assert catch_on_screens(along)[1] == []
+
+
+def test_a_poor_screener_leaves_a_seam_over_the_top():
+    """An average screener squares up to the man he screens; one with no screening or
+    awareness turns his face along the way over the top, and the guard slides through."""
+    for craft, held in ((0.5, ["away-1"]), (0.0, [])):
+        state = _set_by(five_out_vs_man(), craft)
+        s, h = state.player("home-5").position, state.player("home-1").position
+        over = Point(s.x + (h.x - s.x) / 6.0, s.y - (s.y - h.y) / 3.0)  # his top side, in contact
+        state = _guard_running(state, over, Point(h.x, s.y + 2.0))
+        assert [e.defender for e in catch_on_screens(state)[1]] == held, craft
