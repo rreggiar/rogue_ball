@@ -68,6 +68,7 @@ class Player:
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
     screen_at: Point | None = None  # offense: an off-ball screen set at this floor spot
     screen_facing: float | None = None  # offense: radians, the way his set screen walls a defender (sim/screens.py)
+    screen_flipped: bool = False  # offense: he has flipped this screen to the other side (`FlipScreen`)
     came_off: str | None = None  # offense: the off-ball screener whose screen he has read
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)

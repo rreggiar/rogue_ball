@@ -41,8 +41,9 @@ import math
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.commands import FlipScreen
 from rogue_ball.sim.defense import screen_side_angle, showing
-from rogue_ball.sim.events import Event, Screened, ScreenSet
+from rogue_ball.sim.events import CommandRejected, Event, Screened, ScreenFlipped, ScreenSet
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.profile import AVERAGE, edge
 from rogue_ball.sim.state import BallHeld, GameState, Player
@@ -328,12 +329,32 @@ def squeeze(state: GameState, screener: Player) -> float:
     return max(0.0, 1.0 - max(0.0, across - SHOULDER) / ROOM)
 
 
+FLIPPED_SIDE = {"left": "right", "right": "left"}
+
+
+def flip_screen(state: GameState, cmd: FlipScreen) -> tuple[GameState, Event]:
+    """The `FlipScreen` command: his ball screen comes off its spot and goes to the
+    handler's other side, to be set there (`set_screens`). Once per screen."""
+    s = state.player(cmd.screener)
+    if not ball_screen(state, s) or s.screen_side not in FLIPPED_SIDE:
+        return state, CommandRejected(state.tick, repr(cmd), "he sets no ball screen to flip")
+    if s.screen_flipped:
+        return state, CommandRejected(state.tick, repr(cmd), "he has flipped this screen")
+    side = FLIPPED_SIDE[s.screen_side]
+    flipped = replace(s, screen_side=side, screen_set=False, screen_facing=None,
+                      screen_flipped=True)
+    log.debug("tick %d %s flips his screen for %s to the %s", state.tick, s.id, s.screen_for, side)
+    players = tuple(flipped if p.id == s.id else p for p in state.players)
+    return replace(state, players=players), ScreenFlipped(state.tick, s.id, s.screen_for, side)
+
+
 def end_screen(state: GameState, screener_id: str) -> GameState:
     """The screener leaves the screen; defenders it caught can be caught by him again later."""
     players = []
     for p in state.players:
         if p.id == screener_id:
-            p = replace(p, screen_for=None, screen_set=False, screen_at=None, screen_facing=None)
+            p = replace(p, screen_for=None, screen_set=False, screen_at=None, screen_facing=None,
+                        screen_flipped=False)
         elif screener_id in p.screened_by:
             p = replace(p, screened_by=tuple(i for i in p.screened_by if i != screener_id))
         elif p.came_off == screener_id:

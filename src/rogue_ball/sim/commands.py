@@ -75,6 +75,14 @@ class ComeOff(Command):
 
 
 @dataclass(frozen=True)
+class FlipScreen(Command):
+    """A ball screener re-sets his screen on the handler's other side, once per screen: the
+    answer to his man's guard jumping it (ice). The user's key or the computer's read."""
+
+    screener: str
+
+
+@dataclass(frozen=True)
 class SetDefense(Command):
     """A team's defensive call; takes effect immediately and lasts until changed."""
 

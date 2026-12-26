@@ -203,11 +203,17 @@ def ice_screen(state: GameState, guard: Player) -> Player | None:
 
 
 def ice_spot(state: GameState, guard: Player, screener: Player) -> Point:
-    """Ice: the handler's man stands ICE_SHOW off him on the screen side, where the ball
-    would come off it, so he can only go away from it."""
+    """Ice: the handler's man stands goal side of him (GUARD_DISTANCE) and ICE_SHOW over to
+    the screen side, where the ball would come off it, so he can only go away from it. A
+    flipped screen he reads once it is set: till then he holds the side it was flipped
+    from."""
     holder = read_man(state, guard, state.player(screener.screen_for))
-    a = screen_side_angle(state, state.player(screener.screen_for), screener.screen_side)
-    return Point(holder.x + ICE_SHOW * math.cos(a), holder.y + ICE_SHOW * math.sin(a))
+    side = screener.screen_side
+    if screener.screen_flipped and not screener.screen_set:
+        side = {"left": "right", "right": "left"}[side]
+    a = screen_side_angle(state, state.player(screener.screen_for), side)
+    front = goal_side(holder, state.basket, GUARD_DISTANCE)
+    return Point(front.x + ICE_SHOW * math.cos(a), front.y + ICE_SHOW * math.sin(a))
 
 
 def screen_coverage_target(state: GameState, screener: Player) -> Point | None:

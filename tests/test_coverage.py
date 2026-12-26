@@ -5,7 +5,8 @@ import pytest
 
 from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, Drive, SetCoverage
+from rogue_ball.sim.autopilot import IceRead
+from rogue_ball.sim.commands import CallPlay, Drive, FlipScreen, SetCoverage
 from rogue_ball.sim.defense import (
     DROP_DEPTH,
     GUARD_DISTANCE,
@@ -14,9 +15,11 @@ from rogue_ball.sim.defense import (
     screen_coverage_target,
 )
 from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.reaction import reaction_ticks
+from rogue_ball.sim.screens import iced
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Coverage, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 HIGH = load_playbook()["high pick and roll"]
 
@@ -193,3 +196,52 @@ def test_an_iced_handler_drives_away_from_the_screen():
     handler = driven.player("home-1")
     assert handler.route == ()
     assert handler.target.distance_to(state.basket) < 10.0
+
+
+def _iced_then(flip):
+    """The high PnR against ice, the handler driving off a set screen as the user would;
+    `flip`, the screener flips it the tick his screen is first iced. The events."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [SetCoverage(Team.AWAY, Coverage.ICE), CallPlay(Team.HOME, HIGH)]
+    events, user = [], ScreenUser()
+    for _ in range(120):
+        result = step(state, commands, rng)
+        state, commands = result.state, user(result.state, result.events)
+        events.extend(result.events)
+        screener, handler = state.player("home-5"), state.player("home-1")
+        if flip and screener.screen_for and not screener.screen_flipped \
+                and iced(state, handler, screener):
+            commands = [*commands, FlipScreen("home-5")]
+    return events
+
+
+def test_a_flipped_screen_catches_the_man_who_iced_it():
+    """Flipped, the screen is set on the side the handler's man has left: he drives off it
+    and his man is caught on it. Iced and not flipped, nobody is caught."""
+    caught = {flip: [e.defender for e in _iced_then(flip) if e.kind == "Screened"]
+              for flip in (False, True)}
+    assert caught == {False: [], True: ["away-1"]}
+
+
+def test_a_screen_flips_once():
+    state = five_out_vs_man()
+    screener = replace(state.player("home-5"), screen_for="home-1", screen_side="right")
+    state = replace(state, players=tuple(screener if p.id == screener.id else p
+                                         for p in state.players))
+    flipped = step(state, [FlipScreen("home-5")], random.Random(0))
+    again = step(flipped.state, [FlipScreen("home-5")], random.Random(0))
+    assert flipped.state.player("home-5").screen_side == "left"
+    assert [e.kind for e in flipped.events if e.kind in ("ScreenFlipped", "CommandRejected")] \
+        == ["ScreenFlipped"]
+    assert [e.reason for e in again.events if e.kind == "CommandRejected"] \
+        == ["he has flipped this screen"]
+
+
+def test_the_computer_screener_flips_the_ice_after_his_reaction_time():
+    """The computer's screener reads the ice no faster than his awareness lets him: the
+    flip comes his reaction time after his screen was first iced, and not before."""
+    (state, _), *_ = _screen_window(Coverage.ICE)
+    assert iced(state, state.player("home-1"), state.player("home-5"))
+    read, wait = IceRead(Team.HOME), reaction_ticks(state.player("home-5"), TICK_HZ)
+    calls = [read.command(replace(state, tick=state.tick + t)) for t in range(wait + 1)]
+    assert calls == [[]] * wait + [[FlipScreen("home-5")]]

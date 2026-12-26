@@ -62,6 +62,7 @@ from rogue_ball.sim.commands import (
     Command,
     Cut,
     Drive,
+    FlipScreen,
     HandOff,
     Pass,
     PostMove,
@@ -119,7 +120,7 @@ from rogue_ball.sim.post import (
     post_spot,
 )
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
-from rogue_ball.sim.screens import guarding, hold_ticks, set_ball_screen
+from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
@@ -1835,10 +1836,35 @@ class Reader:
 
 
 @dataclass
+class IceRead:
+    """A ball screener's read of ice: once the handler's man has stood top side of his
+    screen (`screens.iced`) for the screener's reaction time (his awareness), he flips it
+    to the other side, by the user's lever (`FlipScreen`). Once per screen."""
+
+    team: Team
+    since: dict[str, int] = field(default_factory=dict)  # screener -> tick he was iced from
+
+    def command(self, state: GameState) -> list[Command]:
+        ball = state.ball
+        if state.offense is not self.team or not isinstance(ball, BallHeld):
+            self.since = {}
+            return []
+        holder = state.player(ball.holder)
+        self.since = {s.id: self.since.get(s.id, state.tick) for s in state.team(self.team)
+                      if s.screen_for == holder.id and not s.screen_flipped
+                      and ball_screen(state, s) and iced(state, holder, s)}
+        for sid, at in self.since.items():
+            if state.tick - at >= reaction_ticks(state.player(sid), TICK_HZ):
+                log.debug("tick %d %s reads the ice: flips it", state.tick, sid)
+                return [FlipScreen(sid)]
+        return []
+
+
+@dataclass
 class Computer:
     """Every decision for `team`, as commands: its defensive coach, its style coach, its
     offensive coach and the on-ball play, in that order, its handler carried up the floor
-    by steering (sim/carrying.py). One `scout` watches the game for
+    by steering (sim/carrying.py), its ball screeners reading ice (`IceRead`). One `scout` watches the game for
     all three coaches, so each call leans to what has worked in this game."""
 
     team: Team
@@ -1848,9 +1874,11 @@ class Computer:
     scout: Scout | None = None
     reader: Reader = field(default_factory=Reader)
     carry: Carry | None = None
+    ice: IceRead | None = None
 
     def __post_init__(self) -> None:
         self.carry = self.carry or Carry(self.team)
+        self.ice = self.ice or IceRead(self.team)
         self.scout = self.scout or Scout(self.team)
         self.defense = self.defense or DefensiveCoach(self.team, scout=self.scout)
         self.style = self.style or StyleCoach(self.team, scout=self.scout)
@@ -1867,7 +1895,7 @@ class Computer:
         on_ball = on_ball if steer is None else [*on_ball, steer]
         return (calls + on_ball + off_ball(state, self.team)
                 + ([] if shooting else post_read(state, self.team))
-                + off_screen_reads(state, self.team, rng))
+                + off_screen_reads(state, self.team, rng) + self.ice.command(state))
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""

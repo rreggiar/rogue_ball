@@ -243,7 +243,7 @@ def _apply(state: GameState, action: PlayAction) -> GameState:
         at = None if action.to is None and action.to_slot is None else _spot(state, action)
         return _set(state, pid, screen_for=_role_id(state, action.screen_for),
                     screen_side=_screen_side(state, action, mirrored),
-                    screen_set=False, screen_at=at, route=())
+                    screen_set=False, screen_at=at, screen_flipped=False, route=())
     if action.do == "handoff":
         return start_handoff(state, pid, _role_id(state, action.screen_for))
     if action.do == "use_screen":  # off the ball only: a play never moves the handler
