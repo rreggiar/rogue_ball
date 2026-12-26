@@ -18,6 +18,7 @@ from rogue_ball.sim.three_seconds import (
     THREE_SECONDS,
     clear_after,
     clear_paint_after,
+    clear_the_paint,
     in_lane,
     lane_seconds,
     run_defensive_three_seconds,
@@ -236,3 +237,23 @@ def test_a_disciplined_defender_clears_the_paint_sooner():
     careful = replace(p, profile=replace(p.profile, discipline=0.9))
     careless = replace(p, profile=replace(p.profile, discipline=0.1))
     assert clear_paint_after(careful) < clear_paint_after(p) < clear_paint_after(careless) < THREE_SECONDS
+
+
+def test_a_defender_clears_the_paint_on_his_own_man_s_side():
+    """User log playing02.jsonl, tick 8980: a big under the rim, just past its line on the
+    ball side, used up his count as his man relocated to the far corner; he cleared out
+    the far side of the lane and lost his man for the corner three. He steps out toward
+    his man."""
+    state = five_out_vs_man()
+    rim = state.basket
+    d = next(p for p in state.team(Team.AWAY) if p.assignment)
+    man = state.player(d.assignment)
+    state = _at(state, man.id, Point(rim.x + 1.0, rim.y - 23.0))  # the corner, below the rim
+    at = Point(rim.x + 3.0, rim.y + 0.8)  # in the lane, just past the rim's line
+    count = round(clear_paint_after(d) * TICK_HZ) + 1
+    state = replace(state, tick=state.tick + count, players=tuple(
+        replace(p, position=at, target=at, velocity=Point(0, 0), in_lane_since=state.tick)
+        if p.id == d.id else p for p in state.players))
+    out = clear_the_paint(state, TICK_HZ).player(d.id).target
+    assert not in_lane(state, out)
+    assert out.y < rim.y

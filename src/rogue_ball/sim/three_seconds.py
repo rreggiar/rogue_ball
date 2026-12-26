@@ -212,8 +212,9 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
 def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
     """Defenders whose count has reached `clear_paint_after` and whose spot is in the lane
     go to the nearest legal spot instead, giving up no depth: just off the side of the lane
-    (not its top), or ATTACH goal side of a man no farther from the rim than he is (not up
-    to the ball: a drop big stays down for the roll). Not with a man `arriving` at him."""
+    his man is on (not its top), or ATTACH goal side of a man no farther from the rim than
+    he is (not up to the ball: a drop big stays down for the roll). Not with a man
+    `arriving` at him."""
     rim = state.basket
     players = []
     for p in state.players:
@@ -222,7 +223,9 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
                 and lane_seconds(state, p, tick_hz) >= clear_paint_after(p)
                 and not arriving(state, p)):
             deep = p.position.distance_to(rim)
-            legal = [_off_side(state, p.position),
+            # off the side of his own man (playing02.jsonl, tick 8980), not the nearer one
+            side = state.player(p.assignment).position.y if p.assignment else p.position.y
+            legal = [_off_side(state, Point(p.position.x, side)),
                      *(goal_side(m.position, rim, ATTACH) for m in state.team(state.offense)
                        if m.position.distance_to(rim) <= deep)]
             out = min(legal, key=p.position.distance_to)
