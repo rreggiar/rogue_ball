@@ -121,12 +121,20 @@ def test_a_crossed_pair_beside_the_ball_waits_rather_than_leave_a_man_open_on_th
 
 def test_the_call_deals_three_crossed_men_back_at_once():
     """The ball in the right corner: the left wing, the left corner and the top are two
-    passes away, or close to it."""
+    passes away, or close to it. At a dead ball all three go home at once; on the live
+    ball the run to the top loses to the pass there, so the deal leaves the top's man
+    where he is and trades the other two (spec change 2026-12-26, user log playing02.jsonl:
+    a trade waits while the ball would beat a defender to his new man)."""
     men = {"away-1": "home-4", "away-4": "home-2", "away-2": "home-1"}
-    _, after, events = ticks_to_swap(on_their_men(crossed(men=men, ball=BallHeld("home-5"))), 0)
+    rim = Point(5.25, 25.0)
+    made = BallDead(rim, rim, 0, 10, "away-1", "away-2", Point(5.25, -1.0))
+    _, after, events = ticks_to_swap(on_their_men(crossed(men=men, ball=made)), 0)
     assert len(events) == 3
     assert {d: after.player(d).assignment for d in men} == \
         {"away-1": "home-1", "away-2": "home-2", "away-4": "home-4"}
+    _, after, events = ticks_to_swap(on_their_men(crossed(men=men, ball=BallHeld("home-5"))), 0)
+    assert {e.defender for e in events} == {"away-1", "away-4"}
+    assert after.player("away-2").assignment == "home-1"
 
 
 def test_the_call_goes_while_a_pass_is_in_the_air_but_leaves_the_receiver_alone():
@@ -170,3 +178,19 @@ def test_the_call_leaves_a_man_cutting_at_the_rim_to_the_man_on_him():
     cutting = replace(state, players=tuple(replace(p, target=rim) if p.id == "home-5" else p
                                            for p in state.players))
     assert ticks_to_swap(cutting, 0)[2] == []
+
+
+def test_a_called_trade_waits_while_the_ball_would_beat_a_defender_to_his_new_man():
+    """User log playing02.jsonl, tick 6549: as the break ended the calls sent two defenders
+    30 and 36 ft across the floor on a live ball; the skip beat the big to the corner, an
+    open three. Away's 4 and 5 are called on each other's corner men, the ball on the left
+    wing: the 3-s runs lose to the passes, so the trade waits, and goes at a dead ball."""
+    calls = (None, None, None, 5, 4)
+    state = on_their_men(crossed(men={}, ball=BallHeld("home-2")))
+    state = replace(state, matchups=replace(state.matchups, away=calls))
+    _, _, events = ticks_to_swap(state, 0)
+    assert events == []
+    rim = Point(5.25, 25.0)
+    made = BallDead(rim, rim, 0, 10, "away-1", "away-2", Point(5.25, -1.0))
+    _, after, _ = ticks_to_swap(replace(state, ball=made), 0)
+    assert after.player("away-4").assignment == "home-5"

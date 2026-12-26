@@ -30,6 +30,7 @@ badly: a guard on a big, a big on a guard. Three ways back, none while help is o
   would undo the call on the run it ordered.
 """
 
+import math
 import random
 import statistics
 from itertools import combinations, permutations
@@ -37,7 +38,8 @@ from itertools import combinations, permutations
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
-from rogue_ball.sim.exposure import exposure
+from rogue_ball.sim.exposure import exposure, pass_time
+from rogue_ball.sim.gather import READY_GATHER
 from rogue_ball.sim.matchups import called_man, fit, fits_crossed
 from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
@@ -131,8 +133,14 @@ def deal_cost(state: GameState, defender: Player, man: Player) -> float:
     plus his run to him, by how exposed `man` is meanwhile (`exposure.exposure`): a trade far
     from the ball goes however far apart the men, but one beside it leaves them open (user
     log cutfix.jsonl, 2026-12-24: a call sent two defenders 22 and 29 ft beside the ball,
-    and a cutter dunked)."""
+    and a cutter dunked). A new man the ball would reach before him, and before a ready
+    shooter's release (`gather.READY_GATHER`), he cannot take yet: however good the fit,
+    the trade waits (user log playing02.jsonl, tick 6549: two calls sent defenders 30 and
+    36 ft across a live ball, and the skip beat the big to the corner)."""
     run = defender.position.distance_to(man.position) / defender.max_speed
+    live = not isinstance(state.ball, BallDead | BallOut | BallAtLine)  # an inbound waits
+    if live and man.id != defender.assignment and run > pass_time(state, man) + READY_GATHER:
+        return math.inf
     return fit(state, defender, man) + run * exposure(state, man)
 
 

@@ -59,15 +59,19 @@ def lane_blocked(state: GameState, ball: Point, man: Player) -> bool:
     return False
 
 
-def exposure(state: GameState, man: Player) -> float:
-    """0-1: how much of his shot a man left open gives up, by how long the pass from the
-    ball to him takes (an average passer's PASS_SPEED, plus LANE_DETOUR if a defender is in
-    the lane): 1 within ONE_PASS, falling off by PASS_TAU past it. Nothing at a dead ball
+def pass_time(state: GameState, man: Player) -> float:
+    """Seconds for the next pass to reach `man`: an average passer's PASS_SPEED from where
+    the ball is going, plus LANE_DETOUR if a defender is in the lane. Never at a dead ball
     (through the net, at the line): there is no pass to make."""
     if isinstance(state.ball, BallDead | BallAtLine | BallFreeThrow):
-        return 0.0
+        return math.inf
     ball = where_the_ball_is_going(state)
     flight = ball.distance_to(man.position) / PASS_SPEED
-    if lane_blocked(state, ball, man):
-        flight += LANE_DETOUR
-    return math.exp(-max(0.0, flight - ONE_PASS) / PASS_TAU)
+    return flight + LANE_DETOUR if lane_blocked(state, ball, man) else flight
+
+
+def exposure(state: GameState, man: Player) -> float:
+    """0-1: how much of his shot a man left open gives up, by how long the pass to him
+    takes (`pass_time`): 1 within ONE_PASS, falling off by PASS_TAU past it. Nothing at a
+    dead ball."""
+    return math.exp(-max(0.0, pass_time(state, man) - ONE_PASS) / PASS_TAU)

@@ -4371,3 +4371,22 @@ created; live uncreated makes released a median 0.40 s after the catch (READY_GA
 handler's own dribble, and mid-range makes are almost all catch-and-shoot.
 
 512 games: 1.1895 pts/trip (se .0074), xP 1.2027; main 1.1895 (identical: no rng drawn).
+
+## Called trades wait for a safe run (bug/trade-run-vs-pass, 2026-12-26)
+
+- User log playing02.jsonl, tick 6549: when the break ended, the standing calls re-dealt two
+  defenders 30 and 36 ft across a live ball. A 1.3 s skip beat the big to the corner, and the
+  three came at an 11-ft contest. Cause: `deal_cost` charged run × exposure, about 0.3 s for
+  that run, against a CALLED bonus of 5 s.
+- Fix: `exposure.pass_time` (pass flight plus lane detour; never at a dead ball) is split out
+  of `exposure`. On a live ball, `deal_cost` refuses a new man (cost inf) when the run takes
+  longer than his pass time plus `gather.READY_GATHER` (the ball would get there before the
+  defender, with a shot still to come). The trade waits for a dead ball, an inbound or a
+  shorter run. A sim cost, not a rule on calls.
+- Spec changes: three tests that expected long trades on a live ball now expect them at a dead
+  ball (the guard/big cross-call, the near-the-ball call, three men dealt at once: on a live
+  ball the top's run waits). New test `test_a_called_trade_waits_while_the_ball_would_beat_a_
+  defender_to_his_new_man`, which failed before the fix.
+- Measured. hold.py, 128 games, forced cross-calls: called matchups held 0.748 of half-court
+  ticks on main and 0.603 with the fix (the calls now wait). 512 games: 1.1878 pts/trip
+  (se .0074), xP 1.1984; main 1.1882. Suite 1164 pass.

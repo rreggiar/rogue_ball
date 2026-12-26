@@ -8,7 +8,7 @@ from rogue_ball.sim.defense import switches
 from rogue_ball.sim.events import CommandRejected, MatchupSet
 from rogue_ball.sim.matchups import apply_matchup_call, called_man
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Coverage, Team
+from rogue_ball.sim.state import BallDead, BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
 from rogue_ball.sim.swaps import swap_back
 
@@ -64,8 +64,13 @@ def test_the_step_takes_the_call():
 
 def test_called_defenders_take_their_men_off_the_ball():
     """A guard called on the big and the big on the guard: the natural fit would never
-    trade them (it would rather keep size on size), but the call does."""
+    trade them (it would rather keep size on size), but the call does, at the first dead
+    ball: on the live ball a pass beats the 38-ft runs (spec change 2026-12-26, user log
+    playing02.jsonl)."""
     state = on_their_men(called(called(five_out_vs_man(), 2, 5), 5, 2))
+    assert run_swaps(state).player("away-2").assignment == "home-2"
+    rim = Point(5.25, 25.0)
+    state = replace(state, ball=BallDead(rim, rim, 0, 10, "away-1", "away-2", Point(5.25, -1.0)))
     after = run_swaps(state)
     assert after.player("away-2").assignment == "home-5"
     assert after.player("away-5").assignment == "home-2"
@@ -126,12 +131,17 @@ def _near_the_ball():
     return on_their_men(state)
 
 
-def test_a_called_man_near_the_ball_is_traded_back():
+def test_a_called_man_near_the_ball_is_traded_back_once_the_run_is_safe():
     """User log matchups.jsonl, 2026-12-24: a call on the other team's handler held 21% of
     the time 4-8 s into the trip, as he was always near the ball. Near it, he is still
-    given back to his called defender; only the man with the ball is kept."""
-    after = run_swaps(_near_the_ball())
-    assert after.player("away-2").assignment == "home-2"
+    given back to his called defender, but not on a run the ball would beat (spec change
+    2026-12-26, user log playing02.jsonl): with him 6 ft from the ball and his called
+    defender across the floor, the trade waits; at a dead ball it goes."""
+    state = _near_the_ball()
+    assert run_swaps(state).player("away-2").assignment == "home-3"
+    rim = Point(5.25, 25.0)
+    state = replace(state, ball=BallDead(rim, rim, 0, 10, "away-1", "away-2", Point(5.25, -1.0)))
+    assert run_swaps(state).player("away-2").assignment == "home-2"
 
 
 def test_the_call_is_made_at_a_dead_ball():
