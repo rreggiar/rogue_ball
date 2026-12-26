@@ -4323,3 +4323,51 @@ The first version (always his man's side) tripled technicals, 1.22 -> 3.72 per 1
 (128 games, pts/trip 1.2101 on flat xP): men crossing the whole lane ran out the count.
 With the time check: 512 games 1.1882 pts/trip (se .0074), xP 1.1994; technicals 0.94
 per 100 trips; main 1.1895.
+## Assists (feature/assists, 2026-12-25)
+
+User asked to track assists. `sim/assists.py` (`track_assists`, last in `step`; bookkeeping
+only, no rng): a made FG gets an `Assisted(passer, scorer)` right after its `ShotMade` when
+- the scorer's last catch came from a teammate: `PassCaught` (an inbound pass included) or
+  `HandedOff`; kept on `GameState.assist` (`AssistChance`);
+- he released within ASSIST_WINDOW 3.0 s of the catch (placeholder);
+- he did not create his own shot: no `BeatenOnBall`, `DriveStarted` or `PostedUp(ball)` by
+  him later than CATCH_AND_GO 1.0 s after the catch (placeholder: a drive on the catch, and
+  beating the closeout on it, is the attack the pass made), and no running iso play with
+  him as its role 1;
+- nothing broke the chain: a shot by anyone else, a miss or block, `Rebound`, any turnover,
+  `FreeThrow`, `DefensiveThreeSeconds`, `PeriodEnded`, `GameOver`, `PossessionStarted`.
+A free throw is never assisted; an and-one's basket can be. A bobbled hand-off that is kept
+opens no chance. Box score: AST column (to the passer); play-by-play "assist: X".
+Spec change: test_box_score's column-order and table tests gained the AST cell.
+
+NBA reference (Kaggle, read with python3 -I; scratchpad assists/nba_overall.py, nba_zones.py):
+AST/FGM 2018-19..2021-22 regular seasons .597-.607 (game.csv). By zone from play_by_play
+(the N' in the description, layup/dunk/tip with none at the rim; 343k makes): all .601, rim
+(<4 ft) .556, short (4-14) .438, mid (14+ two) .439, three .822. Corner threes can't be told
+from the text: no NBA corner3 number here. Neither source has timing, so the two
+thresholds are placeholders.
+
+Computer games (scratchpad assists/probe.py: window opened wide and swept offline):
+
+| assisted share of made FGs | sim, 512 games, 13327 makes (w 3.0, go 1.0) | NBA |
+|---|---|---|
+| all | .793 | .601 |
+| rim | .673 | .556 |
+| short | .616 | .438 |
+| mid | .854 | .439 |
+| three (above / corner3) | .903 (.878 / .966) | .822 |
+
+| all, 256 games | w 1.0 | 2.0 | 3.0 | 6.0 | inf |
+|---|---|---|---|---|---|
+| go 0.5 | .711 | .772 | .776 | .785 | .785 |
+| go 1.5 | .712 | .799 | .811 | .824 | .825 |
+| go inf (only an iso creates) | .712 | .801 | .839 | .916 | .933 |
+
+The thresholds move the share .78-.81 at any sensible value; the gap to the NBA is the sim's
+shot mix, not the rule. Of made FGs, .035 had no live catch (putbacks, steals) and .16 were
+created; live uncreated makes released a median 0.40 s after the catch (READY_GATHER), p90
+1.35 s. Threes are .53 of the sim's makes (NBA .30). Weighted to the NBA's mix of makes
+(rim .41, short .19, mid .10, three .30) the sim would still be ~.75: few makes come off a
+handler's own dribble, and mid-range makes are almost all catch-and-shoot.
+
+512 games: 1.1895 pts/trip (se .0074), xP 1.2027; main 1.1895 (identical: no rng drawn).

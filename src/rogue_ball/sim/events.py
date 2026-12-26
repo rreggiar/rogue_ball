@@ -358,6 +358,14 @@ class ShotMade(Event):
 
 
 @dataclass(frozen=True)
+class Assisted(Event):
+    """`passer` assisted the basket `scorer` just made (sim/assists.py)."""
+
+    passer: str
+    scorer: str
+
+
+@dataclass(frozen=True)
 class ShotMissed(Event):
     shooter: str
 

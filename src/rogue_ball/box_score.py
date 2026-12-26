@@ -6,12 +6,12 @@ Only what the event stream records is counted:
                                  none) and ShotMade
   FT (made-attempted)            FreeThrow: a technical's or a fouled shooter's
   REB                            Rebound, offensive or defensive
+  AST                            Assisted, to the passer (sim/assists.py)
   STL                            PassStolen and BallStripped, to the defender
   TO                             PassStolen (the passer), BallStripped (the holder),
                                  ShotClockViolation (the holder), FiveSeconds (the inbounder),
                                  ThreeSeconds (the man in the lane), OutOfBounds and
                                  Backcourt (the holder)
-There is no assist event, so there is no AST column.
 """
 
 from collections.abc import Iterable
@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import (
+    Assisted,
     Backcourt,
     BallStripped,
     Event,
@@ -35,7 +36,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.state import GameState, Team
 
 THREE_ZONES = ("corner3", "three")  # sim/shooting.py's zones behind the arc
-COLUMNS = ("PTS", "FG", "3P", "FT", "REB", "STL", "TO")
+COLUMNS = ("PTS", "FG", "3P", "FT", "REB", "AST", "STL", "TO")
 
 
 @dataclass(frozen=True)
@@ -50,13 +51,14 @@ class Line:
     ftm: int = 0
     fta: int = 0
     reb: int = 0
+    ast: int = 0
     stl: int = 0
     to: int = 0
 
     def cells(self) -> tuple[str, ...]:
         """The line as text, in COLUMNS order."""
         return (str(self.pts), f"{self.fgm}-{self.fga}", f"{self.tpm}-{self.tpa}", f"{self.ftm}-{self.fta}",
-                str(self.reb), str(self.stl), str(self.to))
+                str(self.reb), str(self.ast), str(self.stl), str(self.to))
 
 
 def _added(line: Line, **counts: int) -> Line:
@@ -88,6 +90,8 @@ class BoxScore:
                 return self._credit(shooter, pts=int(made), ftm=int(made), fta=1)
             case Rebound(player=player):
                 return self._credit(player, reb=1)
+            case Assisted(passer=passer):
+                return self._credit(passer, ast=1)
             case PassStolen(defender=defender, passer=passer):
                 return self._credit(defender, stl=1)._credit(passer, to=1)
             case BallStripped(defender=defender, holder=holder):
