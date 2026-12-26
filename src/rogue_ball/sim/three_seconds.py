@@ -79,6 +79,7 @@ ARMS_LENGTH = 4.0  # feet, centre to centre: a defender this near a man is guard
 # 1.25 / 1.5: .08 / .18 calls a team-game (NBA ~.04 a 12 min); below 1.5 the drop big
 # leaves the lane before the roll reaches him and the roller gets a lead (playrunner tests)
 CLEAR_PAINT_AFTER = 1.5
+CROSS_SLACK = 2.0  # placeholder: his run across the lane takes this x its time at top speed
 ATTACH = 2.5  # feet goal side of a man a defender attaches to, well inside ARMS_LENGTH
 ARRIVING = 0.5  # seconds: a defender holds his ground for a man running into arm's length
 # within this long (a roll or a cut by him): he is about to be guarding him
@@ -212,9 +213,9 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
 def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
     """Defenders whose count has reached `clear_paint_after` and whose spot is in the lane
     go to the nearest legal spot instead, giving up no depth: just off the side of the lane
-    his man is on (not its top), or ATTACH goal side of a man no farther from the rim than
-    he is (not up to the ball: a drop big stays down for the roll). Not with a man
-    `arriving` at him."""
+    (his man's, if he has time to cross: `_clear_side`; not its top), or ATTACH goal side
+    of a man no farther from the rim than he is (not up to the ball: a drop big stays down
+    for the roll). Not with a man `arriving` at him."""
     rim = state.basket
     players = []
     for p in state.players:
@@ -223,9 +224,7 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
                 and lane_seconds(state, p, tick_hz) >= clear_paint_after(p)
                 and not arriving(state, p)):
             deep = p.position.distance_to(rim)
-            # off the side of his own man (playing02.jsonl, tick 8980), not the nearer one
-            side = state.player(p.assignment).position.y if p.assignment else p.position.y
-            legal = [_off_side(state, Point(p.position.x, side)),
+            legal = [_clear_side(state, p, tick_hz),
                      *(goal_side(m.position, rim, ATTACH) for m in state.team(state.offense)
                        if m.position.distance_to(rim) <= deep)]
             out = min(legal, key=p.position.distance_to)
@@ -233,6 +232,19 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
             p = replace(p, target=out)
         players.append(p)
     return replace(state, players=tuple(players))
+
+
+def _clear_side(state: GameState, p: Player, tick_hz: int) -> Point:
+    """Off the side of the lane his man is on, if he can get there with CROSS_SLACK of his
+    count to spare at his top speed (user log playing02.jsonl, tick 8980: a big just past
+    the rim's line cleared out the far side as his man relocated to the corner); otherwise
+    off the nearer side."""
+    near = _off_side(state, p.position)
+    if p.assignment is None:
+        return near
+    side = _off_side(state, Point(p.position.x, state.player(p.assignment).position.y))
+    left = THREE_SECONDS - lane_seconds(state, p, tick_hz)
+    return side if p.position.distance_to(side) / p.max_speed * CROSS_SLACK <= left else near
 
 
 def arriving(state: GameState, defender: Player) -> bool:
