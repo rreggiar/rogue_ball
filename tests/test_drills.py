@@ -42,16 +42,18 @@ def _opening(seed: int = 3):
     return with_sampled_bodies(with_sampled_profiles(five_out_vs_man(USER), rng), rng)
 
 
-def test_eighteen_drills_defense_major():
-    assert len(DRILLS) == 18
+def test_twenty_seven_drills_defense_major():
+    assert len(DRILLS) == 27
     assert [(str(d.defense), d.big.name) for d in DRILLS[:4]] == [
         ("drop", "bad"), ("drop", "medium"), ("drop", "great"), ("hedge", "bad")]
     assert {d.defense.coverage for d in DRILLS if d.defense.scheme is Scheme.MAN} == {
         Coverage.DROP, Coverage.HEDGE, Coverage.BLITZ, Coverage.SWITCH}
     assert {d.defense.scheme for d in DRILLS} == {Scheme.MAN, Scheme.ZONE_2_3}
     assert {d.defense.help for d in DRILLS} == {Help.NORMAL, Help.LOAD}
-    assert drill_label(DRILLS, 3) == "drill 4/18 - hedge - bad big"
-    assert drill_label(DRILLS, 17) == "drill 18/18 - load up - great big"
+    assert drill_label(DRILLS, 3) == "drill 4/27 - hedge - bad big"
+    assert drill_label(DRILLS, 17) == "drill 18/27 - load up - great big"
+    loaded = {d.defense.coverage for d in DRILLS if d.defense.help is Help.LOAD}
+    assert loaded == {Coverage.DROP, Coverage.HEDGE, Coverage.BLITZ, Coverage.SWITCH}
 
 
 def test_a_subset_of_defenses_by_name():
