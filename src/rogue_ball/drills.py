@@ -2,11 +2,11 @@
 so the user can feel how a defense plays with the big who anchors it.
 
 DEFENSES are the computer's drill defenses (`DrillDefense`: a scheme, a screen coverage
-and a help call): the four pick-and-roll coverages in man (drop, hedge, blitz, switch),
-the 2-3 zone, and "load up" (man, drop, help off anyone: the help against drives and
-isolations), and hedge, blitz and switch with load up, to set each against its normal-help
-drill. DRILLS is every pair of a defense and the quality of its big (bad, medium,
-great), defense-major: 27 drills, and after the last the sequence loops back to the first
+and a help call): the five pick-and-roll coverages in man (drop, hedge, blitz, switch,
+ice), the 2-3 zone, and "load up" (man, drop, help off anyone: the help against drives and
+isolations), and hedge, blitz, switch and ice with load up, to set each against its
+normal-help drill. DRILLS is every pair of a defense and the quality of its big (bad,
+medium, great), defense-major: 33 drills, and after the last the sequence loops back to the first
 (the tally keeps counting). `drills_for` picks a subset of the defenses, by name. Each drill is one possession:
 the user's team (HOME) has the ball with its point guard against a set man defense,
 and runs whatever it likes. The first drill opens in DRILL_ALIGNMENT, mid screen left:
