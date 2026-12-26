@@ -526,6 +526,19 @@ class Loading:
 
 
 @dataclass(frozen=True)
+class AssistChance:
+    """The scorer's last catch, from `passer` at tick `caught` (sim/assists.py). `created`:
+    the tick he made his own shot after it (beat his man, drove late, posted, an iso);
+    `shot`: the tick he let it go."""
+
+    passer: str
+    scorer: str
+    caught: int
+    created: int | None = None
+    shot: int | None = None
+
+
+@dataclass(frozen=True)
 class GameClock:
     """The game's periods (sim/periods.py)."""
 
@@ -560,6 +573,7 @@ class GameState:
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
     game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
     frontcourt: int | None = None  # the possession whose ball reached its frontcourt (sim/bounds.py)
+    assist: AssistChance | None = None  # the last catch, for crediting an assist (sim/assists.py)
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

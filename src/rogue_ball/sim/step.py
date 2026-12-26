@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.assists import track_assists
 from rogue_ball.sim.bounds import call_the_lines
 from rogue_ball.sim.boxout import box_out
 from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets
@@ -108,7 +109,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
     for a loose ball and the defense boxes them out; at free throws everyone lines the lane), players move, opponents in contact are pushed apart,
     a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
-    run (sim/three_seconds.py), the offense's and then the defense's.
+    run (sim/three_seconds.py), the offense's and then the defense's. Last, the tick's
+    events are read for assists (sim/assists.py: bookkeeping, no decisions).
     """
     if state.game is not None and state.game.final:
         return StepResult(state, ())  # the game is over
@@ -251,6 +253,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(lane_events)
     state, paint_events = run_defensive_three_seconds(state, rng, TICK_HZ)
     events.extend(paint_events)
+    state, events = track_assists(state, events, TICK_HZ)
     for e in events:
         log.debug("%s", e)
     return StepResult(state, tuple(events))
