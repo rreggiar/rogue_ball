@@ -468,13 +468,15 @@ class DefenseCalls:
 class RunningPlay:
     """The offense's play in progress: `index` is the next step, `step_tick` when the
     previous step fired (or the call). `cast[r - 1]` is the player in play role r. `hand`
-    is -1 when the play runs mirrored, out of a left-leaning alignment."""
+    is -1 when the play runs mirrored, out of a left-leaning alignment. `other_side`: its
+    ball screens go on the handler's other side (`CallPlay`)."""
 
     play: Play
     index: int
     step_tick: int
     cast: tuple[str, ...]
     hand: int = 1
+    other_side: bool = False
 
 
 @dataclass(frozen=True)

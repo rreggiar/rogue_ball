@@ -196,11 +196,11 @@ def test_an_iso_is_called_with_no_screener_to_pick():
 def test_a_play_then_its_screeners_calls_it_and_the_handler_cannot_screen():
     state = five_out_vs_man()
     root = plays_menu(state, Team.HOME, DEFAULT_PLAYBOOK)
-    pressed = keys(OpenMenu("plays"), root, "p14")
+    pressed = keys(OpenMenu("plays"), root, "p14d")
     assert pressed.menu is None and pressed.action == RunPlay("high pick and roll", (4,))
     assert press(OpenMenu("plays", ("p", "1")), root, "1").menu == \
         OpenMenu("plays", ("p", "1"))  # the handler
-    pressed = keys(OpenMenu("plays"), root, "p243")
+    pressed = keys(OpenMenu("plays"), root, "p243d")
     assert pressed.action == RunPlay("spain pick and roll", (4, 3))
     assert press(OpenMenu("plays", ("p", "2", "4")), root, "4").action is None  # no repeat
     title, rows = panel(OpenMenu("plays", ("p", "2", "4")), root)
@@ -208,6 +208,21 @@ def test_a_play_then_its_screeners_calls_it_and_the_handler_cannot_screen():
     assert [(r.key, r.label) for r in rows] == [("2", "sets screen 2 of 2"),
                                                 ("3", "sets screen 2 of 2"),
                                                 ("5", "sets screen 2 of 2"), ("esc", "back")]
+
+
+def test_a_ball_screen_play_is_called_to_either_side():
+    """After its screeners, a play with a ball screen asks its side: d as the play has it,
+    o the handler's other side. A play without one is called at its last pick."""
+    root = plays_menu(five_out_vs_man(), Team.HOME, DEFAULT_PLAYBOOK)
+    title, rows = panel(OpenMenu("plays", ("p", "1", "4")), root)
+    assert title == "plays > pnr > high pick and roll > 4 screens"
+    assert [(r.key, r.label) for r in rows] == [("d", "as the play has it"),
+                                                ("o", "the other side"), ("esc", "back")]
+    assert keys(OpenMenu("plays"), root, "p14o").action == \
+        RunPlay("high pick and roll", (4,), other_side=True)
+    called = action_to_command(five_out_vs_man(), RunPlay("high pick and roll", (4,),
+                                                          other_side=True), Team.HOME)
+    assert called.other_side
 
 
 def test_the_running_play_is_marked():

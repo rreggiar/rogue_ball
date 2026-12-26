@@ -118,6 +118,43 @@ def test_offensive_coach_calls_one_play_per_own_possession():
         state, rng) == []
 
 
+def _sides(scout, seeds=200):
+    """How many of `seeds` high PnRs the coach calls to the other side."""
+    book = load_playbook()
+    high = {"high pick and roll": book["high pick and roll"]}
+    state = five_out_vs_man(Team.HOME)
+    calls = [OffensiveCoach(Team.HOME, play_rate=1.0, playbook=high, glass_weights=STAY_BALANCED,
+                            scout=scout).call(state, random.Random(seed)) for seed in range(seeds)]
+    return sum(call.other_side for (call,) in calls)
+
+
+def test_offensive_coach_calls_a_ball_screen_to_the_side_that_has_yielded():
+    """By his tendency a quarter of his ball-screen plays go to the other side; a record of
+    the other side paying, and the called side not, leans him to it."""
+    from rogue_ball.sim.autopilot import SIDE, Scout
+
+    scout = Scout(Team.HOME)
+    for _ in range(30):
+        scout.tallies[SIDE].add(True, 1.6)
+        scout.tallies[SIDE].add(False, 0.8)
+    assert 30 <= _sides(None) <= 70
+    assert _sides(scout) > 120
+
+
+def test_the_scout_books_a_ball_screen_plays_side():
+    from rogue_ball.sim.autopilot import SIDE, Scout
+    from rogue_ball.sim.step import step
+
+    book, scout = load_playbook(), Scout(Team.HOME)
+    state = five_out_vs_man(Team.HOME)
+    scout.watch(state)
+    state = step(state, [CallPlay(Team.HOME, book["high pick and roll"], other_side=True)],
+                 random.Random(0)).state
+    scout.watch(state)
+    scout.watch(replace(change_possession(state, Team.AWAY, "away-1"), tick=state.tick + 1))
+    assert dict(scout.tallies[SIDE].possessions) == {True: 1}
+
+
 def test_offensive_coach_calls_the_glass_by_its_tendency():
     coach = OffensiveCoach(Team.HOME, play_rate=0.0, glass_weights={Glass.CRASH: 1.0})
     assert coach.call(five_out_vs_man(Team.HOME), random.Random(0)) == [
@@ -932,16 +969,17 @@ def _scouted_game(seed: int) -> Counter:
 
 
 def test_the_scout_files_every_defensive_trip_with_its_damage():
-    """Six minutes of high PnRs, sixteen games: away's scout files one `Defended` per home
-    possession, its points the trip's expected points; good looks are named, the rest are
-    not. At GOOD_LOOK 1.36 about one trip in eight is named: downhill about 1.2 a game,
-    the roller in about a third of games, a three hardly ever."""
+    """Six minutes of high PnRs, thirty-two games: away's scout files one `Defended` per
+    home possession, its points the trip's expected points; good looks are named, the rest
+    are not. At GOOD_LOOK 1.36 about one trip in eight is named: downhill about 1.2 a game,
+    the roller in about one game in six, a three hardly ever (2026-12-26: 32, 4, 0 over
+    these seeds; sixteen games could name no roller at all)."""
     from concurrent.futures import ProcessPoolExecutor
 
     from rogue_ball.sim.autopilot import Damage
 
     with ProcessPoolExecutor() as pool:
-        named = sum(pool.map(_scouted_game, range(3, 19)), Counter())
+        named = sum(pool.map(_scouted_game, range(3, 35)), Counter())
     assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
 
 

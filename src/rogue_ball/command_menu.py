@@ -198,10 +198,11 @@ def calls_menu(state: GameState, team: Team) -> Menu:
 def _screeners(play: Play, handler: int | None, receivers: tuple[int, ...] = (),
                picked: tuple[int, ...] = ()) -> Menu | RunPlay:
     """Who sets each screen, in order; the handler, a man already picked and the play's
-    chosen receivers cannot."""
+    chosen receivers cannot. Then, for a play with a ball screen, its side (`_side`)."""
     roles = play.screener_roles
     if len(picked) == len(roles):
-        return RunPlay(play.name, picked, receivers)
+        return _side(play, receivers, picked) if play.ball_screens \
+            else RunPlay(play.name, picked, receivers)
     free = [s for s in SLOTS if s != handler and s not in picked and s not in receivers]
     title = (f"{picked[-1]} screens" if picked
              else _receiver_label(play, receivers[-1], len(receivers) - 1) if receivers
@@ -209,6 +210,15 @@ def _screeners(play: Play, handler: int | None, receivers: tuple[int, ...] = (),
     return Menu(title, tuple(Entry(str(s), f"sets screen {len(picked) + 1} of {len(roles)}",
                                    _screeners(play, handler, receivers, (*picked, s)))
                              for s in free))
+
+
+def _side(play: Play, receivers: tuple[int, ...], screeners: tuple[int, ...]) -> Menu:
+    """The side its ball screens go: d as the play has it (off a wing, the middle), o the
+    handler's other side (off a wing, the sideline)."""
+    title = f"{screeners[-1]} screens" if screeners else play.name
+    return Menu(title, (Entry("d", "as the play has it", RunPlay(play.name, screeners, receivers)),
+                        Entry("o", "the other side",
+                              RunPlay(play.name, screeners, receivers, other_side=True))))
 
 
 def _receiver_label(play: Play, slot: int, index: int) -> str:

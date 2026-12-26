@@ -142,11 +142,13 @@ class FlipTheScreen:
 class RunPlay:
     """Input action: the user's team runs this play from the playbook (by name), with
     these slots (1-5) as its screeners in order (empty: each role plays its own slot), and
-    these as the men coming for its hand-offs (empty: as the play names them)."""
+    these as the men coming for its hand-offs (empty: as the play names them); `other_side`,
+    its ball screens on the handler's other side (`CallPlay`)."""
 
     name: str
     screeners: tuple[int, ...] = ()
     receivers: tuple[int, ...] = ()
+    other_side: bool = False
 
 
 @dataclass(frozen=True)
@@ -376,7 +378,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
             return None
         screeners = tuple(f"{user_team}-{slot}" for slot in action.screeners)
         receivers = tuple(f"{user_team}-{slot}" for slot in action.receivers)
-        return CallPlay(user_team, playbook[action.name], screeners, receivers)
+        return CallPlay(user_team, playbook[action.name], screeners, receivers,
+                        other_side=action.other_side)
     if isinstance(action, CallCoverage):
         return SetCoverage(user_team, action.coverage)
     if isinstance(action, CallDefense):

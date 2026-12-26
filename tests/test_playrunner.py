@@ -277,6 +277,16 @@ def test_a_play_runs_on_the_side_of_the_floor_the_ball_is_on(holder, hand, side)
     assert state.player("home-5").screen_side == side
 
 
+@pytest.mark.parametrize(("holder", "side"),
+                         [("home-1", "left"),  # at the top: the set's other hand
+                          ("home-2", "right"),  # right wing: his right is the sideline
+                          ("home-3", "left")])  # left wing: his left is the sideline
+def test_a_play_called_to_the_other_side_screens_there(holder, side):
+    state = replace(five_out_vs_man(), ball=BallHeld(holder))
+    state, _ = _run(state, random.Random(0), 1, [CallPlay(Team.HOME, HIGH, other_side=True)])
+    assert state.player("home-5").screen_side == side
+
+
 @pytest.mark.parametrize("holder", ["home-2", "home-3"])
 def test_a_ball_screen_on_a_wing_sends_the_handler_middle(holder):
     state = replace(five_out_vs_man(), ball=BallHeld(holder))
