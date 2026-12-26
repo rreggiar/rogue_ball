@@ -4282,3 +4282,23 @@ User drill log help_drills02.jsonl (main 33339a5, before this work): all 14 comp
 off the weak wing/corner, under load up too. Normal 20 shots 16 pts (xP 16.7); load up 24
 shots 15 pts (xP 18.3), 12 of them home-1 mid pull-ups off the drop at 6-10 ft (~.72 xP).
 Weak-corner kick-outs: 6 of 8 closed out to ~3 ft, all missed.
+
+## Help in the drills, simulated (2026-12-25)
+
+User drill log help_drills03.jsonl (12 trips per call): drop invites the pull-up, so help
+barely showed. Added hedge/blitz/switch load-up drills (feature/load-up-drills). Sim drill
+(scratchpad drills/helpdrill.py): the computer runs high PnR, comes off the screen, reads;
+900 trips per drill, big levels pooled. Help/tag source = where the helper's man stood.
+
+| per trip | old 33339a5 | new e54710c |
+|---|---|---|
+| drop normal: help strong corner / weak corner | .11 / .13 | .12 / .17 |
+| drop load: help strong corner / weak corner | .11 / .12 | .14 / .03 |
+| hedge normal: help strong corner / weak corner+wing | .11 / .31 | .04 / .42 |
+| switch load: help strong corner / weak corner | .09 / .08 | .13 / .02 |
+| tags off the strong side, any drill | .01-.04 | .02-.04 |
+| kick-out three mean contest, ft | 6.1-8.1 | 6.1-8.1 |
+
+Old build: normal and load up helped from the same places. New: normal leans weak, load up
+leans strong corner and top. The more open weak-corner threes in help_drills03 do not
+reproduce (contest unchanged). Pts/trip moved within noise (se ~.04).
