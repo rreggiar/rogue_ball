@@ -2,6 +2,7 @@ from dataclasses import replace
 
 from rogue_ball.box_score import COLUMNS, BoxScore, Line, box_table
 from rogue_ball.sim.events import (
+    Assisted,
     Backcourt,
     BallStripped,
     FiveSeconds,
@@ -28,6 +29,7 @@ GAME = [
     PassCaught(1, "home-1", "home-3"),  # not counted
     _shot(2, "home-3", "corner3", True),
     ShotMade(12, "home-3", 3, 3, 0),
+    Assisted(12, "home-1", "home-3"),  # to the passer
     _shot(20, "away-1", "rim", False),
     ShotMissed(30, "away-1"),
     Rebound(31, "home-5", False),
@@ -53,7 +55,7 @@ def test_a_game_is_tallied_per_player():
     assert box.line("away-1") == Line(fga=1, to=1)
     assert box.line("away-2") == Line(fga=2, tpa=1, reb=1)
     assert box.line("away-3") == Line(stl=1, to=1)
-    assert box.line("home-1") == Line(to=1)
+    assert box.line("home-1") == Line(ast=1, to=1)
     assert box.line("home-2") == Line(stl=1)
     assert box.line("home-4") == Line(to=1)  # the block isn't a column
 
@@ -82,8 +84,8 @@ def test_recording_leaves_the_old_box_unchanged():
 
 
 def test_a_line_reads_in_column_order():
-    line = Line(pts=7, fgm=3, fga=8, tpm=1, tpa=4, ftm=2, fta=3, reb=5, stl=2, to=3)
-    assert line.cells() == ("7", "3-8", "1-4", "2-3", "5", "2", "3")
+    line = Line(pts=7, fgm=3, fga=8, tpm=1, tpa=4, ftm=2, fta=3, reb=5, ast=4, stl=2, to=3)
+    assert line.cells() == ("7", "3-8", "1-4", "2-3", "5", "4", "2", "3")
     assert len(line.cells()) == len(COLUMNS)
 
 
@@ -92,5 +94,6 @@ def test_the_table_has_both_teams_with_their_scores_and_every_player():
     home, away = box_table(BoxScore().record_all(GAME), state)
     assert (home.heading, away.heading) == ("HOME 5", "AWAY 0")
     assert [r.label for r in home.rows] == ["1", "2", "3", "4", "5"]
-    assert home.rows[2].cells == ("3", "1-1", "1-1", "0-0", "0", "0", "0")
-    assert away.rows[4].cells == ("0", "0-0", "0-0", "0-0", "0", "0", "0")
+    assert home.rows[0].cells == ("0", "0-0", "0-0", "0-0", "0", "1", "0", "1")
+    assert home.rows[2].cells == ("3", "1-1", "1-1", "0-0", "0", "0", "0", "0")
+    assert away.rows[4].cells == ("0", "0-0", "0-0", "0-0", "0", "0", "0", "0")

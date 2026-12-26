@@ -6,6 +6,7 @@ but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival
 
 from rogue_ball.sim.events import (
     AlignmentSet,
+    Assisted,
     Backcourt,
     BallStripped,
     BeatenOnBall,
@@ -132,6 +133,8 @@ def describe(event: Event) -> str | None:
                     f"{event.probability:.0%}")
         case ShotMade():
             text = f"{who(event.shooter)} scores {event.points}: home {event.home}, away {event.away}"
+        case Assisted():
+            text = f"assist: {who(event.passer)}"
         case ShotMissed():
             text = f"{who(event.shooter)} misses"
         case ShotBlocked():
