@@ -4309,3 +4309,17 @@ corner, with the ball within 1-5 ft of the middle on the "strong" ones. With a b
 band (|y - 25| < 6 ft, no strong side), new build, help off the strong corner per trip:
 drop .01 / .02 (normal / load), hedge .02 / .03, blitz .01 / .02, switch .04 / .06. Most
 of the .10 above was a ball in the middle.
+
+## Clearing the paint toward his man (bug/clear-paint-toward-man, 2026-12-26)
+
+User log playing02.jsonl, tick 8980: home-4, under the rim 0.8 ft past its line on the
+ball side, ran out his defensive count as his man relocated to the far corner. Clearing
+to the nearer side of the lane sent him to y=34.5, 22 ft the wrong way; his man got a
+19-ft corner three. He now clears off his own man's side when he can cross with
+CROSS_SLACK 2.0 (placeholder) times his top-speed run inside what is left of his count,
+else the nearer side.
+
+The first version (always his man's side) tripled technicals, 1.22 -> 3.72 per 100 trips
+(128 games, pts/trip 1.2101 on flat xP): men crossing the whole lane ran out the count.
+With the time check: 512 games 1.1882 pts/trip (se .0074), xP 1.1994; technicals 0.94
+per 100 trips; main 1.1895.
