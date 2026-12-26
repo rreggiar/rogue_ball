@@ -4338,3 +4338,68 @@ much is set by its span: bodies are 1 ft in radius (state.BASE_RADIUS), so a sho
 wall (1 ft half) met by a defender's 1 ft body spans 2 ft from the screener's centre and
 keeps about .69 of today's holds on the handler's man. Holds of other defenders (helpers,
 tags walking through) come from every direction; a wall lets the ones moving along it go.
+
+Phase 2, built as a tracer bullet: angle comes from geometry and ratings, not a rule.
+
+1. Wall (535d4cc, sim/screens.py). A set screener stands as a short wall,
+   `screen_facing`. It is squared from the screened man's defender to the screener
+   (`square_to`). It is turned off square by up to SKEW 40° (placeholder) by how far his
+   (screening + awareness) / 2 falls short of AVERAGE (`facing`). The turn opens the seam
+   over the top. A defender within CONTACT is held only if his path (position to target)
+   crosses the wall line within the screener's body radius plus his own of its middle
+   (`walled`). The radius-plus-radius span is a placeholder. With a shoulder-wide span the
+   phase 1 table says about .69 of holds survive; measured after the wall (sets.py, 128
+   games): 697 ball screens set, the handler's man held on 189 (.27, main .33). By
+   coverage: drop 97 of 322 (.30, main .38), hedge 87 of 243 (.36, main .40), switch 5 of
+   132.
+2. Ice (60c72c3, ad1c0ea). `Coverage.ICE` is a man ball-screen coverage. The handler's man
+   (`defense.ice_spot`) plays goal side of him, GUARD_DISTANCE off, then ICE_SHOW 2 ft
+   toward the screen side (placeholder). The screener's man drops (`drop_spot`), shifted
+   ICE_FORCE 6 ft away from the screen side (placeholder): he waits where the handler is
+   sent. The guard is "iced" (`screens.iced`) when he sits more than TOP_SIDE 1 ft
+   (placeholder) off the handler toward the screen side, wherever a call put him. Off an
+   iced screen the handler's drive goes straight downhill, not off the screener's hip
+   (sim/driving.py). Ice is in the command menu (key "i"), in drills DEFENSES (33 drills),
+   and in the computer's COVERAGE_WEIGHTS: drop .45, hedge .2, switch .2, ice .15
+   (placeholder).
+3. Flip (9c47ad9, cd58e37). `FlipScreen(screener)` moves a left/right ball screen to the
+   other side once per screen (`Player.screen_flipped`). The screen is unset and walks to
+   its new spot. The iced guard holds the old side until the flipped screen is set, which
+   is where it catches him. The computer's screener flips (`autopilot.IceRead`) once the
+   screen has been iced for his reaction time (`reaction_ticks`, awareness). The user
+   flips with key "o", shown in the on-ball options while his screen is up.
+4. Side lever (e00b25b). `CallPlay.other_side` sets a play's ball screens on the
+   handler's other side (`playrunner._screen_side`). On a wing that is the sideline side
+   instead of the middle. The user picks it in the plays menu after the screeners: "d" for
+   as the play has it, "o" for the other side. This level appears only for plays with a
+   ball screen (`Play.ball_screens`). The offensive coach draws it for the same plays from
+   SIDE_WEIGHTS: called side .75, other .25 (placeholder). The draw is leaned by the
+   Scout's new SIDE family (what each side yielded this game), as plays are.
+
+Spec-changed tests:
+- test_drills: 27 -> 33 drills (ice added).
+- test_autopilot `_seen`: the read_play tests pin a three-coverage tendency (they reason
+  about "the third" and "the least bad" coverage).
+- test_command_menu: ball-screen play key paths gain the side key ("p14d", "p243d").
+- test_the_scout_files_every_defensive_trip_with_its_damage: 16 -> 32 games. The roller is
+  named about one game in six (32 games: downhill 32, roller 4), so 16 seeds named no
+  roller once the coach's side draw shifted the rng.
+
+Measured on e00b25b:
+- 512 check (games.py 512 30): 1.1872 pts/trip (se .0074), xP 1.2003, against main's
+  1.1895 (se .0074). That is no change.
+- Ice probe (scratchpad angle/icegames.py, 128 games): 1672 ball-screen plays called, 427
+  of them (.26) to the other side. The scout's books show 1.224 pts/trip on the called
+  side (1233 trips) and 1.187 on the other (424).
+- Trips by coverage: drop 1.217 (3640), hedge 1.215 (1711), ice 1.242 (934), switch 1.205
+  (1376).
+- Ball screens set: drop 350, hedge 149, ice 115, switch 134. The handler's man was held
+  on .31 / .32 / .45 / .02 of them.
+- Of 586 drives off a set screen, 45 were iced and went straight downhill.
+- Flips are frequent: 565 in 128 games. In 64 games, 285 flips came against 348 screens
+  set: drop 110, hedge 50, ice 75, switch 50. Only 39 of the 285 were of a screen already
+  set.
+- `iced` is read from where the guard stands, not from the call. A guard trailing top side
+  under any coverage reads as ice, so the computer screener mostly flips before he sets.
+  This is open: whether the read should need the guard to stay top side once the screener
+  arrives, or whether early flips are fine.
