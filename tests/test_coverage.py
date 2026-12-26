@@ -5,6 +5,8 @@ import pytest
 
 from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
+from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
+from rogue_ball.options import on_ball_options
 from rogue_ball.sim.autopilot import IceRead
 from rogue_ball.sim.commands import CallPlay, Drive, FlipScreen, SetCoverage
 from rogue_ball.sim.defense import (
@@ -245,3 +247,17 @@ def test_the_computer_screener_flips_the_ice_after_his_reaction_time():
     read, wait = IceRead(Team.HOME), reaction_ticks(state.player("home-5"), TICK_HZ)
     calls = [read.command(replace(state, tick=state.tick + t)) for t in range(wait + 1)]
     assert calls == [[]] * wait + [[FlipScreen("home-5")]]
+
+
+def test_the_user_flips_his_ball_screen_with_a_key():
+    """The user has the computer's lever: his flip key flips the screen set for his
+    handler, and the on-ball panel offers it until it is used."""
+    (state, _), *_ = _screen_window(Coverage.ICE)
+    command = action_to_command(state, DEFAULT_KEYMAP["o"], Team.HOME)
+    assert command == FlipScreen("home-5")
+    assert ("o", "5 flips the screen") in [(o.key, o.label) for o in
+                                           on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    flipped = step(state, [command], random.Random(0)).state
+    assert flipped.player("home-5").screen_flipped
+    assert "5 flips the screen" not in [o.label for o in
+                                        on_ball_options(flipped, DEFAULT_KEYMAP, Team.HOME)]
