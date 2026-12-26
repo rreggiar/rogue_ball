@@ -4302,3 +4302,10 @@ barely showed. Added hedge/blitz/switch load-up drills (feature/load-up-drills).
 Old build: normal and load up helped from the same places. New: normal leans weak, load up
 leans strong corner and top. The more open weak-corner threes in help_drills03 do not
 reproduce (contest unchanged). Pts/trip moved within noise (se ~.04).
+
+Correction (same day): the side classifier called a corner "strong" when the ball was in the
+middle. User log help_drills04.jsonl: all 13 switch-drill helps were away-4 off home-4's
+corner, with the ball within 1-5 ft of the middle on the "strong" ones. With a ball-middle
+band (|y - 25| < 6 ft, no strong side), new build, help off the strong corner per trip:
+drop .01 / .02 (normal / load), hedge .02 / .03, blitz .01 / .02, switch .04 / .06. Most
+of the .10 above was a ball in the middle.
