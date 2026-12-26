@@ -13,6 +13,7 @@ and runs whatever it likes. The first drill opens in DRILL_ALIGNMENT, mid screen
 the 5 starts up top, so his walk to the screen, and the big's with him, is the same
 every trip; after that the user's own alignment call carries. When the possession ends
 (`GameState.possession` moves on: a make, a defensive rebound, a turnover, a violation)
+or the user's shooter is fouled (counted, no free throws: they would only stall the drill)
 the app waits RESET_SECONDS so the result shows, then loads the next drill.
 
 The big is the defender of the user's 5, the screener in the ball-screen plays (role 5).
@@ -54,7 +55,7 @@ from rogue_ball.sim.commands import (
     SetPressure,
 )
 from rogue_ball.sim.defense import man_target
-from rogue_ball.sim.events import Event, FreeThrow, ShotMade, ShotTaken
+from rogue_ball.sim.events import Event, FreeThrow, ShootingFoul, ShotMade, ShotTaken
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.profile import AVERAGE, RATING_SD
 from rogue_ball.sim.setup import (
@@ -240,10 +241,11 @@ class Tally:
     points: int = 0
     open: int = 0  # shots with the nearest defender at least OPEN_FROM feet away
     contested: int = 0
+    fouls: int = 0  # shooting fouls on the user's shooter; each ends the drill
 
     def line(self) -> str:
         return (f"runs {self.runs}  pts {self.points}  "
-                f"shots {self.open} open / {self.contested} contested")
+                f"shots {self.open} open / {self.contested} contested  fouls {self.fouls}")
 
 
 @dataclass
@@ -282,9 +284,10 @@ class Drills:
                 "big_z": d.big.z, "possession": state.possession}
 
     def watch(self, state: GameState, events: list[Event]) -> bool:
-        """Count the drill's shots and points; True once its possession is over and the
-        reset delay has run."""
+        """Count the drill's shots and points; True once its possession is over (or the
+        user's shooter is fouled) and the reset delay has run."""
         tally = self.tallies[self.index]
+        fouled = False
         for e in events if self.ended_at is None else []:
             if isinstance(e, ShotTaken) and e.shooter.startswith(f"{USER}-"):
                 if e.contest >= OPEN_FROM:
@@ -294,8 +297,11 @@ class Drills:
             elif isinstance(e, ShotMade) and e.shooter.startswith(f"{USER}-"):
                 tally.points += e.points
             elif isinstance(e, FreeThrow) and e.made and e.shooter.startswith(f"{USER}-"):
-                tally.points += 1
-        if self.ended_at is None and state.possession != self.possession:
+                tally.points += 1  # a technical (defensive three seconds): play goes on
+            elif isinstance(e, ShootingFoul) and e.shooter.startswith(f"{USER}-"):
+                tally.fouls += 1
+                fouled = True
+        if self.ended_at is None and (fouled or state.possession != self.possession):
             self.ended_at = state.tick
             tally.runs += 1
         return (self.ended_at is not None
@@ -306,7 +312,8 @@ class Drills:
         t = self.tallies[self.index]
         return {"kind": "DrillEnded", "tick": state.tick, "drill": self.index + 1,
                 "coverage": str(self.drill.defense), "big": self.drill.big.name,
-                "runs": t.runs, "points": t.points, "open": t.open, "contested": t.contested}
+                "runs": t.runs, "points": t.points, "open": t.open, "contested": t.contested,
+                "fouls": t.fouls}
 
     def advance(self) -> None:
         """On to the next drill; after the last, back to the first."""

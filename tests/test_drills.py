@@ -21,7 +21,7 @@ from rogue_ball.drills import (
 )
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.events import PossessionStarted, ShotMade, ShotTaken
+from rogue_ball.sim.events import PossessionStarted, ShootingFoul, ShotMade, ShotTaken
 from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
@@ -94,6 +94,16 @@ def test_computer_shots_and_later_events_do_not_count():
     drills.watch(replace(state, possession=state.possession + 1), [theirs])
     drills.watch(state, [ShotMade(9, f"{USER}-2", 2, 2, 2)])  # after the drill ended
     assert drills.tallies[0].points == 0
+
+
+def test_a_shooting_foul_ends_the_drill_without_free_throws():
+    drills, state = Drills(), drill_state(_opening(), DRILLS[0])
+    drills.start(state)
+    drills.watch(state, [ShotMade(5, f"{USER}-1", 2, 2, 0), ShootingFoul(5, f"{USER}-1", f"{COMPUTER}-1")])
+    assert drills.tallies[0].fouls == 1 and drills.tallies[0].points == 2  # the and-one counts
+    assert drills.tallies[0].runs == 1
+    wait = round(RESET_SECONDS * TICK_HZ)
+    assert drills.watch(replace(state, tick=state.tick + wait), [])
 
 
 @pytest.mark.parametrize("level", BIG_LEVELS, ids=lambda b: b.name)
