@@ -4309,3 +4309,32 @@ corner, with the ball within 1-5 ft of the middle on the "strong" ones. With a b
 band (|y - 25| < 6 ft, no strong side), new build, help off the strong corner per trip:
 drop .01 / .02 (normal / load), hedge .02 / .03, blitz .01 / .02, switch .04 / .06. Most
 of the .10 above was a ball in the middle.
+
+## Screen angle (feature/screen-angle, 2026-12-25)
+
+User asked whether screen angle matters. It did not: a set screener was a circle, and any
+defender within CONTACT 2.5 ft whose target lay beyond him was held, from any direction.
+
+Phase 1, measured on main c79037b (scratchpad angle/probe.py, sets.py; computer games,
+seeds as games.py). Angles are between the held defender's movement (position to target)
+and a reference direction at the tick he is caught.
+
+| ball screens, 128 games | set | handler's man held |
+|---|---|---|
+| all | 720 (9.4 / 100 trips) | 236 (.33) |
+| drop / hedge / switch | 347 / 247 / 126 | .38 / .40 / .05 |
+
+| ball-screen holds, 256 games (618; 4.0 / 100 trips) | handler's man (441) | other defenders (177) |
+|---|---|---|
+| angle to the screener's centre, median (q25-q75) | 38° (30-47) | 37° (15-51) |
+| angle to the screen side (the way the screen walls him), median | 29° (22-39) | 48° (13-106) |
+| closest approach of his path to the screener's centre, median (q25-q75) | 1.46 ft (1.19-1.75) | 1.43 ft (0.54-1.80) |
+| would cross a wall squared to the screen side, half-width 1.0 / 1.5 / 2.0 ft | .10 / .31 / .69 | .26 / .38 / .59 |
+| mean hold, ticks | 10.5 | 13.9 |
+
+Holds are not head-on: the typical caught guard is trailing his man over the top and
+clips the screener's edge, 1.5 ft off centre. So a wall changes a lot by itself, and how
+much is set by its span: bodies are 1 ft in radius (state.BASE_RADIUS), so a shoulder-wide
+wall (1 ft half) met by a defender's 1 ft body spans 2 ft from the screener's centre and
+keeps about .69 of today's holds on the handler's man. Holds of other defenders (helpers,
+tags walking through) come from every direction; a wall lets the ones moving along it go.
