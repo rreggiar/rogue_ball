@@ -32,7 +32,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.onball import ON_THE_MOVE, REACH, point
-from rogue_ball.sim.screens import off_the_hip, set_ball_screen
+from rogue_ball.sim.screens import iced, off_the_hip, set_ball_screen
 from rogue_ball.sim.spacing import come_back, cut_through, home_spot
 from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player
 
@@ -84,6 +84,9 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
         return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     driver = state.player(cmd.player)
     screener = set_ball_screen(state, driver)
+    if screener is not None and iced(state, driver, screener):
+        log.debug("tick %d %s is iced off %s's screen", state.tick, driver.id, screener.id)
+        screener = None  # his man is top side: he goes away from it, at the dropped big
     if screener is None:
         target, route = drive_target(driver.position, state.basket), ()
     else:  # off his screener's hip, then downhill

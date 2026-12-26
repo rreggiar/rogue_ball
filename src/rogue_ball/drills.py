@@ -112,11 +112,13 @@ DEFENSES = (
     DrillDefense("hedge", coverage=Coverage.HEDGE),
     DrillDefense("blitz", coverage=Coverage.BLITZ),
     DrillDefense("switch", coverage=Coverage.SWITCH),
+    DrillDefense("ice", coverage=Coverage.ICE),
     DrillDefense("2-3 zone", scheme=Scheme.ZONE_2_3),
     DrillDefense("load up", help=Help.LOAD),
     DrillDefense("hedge load up", coverage=Coverage.HEDGE, help=Help.LOAD),
     DrillDefense("blitz load up", coverage=Coverage.BLITZ, help=Help.LOAD),
     DrillDefense("switch load up", coverage=Coverage.SWITCH, help=Help.LOAD),
+    DrillDefense("ice load up", coverage=Coverage.ICE, help=Help.LOAD),
 )
 
 

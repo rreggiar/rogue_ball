@@ -59,6 +59,9 @@ READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the reaction clock
 BACK_IN_FRONT = 4.0  # feet: a guard free of the screen and this close, goal side, is back on the ball
 MIDDLE = 2.0  # feet either side of the rim's line: the ball is in the middle of the floor
 SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
+ICE_SHOW = 2.0  # ice: feet from the handler, on the screen side, his man stands. Placeholder
+ICE_FORCE = 6.0  # ice: feet to the side away from the screen the big plays the ball from. Placeholder
+NO_SHIFT = Point(0.0, 0.0)
 
 
 def no_deeper(target: Point, rim: Point, depth: float) -> Point:
@@ -158,19 +161,53 @@ def reads_screen(defender: Player, screener: Player, screened: Point) -> bool:
     return screener.screen_set or screener.position.distance_to(screened) <= reach
 
 
-def drop_spot(state: GameState, defender: Player, screener: Player) -> Point:
+def drop_spot(state: GameState, defender: Player, screener: Player,
+              shift: Point = NO_SHIFT) -> Point:
     """Drop: the big plays the two-man game from the paint. He sits on the ball's line to
     the rim, DROP_DEPTH off it, shallower only to stay goal side of the ball and of the
     roller (GUARD_DISTANCE in front of each): the ball comes to him, he gives up the
-    pull-up and the pop, never the rim. Ball and roller are where he reads them."""
+    pull-up and the pop, never the rim. Ball and roller are where he reads them; under ice
+    the ball is read `shift` off, where the ice sends it."""
     rim = state.basket
     holder = state.player(state.ball.holder) if isinstance(state.ball, BallHeld) else None
     ball = read_point(state, defender, holder) if holder is not None else ball_position(state)
+    ball = Point(ball.x + shift.x, ball.y + shift.y)
     roller = read_point(state, defender, screener)
     depth = min(DROP_DEPTH, rim.distance_to(ball) - GUARD_DISTANCE,
                 rim.distance_to(roller) - GUARD_DISTANCE)
     from_rim = rim.distance_to(ball)
     return _toward(rim, ball, max(depth, 0.0) / from_rim) if from_rim > 0 else rim
+
+
+def screen_side_angle(state: GameState, screened: Player, side: str) -> float:
+    """The way to the screen side, left or right of `screened` as he faces the rim: square
+    to his line to the rim."""
+    sign = 1 if side == "right" else -1
+    return screened.position.angle_to(state.basket) - sign * math.pi / 2
+
+
+def ice_screen(state: GameState, guard: Player) -> Player | None:
+    """Under ice (man, out of transition), the ball screen `guard` jumps: his man holds the
+    ball, and a teammate screening left or right for him is coming within `guard`'s read
+    of it (`reads_screen`, his own awareness) or has set it."""
+    defending = guard.team
+    ball = state.ball
+    if (state.calls[defending] is not Scheme.MAN or state.transition
+            or state.calls.coverage(defending) is not Coverage.ICE
+            or not isinstance(ball, BallHeld) or ball.holder != guard.assignment):
+        return None
+    holder = state.player(ball.holder)
+    return next((s for s in state.team(holder.team)
+                 if s.screen_for == holder.id and s.screen_side in ("left", "right")
+                 and reads_screen(guard, s, holder.position)), None)
+
+
+def ice_spot(state: GameState, guard: Player, screener: Player) -> Point:
+    """Ice: the handler's man stands ICE_SHOW off him on the screen side, where the ball
+    would come off it, so he can only go away from it."""
+    holder = read_man(state, guard, state.player(screener.screen_for))
+    a = screen_side_angle(state, state.player(screener.screen_for), screener.screen_side)
+    return Point(holder.x + ICE_SHOW * math.cos(a), holder.y + ICE_SHOW * math.sin(a))
 
 
 def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
@@ -183,7 +220,7 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
         return None
     coverage = Coverage.SWITCH if switches(state, screener) \
         else state.calls.coverage(screener.team.opponent)
-    if screener.rolling and coverage is Coverage.DROP:
+    if screener.rolling and coverage in (Coverage.DROP, Coverage.ICE):
         return drop_spot(state, defender, screener)
     if screener.rolling and coverage is Coverage.HEDGE and isinstance(state.ball, BallHeld) \
             and not guard_back(state):  # he shows until the guard is over the screen
@@ -196,6 +233,10 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
         return None
     if coverage is Coverage.DROP:
         return drop_spot(state, defender, screener)
+    if coverage is Coverage.ICE and screener.screen_side in ("left", "right"):
+        a = screen_side_angle(state, screened_man, screener.screen_side) + math.pi
+        return drop_spot(state, defender, screener, shift=Point(ICE_FORCE * math.cos(a),
+                                                                ICE_FORCE * math.sin(a)))
     if coverage is Coverage.BLITZ:  # the trap steers him on the ball (sim/trap.py)
         return None
     # hedge and switch: beside the screener where the ball will come off (its route runs
@@ -303,6 +344,10 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         coverage = None if switched else screen_coverage_target(state, man)
         if coverage is None and man.rolling:
             targets[d.id] = contain_roll(d, d.man_seen or man.position, state.basket)
+            continue
+        iced = ice_screen(state, d)
+        if coverage is None and iced is not None:
+            targets[d.id] = ice_spot(state, d, iced)
             continue
         if coverage is None and chasing(state, d, man):
             targets[d.id] = read_man(state, d, man)

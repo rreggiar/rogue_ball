@@ -64,7 +64,7 @@ BACK_KEYS = ("backspace", "escape")
 SCHEME_KEYS = {Scheme.MAN: "m", Scheme.ZONE_2_3: "z"}
 PRESSURE_KEYS = {Pressure.PACK: "p", Pressure.NORMAL: "n", Pressure.PRESS: "s"}
 COVERAGE_KEYS = {Coverage.DROP: "d", Coverage.HEDGE: "h", Coverage.SWITCH: "s",
-                 Coverage.BLITZ: "b"}
+                 Coverage.BLITZ: "b", Coverage.ICE: "i"}
 HELP_KEYS = {Help.STAY_HOME: "s", Help.NORMAL: "n", Help.LOAD: "l"}
 BREAK_KEYS = {BreakDefense.NORMAL: "n", BreakDefense.GET_BACK: "g", BreakDefense.PRESS: "p"}
 GLASS_KEYS = {Glass.CRASH: "c", Glass.BALANCE: "b", Glass.BACK: "g"}

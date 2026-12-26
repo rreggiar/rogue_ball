@@ -1298,7 +1298,8 @@ def glass_lean(weights: dict[Glass, float], players: tuple[Player, ...]) -> dict
 
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
 PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
-COVERAGE_WEIGHTS = {Coverage.DROP: 0.5, Coverage.HEDGE: 0.25, Coverage.SWITCH: 0.25}  # placeholder
+COVERAGE_WEIGHTS = {Coverage.DROP: 0.45, Coverage.HEDGE: 0.2, Coverage.SWITCH: 0.2,
+                    Coverage.ICE: 0.15}  # placeholder
 BREAK_WEIGHTS = {BreakDefense.NORMAL: 0.6, BreakDefense.GET_BACK: 0.2,
                  BreakDefense.PRESS: 0.2}  # placeholder
 PUSH_GET_BACK = 3.0  # get back is this many times as likely against a team that pushes

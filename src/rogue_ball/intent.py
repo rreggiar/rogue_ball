@@ -22,7 +22,8 @@ from rogue_ball.sim.onball import ball_defender, trap_pair
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player, Scheme, Team
 from rogue_ball.sim.transition import driving_at_rim
 
-COVERAGE_WORD = {Coverage.DROP: "drop", Coverage.HEDGE: "hedge", Coverage.SWITCH: "show"}
+COVERAGE_WORD = {Coverage.DROP: "drop", Coverage.HEDGE: "hedge", Coverage.SWITCH: "show",
+                 Coverage.ICE: "ice"}
 
 
 def slot(player_id: str) -> str:

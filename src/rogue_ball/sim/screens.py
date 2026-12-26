@@ -41,7 +41,7 @@ import math
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.defense import showing
+from rogue_ball.sim.defense import screen_side_angle, showing
 from rogue_ball.sim.events import Event, Screened, ScreenSet
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.profile import AVERAGE, edge
@@ -62,6 +62,7 @@ SCREEN_REACH = 4.0  # feet from the handler, at most, a ball screen is set (his 
 RESET = 3.0  # feet a set ball screen may be off its spot before it is lifted and set again
 BERTH = 3.0  # feet wide of his screener's hip a handler with no feel for it comes off (`berth`)
 SKEW = math.radians(40.0)  # off square at the worst screener's set, none from an average one up. Placeholder
+TOP_SIDE = 1.0  # feet off the handler toward the screen side: his man there has iced the screen. Placeholder
 
 
 def guarding(state: GameState, player: Player) -> Player | None:
@@ -107,8 +108,7 @@ def _side_angle(state: GameState, screener: Player, screened: Player, at: Point)
     screen behind, else square to the screened man's line to the rim, on the screen side."""
     if screener.screen_side == "behind":
         return at.angle_to(state.basket)
-    sign = 1 if screener.screen_side == "right" else -1
-    return screened.position.angle_to(state.basket) - sign * math.pi / 2
+    return screen_side_angle(state, screened, screener.screen_side)
 
 
 def square_to(state: GameState, screener: Player) -> float:
@@ -149,6 +149,18 @@ def set_ball_screen(state: GameState, holder: Player) -> Player | None:
     return next((s for s in state.team(holder.team)
                  if s.screen_set and s.screen_for == holder.id and ball_screen(state, s)
                  and holder.position.distance_to(rim) > s.position.distance_to(rim)), None)
+
+
+def iced(state: GameState, handler: Player, screener: Player) -> bool:
+    """The handler's own man has jumped the screen: he stands top side, more than TOP_SIDE
+    feet off the handler toward the screen side, so the way to the screener runs through
+    him. Wherever the call put him, a man there takes the screen away."""
+    guard = guarding(state, handler)
+    if guard is None or screener.screen_side not in ("left", "right"):
+        return False
+    a = screen_side_angle(state, handler, screener.screen_side)
+    off = guard.position.x - handler.position.x, guard.position.y - handler.position.y
+    return off[0] * math.cos(a) + off[1] * math.sin(a) > TOP_SIDE
 
 
 def berth(handler: Player) -> float:

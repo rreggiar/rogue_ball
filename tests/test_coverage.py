@@ -5,7 +5,7 @@ import pytest
 
 from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, SetCoverage
+from rogue_ball.sim.commands import CallPlay, Drive, SetCoverage
 from rogue_ball.sim.defense import (
     DROP_DEPTH,
     GUARD_DISTANCE,
@@ -168,3 +168,28 @@ def test_drop_reads_the_roll_ahead_or_behind_by_awareness():
              for a in (0.2, 0.5, 0.9)}
     assert depth[0.9] < depth[0.5] < depth[0.2]
     assert ball.distance_to(state.basket) > DROP_DEPTH
+
+
+def test_ice_jumps_the_screen_and_drops_the_big_away_from_it():
+    """Under ice the handler's man stands top side, on the screen side of the ball, so the
+    screen walls nobody; the big drops to the side away from it."""
+    (state, events), *_ = _screen_window(Coverage.ICE)
+    handler, screener = state.player("home-1"), state.player("home-5")
+    guard, big = state.player("away-1"), state.player("away-5")
+    side = screener.position.y - handler.position.y  # the screen is set across the floor
+    assert (guard.position.y - handler.position.y) * side > 1.0
+    assert (big.target.y - handler.position.y) * side < -1.0
+    assert not [e for e in events if e.kind == "Screened"]
+
+
+def test_an_iced_handler_drives_away_from_the_screen():
+    """Iced, the drive does not go over the screen (off his screener's hip): his man is in
+    the way. It goes downhill, away from it, at the dropped big."""
+    (state, _), *_ = _screen_window(Coverage.ICE)
+    screener = state.player("home-5")
+    below = replace(screener, position=Point(screener.position.x - 3.0, screener.position.y))
+    state = replace(state, players=tuple(below if p.id == below.id else p for p in state.players))
+    driven = step(state, [Drive("home-1")], random.Random(0)).state
+    handler = driven.player("home-1")
+    assert handler.route == ()
+    assert handler.target.distance_to(state.basket) < 10.0

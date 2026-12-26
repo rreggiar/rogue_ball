@@ -272,6 +272,7 @@ class Coverage(StrEnum):
     HEDGE = "hedge"  # he steps out in front of the handler until the screener leaves
     SWITCH = "switch"  # the two defenders swap men: no gap, but maybe a mismatch
     BLITZ = "blitz"  # he traps the handler with his defender (sim/trap.py); his man is tagged
+    ICE = "ice"  # the handler's man jumps the screen side; the big drops on the side he is sent
 
 
 class Help(StrEnum):
