@@ -34,6 +34,7 @@ sees the screener coming, calls it ("screen left!"), so the ball's defender is w
 too (user log steerplus.jsonl, 2026-12-18: drop guards were blindsided by every ball screen,
 held a second, and gave up 9-16 ft pull-ups).
 Once a blitz trap is on (sim/trap.py), the screen is jumped: the guard is not caught by it.
+Nor is a guard going under it (sim/chase.py): he steps beneath the screener.
 """
 
 import logging
@@ -237,6 +238,14 @@ def jumped(state: GameState, defender: Player, screener: Player) -> bool:
             and state.player(t.trapper).assignment == screener.id)
 
 
+def goes_under(state: GameState, defender: Player, screener: Player) -> bool:
+    """`defender`, the ball's guard, is going under his man's ball screen (sim/chase.py):
+    beneath the screener, he never meets it."""
+    ball = state.ball
+    return (defender.chase == "under" and defender.assignment == screener.screen_for
+            and isinstance(ball, BallHeld) and ball.holder == screener.screen_for)
+
+
 def walled(d: Player, screener: Player, facing: float) -> bool:
     """Within CONTACT of the screener and trying to go through his wall: the line from `d`
     toward his target (intent, not velocity: body contact has already stopped him running
@@ -297,7 +306,7 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
         for d in state.team(s.team.opponent):
             d = players[d.id]
             if d.assignment == s.id or s.id in d.screened_by or d.held_until > state.tick \
-                    or jumped(state, d, s):
+                    or jumped(state, d, s) or goes_under(state, d, s):
                 continue
             if walled(d, s, wall_facing(s, state)):
                 hold = hold_ticks(d, s, warned(state, d, s))
