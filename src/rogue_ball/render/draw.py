@@ -47,6 +47,7 @@ from rogue_ball.render.iso import IsoProjection, box_faces
 from rogue_ball.render.motion import jump_pose, set_shot_pose
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
+from rogue_ball.render.text import Typeface, typeface
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import (
@@ -553,14 +554,14 @@ def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: floa
     _draw_ball(surface, proj, floor, height, now)
 
 
-def _draw_basket_pop(surface, proj: IsoProjection, fx: Effects) -> None:
+def _draw_basket_pop(surface, proj: IsoProjection, face: Typeface, fx: Effects) -> None:
     """The points of the last basket rising over its rim and fading."""
     basket = fx.basket
     age = fx.since(basket.tick) if basket else math.inf
     if basket is None or basket.rim is None or age >= POP_SECONDS:
         return
     x, y = proj.to_screen(basket.rim, RIM_HEIGHT + POP_ABOVE_FT + POP_RISE_FT * age / POP_SECONDS)
-    font = pygame.font.Font(None, POP_SIZE)
+    font = face.sized(POP_SIZE)  # rendered here: the fade changes the surfaces' alpha
     text = f"+{basket.points}"
     shadow = font.render(text, True, OUTLINE)
     words = font.render(text, True, _mix(TEAM_COLOURS[basket.team], LINE, 0.35))
@@ -575,19 +576,19 @@ def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))
 
 
-def _draw_label(surface, proj, font, fig: Figure, prev: Player, cur: Player, alpha: float,
+def _draw_label(surface, proj, face: Typeface, fig: Figure, prev: Player, cur: Player, alpha: float,
                 callout: str | None = None, lane: float = 0.0):
     """His number; his three-second count (`lane` seconds) once it is LANE_SHOWN along."""
     pos = _player_pos(prev, cur, alpha)
     sx, sy = proj.to_screen(pos, fig.hips.z)
     left = sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6
-    label = font.render(cur.id.split("-")[1], True, TEXT)
+    label = face.render(cur.id.split("-")[1], TEXT)
     surface.blit(label, label.get_rect(midleft=(left, sy)))
     if lane >= LANE_SHOWN:
-        count = font.render(f"{lane:.1f}", True, LANE_TEXT)
+        count = face.render(f"{lane:.1f}", LANE_TEXT)
         surface.blit(count, count.get_rect(midleft=(left + label.get_width() + 6, sy)))
     if callout:
-        words = font.render(callout, True, KEY_TEXT)
+        words = face.render(callout, KEY_TEXT)
         surface.blit(words, words.get_rect(topleft=(left, sy + label.get_height() / 2)))
 
 
@@ -598,25 +599,25 @@ def options_top(window_height: int, hud: Hud) -> int:
     return window_height - OPTIONS_ABOVE_BOTTOM - lines * LINE_HEIGHT
 
 
-def _draw_options(surface, font, hud: Hud) -> None:
+def _draw_options(surface, face: Typeface, hud: Hud) -> None:
     x, y = OPTIONS_LEFT, options_top(surface.get_height(), hud)
     if hud.options:
-        surface.blit(font.render(hud.title, True, DIM_TEXT), (x, y))
-        keys = [font.render(option.key.upper(), True, KEY_TEXT) for option in hud.options]
+        surface.blit(face.render(hud.title, DIM_TEXT), (x, y))
+        keys = [face.render(option.key.upper(), KEY_TEXT) for option in hud.options]
         label_x = x + max(28, max(k.get_width() for k in keys) + 12)  # keys can be "W/E/R/T"
         for i, (key, option) in enumerate(zip(keys, hud.options, strict=True), start=1):
             surface.blit(key, (x, y + i * LINE_HEIGHT))
-            surface.blit(font.render(option.label, True, TEXT), (label_x, y + i * LINE_HEIGHT))
+            surface.blit(face.render(option.label, TEXT), (label_x, y + i * LINE_HEIGHT))
         y += (len(hud.options) + 1) * LINE_HEIGHT
     for i, text in enumerate(hud.queued):
-        surface.blit(font.render(f"queued: {text}", True, KEY_TEXT), (x, y + i * LINE_HEIGHT))
+        surface.blit(face.render(f"queued: {text}", KEY_TEXT), (x, y + i * LINE_HEIGHT))
 
 
-def _draw_feed(surface, font, hud: Hud) -> None:
+def _draw_feed(surface, face: Typeface, hud: Hud) -> None:
     x, y = FEED_TOP_LEFT
     for i, line in enumerate(hud.feed):
         colour = TEXT if i == len(hud.feed) - 1 else DIM_TEXT
-        surface.blit(font.render(line, True, colour), (x, y + i * LINE_HEIGHT))
+        surface.blit(face.render(line, colour), (x, y + i * LINE_HEIGHT))
 
 
 def _ball_depth(proj: IsoProjection, floor: Point, depth: float) -> float:
@@ -634,6 +635,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     """Draw `cur`, interpolated from `prev` by `alpha` in [0, 1). `effects` is the window's
     animation memory (see render/effects.py); without one, this frame starts it afresh."""
     fx = effects or Effects()
+    face = typeface(font)
     if effects is None:
         fx.observe(prev, cur, alpha)
     surface.fill(BACKGROUND)
@@ -694,26 +696,26 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
-        _draw_label(surface, proj, font, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
+        _draw_label(surface, proj, face, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
                     lane_seconds(cur, c, TICK_HZ))
-    _draw_basket_pop(surface, proj, fx)
-    hint = font.render(hud.hint, True, DIM_TEXT)
+    _draw_basket_pop(surface, proj, face, fx)
+    hint = face.render(hud.hint, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
-    _draw_options(surface, font, hud)
-    _draw_feed(surface, font, hud)
+    _draw_options(surface, face, hud)
+    _draw_feed(surface, face, hud)
     just_scored = fx.basket is not None and fx.since(fx.basket.tick) < POP_SECONDS
     score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
                         f"possession {cur.possession}", True, KEY_TEXT if just_scored else TEXT)
     surface.blit(score, (12, 10))
     for i, line in enumerate(hud.coach):
         colour = TEXT if i == 0 else DIM_TEXT
-        surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
-    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
-    draw_game_clock(surface, cur.game, _game_left(cur, fx.now))
+        surface.blit(face.render(line, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
+    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started), face)
+    draw_game_clock(surface, cur.game, _game_left(cur, fx.now), face)
     if hud.box_score:
         draw_box_score(surface, hud.box_score)
     if paused:
-        text = font.render("   ".join(t for t in ("PAUSED", hud.pause_hint) if t), True, TEXT)
+        text = face.render("   ".join(t for t in ("PAUSED", hud.pause_hint) if t), TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))
     if hud.ratings is not None:
         draw_ratings(surface, font, hud.ratings, hud.ratings_legend, LINE_HEIGHT)
