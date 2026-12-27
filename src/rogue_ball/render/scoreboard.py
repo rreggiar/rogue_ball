@@ -12,7 +12,7 @@ import pygame
 from rogue_ball.render.text import Typeface
 from rogue_ball.sim.state import Score, Team
 
-PANEL = (14, 15, 19, 200)  # translucent: the court shows through
+PANEL = (14, 15, 19, 150)  # translucent: the court and anyone under it show through
 ROW_LIT = (70, 62, 30)  # a row's background just after that team scored
 TEXT = (235, 235, 235)
 DIM = (150, 152, 160)
