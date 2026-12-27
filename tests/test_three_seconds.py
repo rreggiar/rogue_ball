@@ -11,7 +11,7 @@ from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
 from rogue_ball.sim.events import DefensiveThreeSeconds, FreeThrow, ThreeSeconds
 from rogue_ball.sim.free_throw import FREE_THROW, best_shooter, free_throw_odds
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
-from rogue_ball.sim.state import BallDead, BallHeld, BallLoose, BallShot, Scheme, Team
+from rogue_ball.sim.state import BallDead, BallHeld, BallLoose, BallShot, Helping, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.three_seconds import (
     ARMS_LENGTH,
@@ -349,3 +349,19 @@ def test_a_defender_who_cleared_to_his_man_s_side_holds_it_while_he_crosses():
         for p in state.players))
     held = clear_the_paint(state, TICK_HZ).player("away-5")
     assert held.position.y > rim.y and held.target.y < rim.y and not in_lane(state, held.target)
+
+
+def test_the_helper_on_a_loose_drive_is_not_turned_out_of_the_paint():
+    """User log hudNhelp.jsonl, 2026-12-27, tick 8127: away-1 was sent to help from the
+    lane with his count run out; the clear sent him out of it for 5 ticks, the wrong way,
+    and the dunk went up at 15 ft. His help spot is his job: he goes to it."""
+    state = _free_in_the_lane(five_out_vs_man())
+    d = state.player("away-5")
+    count = round(clear_paint_after(d) * TICK_HZ) + 1
+    spot = d.position
+    state = replace(state, tick=state.tick + count, players=tuple(
+        replace(p, in_lane_since=state.tick, target=spot) if p.id == "away-5" else p
+        for p in state.players))
+    assert not in_lane(state, clear_the_paint(state, TICK_HZ).player("away-5").target)
+    helping = replace(state, helping=Helping("home-1", state.tick, helper="away-5"))
+    assert clear_the_paint(helping, TICK_HZ).player("away-5").target == spot

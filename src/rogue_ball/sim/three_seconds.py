@@ -255,14 +255,19 @@ def _look(state: GameState) -> tuple[str, int | None] | None:
     return (ball.holder, ball.caught) if isinstance(ball, BallHeld) else None
 
 
+def _on_the_drive(state: GameState, p: Player) -> bool:
+    """He is helping or rotating on a loose drive (sim/help.py): his spot is his job."""
+    h = state.helping
+    return h is not None and p.id in (h.helper, h.rotator)
+
+
 def _stays_out(state: GameState, p: Player) -> bool:
     """He cleared the paint on this look and his spot is back in the lane with no job
     there: no drive he helps or rotates on, no man in the lane (a cut, a roll, a post),
     none to guard within ARMS_LENGTH of his spot."""
-    h = state.helping
     return (p.cleared_on is not None and p.cleared_on == _look(state)
             and in_lane(state, p.target)
-            and (h is None or p.id not in (h.helper, h.rotator))
+            and not _on_the_drive(state, p)
             and not any(in_lane(state, m.position)
                         or m.position.distance_to(p.target) <= ARMS_LENGTH
                         for m in state.team(state.offense)))
@@ -273,9 +278,12 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
     go to the nearest legal spot instead, giving up no depth: just off the side of the lane
     (his man's, if he has time to cross: `_clear_side`; not its top), or ATTACH goal side
     of a man no farther from the rim than he is (not up to the ball: a drop big stays down
-    for the roll). Not with a man `arriving` at him. One who has cleared on this look
-    keeps off the side he cleared to, at his spot's depth, while he `_stays_out` (not the
-    side he stands on: crossing to his man's side, he would be turned back mid-lane)."""
+    for the roll). Not with a man `arriving` at him, nor the helper or rotator on a loose
+    drive (user log hudNhelp.jsonl, 2026-12-27, tick 8127: the helper sent from the lane
+    was turned out of it for 5 ticks, and the dunk went up uncontested). One who has
+    cleared on this look keeps off the side he cleared to, at his spot's depth, while he
+    `_stays_out` (not the side he stands on: crossing to his man's side, he would be
+    turned back mid-lane)."""
     rim = state.basket
     look = _look(state)
     players = []
@@ -285,7 +293,7 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
         if p.team is not state.offense and _stays_out(state, p):
             p = replace(p, target=_off_side(state, Point(p.target.x, p.cleared_to)))
         elif (p.team is not state.offense and p.in_lane_since is not None
-                and in_lane(state, p.target)
+                and in_lane(state, p.target) and not _on_the_drive(state, p)
                 and lane_seconds(state, p, tick_hz) >= clear_at(state, p, tick_hz)
                 and not arriving(state, p)):
             deep = p.position.distance_to(rim)
