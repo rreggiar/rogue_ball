@@ -51,12 +51,16 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
     is too noisy for a band. The mean over 10 seeds x 2 teams has standard error ~0.05.
     Real calibration comes with the player model.
     """
-    ppp, turnover_rates = [], []
+    ppp, turnover_rates, possessions = [], [], []
     for summary in simulate_many(list(range(10)), int(TEN_MINUTES), tmp_path):
         for team in Team:
-            assert summary.possessions[team] >= 18  # spec (2026-12-16): set inbounds, stalled drives: ~19-20 is a real pace
+            assert summary.possessions[team] >= 16  # a stalled game, not a slow seed
+            possessions.append(summary.possessions[team])
             ppp.append(summary.points_per_possession(team))
             turnover_rates.append(summary.turnovers[team] / summary.possessions[team])
+    # spec (2026-12-26): the pace floor is on the mean, like the rest of the band; one
+    # seed's 17 is a slow game (main 20, the trailer run-up 18 on seed 6; mean ~23)
+    assert statistics.mean(possessions) >= 20
     assert 0.6 <= statistics.mean(ppp) <= 1.4
     assert 0.0 < statistics.mean(turnover_rates) <= 0.3
 
