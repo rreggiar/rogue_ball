@@ -81,6 +81,7 @@ class Player:
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
     cleared_on: tuple[str, int | None] | None = None  # defense: the look (holder, catch tick) he cleared the paint on (sim/three_seconds.py)
+    cleared_to: float = 0.0  # defense: the side of the lane he cleared to, its y (sim/three_seconds.py)
     handoff_from: str | None = None  # offense: the teammate whose hand-off he is running at (sim/handoff.py)
     handed_off: bool = False  # offense: his screen is the body of a hand-off he just made (sim/handoff.py)
     posting: bool = False  # offense: posting up, back to the basket: sealing on the block, or backing down with the ball (sim/post.py)
@@ -556,6 +557,32 @@ class GameClock:
     final: bool = False  # the game is over
 
 
+class Role(StrEnum):
+    """A referee's spot in the crew (sim/referees.py)."""
+
+    LEAD = "lead"  # on the baseline the offense attacks
+    TRAIL = "trail"  # on his sideline, behind the ball
+    SLOT = "slot"  # on the other sideline, at the free-throw line extended
+
+
+@dataclass(frozen=True)
+class Ref:
+    id: str  # "ref-1".."ref-3": fixed for the game, while roles swap on a change of ends
+    role: Role
+    position: Point
+    heading: float = 0.0  # radians: he watches the ball
+
+
+@dataclass(frozen=True)
+class Crew:
+    """The game's three referees (sim/referees.py): a matchup setting, not a coach's call."""
+
+    refs: tuple[Ref, ...]
+    basket: Point  # the end they are set up at: a change of ends swaps lead and trail
+    trail_side: float  # +1 or -1: the trail's sideline (y), the slot's the other
+    accuracy: float = 0.5  # league percentile 0..1: how few calls the crew misses
+
+
 @dataclass(frozen=True)
 class GameState:
     tick: int
@@ -582,6 +609,7 @@ class GameState:
     game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
     frontcourt: int | None = None  # the possession whose ball reached its frontcourt (sim/bounds.py)
     assist: AssistChance | None = None  # the last catch, for crediting an assist (sim/assists.py)
+    crew: Crew | None = None  # the referees (sim/referees.py); None: every infraction is called
 
     def player(self, player_id: str) -> Player:
         for p in self.players:

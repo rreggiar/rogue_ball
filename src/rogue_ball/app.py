@@ -61,7 +61,7 @@ from rogue_ball.sim.step import DT, TICK_HZ, step
 from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 from rogue_ball.steering import STEER_KEYS, Control, queue_steer, steer_command
 
-WINDOW = (1280, 720)
+WINDOW = (1280, 720)  # the window before it is maximized (`open_window`)
 FPS = 60
 FEED_LINES = 10
 USER_TEAM = Team.HOME
@@ -84,6 +84,14 @@ def menu_root(menu: OpenMenu, state: GameState) -> command_menu.Menu:
     return command_menu.calls_menu(state, USER_TEAM)
 
 
+def open_window() -> pygame.Surface:
+    """A resizable window, maximized to the screen it opens on: the OS keeps its menu bar
+    and the title bar, and the frame is drawn at whatever size the window has."""
+    pygame.display.set_mode(WINDOW, pygame.RESIZABLE)
+    pygame.Window.from_display_module().maximize()
+    return pygame.display.get_surface()
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=0)
@@ -103,7 +111,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     pygame.init()
-    screen = pygame.display.set_mode(WINDOW)
+    screen = open_window()
     pygame.display.set_caption("rogue_ball")
     font = pygame.font.Font(None, 22)
     frame_clock = pygame.time.Clock()
@@ -225,6 +233,7 @@ def main(argv: list[str] | None = None) -> None:
                 event_log.write(computer.take_reads())  # read before this step
                 event_log.write(result.events)
                 box = box.record_all(result.events)
+                effects.hear(result.events, state)  # a referee's call to signal
                 if state.tick % SNAPSHOT_EVERY == 0:
                     f.write(json.dumps(snapshot(state)) + "\n")
                 for e in result.events:
@@ -265,7 +274,8 @@ def main(argv: list[str] | None = None) -> None:
                       callouts=({p.id: intent(state, p) for p in state.players}
                                 if show_callouts else {}),
                       coach=((drills.hud_lines() if drills is not None else [])
-                             + coach_lines(state, USER_TEAM.opponent)),
+                             + (coach_lines(state, USER_TEAM.opponent)  # read while paused
+                                if sim_clock.paused else [])),
                       pause_hint=(f"{ratings_key.upper()} ratings"
                                   if overview and not show_ratings and ratings_key else ""),
                       ratings=(ratings_table(state, USER_TEAM)
@@ -274,8 +284,9 @@ def main(argv: list[str] | None = None) -> None:
                       box_score=box_table(box, state) if show_box else ())
             camera = camera.follow(look_at(state), elapsed)
             effects.observe(prev, state, sim_clock.alpha)
-            draw_frame(screen, camera.projection(*WINDOW), font, prev, state, sim_clock.alpha,
-                       sim_clock.paused, hud, effects)
+            screen = pygame.display.get_surface()  # resized with the window
+            draw_frame(screen, camera.projection(*screen.get_size()), font, prev, state,
+                       sim_clock.alpha, sim_clock.paused, hud, effects)
             pygame.display.flip()
 
             frames += 1
