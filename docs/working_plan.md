@@ -4790,7 +4790,7 @@ and spot on call events) and the court look.
 
 ## A steered run down the lane line is a drive (bug/lane-line-drives, 2026-12-27)
 
-User logs refs, refspbp and refspbp02: against the computer's man, 12 of 23 rim shots were
+User logs refs, refspbp and refspbp02: against the computer's man, 12 of 22 rim shots were
 open by 6 ft or more. Steered toward the baseline along the side of the lane, the handler's
 run passed 9-10 ft from the rim; `driving_at_rim` needed 4 ft (`RUN_PAST_RIM`), so help only
 read the drive when he turned in at the rim. `transition.down_the_lane`: a run from in
