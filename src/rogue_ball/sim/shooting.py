@@ -99,6 +99,7 @@ x (height ratio)^2) times as far, for the blocks too: a good, big post defender 
 room, a small or poor one a lot. Height tells through reach too, on the contest and the blocks.
 """
 
+import logging
 import math
 import random
 from dataclasses import dataclass
@@ -107,8 +108,10 @@ from itertools import pairwise
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim import referees
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
+    CallMissed,
     CommandRejected,
     Event,
     PossessionStarted,
@@ -125,6 +128,8 @@ from rogue_ball.sim.profile import Profile, edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Player
+
+log = logging.getLogger(__name__)
 
 # Make rate for an uncontested, squared-up shot by an average shooter: a two by distance,
 # (feet, rate) points joined by straight lines and flat beyond the ends; a three by zone.
@@ -552,7 +557,10 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
             return _blocked(state, cmd.shooter, odds, max(by, key=by.get), rng, tick_hz)
         goes_in = finish_odds(odds)
     fouled = odds.foul > 0.0 and rng.random() < odds.foul
-    made = rng.random() < goes_in * (FOULED_MAKE if fouled else 1.0)
+    made = rng.random() < goes_in * (FOULED_MAKE if fouled else 1.0)  # contact, called or not
+    calls: list[Event] = []
+    if fouled:
+        fouled, calls = _whistle_foul(state, cmd.shooter, odds.fouler, rng)
     hang = SHOT_HANG + odds.distance / SHOT_SPEED
     arrival = state.tick + max(1, math.ceil(hang * tick_hz))
     start = state.player(cmd.shooter).position
@@ -562,8 +570,21 @@ def launch_shot(state: GameState, cmd: Shoot, rng: random.Random,
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), made, arrival, odds.dunk, fouled,
                       round(look, 4))
-    foul = [ShootingFoul(state.tick, cmd.shooter, odds.fouler)] if fouled else []
-    return replace(state, ball=ball), [event, *foul]
+    return replace(state, ball=ball), [event, *calls]
+
+
+def _whistle_foul(state: GameState, shooter: str, fouler: str,
+                  rng: random.Random) -> tuple[bool, list[Event]]:
+    """The referees' look at the contact, between the shooter and the fouler: called, a
+    ShootingFoul; missed, a CallMissed and the shot plays on (sim/referees.py)."""
+    a, b = state.player(shooter).position, state.player(fouler).position
+    look = referees.whistle(state, referees.SHOOTING_FOUL, Point((a.x + b.x) / 2, (a.y + b.y) / 2),
+                            (shooter, fouler), rng)
+    x, y = round(look.at.x, 1), round(look.at.y, 1)
+    if look.called:
+        return True, [ShootingFoul(state.tick, shooter, fouler, look.ref, x, y)]
+    log.debug("tick %d shooting foul missed on %s by %s", state.tick, fouler, look.ref)
+    return False, [CallMissed(state.tick, referees.SHOOTING_FOUL, fouler, look.ref, x, y)]
 
 
 def finish_odds(odds: ShotOdds) -> float:

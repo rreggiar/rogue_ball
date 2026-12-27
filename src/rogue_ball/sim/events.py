@@ -58,6 +58,9 @@ class ThreeSeconds(Event):
 
     team: str
     player: str
+    ref: str | None = None  # the calling referee (sim/referees.py); None: no crew
+    x: float | None = None  # feet: where he saw it
+    y: float | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,9 @@ class DefensiveThreeSeconds(Event):
 
     team: str
     player: str
+    ref: str | None = None  # the calling referee (sim/referees.py); None: no crew
+    x: float | None = None  # feet: where he saw it
+    y: float | None = None
 
 
 @dataclass(frozen=True)
@@ -100,9 +106,24 @@ class GameOver(Event):
 
 
 @dataclass(frozen=True)
+class CallMissed(Event):
+    """No referee saw `player`'s infraction (`call`: a sim/referees.py kind); play goes on.
+    `ref` had the best look at it, at (`x`, `y`)."""
+
+    call: str
+    player: str
+    ref: str
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
 class ShootingFoul(Event):
     shooter: str
     defender: str
+    ref: str | None = None  # the calling referee (sim/referees.py); None: no crew
+    x: float | None = None  # feet: where he saw it
+    y: float | None = None
 
 
 @dataclass(frozen=True)
