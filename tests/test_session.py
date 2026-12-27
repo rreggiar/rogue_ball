@@ -18,6 +18,7 @@ from rogue_ball.input import (
     CallMatchup,
     CallPressure,
     ComeOffScreen,
+    FakeShot,
     FlipTheScreen,
     MakePostMove,
     PassTo,
@@ -26,6 +27,7 @@ from rogue_ball.input import (
     PullOut,
     RunPlay,
     SendCut,
+    SendRelocate,
     TakeShot,
     TogglePace,
 )
@@ -52,8 +54,9 @@ from rogue_ball.sim.state import (
 )
 
 ONE_OF_EACH = [
-    PassTo(2), TakeShot(), AttackRim(), PullOut(), PostUpHere(), MakePostMove("drop step"),
-    PostUpMate(5), SendCut(3, through=True), ComeOffScreen("curl"), FlipTheScreen(),
+    PassTo(2), TakeShot(), FakeShot(), AttackRim(), PullOut(), PostUpHere(), MakePostMove("drop step"),
+    PostUpMate(5), SendCut(3, through=True), SendRelocate(4),
+    ComeOffScreen("curl"), FlipTheScreen(),
     RunPlay("horns", screeners=(4, 5), receivers=()), CallDefense(Scheme.ZONE_2_3),
     CallPressure(Pressure.PRESS), CallCoverage(Coverage.ICE),
     CallBreakDefense(BreakDefense.PRESS), CallGlass(Glass.BACK), TogglePace(),
