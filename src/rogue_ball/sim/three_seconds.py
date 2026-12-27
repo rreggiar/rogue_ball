@@ -242,7 +242,8 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
     (his man's, if he has time to cross: `_clear_side`; not its top), or ATTACH goal side
     of a man no farther from the rim than he is (not up to the ball: a drop big stays down
     for the roll). Not with a man `arriving` at him. One who has cleared on this look
-    keeps off the side he stands on, at his spot's depth, while he `_stays_out`."""
+    keeps off the side he cleared to, at his spot's depth, while he `_stays_out` (not the
+    side he stands on: crossing to his man's side, he would be turned back mid-lane)."""
     rim = state.basket
     look = _look(state)
     players = []
@@ -250,7 +251,7 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
         if p.cleared_on is not None and p.cleared_on != look:
             p = replace(p, cleared_on=None)
         if p.team is not state.offense and _stays_out(state, p):
-            p = replace(p, target=_off_side(state, Point(p.target.x, p.position.y)))
+            p = replace(p, target=_off_side(state, Point(p.target.x, p.cleared_to)))
         elif (p.team is not state.offense and p.in_lane_since is not None
                 and in_lane(state, p.target)
                 and lane_seconds(state, p, tick_hz) >= clear_at(state, p, tick_hz)
@@ -261,7 +262,7 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
                        if m.position.distance_to(rim) <= deep)]
             out = min(legal, key=p.position.distance_to)
             log.debug("tick %d %s clears the paint to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
-            p = replace(p, target=out, cleared_on=look)
+            p = replace(p, target=out, cleared_on=look, cleared_to=out.y)
         players.append(p)
     return replace(state, players=tuple(players))
 

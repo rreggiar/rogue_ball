@@ -333,3 +333,19 @@ def test_an_unaware_defender_times_his_exit_later():
     sharp = _cleared_at(_ball_side_of_the_lane(five_out_vs_man(), awareness=0.95))[0]
     slow = _cleared_at(_ball_side_of_the_lane(five_out_vs_man(), awareness=0.05))[0]
     assert sharp < slow
+
+
+def test_a_defender_who_cleared_to_his_man_s_side_holds_it_while_he_crosses():
+    """He cleared toward his man across the lane and still stands on the ball half: he
+    keeps the side he cleared to, not the side he stands on (snapshot games 2026-12-26:
+    held to the near side the next tick, he turned back across the lane)."""
+    state = _ball_side_of_the_lane(five_out_vs_man())
+    rim = state.basket
+    n = _cleared_at(state)[0]
+    state = replace(state, tick=state.tick + n)
+    state = clear_the_paint(state, TICK_HZ)
+    state = replace(state, tick=state.tick + 1, players=tuple(
+        replace(p, target=Point(rim.x + 6.0, rim.y + 2.0)) if p.id == "away-5" else p
+        for p in state.players))
+    held = clear_the_paint(state, TICK_HZ).player("away-5")
+    assert held.position.y > rim.y and held.target.y < rim.y and not in_lane(state, held.target)
