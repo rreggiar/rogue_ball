@@ -284,3 +284,15 @@ def test_the_dunker_spot_man_s_defender_helps_only_with_a_rotation_behind_him():
     _, events = run(drive(help_call=Help.NORMAL, **behind), 40)
     assert [e.defender for e in kinds(events, "Helped")] == ["away-5"]
     assert [e.defender for e in kinds(events, "Rotated")] == ["away-4"]
+
+
+def test_a_man_with_the_ball_at_the_rim_draws_the_defender_beside_him():
+    """Inside the deepest help spot there is no path left to meet him on: the help goes at
+    him. A defender beside a man who has it at the rim does not walk back to his own man
+    while he scores (sim game trace, 2026-12-26)."""
+    state = drive(**{"home-1": Point(9.0, 25.0), "away-1": Point(14.0, 25.0),
+                     "away-5": Point(9.0, 29.0)})
+    after, events = run(state)
+    (helped,) = kinds(events, "Helped")
+    assert helped.defender == "away-5"
+    assert after.player("away-5").target.distance_to(Point(9.0, 25.0)) < 1.0

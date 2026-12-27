@@ -105,8 +105,12 @@ def path_point(holder: Player, rim: Point, depth: float) -> Point:
 def meet_spot(defender: Player, holder: Player, rim: Point,
               lead: float = HELP_LEAD) -> Point | None:
     """The farthest point on the driver's line to the rim that `defender` reaches `lead`
-    seconds before the driver does, or None if he beats him to none of it."""
+    seconds before the driver does, or None if he beats him to none of it. Once the
+    driver is inside the deepest help spot there is no path left: he is met where he is
+    (a catch at the rim draws help like a drive; `cost` still caps the run)."""
     out = holder.position.distance_to(rim)
+    if out < HELP_FLOOR + STEP:
+        return holder.position
     depth = out - STEP
     while depth >= HELP_FLOOR:
         spot = path_point(holder, rim, depth)

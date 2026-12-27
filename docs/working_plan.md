@@ -4602,8 +4602,26 @@ fix. Too few to tell apart; the 18 flipped races are the direct evidence.
 512 games: 1.1884 pts/trip (se .0074), xP 1.2011, against main 3480176's 1.1998.
 Merged with the paint hold: 1.1917 (se .0074), xP 1.2074, 30413 trips. Suite: 1189 pass.
 
-Open: a helper beside the driver, not assigned to him, heads back to his own man before the
-shot (about 8 of 167 rim shots). That rule, holding until the ball is stopped, is not built.
+Open: a defender beside a man at the rim heads back to his own man before the shot. Built:
+see "Help goes at a man who has it at the rim" below.
+
+## Help goes at a man who has it at the rim (bug/helper-stays-on-the-ball, 2026-12-26)
+
+The open item above, traced: of 23 rim shots after a nearby defender turned away (16 games),
+only 1 was a helper leaving the driver, and he had been beaten in the duel (legal: ratings
+set success). The rest had the ball within about 5 ft of the rim: a catch, a putback or the
+end of a drive. `help.meet_spot` looked for spots on the driver's path no deeper than
+HELP_FLOOR (4 ft), found none, so nobody was sent and the defender beside him walked to his man.
+
+Fix: inside HELP_FLOOR + STEP the meet spot is the man himself. Reaction time still gates who
+goes (`pick_helper`), and `cost` caps the run. Test: `test_a_man_with_the_ball_at_the_rim_draws_the_defender_beside_him`.
+
+Measured, 48 snapshot games (sampled rosters), main c78cfd3 against the fix:
+- rim shots after a defender beside the shooter turned away: 40 against 32;
+- rim shots 595 against 562; share made .571 against .598; mean contest 5.51 against 5.50 ft.
+  The made share is within noise.
+
+512 games: 1.1856 pts/trip (se .0074), xP 1.1988, 30544 trips, against main's 1.1917.
 
 ## A tag holds for the low man's reaction time after the runner settles (bug/tag-holds-till-covered, 2026-12-26)
 
