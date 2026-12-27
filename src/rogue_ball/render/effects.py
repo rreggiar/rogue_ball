@@ -36,6 +36,7 @@ from rogue_ball.render.motion import (
     takeoff_tick,
 )
 from rogue_ball.render.passes import shown_ball
+from rogue_ball.render.referees import REF_HEIGHT, Call, call_for, ref_floor
 from rogue_ball.sim.inbound import DROP_SECONDS
 from rogue_ball.sim.state import (
     Ball,
@@ -182,8 +183,11 @@ class Effects:
     takeoffs: dict[str, float] = field(default_factory=dict)  # player id -> tick he jumps
     free_throw: FreeThrowBack | None = None  # the last free throw with another to come
     dunk: BallShot | None = None  # the last dunk thrown (render/dunk.py)
+    call: Call | None = None  # the last call a referee signalled (render/referees.py)
+    ref_speeds: dict[str, float] = field(default_factory=dict)  # ref id -> stride amount 0..1
     now: float = 0.0
     _seen: bool = False
+    _ref_tick: float | None = None
 
     def observe(self, prev: GameState, cur: GameState, alpha: float) -> None:
         """Update from this frame's states; call once per frame before drawing."""
@@ -224,11 +228,34 @@ class Effects:
             if c.id == carrier and self.since(self.carried_since) >= GATHER_SECONDS:
                 # one bounce a stride at a run, the standing rhythm when set
                 self.dribble += (1 - amount) * 2 * math.pi * dt / DRIBBLE_SECONDS + amount * step
+        if cur.crew is not None:
+            self._track_refs(prev, cur, alpha)
         if self._seen and cur.shot_clock_ends not in (None, self.clock_ends):
             self.clock_started = self.now
         if self._seen and cur.score != self.score:
             self.basket = _basket(self.score, prev, cur, self.now)
         self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
+
+    def _track_refs(self, prev: GameState, cur: GameState, alpha: float) -> None:
+        """Stride phases for the referees, keyed by their ids, from how far each moved."""
+        for ref in cur.crew.refs:
+            floor = ref_floor(prev.crew, cur.crew, ref, alpha)
+            last = self.floors.get(ref.id, floor)
+            moved = last.distance_to(floor)
+            seconds = max(self.since(self._ref_tick), 1e-6) if self._ref_tick is not None else 1.0
+            amount = stride_amount(moved / seconds)
+            self.strides[ref.id] = (self.strides.get(ref.id, 0.0)
+                                    + phase_step(moved, REF_HEIGHT, max(amount, 0.2))) % (2 * math.pi)
+            self.floors[ref.id] = floor
+            self.ref_speeds[ref.id] = amount
+        self._ref_tick = self.now
+
+    def hear(self, events, cur: GameState) -> None:
+        """Take this tick's events: the last one a referee signals becomes the call shown."""
+        for event in events:
+            call = call_for(event, cur, cur.tick - 1)
+            if call is not None:
+                self.call = call
 
     def coming_back(self, cur: GameState) -> FreeThrowBack | None:
         """The free throw on its way down and back to the shooter, while it is."""

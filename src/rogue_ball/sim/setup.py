@@ -10,6 +10,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import ALIGNMENTS, DEFAULT_ALIGNMENT
 from rogue_ball.sim.defense import man_target
 from rogue_ball.sim.profile import sample_profile
+from rogue_ball.sim.referees import seat_crew
 from rogue_ball.sim.state import BallHeld, Body, GameState, Player, Team
 
 STILL = Point(0.0, 0.0)
@@ -98,7 +99,8 @@ def _player(pid: str, team: Team, slot: int, pos: Point, facing: float,
 
 
 def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
-    """Five-out offense vs settled man-to-man defense; ball with the top player."""
+    """Five-out offense vs settled man-to-man defense; ball with the top player; an
+    average crew of referees on the floor (sim/referees.py)."""
     basket = BASKETS[offense]
     defense = offense.opponent
     spots = [spot_from_rim(basket, d, a) for d, a in FIVE_OUT]
@@ -112,8 +114,9 @@ def five_out_vs_man(offense: Team = Team.HOME) -> GameState:
         facing = pos.angle_to(ball_spot) if i != 1 else pos.angle_to(spot)
         players.append(_player(f"{defense}-{i}", defense, i, pos, facing,
                                assignment=f"{offense}-{i}"))
-    return GameState(tick=0, players=tuple(players), ball=BallHeld(f"{offense}-1"),
-                     offense=offense, basket=basket)
+    state = GameState(tick=0, players=tuple(players), ball=BallHeld(f"{offense}-1"),
+                      offense=offense, basket=basket)
+    return seat_crew(state)
 
 
 def with_sampled_profiles(state: GameState, rng: random.Random) -> GameState:

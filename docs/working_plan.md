@@ -36,6 +36,7 @@ src/rogue_ball/
     setup.py      initial formation (5-out vs man); per-slot archetypes (body, speed, acceleration, turn rate); baskets
     facing.py     heading math + who-looks-where policy (pistols, glance)
     vision.py     vision cone, man defenders' memory of their man
+    referees.py   three-man crew (lead, trail, slot) placed by the ball; whether an infraction the rules detect is called or missed (`CallMissed`), by distance, primary area, bodies in the sight line and crew accuracy
     lanes.py      passing-lane reads, steals, lane risk for a would-be pass
     passing.py    pass launch / arrival / validation
     shooting.py   placeholder shot odds (contest by reach and trailing angle), release, make/miss (a miss caroms off the rim)
@@ -4654,6 +4655,138 @@ Measured, 48 snapshot games (sampled rosters), main c78cfd3 against the fix:
 512 games: 1.2007 pts/trip (se .0074), xP 1.2068, 30571 trips, against main's 1.1917.
 Within noise. Suite: 1190 pass.
 Merged with help at the rim: 1.1998 (se .0074), xP 1.2042, 30558 trips. Suite: 1191 pass.
+
+## Court look (feature/court-look, 2026-12-26)
+
+Rendering only; the sim is untouched. Picked for the most realism per line of code:
+
+- **Text cache** (`render/text.py`): one `Typeface` per base font keeps sized fonts and
+  rendered words (up to 600), so labels, numbers and HUD lines render once, not every frame.
+  Clock fonts stop loading per frame (`clock_hud.py` takes the face).
+- **Jersey numbers**: each player's number on his chest, outlined, drawn in the label pass so
+  nobody covers it; the floating side number is gone, lane counts sit beside him.
+- **Score bug** (`render/scoreboard.py`): team colour chip, name, score, possession arrow,
+  game clock and possession count in a translucent panel top left; the row of the team that
+  just scored lights and fades. Coach, options and feed text sit on translucent panels.
+- **Arena** (`render/arena.py`, painted into the cached floor): scorer's table at half court
+  on the far apron (3 ft clear of the line for inbounders), team-coloured bench chairs either
+  side, eight rising rows of seated, dimmed fans beyond the far sideline and the left
+  baseline (the sides the camera looks across, so it never covers a player). Seeded: the
+  same crowd every run.
+
+Frame time (`draw_frame`, autopilot, 1280x720, 1200 ticks x 3 frames, headless):
+on a loaded machine 4.40 ms mean / 4.68 ms p95 on main vs 3.27 / 3.47 with the text cache;
+back to back on a quiet one, main 1.94 ms mean vs 1.5-1.8 ms here. The arena costs nothing
+per frame (~115 ms once per scale, in the floor build). Tests: `tests/test_look.py`.
+
+## A timed paint exit, and the hold keeps the side he cleared to (bug/timed-paint-exit, 2026-12-26)
+
+Why: user log tagNhelp.jsonl, tick 3400. A rim protector's count ran out before he could
+cross to his man's side. He cleared toward the ball, then ran back across the lane to his sag spot.
+
+Built:
+- `three_seconds.clear_at`: he clears at `clear_paint_after`, or sooner, at the last
+  moment he can still reach his man's side. An unaware man reads that moment late, by his
+  reaction time.
+- `Player.cleared_to`: `_stays_out` holds the side he cleared to. It used to hold the
+  side he stands on, which turned a man crossing toward his man back mid-lane the next
+  tick. That was already in main.
+- New tests: the exit is timed; an unaware man exits later; the cleared side is held.
+
+Measured, by an in-process probe over 32 games (scratchpad clearside.py): main against the branch.
+- Clears to his man's side: .74 against .79. Toward the ball: .23 against .16.
+- Cross-backs within 2 s caused by the hold: 63 against 21. Cleared toward the ball, then
+  crossed to his man: 52 against 37.
+- His help spot moved across the lane on a new look: 64 against 161. This is the weak-side
+  in-and-out of a low man, kept as basketball.
+
+Measured, 48 snapshot games, main def04f2 against the branch:
+- clears to the edge of the lane, then crossed back within 2 s: .16/.15 against .17/.16
+  (away/home);
+- off-ball path over 2 s: median 6.37 against 6.45 ft; share over 8 ft .388 against .396;
+- defensive three seconds per 100 trips: 0.58 against 1.05 (14 against 25 calls).
+  Most come with his target already outside the lane on his own half: he is called on his
+  way out;
+- rim shots open by more than 6 ft: .300 against .296;
+- tags restarted within 1 s (8 games): 11 of 432 against 12 of 453.
+
+512 games: 1.1863 pts/trip (se .0074), xP 1.2056, 30643 trips, against main's 1.1998 and 1.2042.
+Suite: 1194 pass.
+
+User game on this build (tpe.jsonl, 2026-12-26) against tagNhelp.jsonl, the computer defense:
+- clears to the edge of the lane crossed back within 2 s: .12 against .04;
+- off-ball path over 2 s: median 4.6 against 3.4 ft; share over 8 ft .26 against .23;
+- rim shots open by more than 6 ft: .33 (9 shots) against .18 (22); defensive three seconds 0.
+The worst window left (away-3, ticks 1460-1540) is low-man help on a pick-and-roll
+baseline drive, not a swing.
+The simulated rise in defensive three seconds, to 1.05 per 100 trips, is still about one
+call a game. Merged.
+
+## Referees (feature/referees, 2026-12-26)
+
+User: "add a Ref that will have some %age of missing calls including 3inthekey". The rules
+stay the ground truth (three_seconds.py counts, shooting.py rolls the foul); a crew decides
+whether it is called (sim/referees.py). A miss is a `CallMissed` (call, player, ref, x, y)
+and play goes on.
+
+Mechanism:
+- `GameState.crew`: three refs (lead on the attacked baseline, ball side; trail on his
+  sideline 8 ft behind the ball, no deeper than 28 ft; slot on the other sideline at the
+  free-throw line extended), running to their spots at 18 ft/s, facing the ball. Not
+  players: no contact. A change of ends swaps lead and trail; the slot keeps his sideline.
+  Seated by `five_out_vs_man` at accuracy 0.5 (a matchup setting, no coach lever). None:
+  every infraction called and no dice rolled.
+- A ref misses with MISS[call] x tilt(accuracy, -1) x max(1, feet/15) x 2.5 outside his
+  primary area (nearest anchor: lead the ball-side block, slot his elbow and wing, trail
+  the top) x 1.6 with a body in his sight line, capped at 1; missed only if all three
+  miss. MISS placeholders: defensive three seconds .5, three seconds .35, shooting foul .1.
+- Counts: one look when the count reaches 3 s; a missed count keeps running and is caught
+  late at 0.5/s x the odds of seeing it. Only the first miss is an event.
+- Shooting fouls: seen at the midpoint of shooter and fouler; a missed foul still costs the
+  shot (FOULED_MAKE), no free throws. Shot clock, lines and backcourt stay certain.
+- Called events (ThreeSeconds, DefensiveThreeSeconds, ShootingFoul) carry the calling
+  ref's id and spot; the Snapshot carries "refs" [[id, role, x, y, heading]] when a crew
+  is on the floor (old logs lack it).
+
+Spec changes:
+- `test_fouls.py::test_the_foul_is_rolled_at_release_and_names_the_defender`: no crew, and
+  the ShootingFoul is matched by its players (it now names the ref and the spot);
+- `test_assists.py::test_computer_games_credit_assists_to_a_teammate_on_the_basket`: no
+  crew (the seeded run had no assist once the crew's dice were rolled).
+
+Measured, 256 computer games per side, per 100 trips (main def04f2 / branch):
+- defensive three seconds called .92 / .31, missed .52 (called 38% of counts reaching 3 s;
+  no late catches: the defender has cleared by then);
+- offensive three seconds called 1.42 / .75 (.04 of them late), missed .92;
+- shooting fouls called 6.88 / 6.68, missed .23 (97% called).
+NBA called (rating_map.md, Kaggle 2019-22): defensive .16, offensive .06-.09 a team per 48
+(about per 100 trips): the sim's counts still run 2x / 8x high.
+48 snapshot games: the lead makes 88% of the calls (141 of 161 fouls); refs are on the
+floor in 11% of snapshots (running a change of ends).
+512 games: 1.1945 pts/trip (se .0074), xP 1.2145, 30626 trips, against main's 1.1998 /
+1.2042. Within noise; xP still prices the free throws of fouls the crew misses.
+Suite: 1201 pass.
+
+Merged with the timed paint exit and the court look: 512 games 1.1992 pts/trip (se .0074),
+xP 1.2149, 30677 trips. Suite: 1220 pass.
+
+## Referee look (feature/referee-look, 2026-12-26)
+
+Rendering only, on top of the crew in `feature/referees` (GameState.crew, the calling ref
+and spot on call events) and the court look.
+
+- **Crew** drawn like players (`render/referees.py`, `draw.py _ref_figure/_draw_ref`): striped
+  shirt, black trousers, a stride from how far each moved (Effects tracks it by ref id),
+  smoothed between ticks, depth-sorted with the players.
+- **Calls** (`Effects.hear`, fed this tick's events by app.py): the calling ref blows the
+  whistle (hand to mouth, other arm up, lines over his head), then signals: a foul is a fist
+  then an arm chopped at the spot; three seconds an arm held level at the lane; out of bounds
+  and backcourt an arm pointed the way the ball goes. A label ("SHOOTING FOUL  AWAY 1") rides
+  over him and fades. 1.3 s for a violation, 2.2 s for a foul; it never touches input.
+  `CallMissed` shows nothing. The ref is the event's `ref`; where the sim names none (fouls,
+  line violations, not judged by the crew yet) the nearest ref signals.
+- Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
+  Tests: `tests/test_referee_look.py`.
 
 ## Close out on an angle, drive by the open shoulder, fake the shot (feature/closeout-angle, 2026-12-26)
 
