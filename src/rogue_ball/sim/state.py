@@ -81,6 +81,7 @@ class Player:
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
     cleared_on: tuple[str, int | None] | None = None  # defense: the look (holder, catch tick) he cleared the paint on (sim/three_seconds.py)
+    cleared_to: float = 0.0  # defense: the side of the lane he cleared to, its y (sim/three_seconds.py)
     handoff_from: str | None = None  # offense: the teammate whose hand-off he is running at (sim/handoff.py)
     handed_off: bool = False  # offense: his screen is the body of a hand-off he just made (sim/handoff.py)
     posting: bool = False  # offense: posting up, back to the basket: sealing on the block, or backing down with the ball (sim/post.py)

@@ -4677,3 +4677,46 @@ Frame time (`draw_frame`, autopilot, 1280x720, 1200 ticks x 3 frames, headless):
 on a loaded machine 4.40 ms mean / 4.68 ms p95 on main vs 3.27 / 3.47 with the text cache;
 back to back on a quiet one, main 1.94 ms mean vs 1.5-1.8 ms here. The arena costs nothing
 per frame (~115 ms once per scale, in the floor build). Tests: `tests/test_look.py`.
+
+## A timed paint exit, and the hold keeps the side he cleared to (bug/timed-paint-exit, 2026-12-26)
+
+Why: user log tagNhelp.jsonl, tick 3400. A rim protector's count ran out before he could
+cross to his man's side. He cleared toward the ball, then ran back across the lane to his sag spot.
+
+Built:
+- `three_seconds.clear_at`: he clears at `clear_paint_after`, or sooner, at the last
+  moment he can still reach his man's side. An unaware man reads that moment late, by his
+  reaction time.
+- `Player.cleared_to`: `_stays_out` holds the side he cleared to. It used to hold the
+  side he stands on, which turned a man crossing toward his man back mid-lane the next
+  tick. That was already in main.
+- New tests: the exit is timed; an unaware man exits later; the cleared side is held.
+
+Measured, by an in-process probe over 32 games (scratchpad clearside.py): main against the branch.
+- Clears to his man's side: .74 against .79. Toward the ball: .23 against .16.
+- Cross-backs within 2 s caused by the hold: 63 against 21. Cleared toward the ball, then
+  crossed to his man: 52 against 37.
+- His help spot moved across the lane on a new look: 64 against 161. This is the weak-side
+  in-and-out of a low man, kept as basketball.
+
+Measured, 48 snapshot games, main def04f2 against the branch:
+- clears to the edge of the lane, then crossed back within 2 s: .16/.15 against .17/.16
+  (away/home);
+- off-ball path over 2 s: median 6.37 against 6.45 ft; share over 8 ft .388 against .396;
+- defensive three seconds per 100 trips: 0.58 against 1.05 (14 against 25 calls).
+  Most come with his target already outside the lane on his own half: he is called on his
+  way out;
+- rim shots open by more than 6 ft: .300 against .296;
+- tags restarted within 1 s (8 games): 11 of 432 against 12 of 453.
+
+512 games: 1.1863 pts/trip (se .0074), xP 1.2056, 30643 trips, against main's 1.1998 and 1.2042.
+Suite: 1194 pass.
+
+User game on this build (tpe.jsonl, 2026-12-26) against tagNhelp.jsonl, the computer defense:
+- clears to the edge of the lane crossed back within 2 s: .12 against .04;
+- off-ball path over 2 s: median 4.6 against 3.4 ft; share over 8 ft .26 against .23;
+- rim shots open by more than 6 ft: .33 (9 shots) against .18 (22); defensive three seconds 0.
+The worst window left (away-3, ticks 1460-1540) is low-man help on a pick-and-roll
+baseline drive, not a swing.
+The simulated rise in defensive three seconds, to 1.05 per 100 trips, is still about one
+call a game. Merged.

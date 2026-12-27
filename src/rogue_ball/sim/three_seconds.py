@@ -29,11 +29,13 @@ throw-in here (the NBA keeps what was left, at least 14).
 
 Defenders keep the count too. Help at the nail, the low man's foot in the paint, a tag on
 the roll and a drop big are legal because they are brief or attached to a man; a
-defender whose count reaches `clear_paint_after` (discipline) goes to the nearest legal
+defender whose count reaches `clear_at` goes to the nearest legal
 spot (`clear_the_paint`): just off the side of the lane at his depth, or ATTACH goal side
 of a man no farther from the rim than he is (never up toward the ball, which would give a
 roller a lead). He holds his ground while a man is `arriving`, about to run into arm's
-length within ARRIVING (a roll or a cut at him): he is about to guard him. Having cleared,
+length within ARRIVING (a roll or a cut at him): he is about to guard him. `clear_at` is
+`clear_paint_after` (discipline), or sooner: the last moment he can still leave on his
+man's side, read late by an unaware man (awareness, as his reaction time). Having cleared,
 he stays out for the rest of that look (`Player.cleared_on`: the same holder, the same
 catch): his help spot back in the lane waits for the ball to move, a pass or a drive he
 is sent to help on, a man in the lane, or one to guard there (user log angle.jsonl,
@@ -55,6 +57,7 @@ from rogue_ball.sim.free_throw import free_throw
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
 from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.shot_clock import dead_ball_turnover
 from rogue_ball.sim.state import (
     BallDead,
@@ -239,7 +242,8 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
     (his man's, if he has time to cross: `_clear_side`; not its top), or ATTACH goal side
     of a man no farther from the rim than he is (not up to the ball: a drop big stays down
     for the roll). Not with a man `arriving` at him. One who has cleared on this look
-    keeps off the side he stands on, at his spot's depth, while he `_stays_out`."""
+    keeps off the side he cleared to, at his spot's depth, while he `_stays_out` (not the
+    side he stands on: crossing to his man's side, he would be turned back mid-lane)."""
     rim = state.basket
     look = _look(state)
     players = []
@@ -247,10 +251,10 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
         if p.cleared_on is not None and p.cleared_on != look:
             p = replace(p, cleared_on=None)
         if p.team is not state.offense and _stays_out(state, p):
-            p = replace(p, target=_off_side(state, Point(p.target.x, p.position.y)))
+            p = replace(p, target=_off_side(state, Point(p.target.x, p.cleared_to)))
         elif (p.team is not state.offense and p.in_lane_since is not None
                 and in_lane(state, p.target)
-                and lane_seconds(state, p, tick_hz) >= clear_paint_after(p)
+                and lane_seconds(state, p, tick_hz) >= clear_at(state, p, tick_hz)
                 and not arriving(state, p)):
             deep = p.position.distance_to(rim)
             legal = [_clear_side(state, p, tick_hz),
@@ -258,9 +262,29 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
                        if m.position.distance_to(rim) <= deep)]
             out = min(legal, key=p.position.distance_to)
             log.debug("tick %d %s clears the paint to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
-            p = replace(p, target=out, cleared_on=look)
+            p = replace(p, target=out, cleared_on=look, cleared_to=out.y)
         players.append(p)
     return replace(state, players=tuple(players))
+
+
+def _cross(state: GameState, p: Player) -> float:
+    """Seconds his run off his man's side of the lane takes, CROSS_SLACK x top speed."""
+    side = _off_side(state, Point(p.position.x, state.player(p.assignment).position.y))
+    return p.position.distance_to(side) / p.max_speed * CROSS_SLACK
+
+
+def clear_at(state: GameState, p: Player, tick_hz: int) -> float:
+    """Seconds into his count at which he clears: `clear_paint_after`, or sooner, the last
+    moment he can still leave on his man's side, where his job is. He reads that as late
+    as his reaction time is slower than an average man's (sim/reaction.py): an aware one
+    leaves in time, an unaware one is caught on the near side and crosses back later (user
+    log tagNhelp.jsonl, 2026-12-26, tick 3400)."""
+    after = clear_paint_after(p)
+    if p.assignment is None:
+        return after
+    lag = (reaction_ticks(p, tick_hz) - round(REACT_TIME * tick_hz)) / tick_hz
+    latest = THREE_SECONDS - _cross(state, p) - 1.0 / tick_hz
+    return min(after, max(latest + lag, 0.0))
 
 
 def _clear_side(state: GameState, p: Player, tick_hz: int) -> Point:
@@ -273,7 +297,7 @@ def _clear_side(state: GameState, p: Player, tick_hz: int) -> Point:
         return near
     side = _off_side(state, Point(p.position.x, state.player(p.assignment).position.y))
     left = THREE_SECONDS - lane_seconds(state, p, tick_hz)
-    return side if p.position.distance_to(side) / p.max_speed * CROSS_SLACK <= left else near
+    return side if _cross(state, p) <= left else near
 
 
 def arriving(state: GameState, defender: Player) -> bool:
