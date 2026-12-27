@@ -11,6 +11,7 @@ from rogue_ball.sim.events import (
     BallStripped,
     BeatenOnBall,
     BreakDefenseSet,
+    CallMissed,
     CommandRejected,
     CoverageSet,
     CutStarted,
@@ -95,6 +96,8 @@ def describe(event: Event) -> str | None:
             text = f"backcourt on {who(event.player)}: turnover"
         case DefensiveThreeSeconds():
             text = f"defensive three seconds on {who(event.player)}: technical foul"
+        case CallMissed():
+            text = f"no call: {event.call} on {who(event.player)}"
         case ShootingFoul():
             text = f"shooting foul on {who(event.defender)}, {who(event.shooter)} to the line"
         case FreeThrow(made=True):
