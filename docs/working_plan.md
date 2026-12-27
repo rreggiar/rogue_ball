@@ -5187,3 +5187,27 @@ by 28 ft. Home denied slot 2 (tick 3033). Off home-5's free throw away-2 leaked 
 Tests: two new ones fail on the old code; a rim run past its defender still goes to a stopper.
 test_assists seed 1 made no basket in two minutes: seed 0 (assisted share seeds 0-15: .78 →
 .82). Suite 1308. 512: 1.1501 (se .0074), xP 1.1597, vs 1.1519 before.
+
+### HUD clocks and the and-1 (feature/hud-clocks, 2026-12-27)
+
+User request: an arena-style shot clock, an and-1 animation (none played), and the game
+clock beside the shot clock, red and larger in its last 15 s. Rendering only; goldens
+unchanged.
+- render/clock_hud.py: one clock cluster centred at the top (`clock_cluster`): game clock
+  panel (period over time), shot clock to its right. The shot clock is two seven-segment
+  LED digits drawn as pygame polygons (`segment_polygons`, `DIGIT_SEGMENTS`, `cells`): lit
+  red-orange (255, 69, 0) running to red (255, 16, 16) under 5 s, unlit segments as dark-red
+  ghosts (44, 10, 6) on a near-black housing (10, 10, 12); decimal point for tenths; pulse,
+  reset flash and drain bar kept. `late(game, left)`: the clock shows 15.0 or less, so
+  the time is drawn red (240, 50, 40) at size 46 instead of 34.
+- render/scoreboard.py: the bug drops its clock column (spec change in tests/test_look.py);
+  keeps the possession count.
+- render/effects.py: `is_and_one(event, state)`: a `ShotMade` whose step leaves its shooter
+  at the line (`BallAtLine`, sim/fouls.py `to_the_line`); a clean make leaves `BallDead`,
+  a fouled miss emits no `ShotMade`, free throws emit `FreeThrow`. Heard in `Effects.hear`
+  (both teams). The and-1's basket also gets its "+2" pop now (`_basket` takes the rim
+  from the arriving `BallShot`).
+- render/draw.py: the "AND-1" stamp (gold on a plate in the scorer's colour, his name
+  under it) slams down from 2.6x (`stamp_scale`), bounces, holds and fades over 1.8 s just
+  under the clocks; rings in his colour burst flat from the rim for 0.7 s.
+Suite 1321 pass.
