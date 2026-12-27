@@ -4807,3 +4807,35 @@ Measured:
   (0.2-1.2 s); the two widest (12.7 ft refspbp02 3729, 12.2 ft refs 6191) do not: there
   the drive was read 0.65-0.75 s out and help still never came. Open question.
 - Suite 1223 pass.
+
+### The open question: help reads a penetrating handler by how he moves (2026-12-27)
+
+Diagnosis (helpwhy.py, state rebuilt from snapshots): on refspbp02 3729 the handler ran at
+y 35.4, 10.1-10.4 ft off the rim, just outside lane line + 2; on refs 6191 he ran east-west
+across the free-throw line (13.8 ft at closest). Either way the drive was read only at the
+turn-in, 0.65-0.75 s out, when no helper could reach a meet spot. In both, the low man was
+clearing the paint (three seconds) and walking away from the drive (not changed).
+
+Fix: `transition.penetrating`, an OR in `driving_at_rim`: inside the arc (22 ft) and closing
+on the rim at 0.6 of top speed or more, whatever his target. What a defender sees, not what
+the handler means. `DOWN_THE_LANE` widened to lane line + 4 ft (12 ft), still read from
+outside the arc.
+
+Replay tool (scratchpad replay.py, ab.sh): rebuilds the state 1.6-3 s before each logged
+home shot, puts the handler on rails (his logged path), re-simulates the computer's defense
+with the logged calls, 16 seeds. Fidelity on main: within ~1 ft of the logged contest on
+7 of 16 shots; tighter on others, since screens, plays and holds are not reconstructed.
+
+Rails A/B, 16 seeds, mean replay contest (ft) by log, refspbp02 / refs / refspbp / newest:
+
+| Read | Contest | Help share |
+|---|---|---|
+| main | 5.86 / 6.08 / 5.24 / 5.68 | .38 / .33 / .83 / .28 |
+| lane 10 | 5.77 / 5.30 / 5.08 / 5.96 | .38 / .44 / 1.00 / .44 |
+| lane 12 | 5.73 / 5.30 / 5.16 / 5.91 | .42 / .44 / 1.00 / .66 |
+| penetrating alone | 5.84 / 4.80 / 5.05 / 5.91 | .41 / .60 / 1.00 / .44 |
+| penetrating + lane 12 | 5.71 / 4.06 / 5.10 / 5.87 | .42 / .66 / 1.00 / .66 |
+
+Shots: refs 6191 12.2 -> 5.4 (help 16/16; main replay 11.6); refspbp02 3729 12.7 -> 4.8
+(main replay 5.6); refs 1478 needs the lane read (7.4 penetrating alone, 3.7 with it).
+Penetration at 18 ft read 6191 too late (10.9). False alarms are not measured on rails.
