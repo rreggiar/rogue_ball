@@ -83,6 +83,22 @@ def _running(state, pid, to, speed=15.0):
     return replace(state, players=tuple(run if q.id == pid else q for q in state.players))
 
 
+def test_a_runner_sliding_past_his_spot_is_led_to_where_he_stops():
+    """User log leadPasses.jsonl, tick 7573: a corner man running at 14 ft/s at a spot
+    1.4 ft ahead slid 5 ft past it; the pass thrown at the spot rolled out behind him."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.passing import lead_spot
+
+    base = five_out_vs_man()
+    mate = base.player("home-5")
+    ahead = Point(mate.position.x + 1.0, mate.position.y)
+    state = _running(base, "home-5", ahead, speed=14.0)
+    mate = state.player("home-5")
+    led = lead_spot(state.player("home-1"), mate)
+    assert led.distance_to(mate.pull_up) < 0.5
+    assert mate.position.distance_to(led) > mate.position.distance_to(ahead) + 2.0
+
+
 def _with(state, pid, **kw):
     return replace(state, players=tuple(replace(p, **kw) if p.id == pid else p
                                         for p in state.players))

@@ -19,6 +19,7 @@ from rogue_ball.sim.events import (
     LaneJumped,
     OutOfBounds,
     PassCaught,
+    PassMissed,
     PassStarted,
     PassStolen,
     PickedUp,
@@ -58,7 +59,10 @@ def test_game_clock():
     (DoubleSet(20, "away", 3), "00:01  away defense: double 3"),
     (DoubleSet(20, "away", None), "00:01  away defense: no double"),
     (ShotClockViolation(20, "home", "home-1"), "00:01  shot clock violation on home: turnover"),
-    (OutOfBounds(20, "home", "home-1"), "00:01  home 1 steps out of bounds: turnover"),
+    # spec change: the call also comes on a missed pass that rolls out, charged to the
+    # passer, who may be nowhere near the line (user log leadPasses.jsonl, tick 7589)
+    (OutOfBounds(20, "home", "home-1"), "00:01  out of bounds off home 1: turnover"),
+    (PassMissed(20, "home-2", "home-4", 5.2), "00:01  home 2's pass gets by home 4: loose ball"),
     (Backcourt(20, "home", "home-1"), "00:01  backcourt on home 1: turnover"),
     (ShotMade(20, "away-2", 3, 3, 5), "00:01  away 2 scores 3: home 3, away 5"),
     (Assisted(20, "away-4", "away-2"), "00:01  assist: away 4"),

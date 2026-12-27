@@ -73,11 +73,20 @@ def read_share(passer: Player) -> float:
 def lead_spot(passer: Player, mate: Player) -> Point:
     """Where the passer throws to `mate`: along his run toward his target, at his current
     speed, for the ball's flight, as much of it as the passer reads (`read_share`). A man
-    standing catches it where he stands."""
-    speed = math.hypot(mate.velocity.x, mate.velocity.y) * read_share(passer)
+    standing catches it where he stands. A man running at a spot nearer than he can stop
+    (`Player.pull_up`: a spacing spot sliding along with him) is led to where he comes to
+    rest, as much of the way as the passer reads: thrown at the spot, it lands behind a man
+    who slides past it (user log leadPasses.jsonl, tick 7573: led 1.4 ft, he ran on 5 ft,
+    the ball rolled over the sideline)."""
+    share = read_share(passer)
+    speed = math.hypot(mate.velocity.x, mate.velocity.y) * share
     if not speed:
         return mate.position
     left = mate.position.distance_to(mate.target)
+    rest = mate.pull_up
+    if mate.position.distance_to(rest) > left:
+        return Point(mate.position.x + (rest.x - mate.position.x) * share,
+                     mate.position.y + (rest.y - mate.position.y) * share)
     at = mate.position
     for _ in range(LEAD_PASSES):
         flight = passer.position.distance_to(at) / pass_speed(passer)
