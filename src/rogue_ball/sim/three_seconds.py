@@ -33,8 +33,12 @@ defender whose count reaches `clear_paint_after` (discipline) goes to the neares
 spot (`clear_the_paint`): just off the side of the lane at his depth, or ATTACH goal side
 of a man no farther from the rim than he is (never up toward the ball, which would give a
 roller a lead). He holds his ground while a man is `arriving`, about to run into arm's
-length within ARRIVING (a roll or a cut at him): he is about to guard him. His help is
-back in the lane as soon as his count has started over.
+length within ARRIVING (a roll or a cut at him): he is about to guard him. Having cleared,
+he stays out for the rest of that look (`Player.cleared_on`: the same holder, the same
+catch): his help spot back in the lane waits for the ball to move, a pass or a drive he
+is sent to help on, a man in the lane, or one to guard there (user log angle.jsonl, 2026-12-26, tick 7836:
+a helper whose man and ball stood still went in, out across the lane and back in again
+within 2 s; computer games cleared 2.1 times a trip).
 """
 
 import logging
@@ -210,16 +214,40 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     return replace(state, players=tuple(players))
 
 
+def _look(state: GameState) -> tuple[str, int | None] | None:
+    """The ball as a defense reads it: who holds it, since which catch. None in the air."""
+    ball = state.ball
+    return (ball.holder, ball.caught) if isinstance(ball, BallHeld) else None
+
+
+def _stays_out(state: GameState, p: Player) -> bool:
+    """He cleared the paint on this look and his spot is back in the lane with no job
+    there: no drive he helps or rotates on, no man in the lane (a cut, a roll, a post),
+    none to guard within ARMS_LENGTH of his spot."""
+    h = state.helping
+    return (p.cleared_on is not None and p.cleared_on == _look(state)
+            and in_lane(state, p.target)
+            and (h is None or p.id not in (h.helper, h.rotator))
+            and not any(in_lane(state, m.position) or m.position.distance_to(p.target) <= ARMS_LENGTH
+                        for m in state.team(state.offense)))
+
+
 def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
     """Defenders whose count has reached `clear_paint_after` and whose spot is in the lane
     go to the nearest legal spot instead, giving up no depth: just off the side of the lane
     (his man's, if he has time to cross: `_clear_side`; not its top), or ATTACH goal side
     of a man no farther from the rim than he is (not up to the ball: a drop big stays down
-    for the roll). Not with a man `arriving` at him."""
+    for the roll). Not with a man `arriving` at him. One who has cleared on this look
+    keeps off the side he stands on, at his spot's depth, while he `_stays_out`."""
     rim = state.basket
+    look = _look(state)
     players = []
     for p in state.players:
-        if (p.team is not state.offense and p.in_lane_since is not None
+        if p.cleared_on is not None and p.cleared_on != look:
+            p = replace(p, cleared_on=None)
+        if p.team is not state.offense and _stays_out(state, p):
+            p = replace(p, target=_off_side(state, Point(p.target.x, p.position.y)))
+        elif (p.team is not state.offense and p.in_lane_since is not None
                 and in_lane(state, p.target)
                 and lane_seconds(state, p, tick_hz) >= clear_paint_after(p)
                 and not arriving(state, p)):
@@ -229,7 +257,7 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
                        if m.position.distance_to(rim) <= deep)]
             out = min(legal, key=p.position.distance_to)
             log.debug("tick %d %s clears the paint to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
-            p = replace(p, target=out)
+            p = replace(p, target=out, cleared_on=look)
         players.append(p)
     return replace(state, players=tuple(players))
 

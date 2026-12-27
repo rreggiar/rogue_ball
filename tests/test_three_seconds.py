@@ -257,3 +257,39 @@ def test_a_defender_clears_the_paint_on_his_own_man_s_side():
     out = clear_the_paint(state, TICK_HZ).player(d.id).target
     assert not in_lane(state, out)
     assert out.y < rim.y
+
+
+def _cleared(state):
+    """away-5 cleared the paint on this look: standing just off the lane, his count over,
+    his help spot back in the lane (the 'in, out and back in' of user log angle.jsonl)."""
+    rim = state.basket
+    count = round(clear_paint_after(state.player("away-5")) * TICK_HZ) + 1
+    state = _free_in_the_lane(state)
+    state = replace(state, tick=state.tick + count, players=tuple(
+        replace(p, in_lane_since=state.tick) if p.id == "away-5" else p for p in state.players))
+    state = clear_the_paint(state, TICK_HZ)
+    out = state.player("away-5").target
+    assert not in_lane(state, out)
+    return replace(state, players=tuple(
+        replace(p, position=out, in_lane_since=None, target=Point(rim.x + 6.0, rim.y + 2.0))
+        if p.id == "away-5" else p for p in state.players)), out
+
+
+def test_a_defender_who_cleared_the_paint_stays_out_while_the_ball_stays_put():
+    state, out = _cleared(five_out_vs_man())
+    held = clear_the_paint(state, TICK_HZ).player("away-5").target
+    assert not in_lane(state, held) and held.distance_to(out) < 0.5
+
+
+def test_a_defender_who_cleared_the_paint_steps_back_in_once_the_ball_moves():
+    state, _ = _cleared(five_out_vs_man())
+    state = replace(state, ball=BallHeld("home-2", caught=state.tick))  # a pass is caught
+    back = clear_the_paint(state, TICK_HZ).player("away-5")
+    assert in_lane(state, back.target) and back.cleared_on is None
+
+
+def test_a_defender_who_cleared_the_paint_steps_back_in_on_a_cutter():
+    state, _ = _cleared(five_out_vs_man())
+    rim = state.basket
+    state = _at(state, "home-2", Point(rim.x + 9.0, rim.y - 3.0))  # a cut through the lane
+    assert in_lane(state, clear_the_paint(state, TICK_HZ).player("away-5").target)
