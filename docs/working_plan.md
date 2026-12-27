@@ -5039,3 +5039,42 @@ drop, hedge), which do nothing against drives off the catch.
 Fix: in man, downhill damage off stay home goes back to normal help first; from normal the
 ladder is unchanged (load help last). Test from the log. Suite 1288 pass. 512 check 1.1931
 (se .0074), xP 1.2145; main 1.1919, a wash: computer coaches rarely sit on stay home.
+
+## Triple threat: a new holder has not dribbled (feature/triple-threat, 2026-12-27)
+
+User: "shot fake picks up dribble by its nature, but receiving the ball also puts the new
+handler in a dribble, I think we need a state where the receiver hasn't dribbled, could shot
+fake, shoot, dribble, or pass."
+
+Checked first (main 09d8a33): a catch made `BallHeld(receiver, caught=tick)` (passing.py:81)
+with nothing to tell a fresh catch from a man dribbling; the client drew every holder not
+picked up with the dribbling arm (render/draw.py:414); and the fake never ended a dribble
+(fake.py:72 set only `faked_at`), so a man could dribble, fake, and drive on.
+
+Mechanism (`sim/dribble.py`):
+- `BallHeld.dribbled`, False on every new hold: a catch, a hand-off, a rebound, the
+  opening ball. That is triple threat: shoot, pass, fake or put it down.
+- `start_dribble` (in step, just before players move): the dribble starts the first tick
+  his target is more than DRIBBLE_FROM (4 ft, placeholder) past his pull-up. One rule for
+  whatever sent him: a steer, drive, pull back, a cutter going on to the rim with it, a
+  post-up. Braking to a stop on the catch is not a dribble (`caught_run` aims him at his
+  pull-up; probe: the gap is p99 1.2 ft, up to ~3 ft when a detour turns a sprinting
+  catcher). Once started it is his for the hold. No new command: moving starts it.
+- `shot_fake`: from triple threat the dribble stays alive (fake, then drive or steer);
+  after dribbling the fake sets `picked_up` (pass or shoot only).
+- Autopilot `fake_value`: only from triple threat. The fake pays through the drive, and a
+  fake off the dribble ends the drive, so the computer does not take it. The user can.
+- Client: a man in triple threat holds the ball at his chest (draw.py), the callout reads
+  "triple threat" (intent.py), and the menu's fake says ", ends dribble" once he has
+  dribbled (options.py).
+- Composes with the catch gather (gather.py): the gather still runs from the catch;
+  catch-and-shoot timing is unchanged. Forced pickups and traps are unchanged (they set
+  `picked_up` whatever `dribbled` is).
+
+Spec changes:
+- tests/test_intent.py, the Spain screener test: the 1 holds the opening ball at the top
+  without moving (the play never moves the handler), so his callout may be "triple threat".
+- Golden logs regenerated (seed-2: fewer computer fakes).
+
+New tests: tests/test_triple_threat.py (7), one through the session (pass, fake on the
+catch, then steer: the dribble is alive and starts on the steer).
