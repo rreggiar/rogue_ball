@@ -4674,5 +4674,6 @@ Rendering only; the sim is untouched. Picked for the most realism per line of co
   same crowd every run.
 
 Frame time (`draw_frame`, autopilot, 1280x720, 1200 ticks x 3 frames, headless):
-4.40 ms mean / 4.68 ms p95 on main; 1.3 ms / 1.4 ms after (the text cache; the arena costs
-nothing per frame, ~115 ms once per scale in the floor build). Tests: `tests/test_look.py`.
+on a loaded machine 4.40 ms mean / 4.68 ms p95 on main vs 3.27 / 3.47 with the text cache;
+back to back on a quiet one, main 1.94 ms mean vs 1.5-1.8 ms here. The arena costs nothing
+per frame (~115 ms once per scale, in the floor build). Tests: `tests/test_look.py`.
