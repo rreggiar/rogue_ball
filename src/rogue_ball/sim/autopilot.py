@@ -1540,7 +1540,9 @@ class DefensiveCoach:
                 state: GameState) -> list[tuple[str, object]]:
         """His answers to one kind of damage, (family, call) in order (placeholder table):
 
-        - downhill: in a zone, pack the paint, then go man. In man: if one man did it all,
+        - downhill: in a zone, pack the paint, then go man. In man: off stay home, back to
+          normal help first (stay home is what leaves the rim bare against shooters, and no
+          screen coverage helps a drive off the catch); then, if one man did it all,
           put the defender who stops him best on him (`stopper_for`); stop pressing shooters
           (tight on the ball is beaten off the dribble); the coverage whose record leans
           best of the others, blitz included (untried ones are even with the team's, so
@@ -1557,7 +1559,7 @@ class DefensiveCoach:
         if kind is Damage.DOWNHILL:
             if not man:
                 return [(PRESSURE, Pressure.PACK), (SCHEME, Scheme.MAN)]
-            steps = []
+            steps = [(HELP, Help.NORMAL)] if help_ is Help.STAY_HOME else []
             if len(shooters) == 1:
                 matchup = self._matchup_answer(state, state.player(next(iter(shooters))))
                 steps += [(MATCHUP, matchup)] if matchup is not None else []
@@ -1568,8 +1570,7 @@ class DefensiveCoach:
             if len(shooters) == 1:
                 (shooter,) = shooters
                 steps.append((DOUBLE, int(shooter.rsplit("-", 1)[1])))
-            more = {Help.STAY_HOME: Help.NORMAL, Help.NORMAL: Help.LOAD}
-            return steps + ([(HELP, more[help_])] if help_ in more else [])
+            return steps + [(HELP, Help.LOAD)]
         if kind is Damage.ROLLER:
             return ([(COVERAGE, Coverage.DROP)] if man else []) + [(HELP, Help.LOAD)]
         if kind is Damage.MISMATCH:
