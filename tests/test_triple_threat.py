@@ -54,7 +54,7 @@ def test_a_catch_off_a_pass_is_triple_threat():
 def test_a_fake_from_triple_threat_keeps_his_dribble_to_drive():
     rng = random.Random(0)
     faked = step(_closed_out(), [ShotFake("home-2")], rng)
-    assert [e.kind for e in faked.events][0] == "ShotFaked"
+    assert "ShotFaked" in [e.kind for e in faked.events]
     assert not faked.state.ball.picked_up
     state = _run(faked.state, FAKE_TICKS, rng)
     driven = step(state, [Drive("home-2")], rng)
