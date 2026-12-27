@@ -4689,5 +4689,11 @@ Measured, 48 snapshot games, main def04f2 against the branch:
 512 games: 1.1863 pts/trip (se .0074), xP 1.2056, 30643 trips, against main's 1.1998 and 1.2042.
 Suite: 1194 pass.
 
-Open: the mechanism is fixed, but overall sway is flat and defensive three seconds rose.
-Not merged until a user game on this build says whether the defense reads steadier.
+User game on this build (tpe.jsonl, 2026-12-26) against tagNhelp.jsonl, the computer defense:
+- clears to the edge of the lane crossed back within 2 s: .12 against .04;
+- off-ball path over 2 s: median 4.6 against 3.4 ft; share over 8 ft .26 against .23;
+- rim shots open by more than 6 ft: .33 (9 shots) against .18 (22); defensive three seconds 0.
+The worst window left (away-3, ticks 1460-1540) is low-man help on a pick-and-roll
+baseline drive, not a swing.
+The simulated rise in defensive three seconds, to 1.05 per 100 trips, is still about one
+call a game. Merged.
