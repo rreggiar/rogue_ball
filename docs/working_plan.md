@@ -4597,7 +4597,7 @@ First attempt: the race was run to `BallInFlight.end`. It changed no outcome in 
 passes are thrown to where the receiver stands, so `end` is not his catch.
 
 Measured, 16 games: the fix changes 18 of 156 X-outs on a pass. Rim shots after a peel-off
-that left the shooter less covered: 8 of 191 on the paint build, 2 rotations of 167 with the
+that left the shooter less covered, by a rotation: 6 of 191 on the paint build, 2 of 167 with the
 fix. Too few to tell apart; the 18 flipped races are the direct evidence.
 512 games: 1.1884 pts/trip (se .0074), xP 1.2011, against main 3480176's 1.1998.
 Merged with the paint hold: 1.1917 (se .0074), xP 1.2074, 30413 trips. Suite: 1189 pass.
