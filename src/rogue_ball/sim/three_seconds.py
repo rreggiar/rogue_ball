@@ -36,9 +36,9 @@ roller a lead). He holds his ground while a man is `arriving`, about to run into
 length within ARRIVING (a roll or a cut at him): he is about to guard him. Having cleared,
 he stays out for the rest of that look (`Player.cleared_on`: the same holder, the same
 catch): his help spot back in the lane waits for the ball to move, a pass or a drive he
-is sent to help on, a man in the lane, or one to guard there (user log angle.jsonl, 2026-12-26, tick 7836:
-a helper whose man and ball stood still went in, out across the lane and back in again
-within 2 s; computer games cleared 2.1 times a trip).
+is sent to help on, a man in the lane, or one to guard there (user log angle.jsonl,
+2026-12-26, tick 7836: a helper whose man and ball stood still went in, out across the
+lane and back in again within 2 s; computer games cleared 2.1 times a trip).
 """
 
 import logging
@@ -228,7 +228,8 @@ def _stays_out(state: GameState, p: Player) -> bool:
     return (p.cleared_on is not None and p.cleared_on == _look(state)
             and in_lane(state, p.target)
             and (h is None or p.id not in (h.helper, h.rotator))
-            and not any(in_lane(state, m.position) or m.position.distance_to(p.target) <= ARMS_LENGTH
+            and not any(in_lane(state, m.position)
+                        or m.position.distance_to(p.target) <= ARMS_LENGTH
                         for m in state.team(state.offense)))
 
 
