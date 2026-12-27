@@ -4579,3 +4579,28 @@ Measured, 16 ten-minute computer games with snapshots (sampled rosters), main ag
 
 512 games: 1.1915 pts/trip (se .0074), xP 1.2052, 30392 trips, against main's 1.1998, xP
 1.2016. Within noise. Suite: 1187 pass.
+
+## The X-out race is run to where the receiver will catch it (bug/race-to-the-catch, 2026-12-26)
+
+User: "I've seen defenders peel off to their men when their switch was about to lay it up
+instead of ensuring the stop." Computer game g9, tick 8824 (16 snapshot games, sampled
+rosters): home-4 had switched onto a cutter at the rim. On the pass to him, the load's X-out
+(`load.scramble`) raced the defenders to where the cutter stood at the throw. home-5 was
+nearer that spot, so home-4 rotated out to the top. The cutter caught it beside home-4's old
+spot and scored, contested from 5 ft.
+
+Fix: `load.race_spot`. The pass's receiver is raced to where his run takes him at the catch:
+toward his target, at his current pace, for the rest of the flight, stopping at the target.
+Anyone else is raced to where he stands. Reaction time still counts (`run_time`), so an
+unaware defender can lose the race.
+First attempt: the race was run to `BallInFlight.end`. It changed no outcome in 512 games:
+passes are thrown to where the receiver stands, so `end` is not his catch.
+
+Measured, 16 games: the fix changes 18 of 156 X-outs on a pass. Rim shots after a peel-off
+that left the shooter less covered: 8 of 191 on the paint build, 2 rotations of 167 with the
+fix. Too few to tell apart; the 18 flipped races are the direct evidence.
+512 games: 1.1884 pts/trip (se .0074), xP 1.2011, against main 3480176's 1.1998.
+Merged with the paint hold: 1.1917 (se .0074), xP 1.2074, 30413 trips. Suite: 1189 pass.
+
+Open: a helper beside the driver, not assigned to him, heads back to his own man before the
+shot (about 8 of 167 rim shots). That rule, holding until the ball is stopped, is not built.
