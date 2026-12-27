@@ -276,3 +276,15 @@ def test_an_aware_defender_wins_a_close_race_to_the_catch():
     assert even.player("away-3").assignment == "home-3"
     flipped = scramble(aware({"away-3": 0.1, "away-2": 0.9}), ["away-2", "away-3"], "home-3")[0]
     assert flipped.player("away-2").assignment == "home-3"
+
+
+def test_the_race_for_the_receiver_is_run_to_where_he_will_catch_it():
+    """A cutter led to the rim: the defender beside the catch takes him, not the one who
+    stood nearest him at the throw (user log, 2026-12-26: the switch peeled off to the top
+    and the cutter laid it in)."""
+    state = _place(five_out_vs_man(), home_3=Point(14.0, 32.0), away_3=Point(13.0, 33.0),
+                   home_2=Point(20.0, 10.0), away_2=Point(7.5, 26.0))
+    state = replace(state, ball=BallInFlight("home-1", "home-3", BALL, Point(7.0, 26.0), 0, 10))
+    after, _ = scramble(state, ["away-2", "away-3"], "home-3")
+    assert after.player("away-2").assignment == "home-3"
+    assert after.player("away-3").assignment == "home-2"
