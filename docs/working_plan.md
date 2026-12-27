@@ -4547,3 +4547,35 @@ Merged with main (46a5ac1: trade gate, backcourt run-up):
 - Suite: 1184 pass.
 - Spec change: the revert of e00b25b also undid the scout test's 16 -> 32 games. Restored:
   on the merge, 32 seeds name the roller twice and 16 name it none.
+
+## A defender who cleared the paint stays out for the look (bug/paint-clear-holds, 2026-12-26)
+
+User: "defense is feeling really jumpy". Log angle.jsonl: no more sharp turns or flip-flops
+than before; the jumpiness was the defensive three-seconds ping-pong. At tick 7836 home-1
+helped into the lane, cleared across to his man's side, and was back in within about 2 s, with
+the ball and his man still. Computer games cleared 2.1 times a trip, 17% re-cleared within 3 s.
+
+Fix: `Player.cleared_on` holds the look (holder, catch tick) a defender cleared on.
+While it is the same look, his help spot in the lane is moved off the side he stands on, at
+the spot's depth (`_stays_out`). It ends when the ball moves (a pass, a new catch), when he is
+the helper or rotator on a drive, when a man is in the lane, or when one stands within
+ARMS_LENGTH of his spot.
+Over 3 games: 39 re-clears within 3 s, every one after the ball moved. Clears per trip were
+1.97, about one per look.
+
+Spec changes:
+- test_vision `_back_cut_gap` runs the cut to the rim, (6.75, 25), not (8.25, 28). Helpers no
+  longer step in and out of the lane, so the cutter's path is straighter. The old cut ended at
+  tick 33, before an average defender's glance. Gaps: branch 9.17/10.83/10.89, main
+  7.69/10.32/11.57; the order holds.
+- test_autopilot `_team_of` finds a FlipScreen's team by its screener. The first computer
+  FlipScreen in that test's two minutes had no `player`.
+
+Measured, 16 ten-minute computer games with snapshots (sampled rosters), main against branch:
+- target jumps over 3 ft per 100 snapshot pairs: 6.46 against 6.04;
+- assignment changes per 100: 0.44 against 0.36;
+- off-ball defender path over 2 s, with ball and man still: median 7.15 against 6.13 ft;
+  share over 8 ft .434 against .368.
+
+512 games: 1.1915 pts/trip (se .0074), xP 1.2052, 30392 trips, against main's 1.1998, xP
+1.2016. Within noise. Suite: 1187 pass.
