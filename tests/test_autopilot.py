@@ -932,16 +932,17 @@ def _scouted_game(seed: int) -> Counter:
 
 
 def test_the_scout_files_every_defensive_trip_with_its_damage():
-    """Six minutes of high PnRs, sixteen games: away's scout files one `Defended` per home
+    """Six minutes of high PnRs, thirty-two games: away's scout files one `Defended` per home
     possession, its points the trip's expected points; good looks are named, the rest are
     not. At GOOD_LOOK 1.36 about one trip in eight is named: downhill about 1.2 a game,
-    the roller in about a third of games, a three hardly ever."""
+    the roller rarely (32 games: 2; spec 2026-12-26: sixteen seeds can name none), a
+    three hardly ever."""
     from concurrent.futures import ProcessPoolExecutor
 
     from rogue_ball.sim.autopilot import Damage
 
     with ProcessPoolExecutor() as pool:
-        named = sum(pool.map(_scouted_game, range(3, 19)), Counter())
+        named = sum(pool.map(_scouted_game, range(3, 35)), Counter())
     assert named[Damage.DOWNHILL] and named[Damage.ROLLER] + named[Damage.THREE]
 
 
