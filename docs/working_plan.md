@@ -4787,3 +4787,23 @@ and spot on call events) and the court look.
   line violations, not judged by the crew yet) the nearest ref signals.
 - Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
   Tests: `tests/test_referee_look.py`.
+
+## A steered run down the lane line is a drive (bug/lane-line-drives, 2026-12-27)
+
+User logs refs, refspbp and refspbp02: against the computer's man, 12 of 23 rim shots were
+open by 6 ft or more. Steered toward the baseline along the side of the lane, the handler's
+run passed 9-10 ft from the rim; `driving_at_rim` needed 4 ft (`RUN_PAST_RIM`), so help only
+read the drive when he turned in at the rim. `transition.down_the_lane`: a run from in
+front of the rim to its depth or past it, passing within LANE_WIDTH / 2 + 2 ft of the rim,
+is a drive. A run to a spot short of the rim (a pull-up, a floater) is not (spec kept:
+test_no_help_when_the_handler_is_not_driving).
+
+Measured:
+- Sim, 128 games, rimcf.py: bit-identical to main (rim 786, open .322). The computer
+  attacks with Drive (to the drive stop), never a steered lane-line run, so the 512 cannot
+  move; not re-run.
+- User logs replayed (lanereplay.py, unbroken drive status before each home rim shot):
+  the drive is read earlier on 8 of 22 shots, by 0.2-1.2 s. Of the 12 open shots, 6 gain
+  (0.2-1.2 s); the two widest (12.7 ft refspbp02 3729, 12.2 ft refs 6191) do not: there
+  the drive was read 0.65-0.75 s out and help still never came. Open question.
+- Suite 1223 pass.
