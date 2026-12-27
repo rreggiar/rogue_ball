@@ -16,7 +16,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.options import Option
 from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
-from rogue_ball.render.clock_hud import draw_shot_clock, game_clock_text
+from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
 from rogue_ball.render.dunk import dunk_floor, facing_rim, slam_ball
 from rogue_ball.render.effects import (
     AT_RIM_SECONDS,
@@ -763,8 +763,7 @@ def _bug(cur: GameState, fx: Effects) -> Bug:
     """The score bug's contents; the scoring team's row lit while its points pop."""
     basket = fx.basket
     lit = fade(fx.since(basket.tick), POP_SECONDS) if basket is not None else 0.0
-    clock = game_clock_text(cur.game, _game_left(cur, fx.now)) if cur.game is not None else ""
-    return Bug(cur.score, cur.offense, clock, cur.possession,
+    return Bug(cur.score, cur.offense, cur.possession,
                basket.team if basket is not None else None, lit)
 
 
@@ -850,7 +849,8 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     _draw_feed(surface, face, hud)
     bug = draw_bug(surface, face, _bug(cur, fx), TEAM_COLOURS)
     _draw_lines(surface, face, hud.coach, bug.left + PANEL_PAD, bug.bottom + 2 * PANEL_PAD, 0)
-    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started), face)
+    draw_game_clock(surface, cur.game, _game_left(cur, fx.now), face)
+    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
     if hud.box_score:
         draw_box_score(surface, hud.box_score)
     if paused:
