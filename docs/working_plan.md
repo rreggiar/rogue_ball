@@ -4390,3 +4390,25 @@ handler's own dribble, and mid-range makes are almost all catch-and-shoot.
 - Measured. hold.py, 128 games, forced cross-calls: called matchups held 0.748 of half-court
   ticks on main and 0.603 with the fix (the calls now wait). 512 games: 1.1878 pts/trip
   (se .0074), xP 1.1984; main 1.1882. Suite 1164 pass.
+
+## The man who gives the ball up in the backcourt runs up (bug/trailer-runs-up, 2026-12-26)
+
+User: "the rebounder who passes to handler after defreb takes forever to come across half
+court". Log assists02.jsonl: on the user's outlets (ticks 690, 2435, 2768, 6911, 9077) the
+rebounder's target stayed on his own spot for 4-6 s after the pass, until a play was called.
+The cause: transition targets come from `to_spots` at the possession's start (which skips the
+holder), `outlet_targets` (the 1 only) and `fill_lanes` (push only). Nothing gave the
+ex-holder a target.
+
+Fix: `breaks.run_up`, in step between `outlet_targets` and `fill_lanes`. In transition, with no
+play running, an offensive man with no job (not the ball or its receiver; no screen, roll or
+route; not the outlet man while the outlet is on) whose target is still in the backcourt
+heads for his alignment spot. It covers the 1 rebounding and giving it up too.
+
+Spec change: `test_ten_minute_games_are_sane_on_average` puts the pace floor on the mean
+over seeds (>= 20), with a per-game floor of 16, as its docstring already said. Seed 6 went
+20/19 -> 18/17 (no stalled trip: the longest was 30 s, a full clock plus a dead ball).
+The mean over 10 seeds is 23.9 on main and 23.3 with the fix.
+
+Measured, 512 games: 1.1895 pts/trip (se .0074), xP 1.2009, 30552 trips, against main
+1.1878, xP 1.1984, 30531 trips. Suite: 1166 pass.
