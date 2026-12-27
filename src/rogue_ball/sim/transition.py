@@ -14,8 +14,9 @@ than a step: a wing who ran his lane past him). Each defender keeps the man he t
 beaten one chases him goal side, sprinting (`running_back`), rather than handing him to the
 rim (giving men up and re-dealing them was most of the break's churn, and the open kick
 went to the man just handed over). Only the ball is given up: its defender, once the ball
-is past him, leaves it to the cheapest stopper, priced by how late he is to it (BALL_LATE
-times), the mismatch and what he leaves (`leaving.leave_cost`, as help is). While any
+is past him and attacking the rim (`gives_up`), leaves it to the cheapest stopper, priced
+by how late he is to it (BALL_LATE times), the mismatch and what he leaves
+(`leaving.leave_cost`, as help is). While any
 defender is behind the play the defense is outnumbered, and one of those back plays his man
 from the paint (the low man, `_protector`: cheapest by his run to the rim plus what he
 leaves, less his `rim_value`, so the big takes the rim when he can); once nobody is
@@ -28,8 +29,9 @@ about half court).
 
 A man the defense denies (its deny call, in man) is out of all that while he is off the
 ball: whoever guards him keeps him, back or not, and without one the cheapest matchup
-(`matchup_cost`) picks him up at once. His defender trails him in the passing lane and
-never protects the rim; the other four play the break without either of them.
+(`matchup_cost`) picks him up at once. His defender plays him in the passing lane, or goal
+side while he is ahead of the ball (`_shadow_spot`), and never protects the rim; the other
+four play the break without either of them.
 
 Who takes whom is the cheapest assignment (`match_up`), costed in seconds: how much later
 the defender would reach his man's pickup spot than the man does (the ball's lateness
@@ -64,7 +66,16 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
-from rogue_ball.sim.defense import GUARD_DISTANCE, denied, help_sense, man_targets, no_deeper
+from rogue_ball.sim.defense import (
+    GUARD_DISTANCE,
+    TIGHTEST,
+    denied,
+    goal_side,
+    help_sense,
+    man_targets,
+    no_deeper,
+    read_man,
+)
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.leaving import leave_cost
@@ -117,11 +128,16 @@ def is_back(defender: Player, ball: Point, rim: Point) -> bool:
 
 
 def gives_up(state: GameState, defender: Player) -> bool:
-    """`defender` guards the ball and it is past him (`passed`): he cannot stop it from
-    behind, so it goes to a stopper. A man past him off the ball he keeps, and chases."""
+    """`defender` guards the ball, it is past him (`passed`) and it is headed at the rim
+    (`attacking_rim`): he cannot stop that from behind, so it goes to a stopper. A man past
+    him who is not attacking the rim (a pass ahead to a man spotting up) he keeps, and
+    chases, as one off the ball: the stopper was the far corner's defender, 44 ft away,
+    leaving his own man (user log threat02.jsonl tick 8306: the shooter open by 28 ft)."""
     first = ball_man(state)
-    return first is not None and defender.assignment == first \
-        and passed(state, defender, state.player(first))
+    if first is None or defender.assignment != first:
+        return False
+    man = state.player(first)
+    return passed(state, defender, man) and attacking_rim(state, man)
 
 
 def behind_the_play(state: GameState, defender: Player) -> bool:
@@ -197,10 +213,15 @@ def driving_at_rim(state: GameState) -> bool:
     keypress02.jsonl, 2026-12-24: help never saw ten steered drives that ended in dunks).
     Or he runs down the side of the lane toward the baseline (`down_the_lane`), or,
     whatever his target, he is `penetrating`."""
-    holder = state.player(state.ball.holder)
-    return holder.target.distance_to(state.basket) <= DRIVE_STOP + 0.5 \
-        or running_at_rim(holder, state.basket) or down_the_lane(holder, state.basket) \
-        or penetrating(holder, state.basket)
+    return attacking_rim(state, state.player(state.ball.holder))
+
+
+def attacking_rim(state: GameState, man: Player) -> bool:
+    """`man` heads for the rim: his target is a drive's stop, his run passes it, runs down
+    the lane or he is `penetrating` (`driving_at_rim`, for the holder)."""
+    rim = state.basket
+    return man.target.distance_to(rim) <= DRIVE_STOP + 0.5 or running_at_rim(man, rim) \
+        or down_the_lane(man, rim) or penetrating(man, rim)
 
 
 def down_the_lane(player: Player, rim: Point) -> bool:
@@ -314,8 +335,20 @@ def get_back(state: GameState) -> GameState:
         depth = BALL_PICKUP_DEPTH if assignments[d_id] == first else PICKUP_DEPTH
         targets[d_id] = no_deeper(spot, rim, depth)
     if shadow is not None:
-        targets.update(man_targets(state, (state.player(shadow.id),)))
+        targets[shadow.id] = _shadow_spot(state, state.player(shadow.id))
     return _retarget(state, targets, {})
+
+
+def _shadow_spot(state: GameState, shadow: Player) -> Point:
+    """The denier's spot: in the passing lane (`man_targets`), unless his man is ahead of
+    the ball, nearer the rim than it. Then the lane points back at the ball and trailing in
+    it lets him run away (user log threat02.jsonl tick 8250: a leak-out lost 20 ft to his
+    denier off the inbound); the pass to fear is over the top, so he runs with him goal
+    side, tight (TIGHTEST), reading the lane he runs."""
+    man, rim = state.player(shadow.assignment), state.basket
+    if man.position.distance_to(rim) < ball_position(state).distance_to(rim):
+        return goal_side(read_man(state, shadow, man), rim, TIGHTEST)
+    return man_targets(state, (shadow,))[shadow.id]
 
 
 def rim_value(state: GameState, defender: Player) -> float:
