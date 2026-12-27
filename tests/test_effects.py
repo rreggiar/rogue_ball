@@ -1,3 +1,4 @@
+import random
 from dataclasses import replace
 
 import pytest
@@ -9,23 +10,30 @@ from rogue_ball.render.effects import (
     BACK_SECONDS,
     CLANK_SECONDS,
     FLASH_SECONDS,
+    STAMP_SECONDS,
+    STAMP_START,
+    AndOne,
     Effects,
     ball_carrier,
     clank,
     clank_flash,
     fade,
+    is_and_one,
     make_flash,
+    stamp_scale,
     visual_tick,
 )
 from rogue_ball.render.elevation import free_throw_release
-from rogue_ball.sim.fouls import BETWEEN_SECONDS, line
+from rogue_ball.sim.fouls import BETWEEN_SECONDS, line, resolve_free_throws
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.shooting import resolve_shot
 from rogue_ball.sim.state import (
     BallAtLine,
     BallDead,
     BallFreeThrow,
     BallHeld,
     BallLoose,
+    BallShot,
     Score,
     Team,
 )
@@ -192,3 +200,58 @@ def test_a_missed_free_throw_with_another_to_come_clanks_off_the_rim():
 
 def test_the_ball_is_back_before_the_next_free_throw():
     assert AT_RIM_SECONDS + BACK_SECONDS < BETWEEN_SECONDS
+
+
+def _arriving_shot(made, fouled_by):
+    """home-1's two-pointer reaching the rim now, `made`, fouled by `fouled_by` (or clean)."""
+    s = five_out_vs_man()
+    shot = BallShot("home-1", s.player("home-1").position, s.basket, s.tick, s.tick, made, 2,
+                    fouled_by)
+    return replace(s, ball=shot)
+
+
+def _heard(state, events):
+    fx = Effects()
+    fx.observe(state, state, 0.0)
+    fx.hear(events, state)
+    return fx
+
+
+def test_a_basket_made_through_a_foul_is_an_and_one_for_the_scorer_at_his_rim():
+    arriving = _arriving_shot(True, "away-1")
+    after, events = resolve_shot(arriving, random.Random(0), TICK_HZ)
+    fx = _heard(arriving, [])
+    fx.hear(events, after)
+    assert fx.and_one == AndOne(Team.HOME, "home-1", arriving.basket, after.tick - 1)
+    fx.observe(arriving, after, 1.0)
+    assert fx.basket.rim == arriving.basket and fx.basket.points == 2  # its "+2" pops too
+
+
+@pytest.mark.parametrize("made, fouled_by", [(True, None), (False, "away-1")])
+def test_a_clean_make_and_a_fouled_miss_are_not_and_ones(made, fouled_by):
+    after, events = resolve_shot(_arriving_shot(made, fouled_by), random.Random(0), TICK_HZ)
+    assert not any(is_and_one(e, after) for e in events)
+    assert _heard(after, events).and_one is None
+
+
+class _Makes(random.Random):
+    """Every roll 0.0: whatever is rolled goes in."""
+
+    def random(self):
+        return 0.0
+
+
+def test_a_made_free_throw_is_not_an_and_one():
+    s = five_out_vs_man()
+    ft = BallFreeThrow("home-1", line(s.basket), s.basket, s.tick, s.tick, 1)
+    after, events = resolve_free_throws(replace(s, ball=ft), _Makes(0), TICK_HZ)
+    assert after.score.home == s.score.home + 1
+    assert _heard(after, events).and_one is None
+
+
+def test_the_and_one_stamp_slams_down_bounces_once_and_rests():
+    assert stamp_scale(0.0) == STAMP_START
+    assert stamp_scale(STAMP_SECONDS / 2) > stamp_scale(STAMP_SECONDS * 0.9) > 1.0
+    assert stamp_scale(STAMP_SECONDS) == pytest.approx(1.0)
+    assert stamp_scale(STAMP_SECONDS + 0.1) > 1.0  # the kick back up
+    assert stamp_scale(1.0) == 1.0

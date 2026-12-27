@@ -16,19 +16,22 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.options import Option
 from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
-from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
+from rogue_ball.render.clock_hud import BOX, TOP, draw_game_clock, draw_shot_clock
 from rogue_ball.render.dunk import dunk_floor, facing_rim, slam_ball
 from rogue_ball.render.effects import (
+    AND_ONE_SECONDS,
     AT_RIM_SECONDS,
     GATHER_SECONDS,
     POP_RISE_FT,
     POP_SECONDS,
+    RING_SECONDS,
     Effects,
     clank,
     clank_flash,
     fade,
     make_flash,
     slam_shake,
+    stamp_scale,
 )
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_floor, ball_height, net_stretch
 from rogue_ball.render.figure import (
@@ -115,6 +118,13 @@ TRAIL_DOTS = 5  # a shot's trail: this many dots behind the ball ...
 TRAIL_GAP_TICKS = 0.6  # ... this far apart in time
 POP_SIZE = 40  # font size of a basket's "+2"
 POP_ABOVE_FT = 2.0  # it starts this far over the rim and rises effects.POP_RISE_FT
+AND_ONE_SIZE = 64  # font size of an and-1's "AND-1" ...
+AND_ONE_INK = (255, 214, 90)  # ... gold, edged dark, on a plate in the scorer's colour ...
+AND_ONE_TILT = 6.0  # ... tilted this many degrees ...
+AND_ONE_BELOW = 14  # ... hanging this many pixels under the clocks
+WHO_SIZE = 22  # the scorer under it
+RINGS = 3  # an and-1's rings from the rim ...
+RING_FT = 6.0  # ... the widest grows to this radius
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
 BALL_RADIUS_FT = 0.6
@@ -651,6 +661,53 @@ def _draw_basket_pop(surface, proj: IsoProjection, face: Typeface, fx: Effects) 
     surface.blit(words, words.get_rect(center=(x, y)))
 
 
+def _draw_and_one_rings(surface, proj: IsoProjection, fx: Effects) -> None:
+    """Rings in the scorer's colour bursting flat from the rim of the last and-1."""
+    and_one = fx.and_one
+    age = fx.since(and_one.tick) if and_one else math.inf
+    if and_one is None or age >= RING_SECONDS:
+        return
+    cx, cy = proj.to_screen(and_one.rim, RIM_HEIGHT)
+    colour = _mix(TEAM_COLOURS[and_one.team], LINE, 0.4)
+    for k in range(RINGS):
+        grown = min(1.0, age / RING_SECONDS + k * 0.15)
+        radius = RING_FT * proj.scale * grown
+        width = max(1, round(4 * fade(age, RING_SECONDS)))
+        ring = pygame.Rect(0, 0, round(2 * radius), round(radius))  # flat on the iso floor
+        ring.center = (round(cx), round(cy))
+        if ring.height > 2 * width:
+            pygame.draw.ellipse(surface, colour, ring, width)
+
+
+def _draw_and_one(surface, face: Typeface, fx: Effects) -> None:
+    """The last and-1's stamp, under the clocks: "AND-1" on a plate in the scorer's colour,
+    slamming down (effects.stamp_scale), holding, then fading; the scorer under it."""
+    and_one = fx.and_one
+    age = fx.since(and_one.tick) if and_one else math.inf
+    if and_one is None or age >= AND_ONE_SECONDS:
+        return
+    words = face.sized(AND_ONE_SIZE).render("AND-1", True, AND_ONE_INK)
+    edge = face.sized(AND_ONE_SIZE).render("AND-1", True, OUTLINE)
+    who = face.sized(WHO_SIZE).render(and_one.shooter.replace("-", " ").upper(), True, LINE)
+    pad = 10
+    w = max(words.get_width(), who.get_width()) + 2 * pad
+    h = words.get_height() + who.get_height() + pad
+    stamp = pygame.Surface((w, h), pygame.SRCALPHA)
+    plate = _mix(TEAM_COLOURS[and_one.team], OUTLINE, 0.35)
+    pygame.draw.rect(stamp, plate, stamp.get_rect(), border_radius=8)
+    pygame.draw.rect(stamp, AND_ONE_INK, stamp.get_rect(), 3, border_radius=8)
+    top = words.get_rect(midtop=(w // 2, pad // 2 + 2))
+    for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2), (3, 3)):
+        stamp.blit(edge, top.move(dx, dy))
+    stamp.blit(words, top)
+    stamp.blit(who, who.get_rect(midtop=(w // 2, top.bottom - 4)))
+    shown = pygame.transform.rotozoom(stamp, AND_ONE_TILT, stamp_scale(age))
+    shown.set_alpha(round(255 * min(1.0, 3.0 * fade(age, AND_ONE_SECONDS))))  # hold, then go
+    resting = pygame.transform.rotate(stamp, AND_ONE_TILT).get_height()  # tilted, at size 1
+    centre = (surface.get_width() // 2, TOP + BOX[1] + AND_ONE_BELOW + resting // 2)
+    surface.blit(shown, shown.get_rect(center=centre))
+
+
 def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))
 
@@ -842,6 +899,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     for p, c in pairs:  # labels last so no sprite covers them
         _draw_label(surface, proj, face, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
                     lane_seconds(cur, c, TICK_HZ))
+    _draw_and_one_rings(surface, proj, fx)
     _draw_basket_pop(surface, proj, face, fx)
     hint = face.render(hud.hint, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
@@ -851,6 +909,7 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     _draw_lines(surface, face, hud.coach, bug.left + PANEL_PAD, bug.bottom + 2 * PANEL_PAD, 0)
     draw_game_clock(surface, cur.game, _game_left(cur, fx.now), face)
     draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
+    _draw_and_one(surface, face, fx)
     if hud.box_score:
         draw_box_score(surface, hud.box_score)
     if paused:

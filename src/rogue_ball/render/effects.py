@@ -17,6 +17,10 @@ throw with another still to take: the sim puts the ball straight back in the sho
 hands, so the screen drops it through the net (or off the rim) and sends it back to him
 (`FreeThrowBack`), and the last dunk: the dunker hangs on the rim and drops from it after
 the sim has moved on (render/dunk.py), and a made dunk shakes the rim (`slam_shake`).
+
+An and-1 (a basket made through a shooting foul) is heard from the events (`hear`,
+`is_and_one`), the computer's and the user's alike: its "AND-1" stamp slams down
+(`stamp_scale`) and holds for AND_ONE_SECONDS, and rings burst from the rim.
 """
 
 import math
@@ -37,6 +41,7 @@ from rogue_ball.render.motion import (
 )
 from rogue_ball.render.passes import shown_ball
 from rogue_ball.render.referees import REF_HEIGHT, Call, call_for, ref_floor
+from rogue_ball.sim.events import Event, ShotMade
 from rogue_ball.sim.inbound import DROP_SECONDS
 from rogue_ball.sim.state import (
     Ball,
@@ -61,6 +66,12 @@ FLASH_SECONDS = 0.5  # the rim glows this long after a make drops in
 POP_SECONDS = 1.2  # the "+2" over the rim rises and fades over this long
 POP_RISE_FT = 4.0  # how far it rises
 RESET_FLASH_SECONDS = 0.6  # the shot clock flashes this long after it starts
+AND_ONE_SECONDS = 1.8  # an and-1's stamp shows this long ...
+STAMP_SECONDS = 0.16  # ... slamming down over this long ...
+STAMP_START = 2.6  # ... from this many times its size ...
+STAMP_BOUNCE = 0.12  # ... and kicking back up this much as it lands ...
+BOUNCE_SECONDS = 0.25  # ... settling over this long
+RING_SECONDS = 0.7  # rings burst from the rim this long after an and-1
 GATHER_SECONDS = 0.2  # a catch is held at the chest this long before the dribble
 AT_RIM_SECONDS = 0.9  # a free throw with another to come drops or caroms this long ...
 BACK_SECONDS = 0.6  # ... then goes back to the shooter at the line this long
@@ -165,6 +176,35 @@ class Basket:
     tick: float  # visual tick it was seen
 
 
+@dataclass(frozen=True)
+class AndOne:
+    """A basket made through a shooting foul, and the free throw still to come."""
+
+    team: Team
+    shooter: str
+    rim: Point
+    tick: float  # visual tick it went in
+
+
+def is_and_one(event: Event, state: GameState) -> bool:
+    """`event` is a basket made through a called shooting foul: a ShotMade that leaves its
+    shooter at the line for his free throw (sim/fouls.py `to_the_line`), where a clean make
+    leaves the ball dead for the inbound. `state` is the one the event's step produced."""
+    return (isinstance(event, ShotMade) and isinstance(state.ball, BallAtLine)
+            and state.ball.shooter == event.shooter)
+
+
+def stamp_scale(age: float) -> float:
+    """The and-1 stamp's size, times its resting size, `age` seconds after the basket: it
+    falls from STAMP_START to 1 over STAMP_SECONDS, faster as it comes, then kicks back up
+    by STAMP_BOUNCE and settles."""
+    if age < STAMP_SECONDS:
+        t = max(age, 0.0) / STAMP_SECONDS
+        return STAMP_START + (1.0 - STAMP_START) * t * t
+    landed = age - STAMP_SECONDS
+    return 1.0 + STAMP_BOUNCE * fade(landed, BOUNCE_SECONDS) * math.sin(math.pi * landed / BOUNCE_SECONDS)
+
+
 @dataclass
 class Effects:
     """What the renderer remembers between frames (see the module docstring)."""
@@ -175,6 +215,7 @@ class Effects:
     clock_ends: int | None = None
     clock_started: float | None = None  # visual tick the shot clock last started
     basket: Basket | None = None
+    and_one: AndOne | None = None  # the last basket made through a foul
     carrier: str | None = None  # who has the ball on screen
     carried_since: float | None = None  # visual tick he got it
     dribble: float = 0.0  # his dribble's phase, radians (render/figure.py dribble_bounce)
@@ -251,11 +292,14 @@ class Effects:
         self._ref_tick = self.now
 
     def hear(self, events, cur: GameState) -> None:
-        """Take this tick's events: the last one a referee signals becomes the call shown."""
+        """Take this tick's events: the last one a referee signals becomes the call shown;
+        a basket made through a foul becomes the and-1 shown."""
         for event in events:
             call = call_for(event, cur, cur.tick - 1)
             if call is not None:
                 self.call = call
+            if is_and_one(event, cur):
+                self.and_one = AndOne(cur.offense, event.shooter, cur.basket, cur.tick - 1)
 
     def coming_back(self, cur: GameState) -> FreeThrowBack | None:
         """The free throw on its way down and back to the shooter, while it is."""
@@ -319,5 +363,5 @@ def _basket(before: Score, prev: GameState, cur: GameState, now: float) -> Baske
     team = Team.HOME if cur.score.home != before.home else Team.AWAY
     points = cur.score[team] - before[team]
     rim = (cur.ball.start if isinstance(cur.ball, BallDead)
-           else prev.ball.end if isinstance(prev.ball, BallFreeThrow) else None)
+           else prev.ball.end if isinstance(prev.ball, BallFreeThrow | BallShot) else None)
     return Basket(team, points, rim, now)
