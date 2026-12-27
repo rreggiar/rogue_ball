@@ -1866,7 +1866,7 @@ class IceRead:
     (`screens.iced`) for the screener's reaction time (his awareness), he flips it to the
     other side. A man trailing top side before the screen sets is no read: the screen
     has not come yet (playing the computer, 285 flips on 348 screens, 2026-12-26). And
-    `early`, the coach's call (`OffensiveCoach.flip_in`): the trip's first ball screen
+    `early`, the coach's call (`OffensiveCoach.flip_in`): the play's first ball screen
     goes to the other side as soon as it is on its way, before it sets."""
 
     team: Team
@@ -1932,7 +1932,8 @@ class Computer:
         return (calls + on_ball + off_ball(state, self.team)
                 + ([] if shooting else post_read(state, self.team))
                 + off_screen_reads(state, self.team, rng)
-                + self.ice.command(state, early=self.offense.flip_in == state.possession))
+                + self.ice.command(state, early=self.offense.flip_in == state.possession
+                                  and state.play is not None))  # the play's screen
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
