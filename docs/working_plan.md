@@ -4654,3 +4654,43 @@ Measured, 48 snapshot games (sampled rosters), main c78cfd3 against the fix:
 512 games: 1.2007 pts/trip (se .0074), xP 1.2068, 30571 trips, against main's 1.1917.
 Within noise. Suite: 1190 pass.
 Merged with help at the rim: 1.1998 (se .0074), xP 1.2042, 30558 trips. Suite: 1191 pass.
+
+## Lead passes, placement and the catch (feature/lead-passes, 2026-12-26)
+
+What: a pass is thrown to where the receiver will be, not where he stands, and lands
+where the passer's skill puts it. A ball out of his reach is loose; one behind a runner kills
+his stride.
+
+Mechanism (sim/passing.py):
+- aim: `lead_spot` leads his run by the flight time, as far as the passer reads it
+  (`read_share`: awareness, LEAD_K). The sim aims; the autopilot only prices it (`catch_spot`).
+- placement: gaussian error on both axes, PLACEMENT ft sd per ft of flight, less for a
+  better passer (`placement_sd`). Lane reads use the real flight line.
+- catch reach: CATCH_REACH x wingspan / average x hands (`catch_reach`). Past it the pass
+  is missed (`PassMissed`) and rolls on ROLL_FEET as a `BallLoose` with `passed_by`. Both teams
+  race it (no defensive edge, no box-out); a defensive recovery is a turnover on the passer
+  (`LooseBallRecovered`, box score), one over a line is out on the passer (sim/bounds.py).
+- meet the ball: in flight the receiver goes to the ball's end, unless he is led in stride
+  at the rim (`meet_the_ball`). Without this a third of passes missed: spacing and the
+  inbound re-picked the receiver's spot mid-flight.
+- reached back: a catch behind a runner stops him and he is not shot-ready (sim/gather.py).
+
+Spec change: `test_a_pass_is_priced_where_the_receiver_will_catch_it` prices the flight to
+the led spot (docstring note).
+
+Measured, 16 games (passprobe, sampled rosters), main against the branch: 2367 against 2358
+passes; missed 0 against 1.70% of passes (5.1 per 100 trips; none on inbounds); missed by a
+median 4.6 ft; recovered by the offense 2.7, by the defense 1.5, out 0.4 per 100 trips;
+reached back 2.2% of catches.
+
+32 games (tovprobe), main against the branch, per 100 trips: box-score TO 7.55 against
+11.53, STL 6.05 against 7.22 (NBA 2021-22 regular seasons, data/raw game.csv: TO 13.69, STL
+7.33 per 100 possessions); PassStolen 4.68 against 6.14; ShotTaken 100.1 against 96.2.
+
+512 games: 1.1403 pts/trip (se .0074), xP 1.1437, 30321 trips, against main's 1.1998 (se
+.0074). The drop is about 5.7 combined se. It is the turnovers: shots fell 5.1 per 100 trips
+(101.5 to 96.5), PassStolen rose 4.18 to 6.30, and missed passes add about 2 more; xP fell
+with the points, so the shots kept their quality. Main sat well below NBA turnover rates;
+the branch moves toward them. Not tuned. Suite: 1199 pass.
+Open: steals rose with the real flight line and receivers waiting on the ball; inbound
+throws use the same reach.
