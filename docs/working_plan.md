@@ -4985,3 +4985,17 @@ Rails A/B, 16 seeds, mean replay contest (ft) by log, refspbp02 / refs / refspbp
 Shots: refs 6191 12.2 -> 5.4 (help 16/16; main replay 11.6); refspbp02 3729 12.7 -> 4.8
 (main replay 5.6); refs 1478 needs the lane read (7.4 penetrating alone, 3.7 with it).
 Penetration at 18 ft read 6191 too late (10.9). False alarms are not measured on rails.
+
+## Merged together: seed, session, going under, relocation, closeout angles, penetration reads (merge/batch, 2026-12-27)
+
+On top of main c15ddfb: bug/deterministic-seed, feature/sim-client-boundary,
+feature/screen-over-under, feature/relocation, feature/closeout-angle, bug/lane-line-drives.
+Integration fixes: Relocate and ShotFake are user levers (`session.LEVER_COMMANDS`; the
+computer-parity test needs them). Spec changes: golden logs regenerated (the merged
+mechanics change seeded games, as test_golden.py expects); the computer-assists test runs
+seed 1, as seed 2 made no basket in its two minutes (assisted share over seeds 0-15: .83,
+.84 before).
+
+Measured: suite 1282 pass. 512 check 1.1919 (se .0074), xP 1.2147; main 1.1992. Held back:
+feature/lead-passes (1.1300: turnovers toward NBA rates, the user's call) and
+feature/onball-shading (`OPEN_SHOULDER` uncalibrated; stacks with the closeout's shoulder).
