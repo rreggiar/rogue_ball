@@ -233,6 +233,7 @@ def main(argv: list[str] | None = None) -> None:
                 event_log.write(computer.take_reads())  # read before this step
                 event_log.write(result.events)
                 box = box.record_all(result.events)
+                effects.hear(result.events, state)  # a referee's call to signal
                 if state.tick % SNAPSHOT_EVERY == 0:
                     f.write(json.dumps(snapshot(state)) + "\n")
                 for e in result.events:

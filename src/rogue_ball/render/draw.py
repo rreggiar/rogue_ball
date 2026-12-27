@@ -47,6 +47,15 @@ from rogue_ball.render.iso import IsoProjection, box_faces
 from rogue_ball.render.motion import jump_pose, set_shot_pose
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
+from rogue_ball.render.referees import (
+    REF_HEIGHT,
+    Call,
+    Signal,
+    call_seconds,
+    ref_floor,
+    signal_arms,
+    signal_at,
+)
 from rogue_ball.render.scoreboard import Bug, draw_bug, panel
 from rogue_ball.render.text import Typeface, typeface
 from rogue_ball.sim.facing import wrap_angle
@@ -59,6 +68,7 @@ from rogue_ball.sim.state import (
     BallShot,
     GameState,
     Player,
+    Ref,
     Team,
     ball_position,
 )
@@ -85,6 +95,16 @@ SKIN_TONES = ((92, 60, 42), (128, 86, 58), (170, 120, 86), (214, 168, 130))
 SHORTS_SHADE = 0.72  # shorts are the jersey colour, darker
 SHORTS_LENGTH = 0.6  # of the way from hip to knee
 SHOE = (238, 238, 240)
+REF_SHIRT = (232, 232, 228)
+REF_STRIPE = (26, 26, 28)
+REF_STRIPES = 4  # black stripes down the shirt
+REF_TROUSERS = (30, 30, 34)
+REF_SKIN = (150, 104, 74)
+REF_RADIUS_FT = 1.0  # his shadow
+CALL_TEXT = (255, 214, 90)
+CALL_SIZE = 22
+CALL_ABOVE_FT = 1.6  # the call's label sits this far over his head
+BURST = (255, 255, 255)  # the whistle's lines around his head
 NUMBER_FT = 1.45  # jersey number height, as a font size in feet of court
 NUMBER_MIN_SIZE = 13
 NUMBER_UP = 0.55  # the number sits this share of the way from hips to neck
@@ -427,12 +447,12 @@ def _skin(player_id: str):
     return SKIN_TONES[zlib.crc32(player_id.encode()) % len(SKIN_TONES)]
 
 
-def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour, skin) -> None:
+def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour, skin, legs=None) -> None:
     """An athlete: bare arms and legs in `skin` under a team-colour jersey and darker
-    shorts, with shoes. Outline first, then the far limbs, the jersey, the near limbs and
-    the head."""
+    shorts, with shoes (or, given `legs`, trousers of that colour down to the shoes).
+    Outline first, then the far limbs, the jersey, the near limbs and the head."""
     width = max(2, round(LIMB_FT * proj.scale))
-    shorts, shoe = _shade(colour, SHORTS_SHADE), SHOE
+    shorts, shoe = _shade(colour, SHORTS_SHADE) if legs is None else legs, SHOE
 
     def s(j):
         return proj.to_screen(j.at, j.z)
@@ -448,7 +468,7 @@ def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour, skin) -> Non
         return [s(fig.shoulders[i]), s(fig.elbows[i]), s(fig.hands[i])]
 
     def draw_limbs(i, shade):
-        pygame.draw.lines(surface, _shade(skin, shade), False, leg(i), width)
+        pygame.draw.lines(surface, _shade(skin if legs is None else legs, shade), False, leg(i), width)
         pygame.draw.line(surface, _shade(shorts, shade), s(fig.hip_joints[i]), thigh(i), width + 2)
         pygame.draw.circle(surface, shoe, s(fig.feet[i]), width * 0.8)
         pygame.draw.lines(surface, _shade(skin, shade), False, arm(i), width)
@@ -499,6 +519,59 @@ def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: f
     if has_ball:
         pygame.draw.ellipse(surface, LINE, disc.inflate(6, 4), 2)
     _draw_figure(surface, proj, fig, colour, _skin(cur.id))
+
+
+def _ref_figure(prev: GameState, cur: GameState, ref: Ref, alpha: float, fx: Effects) -> Figure:
+    """A referee this frame: smoothed like a player, posed through his signals while he
+    makes a call, facing what he points at."""
+    floor = ref_floor(prev.crew, cur.crew, ref, alpha)
+    was = next((r for r in prev.crew.refs if r.id == ref.id), ref) if prev.crew else ref
+    heading = was.heading + wrap_angle(ref.heading - was.heading) * alpha
+    move = math.atan2(ref.position.y - was.position.y, ref.position.x - was.position.x) \
+        if ref.position != was.position else heading
+    call = fx.call if fx.call is not None and fx.call.ref == ref.id else None
+    signal = signal_at(call, fx.since(call.start)) if call is not None else None
+    if signal is not None:
+        heading = math.atan2(call.toward.y - floor.y, call.toward.x - floor.x)
+    fig = figure(floor, heading, move, REF_HEIGHT, fx.strides.get(ref.id, 0.0),
+                 fx.ref_speeds.get(ref.id, 0.0))
+    return signal_arms(fig, signal, call.toward if call else floor, REF_HEIGHT)
+
+
+def _draw_ref(surface, proj: IsoProjection, fig: Figure) -> None:
+    """A referee: striped shirt, black trousers, a soft shadow."""
+    _draw_soft_shadow(surface, proj, fig.hips.at, REF_RADIUS_FT, 0.0)
+    _draw_figure(surface, proj, fig, REF_SHIRT, REF_SKIN, legs=REF_TROUSERS)
+    width = max(1, round(0.06 * proj.scale))
+    (ls, rs), (lh, rh) = fig.shoulders, fig.hip_joints
+    for k in range(REF_STRIPES):
+        t = (k + 0.5) / REF_STRIPES
+        top = Joint(_lerp(ls.at, rs.at, t), ls.z + (rs.z - ls.z) * t)
+        bottom = Joint(_lerp(lh.at, rh.at, t), lh.z + (rh.z - lh.z) * t)
+        pygame.draw.line(surface, REF_STRIPE, proj.to_screen(top.at, top.z),
+                         proj.to_screen(bottom.at, bottom.z), width)
+
+
+def _draw_call(surface, proj: IsoProjection, face: Typeface, fig: Figure, call: Call,
+               seconds: float) -> None:
+    """The whistle's lines around his head while he blows it, and the call's label over
+    him, fading out as the call ends."""
+    hx, hy = proj.to_screen(fig.head.at, fig.head.z)
+    r = fig.head_radius * proj.scale
+    if signal_at(call, seconds) is Signal.WHISTLE:
+        for angle in (-0.5, 0.0, 0.5):
+            a = angle - math.pi / 2
+            pygame.draw.line(surface, BURST, (hx + 1.8 * r * math.cos(a), hy + 1.8 * r * math.sin(a)),
+                             (hx + 3.2 * r * math.cos(a), hy + 3.2 * r * math.sin(a)), 2)
+    share = min(1.0, 4 * (1 - seconds / call_seconds(call)))  # fades over the last quarter
+    words = face.render(call.label, CALL_TEXT, CALL_SIZE)
+    x, y = proj.to_screen(fig.head.at, fig.head.z + CALL_ABOVE_FT)
+    rect = words.get_rect(midbottom=(round(x), round(y))).inflate(2 * PANEL_PAD, PANEL_PAD)
+    label = pygame.Surface(rect.size, pygame.SRCALPHA)
+    panel(label, label.get_rect())
+    label.blit(words, words.get_rect(center=label.get_rect().center))
+    label.set_alpha(round(255 * share))
+    surface.blit(label, rect)
 
 
 def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects,
@@ -748,8 +821,14 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         by = proj.to_screen(floor)[1]
         items.append((_ball_depth(proj, floor, by),
                       partial(_draw_loose_ball, surface, proj, cur, floor, height, fx.now)))
+    refs = {r.id: _ref_figure(prev, cur, r, alpha, fx) for r in cur.crew.refs} if cur.crew else {}
+    items += [(proj.to_screen(fig.hips.at)[1], partial(_draw_ref, surface, proj, fig))
+              for fig in refs.values()]
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
+    call = fx.call
+    if call is not None and call.ref in refs and signal_at(call, fx.since(call.start)) is not None:
+        _draw_call(surface, proj, face, refs[call.ref], call, fx.since(call.start))
     for p, c in pairs:  # labels last so no sprite covers them
         _draw_label(surface, proj, face, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
                     lane_seconds(cur, c, TICK_HZ))
