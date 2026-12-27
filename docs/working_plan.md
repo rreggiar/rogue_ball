@@ -4856,3 +4856,21 @@ Open:
   takes the nearest. Same command type, more say for the computer.
 - The computer's `Steer` takes any direction; the keyboard has 8. A stick closes it.
 - No server or wire protocol yet: the JSON helpers are the contract a pipe would carry.
+
+## Over or under a ball screen (feature/screen-over-under, 2026-12-26)
+
+What: in drop or hedge, the ball's guard now picks over (trail) or under a ball screen,
+once per screen. Before, he always went over; only ice and blitz varied.
+Why: going under is the counter for a handler who cannot shoot.
+Mechanism: `chase.ball_screen_read` gates the read. It needs half court, drop or hedge, his
+man holding the ball, a set ball screen, and no switch. A man whose jumper is AVERAGE or
+better is always gone over. Below that, `chase.pick` softmaxes over (trail, under). Under, he
+heads for `under_spot` (UNDER_DEPTH 3 ft goal side of the screener, a placeholder), and
+`screens.goes_under` exempts him from `catch_on_screens`.
+Spec changes: none. A first cut let average shooters be read too, and it broke 7 screen
+tests: the guard went under and was never Screened. Fixed in code.
+Measured, 32 games per 100 trips, main vs branch: chase set to under 1.74 vs 2.99 (all
+screens); Screened on the ball's guard 2.61 vs 2.43.
+512 games: 1.2055 (se .0074), xP 1.2032, 30544 trips. Main was 1.1998. Within noise.
+Suite: 1195 pass.
+After merging main c15ddfb (main 1.1992, se .0074): 1.1976 (se .0074), xP 1.2193, 30700 trips. Within noise. Suite: 1226 pass.
