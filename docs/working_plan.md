@@ -4654,3 +4654,25 @@ Measured, 48 snapshot games (sampled rosters), main c78cfd3 against the fix:
 512 games: 1.2007 pts/trip (se .0074), xP 1.2068, 30571 trips, against main's 1.1917.
 Within noise. Suite: 1190 pass.
 Merged with help at the rim: 1.1998 (se .0074), xP 1.2042, 30558 trips. Suite: 1191 pass.
+
+## Court look (feature/court-look, 2026-12-26)
+
+Rendering only; the sim is untouched. Picked for the most realism per line of code:
+
+- **Text cache** (`render/text.py`): one `Typeface` per base font keeps sized fonts and
+  rendered words (up to 600), so labels, numbers and HUD lines render once, not every frame.
+  Clock fonts stop loading per frame (`clock_hud.py` takes the face).
+- **Jersey numbers**: each player's number on his chest, outlined, drawn in the label pass so
+  nobody covers it; the floating side number is gone, lane counts sit beside him.
+- **Score bug** (`render/scoreboard.py`): team colour chip, name, score, possession arrow,
+  game clock and possession count in a translucent panel top left; the row of the team that
+  just scored lights and fades. Coach, options and feed text sit on translucent panels.
+- **Arena** (`render/arena.py`, painted into the cached floor): scorer's table at half court
+  on the far apron (3 ft clear of the line for inbounders), team-coloured bench chairs either
+  side, eight rising rows of seated, dimmed fans beyond the far sideline and the left
+  baseline (the sides the camera looks across, so it never covers a player). Seeded: the
+  same crowd every run.
+
+Frame time (`draw_frame`, autopilot, 1280x720, 1200 ticks x 3 frames, headless):
+4.40 ms mean / 4.68 ms p95 on main; 1.3 ms / 1.4 ms after (the text cache; the arena costs
+nothing per frame, ~115 ms once per scale in the floor build). Tests: `tests/test_look.py`.
