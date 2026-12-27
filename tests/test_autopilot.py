@@ -549,7 +549,10 @@ GLASS_WEIGHTS_EVEN = {Glass.CRASH: 1.0, Glass.BALANCE: 1.0, Glass.BACK: 1.0}
 def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     """Ten minutes of a real game: every own possession with a missed shot is filed under
     the glass call in force at the miss, valued at its expected points minus those of the
-    other team's next possession."""
+    other team's next possession.
+
+    Spec 2026-12-26 (lead passes): a pass nobody caught also lies loose (`passed_by`); it is
+    no miss, so the reference skips it as the scout does. Was: any new loose ball."""
     from rogue_ball.sim.autopilot import GLASS, Computer
     from rogue_ball.sim.fouls import expected_points
     from rogue_ball.sim.shooting import shot_launched, shot_odds
@@ -567,7 +570,8 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
             # odds on the shot's own tick, as the step takes it (a hold may end on it)
             expected += expected_points(shot_odds(replace(state, tick=new.tick), shot[0]),
                                         state.player(shot[0]))
-        if isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose):
+        if (isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose)
+                and new.ball.passed_by is None):
             glass = glass or new.glass[new.offense]
         if new.possession != state.possession:
             rows.append((state.offense, glass, expected))

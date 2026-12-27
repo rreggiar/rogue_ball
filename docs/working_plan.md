@@ -4809,7 +4809,9 @@ Mechanism (sim/passing.py):
 - reached back: a catch behind a runner stops him and he is not shot-ready (sim/gather.py).
 
 Spec change: `test_a_pass_is_priced_where_the_receiver_will_catch_it` prices the flight to
-the led spot (docstring note).
+the led spot (docstring note). After merging main (c15ddfb):
+`test_the_scout_credits_the_glass_with_both_ends_of_a_miss` counts a miss as a new loose
+ball that is no missed pass (`passed_by` None), as the scout already does (docstring note).
 
 Measured, 16 games (passprobe, sampled rosters), main against the branch: 2367 against 2358
 passes; missed 0 against 1.70% of passes (5.1 per 100 trips; none on inbounds); missed by a
