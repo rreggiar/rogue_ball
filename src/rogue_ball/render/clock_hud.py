@@ -14,6 +14,7 @@ import math
 import pygame
 
 from rogue_ball.render.effects import RESET_FLASH_SECONDS, fade
+from rogue_ball.render.text import Typeface
 from rogue_ball.sim.periods import PERIODS
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import GameClock
@@ -27,8 +28,7 @@ BAR_BACK = (48, 50, 58)
 FLASH = (255, 255, 255)
 BOX = (96, 58)  # width, height in pixels
 TOP = 34  # pixels from the window's top (under "PAUSED")
-DIGITS_SIZE = 46  # font size of the seconds (made each frame: cheap, and a cached font
-# dies with pygame.font.quit)
+DIGITS_SIZE = 46  # font size of the seconds
 
 
 def clock_text(left: float | None) -> str:
@@ -59,7 +59,12 @@ def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))
 
 
-def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: float) -> None:
+def _font(face: Typeface | None, size: int) -> pygame.font.Font:
+    return face.sized(size) if face is not None else pygame.font.Font(None, size)
+
+
+def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: float,
+                    face: Typeface | None = None) -> None:
     """Draw the clock box centred at the top of `surface`. `left` is seconds remaining
     (None: off); `since_start` seconds since it last started."""
     w, h = BOX
@@ -74,7 +79,7 @@ def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: fl
     edge = OFF if left is None else _mix(CALM, URGENT, hot)
     pygame.draw.rect(surface, edge, rect, 2 + round(2 * beat), border_radius=6)
     ink = OFF if left is None else _mix(CALM, URGENT, hot)
-    digits = pygame.font.Font(None, DIGITS_SIZE).render(clock_text(left), True, _mix(ink, PANEL, flash))
+    digits = _font(face, DIGITS_SIZE).render(clock_text(left), True, _mix(ink, PANEL, flash))
     surface.blit(digits, digits.get_rect(center=(rect.centerx, rect.top + rect.height * 0.42)))
     bar = pygame.Rect(rect.left + 8, rect.bottom - 11, rect.width - 16, 5)
     pygame.draw.rect(surface, BAR_BACK, bar)
@@ -97,9 +102,10 @@ def game_clock_text(game: GameClock, left: float) -> str:
     return f"{period} {whole // 60}:{whole % 60:02d}"
 
 
-def draw_game_clock(surface: pygame.Surface, game: GameClock | None, left: float) -> None:
+def draw_game_clock(surface: pygame.Surface, game: GameClock | None, left: float,
+                    face: Typeface | None = None) -> None:
     """Draw the game clock centred under the shot clock box, if there is a game."""
     if game is None:
         return
-    text = pygame.font.Font(None, GAME_SIZE).render(game_clock_text(game, left), True, CALM)
+    text = _font(face, GAME_SIZE).render(game_clock_text(game, left), True, CALM)
     surface.blit(text, text.get_rect(midtop=(surface.get_width() // 2, TOP + BOX[1] + 10)))

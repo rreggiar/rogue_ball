@@ -4,7 +4,7 @@ import pygame
 import pytest
 
 from rogue_ball import court
-from rogue_ball.render.draw import BALL, RIM, SHADOW, TEAM_COLOURS, _skin, draw_frame
+from rogue_ball.render.draw import BALL, LINE, RIM, SHADOW, TEAM_COLOURS, _skin, draw_frame
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
 from rogue_ball.render.figure import HEAD_CENTRE, HIP, SHOULDER
 from rogue_ball.render.iso import IsoProjection
@@ -29,7 +29,9 @@ def test_players_wear_team_colour_with_the_head_at_body_height(font):
         p = state.player(pid)
         height = p.body.height_in / 12.0
         sx, sy = proj.to_screen(p.position, (HIP + SHOULDER) / 2 * height)
-        assert surface.get_at((round(sx), round(sy)))[:3] == TEAM_COLOURS[p.team]  # jersey
+        jersey = _colours_near(surface, sx, sy)
+        assert TEAM_COLOURS[p.team] in jersey
+        assert LINE in jersey  # his number on it
         sx, sy = proj.to_screen(p.position, HEAD_CENTRE * height)
         assert surface.get_at((round(sx), round(sy)))[:3] == _skin(pid)
 
@@ -118,14 +120,14 @@ def test_the_box_score_sits_in_the_bottom_right_clear_of_the_feed(font):
     from rogue_ball.app import FEED_LINES, WINDOW
     from rogue_ball.box_score import BoxScore, box_table
     from rogue_ball.render.box_score import MARGIN, draw_box_score
-    from rogue_ball.render.draw import FEED_TOP_LEFT, LINE_HEIGHT, Hud
+    from rogue_ball.render.draw import FEED_TOP, LINE_HEIGHT, Hud
     from rogue_ball.sim.events import Rebound
 
     state = five_out_vs_man()
     teams = box_table(BoxScore().record(Rebound(1, "home-5", False)), state)
     rect = draw_box_score(pygame.Surface(WINDOW), teams)
     assert rect.bottomright == (WINDOW[0] - MARGIN[0], WINDOW[1] - MARGIN[1])
-    assert rect.top > FEED_TOP_LEFT[1] + FEED_LINES * LINE_HEIGHT
+    assert rect.top > FEED_TOP + FEED_LINES * LINE_HEIGHT
     assert rect.width < WINDOW[0] / 4
     proj = IsoProjection.fit(*WINDOW)
     plain, boxed = pygame.Surface(WINDOW), pygame.Surface(WINDOW)
@@ -177,3 +179,10 @@ def test_a_free_throw_goes_up_over_his_head_toward_the_rim_then_drops_through(fo
     assert BALL in _colours_near(surface, *proj.to_screen(rim, RIM_HEIGHT - 0.3))
     chest = proj.to_screen(shooter.position, 0.7 * h)
     assert BALL not in _colours_near(surface, *chest, 4)  # not back in his hands yet
+
+
+def test_the_feed_hangs_from_the_top_right_corner_at_any_window_width():
+    from rogue_ball.render.draw import FEED_MARGIN, PANEL_PAD, feed_left
+
+    for width in (1280, 1512, 1728):
+        assert feed_left(width, 300) + 300 + PANEL_PAD == width - FEED_MARGIN
