@@ -221,10 +221,23 @@ def test_staying_home_calls_off_the_tag():
     assert load_the_roll(state)[0].loading is None
 
 
-def test_the_tag_ends_once_his_big_is_back_goal_side():
+def test_the_tag_ends_once_the_low_man_reads_his_big_back_goal_side():
+    """Spec 2026-12-26: not on the step the big gets back, but the low man's reaction
+    time after (it ended and began again within 7 ticks in jumpy.jsonl)."""
     state, _ = load_the_roll(loose_roll())
     back = _place(state, away_5=Point(9.0, 26.5))
-    assert _tick(back)[0].loading is None
+    wait = reaction_ticks(state.player(state.loading.low), READ_HZ)
+    assert _tick(back, wait)[0].loading is not None  # read back on the first step
+    assert _tick(back, wait + 1)[0].loading is None
+
+
+def test_a_big_level_with_the_runner_for_a_step_does_not_call_off_the_tag():
+    state, _ = load_the_roll(loose_roll())
+    level = _place(state, away_5=Point(9.0, 26.5))
+    loose_again = _place(_tick(level, 3)[0], away_5=Point(17.0, 28.0))
+    held, events = _tick(loose_again, 10)
+    assert held.loading is not None and held.loading.settled_since is None
+    assert "Tagged" not in [e.kind for e in events]
 
 
 def test_a_back_cutter_with_a_trailing_defender_is_tagged():
@@ -256,7 +269,7 @@ def test_a_load_that_ends_races_the_two_back_to_the_men_they_left():
     crossed = _place(state, away_5=Point(9.0, 26.5),
                      **{low.replace("-", "_"): state.player(theirs).position,
                         split.replace("-", "_"): state.player(his).position})
-    after, events = _tick(crossed)
+    after, events = _tick(crossed, reaction_ticks(state.player(low), READ_HZ) + 1)
     assert after.loading is None and [e.kind for e in events] == ["Rotated", "Rotated"]
     assert after.player(low).assignment == theirs and after.player(split).assignment == his
 

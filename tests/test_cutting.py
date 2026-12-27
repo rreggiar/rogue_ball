@@ -11,12 +11,16 @@ from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.possession import slot_spot, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.spacing import ON_SPOT
-from rogue_ball.sim.state import AlignmentCalls, BallOut, Team
+from rogue_ball.sim.state import AlignmentCalls, BallOut, Help, Team
 from rogue_ball.sim.step import step
 
 
 def test_cutter_reaches_the_rim_then_returns_to_his_spot():
+    """Spec 2026-12-26: the defense stays home. A tag holds its low man's reaction time
+    past the cut's end (sim/load.py), and here that ran the low man deep enough to be
+    called for three seconds, ending the possession before the cutter got home."""
     state, rng = five_out_vs_man(), random.Random(0)
+    state = replace(state, calls=state.calls.set_help(Team.AWAY, Help.STAY_HOME))
     start = state.player("home-4").position
     result = step(state, [Cut("home-4")], rng)
     assert [e.kind for e in result.events] == ["CutStarted"]

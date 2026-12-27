@@ -527,6 +527,7 @@ class Loading:
     splitter: str | None = None
     tag: bool = False  # a tag on a man loose to the rim (any man coverage), not a coverage load
     since: int = 0  # tick the tag began: the low man goes after his reaction time
+    settled_since: int | None = None  # tag: tick the runner stopped being loose
 
 
 @dataclass(frozen=True)

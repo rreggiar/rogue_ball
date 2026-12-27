@@ -33,8 +33,11 @@ man loose to the rim: an off-ball man within LOOSE_FROM of it, rolling or cuttin
 (CUT_SPEED), with no defender goal side within COVER_REACH of him (a beaten drop big, a
 ball-watcher on a back cut, a slip). The low man goes after his own reaction time
 (sim/reaction.py), so an aware one tags early. The tag lasts while the same handler has
-the ball and the runner is still loose; a pass is X-outed like the load's. Stay home
-calls it off: nobody leaves a shooter.
+the ball and the runner is loose, and for the low man's reaction time after he stops
+being loose (his man back on him, or a pull-up): a big who edges level with him for a step
+does not call it off (user log jumpy.jsonl, 2026-12-26, tick 7084: the tag ended and began
+again 7 ticks later, its splitter's target swinging 17 ft each way). A pass is X-outed
+like the load's. Stay home calls it off: nobody leaves a shooter.
 
 So the call sets that the roll is covered from the weak side; the defenders' awareness
 and feet set how early and how well.
@@ -122,8 +125,10 @@ def loose_runner(state: GameState) -> Player | None:
 def holds(state: GameState, loading: Loading) -> bool:
     """The roll still needs the low man (see the module docstring)."""
     if loading.tag:
+        low = state.player(loading.low)
         return (_tagging(state) and state.ball.holder == loading.holder
-                and loose(state, state.player(loading.screener)))
+                and (loading.settled_since is None
+                     or state.tick < loading.settled_since + reaction_ticks(low, READ_HZ)))
     coverage = _coverage(state)
     if coverage is None or not isinstance(state.ball, BallHeld) \
             or state.ball.holder != loading.holder:
@@ -239,10 +244,23 @@ def steer(state: GameState, loading: Loading) -> GameState:
                                         else p for p in state.players))
 
 
+def _read_runner(state: GameState, loading: Loading) -> Loading:
+    """Note the tick the tagged runner stopped being `loose` (his man got back on him, or
+    he pulled up), or forget it once he is loose again: the low man lets the tag go a
+    reaction time after."""
+    if loose(state, state.player(loading.screener)):
+        return replace(loading, settled_since=None)
+    if loading.settled_since is None:
+        return replace(loading, settled_since=state.tick)
+    return loading
+
+
 def load_the_roll(state: GameState) -> tuple[GameState, list[Event]]:
     """Start, hold or end the load, and steer the low man and the splitter. Runs after the
     scheme targets and before the trap, which takes the low man as its rotator."""
     loading, events = state.loading, []
+    if loading is not None and loading.tag:
+        loading = _read_runner(state, loading)
     if loading is not None and not holds(state, loading):
         state = replace(state, loading=None)
         passed = isinstance(state.ball, BallInFlight) and state.ball.passer == loading.holder
