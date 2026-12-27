@@ -4604,3 +4604,34 @@ Merged with the paint hold: 1.1917 (se .0074), xP 1.2074, 30413 trips. Suite: 11
 
 Open: a helper beside the driver, not assigned to him, heads back to his own man before the
 shot (about 8 of 167 rim shots). That rule, holding until the ball is stopped, is not built.
+
+## A tag holds for the low man's reaction time after the runner settles (bug/tag-holds-till-covered, 2026-12-26)
+
+User log jumpy.jsonl, tick 7084: the low man's tag ended and restarted within 7 ticks
+(Tagged at 7084 and 7091), and the splitter's target swung 17 ft. The tag ended the tick
+the runner stopped being `loose` (his man level with him for a step, or he slowed near his
+spot), then began again when he was loose again. On main, 7% of tags restarted within 1 s.
+
+Fix: `Loading.settled_since`. The tag lasts while the same handler has the ball and the
+runner is loose. Once the runner stops being loose, it lasts for the low man's reaction
+time more (`reaction_ticks`). If the runner is loose again before that, it carries on.
+A first attempt, holding the tag until the runner was covered near the rim, stalled the
+stagger play: its cutter waits at the block with a trailing defender, so the tag never ended.
+
+Spec changes:
+- `test_the_tag_ends_once_the_low_man_reads_his_big_back_goal_side` (renamed): ends a
+  reaction time after the big is back;
+- new `test_a_big_level_with_the_runner_for_a_step_does_not_call_off_the_tag`;
+- `test_a_load_that_ends_races_the_two_back_to_the_men_they_left`: ticks a reaction time;
+- `test_cutter_reaches_the_rim_then_returns_to_his_spot`: the defense stays home. The longer
+  tag ran the low man deep enough for a three-seconds call, ending the possession.
+
+Measured, 48 snapshot games (sampled rosters), main c78cfd3 against the fix:
+- tags restarted within 1 s: 154 of 2158 (7.1%) against 58 of 1983 (2.9%);
+- off-ball path over 2 s: median 6.06 against 6.52 ft; share over 8 ft .366 against .412.
+  The low man now follows a runner longer; not yet confirmed as the cause.
+- defensive three seconds per 100 trips: 0.97 against 0.71;
+- rim shots: share made .571 against .587; mean contest 5.51 against 5.35 ft.
+
+512 games: 1.2007 pts/trip (se .0074), xP 1.2068, 30571 trips, against main's 1.1917.
+Within noise. Suite: 1190 pass.
