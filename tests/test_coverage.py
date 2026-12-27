@@ -7,7 +7,7 @@ from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
 from rogue_ball.options import on_ball_options
-from rogue_ball.sim.autopilot import IceRead
+from rogue_ball.sim.autopilot import IceRead, Scout
 from rogue_ball.sim.commands import CallPlay, Drive, FlipScreen, SetCoverage
 from rogue_ball.sim.defense import (
     DROP_DEPTH,
@@ -18,7 +18,7 @@ from rogue_ball.sim.defense import (
 )
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.reaction import reaction_ticks
-from rogue_ball.sim.screens import iced
+from rogue_ball.sim.screens import FLIPPED_SIDE, iced
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Coverage, Team
 from rogue_ball.sim.step import TICK_HZ, step
@@ -262,3 +262,75 @@ def test_the_user_flips_his_ball_screen_with_a_key():
     assert flipped.player("home-5").screen_flipped
     assert "5 flips the screen" not in [o.label for o in
                                         on_ball_options(flipped, DEFAULT_KEYMAP, Team.HOME)]
+
+
+def _on_the_way(coverage):
+    """The high PnR's first states with home-5 on his way to screen for home-1, not set."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [SetCoverage(Team.AWAY, coverage), CallPlay(Team.HOME, HIGH)]
+    for _ in range(120):
+        state, commands = step(state, commands, rng).state, []
+        screener = state.player("home-5")
+        if screener.screen_set:
+            return
+        if screener.screen_for == "home-1":
+            yield state
+
+
+def test_the_user_flips_the_screen_during_the_play_before_it_sets():
+    """No side to pick when the play is called: Shift-F while the screener is on his way
+    sends him to the handler's other side, where he sets it (the user's call, 2026-12-26)."""
+    state = next(_on_the_way(Coverage.DROP))
+    side = state.player("home-5").screen_side
+    assert ("F", "5 flips the screen") in [(o.key, o.label) for o in
+                                           on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    command = action_to_command(state, DEFAULT_KEYMAP["F"], Team.HOME)
+    assert command == FlipScreen("home-5")
+    rng, commands = random.Random(0), [command]
+    for _ in range(80):
+        state, commands = step(state, commands, rng).state, []
+        if state.player("home-5").screen_set:
+            break
+    assert state.player("home-5").screen_set
+    assert state.player("home-5").screen_side == FLIPPED_SIDE[side]
+
+
+def test_the_computer_screener_reads_no_ice_before_his_screen_sets():
+    """Playing the computer, 2026-12-26: its screeners flipped 285 of 348 screens, mostly
+    before they set, as a guard trailing top side read as ice. The screen must be up."""
+    way = list(_on_the_way(Coverage.ICE))
+    assert any(iced(st, st.player("home-1"), st.player("home-5")) for st in way)
+    read = IceRead(Team.HOME)
+    assert [read.command(st) for st in way] == [[]] * len(way)
+
+
+def test_the_coach_s_early_flip_sends_the_trip_s_first_ball_screen_to_the_other_side():
+    state = next(_on_the_way(Coverage.DROP))
+    read = IceRead(Team.HOME)
+    assert read.command(state, early=True) == [FlipScreen("home-5")]
+    assert read.command(replace(state, tick=state.tick + 1), early=True) == []
+
+
+def test_the_scout_files_the_screen_side_by_flips_before_the_set():
+    """SIDE is True for a ball screen flipped before it set, False for one set as the play
+    had it, and a flip of a set screen (a read of the defense) leaves it False."""
+    way = next(_on_the_way(Coverage.DROP))
+    flip = [FlipScreen("home-5")]
+
+    def filed(state, commands):
+        scout, rng = Scout(Team.HOME), random.Random(0)
+        for _ in range(80):
+            scout.watch(state)
+            state, commands = step(state, commands, rng).state, []
+            if state.player("home-5").screen_set:
+                scout.watch(state)
+                return scout.flipped_early
+        return "never set"
+
+    assert filed(way, flip) is True
+    assert filed(way, []) is False
+    (set_state, _), *_ = _screen_window(Coverage.ICE)
+    scout = Scout(Team.HOME)
+    scout.watch(set_state)
+    scout.watch(step(set_state, flip, random.Random(0)).state)
+    assert scout.flipped_early is not True

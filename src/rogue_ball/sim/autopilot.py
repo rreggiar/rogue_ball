@@ -952,6 +952,7 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 
 # The coaches' families of calls, as the scout records them.
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
+SIDE = "screen side"  # on offense: True, a ball screen flipped before it set; False, none
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
 HELP, DOUBLE, MATCHUP = "help", "double", "matchup"  # defensive calls the scout does not record
 NO_PLAY = "no play"  # the play family's option of calling none
@@ -1027,7 +1028,7 @@ class Tally:
         return leaned
 
 
-OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY, GLASS)
+OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY, GLASS, SIDE)
 
 
 def glass_tally() -> Tally:
@@ -1071,6 +1072,7 @@ class Scout:
     screeners: set[str] = field(default_factory=set)  # who set a screen in it
     switched: set[str] = field(default_factory=set)  # who was switched onto in it
     play: str | None = None  # the play run in the current possession, if any (either side)
+    flipped_early: bool | None = None  # its ball screens (SIDE); None: none set or flipped
     missed_with: Glass | None = None  # the glass call at the first miss of an own possession
     glass_owed: tuple[Glass, float] | None = None  # (call, own expected points) to net
 
@@ -1096,10 +1098,23 @@ class Scout:
             self.missed_with = state.glass[self.team]
         if state.possession != before.possession:
             self._close(before)
+        elif state.offense is self.team:
+            self._see_screens(before, state)
         if state.play is not None:
             self.play = state.play.play.name
         elif state.offense is self.team and self.play is None and settled(state):
             self.play = NO_PLAY
+
+    def _see_screens(self, before: GameState, state: GameState) -> None:
+        """Note whether its ball screens went to the other side before they set (SIDE): a
+        flip of an unset screen, by either lever (the user's key, `IceRead.early`); a flip
+        of a set one is a read of the defense, not a side."""
+        for p in state.team(self.team):
+            was = before.player(p.id)
+            if p.screen_flipped and not was.screen_flipped and not was.screen_set:
+                self.flipped_early = True
+            elif p.screen_set and self.flipped_early is None and ball_screen(state, p):
+                self.flipped_early = False
 
     def _see_defending(self, before: GameState, state: GameState) -> None:
         """Note the screeners, and, under a switch, the men switched onto."""
@@ -1123,7 +1138,8 @@ class Scout:
         """Record the possession that `state` (its last tick) ends."""
         if state.offense is self.team:
             options = {ALIGNMENT: alignment_set(state.alignment[self.team]),
-                       PACE: state.pace[self.team], PLAY: self.play}
+                       PACE: state.pace[self.team], PLAY: self.play,
+                       SIDE: self.flipped_early}
             self.own.append(self.expected)
         else:
             calls = state.calls
@@ -1141,6 +1157,7 @@ class Scout:
                   state.possession, state.offense, self.expected, options)
         self._net_glass(state)
         self.expected, self.play, self.missed_with = 0.0, None, None
+        self.flipped_early = None
         self.damage, self.screeners, self.switched = None, set(), set()
 
     def _net_glass(self, state: GameState) -> None:
@@ -1216,6 +1233,7 @@ def replacement(scout: Scout, family: str, weights: dict, current,
 
 
 PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
+SIDE_WEIGHTS = {False: 0.75, True: 0.25}  # placeholder: flip a play's first ball screen early
 GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # placeholder
 
 
@@ -1225,7 +1243,10 @@ class OffensiveCoach:
     `team` possession, when the ball has been brought up; who comes for a hand-off in it is
     picked by his look off it (`pick_receivers`), as the user picks him. The tendency is a `play_rate`
     share of possessions with a play, spread evenly over the plays; with a `scout` it is
-    leaned by what each choice has yielded in this game (`Scout.lean`).
+    leaned by what each choice has yielded in this game (`Scout.lean`). With the play he
+    draws, by SIDE_WEIGHTS leaned the same way, whether its first ball screen goes to the
+    handler's other side (`flip_in`): his screener flips it before it sets (`IceRead`),
+    with the user's lever, Shift-F during the play.
 
     The glass call is made at the first such possession, by `glass_weights` leaned by the
     roster (`glass_lean`) and the record, and kept until its nets since then fail
@@ -1240,6 +1261,7 @@ class OffensiveCoach:
     last_possession: int = 0
     glass_opened: bool = False
     glass_since: int = 0  # the scout's glass nets before the call in force
+    flip_in: int | None = None  # the possession whose first ball screen he flips early
     reads: list[CoachRead] = field(default_factory=list)  # why he changed calls, for the log
 
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
@@ -1262,6 +1284,8 @@ class OffensiveCoach:
         if rng.random() < sum(plays.values()) / sum(weights.values()):
             play = half_court[_pick(plays, rng)]
             calls.append(CallPlay(self.team, play, receivers=pick_receivers(state, play)))
+            if _pick(_lean(self.scout, SIDE, SIDE_WEIGHTS), rng):
+                self.flip_in = state.possession
         return calls
 
     def glass(self, state: GameState, rng: random.Random) -> Glass | None:
@@ -1837,22 +1861,34 @@ class Reader:
 
 @dataclass
 class IceRead:
-    """A ball screener's read of ice: once the handler's man has stood top side of his
-    screen (`screens.iced`) for the screener's reaction time (his awareness), he flips it
-    to the other side, by the user's lever (`FlipScreen`). Once per screen."""
+    """A ball screener's flips, with the user's lever (`FlipScreen`), once per screen. His
+    read of ice: once his screen is set and the handler's man has stood top side of it
+    (`screens.iced`) for the screener's reaction time (his awareness), he flips it to the
+    other side. A man trailing top side before the screen sets is no read: the screen
+    has not come yet (playing the computer, 285 flips on 348 screens, 2026-12-26). And
+    `early`, the coach's call (`OffensiveCoach.flip_in`): the trip's first ball screen
+    goes to the other side as soon as it is on its way, before it sets."""
 
     team: Team
     since: dict[str, int] = field(default_factory=dict)  # screener -> tick he was iced from
+    flipped_in: int | None = None  # the possession of his last early flip
 
-    def command(self, state: GameState) -> list[Command]:
+    def command(self, state: GameState, early: bool = False) -> list[Command]:
         ball = state.ball
         if state.offense is not self.team or not isinstance(ball, BallHeld):
             self.since = {}
             return []
         holder = state.player(ball.holder)
-        self.since = {s.id: self.since.get(s.id, state.tick) for s in state.team(self.team)
-                      if s.screen_for == holder.id and not s.screen_flipped
-                      and ball_screen(state, s) and iced(state, holder, s)}
+        screens = [s for s in state.team(self.team) if s.screen_for == holder.id
+                   and not s.screen_flipped and ball_screen(state, s)]
+        if early and self.flipped_in != state.possession:
+            unset = [s for s in screens if not s.screen_set]
+            if unset:
+                self.flipped_in = state.possession
+                log.debug("tick %d %s flips his screen early, as called", state.tick, unset[0].id)
+                return [FlipScreen(unset[0].id)]
+        self.since = {s.id: self.since.get(s.id, state.tick) for s in screens
+                      if s.screen_set and iced(state, holder, s)}
         for sid, at in self.since.items():
             if state.tick - at >= reaction_ticks(state.player(sid), TICK_HZ):
                 log.debug("tick %d %s reads the ice: flips it", state.tick, sid)
@@ -1895,7 +1931,8 @@ class Computer:
         on_ball = on_ball if steer is None else [*on_ball, steer]
         return (calls + on_ball + off_ball(state, self.team)
                 + ([] if shooting else post_read(state, self.team))
-                + off_screen_reads(state, self.team, rng) + self.ice.command(state))
+                + off_screen_reads(state, self.team, rng)
+                + self.ice.command(state, early=self.offense.flip_in == state.possession))
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
