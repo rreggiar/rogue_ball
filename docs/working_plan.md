@@ -4933,3 +4933,55 @@ Within noise. Suite: 1199 pass.
 Open: a bitten (frozen) defender still contests a shot by his distance; the fake pays
 through the drive, not the jumper.
 After merging main c15ddfb (main 1.1992, se .0074): 1.2046 (se .0074), xP 1.2168, 30532 trips. Within noise. Suite: 1230 pass.
+
+## A steered run down the lane line is a drive (bug/lane-line-drives, 2026-12-27)
+
+User logs refs, refspbp and refspbp02: against the computer's man, 12 of 22 rim shots were
+open by 6 ft or more. Steered toward the baseline along the side of the lane, the handler's
+run passed 9-10 ft from the rim; `driving_at_rim` needed 4 ft (`RUN_PAST_RIM`), so help only
+read the drive when he turned in at the rim. `transition.down_the_lane`: a run from in
+front of the rim to its depth or past it, passing within LANE_WIDTH / 2 + 2 ft of the rim,
+is a drive. A run to a spot short of the rim (a pull-up, a floater) is not (spec kept:
+test_no_help_when_the_handler_is_not_driving).
+
+Measured:
+- Sim, 128 games, rimcf.py: bit-identical to main (rim 786, open .322). The computer
+  attacks with Drive (to the drive stop), never a steered lane-line run, so the 512 cannot
+  move; not re-run.
+- User logs replayed (lanereplay.py, unbroken drive status before each home rim shot):
+  the drive is read earlier on 8 of 22 shots, by 0.2-1.2 s. Of the 12 open shots, 6 gain
+  (0.2-1.2 s); the two widest (12.7 ft refspbp02 3729, 12.2 ft refs 6191) do not: there
+  the drive was read 0.65-0.75 s out and help still never came. Open question.
+- Suite 1223 pass.
+
+### The open question: help reads a penetrating handler by how he moves (2026-12-27)
+
+Diagnosis (helpwhy.py, state rebuilt from snapshots): on refspbp02 3729 the handler ran at
+y 35.4, 10.1-10.4 ft off the rim, just outside lane line + 2; on refs 6191 he ran east-west
+across the free-throw line (13.8 ft at closest). Either way the drive was read only at the
+turn-in, 0.65-0.75 s out, when no helper could reach a meet spot. In both, the low man was
+clearing the paint (three seconds) and walking away from the drive (not changed).
+
+Fix: `transition.penetrating`, an OR in `driving_at_rim`: inside the arc (22 ft) and closing
+on the rim at 0.6 of top speed or more, whatever his target. What a defender sees, not what
+the handler means. `DOWN_THE_LANE` widened to lane line + 4 ft (12 ft), still read from
+outside the arc.
+
+Replay tool (scratchpad replay.py, ab.sh): rebuilds the state 1.6-3 s before each logged
+home shot, puts the handler on rails (his logged path), re-simulates the computer's defense
+with the logged calls, 16 seeds. Fidelity on main: within ~1 ft of the logged contest on
+7 of 16 shots; tighter on others, since screens, plays and holds are not reconstructed.
+
+Rails A/B, 16 seeds, mean replay contest (ft) by log, refspbp02 / refs / refspbp / newest:
+
+| Read | Contest | Help share |
+|---|---|---|
+| main | 5.86 / 6.08 / 5.24 / 5.68 | .38 / .33 / .83 / .28 |
+| lane 10 | 5.77 / 5.30 / 5.08 / 5.96 | .38 / .44 / 1.00 / .44 |
+| lane 12 | 5.73 / 5.30 / 5.16 / 5.91 | .42 / .44 / 1.00 / .66 |
+| penetrating alone | 5.84 / 4.80 / 5.05 / 5.91 | .41 / .60 / 1.00 / .44 |
+| penetrating + lane 12 | 5.71 / 4.06 / 5.10 / 5.87 | .42 / .66 / 1.00 / .66 |
+
+Shots: refs 6191 12.2 -> 5.4 (help 16/16; main replay 11.6); refspbp02 3729 12.7 -> 4.8
+(main replay 5.6); refs 1478 needs the lane read (7.4 penetrating alone, 3.7 with it).
+Penetration at 18 ft read 6191 too late (10.9). False alarms are not measured on rails.

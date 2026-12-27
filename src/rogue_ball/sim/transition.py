@@ -59,6 +59,7 @@ so a beaten press leaves fewer men back. Matchups are not changed: only where th
 import math
 from itertools import permutations
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import outlet_man, wants_outlet
@@ -85,6 +86,14 @@ from rogue_ball.sim.state import (
 
 PROTECT_DEPTH = 4.0  # feet in front of the rim, toward the ball
 RUN_PAST_RIM = 4.0  # feet: a run whose line passes this close to the rim is a drive at it
+DOWN_THE_LANE = court.LANE_WIDTH / 2 + 4.0  # feet: a run toward the baseline passing this
+#   close to the rim goes down the side of the lane: a drive (`down_the_lane`). The user's
+#   ran 9-10.2 ft off it (refspbp02.jsonl tick 3729: lane line + 2 ft missed it by 0.2)
+PENETRATION = court.CORNER_THREE_DISTANCE  # feet from the rim: inside the arc, a handler
+#   coming at the rim is penetrating, whatever his line (`penetrating`)
+CLOSING = 0.6  # of his top speed: he closes on the rim at least this fast. 0.6 and 22 ft
+#   met the user's east-west drive that turned in at the rim (refs.jsonl tick 6191, replayed:
+#   contest 11.6 -> 4.3 ft); 18 ft read it too late (10.9)
 STICKY = 0.25  # seconds: a defender keeps his man unless another assignment saves this much
 CALL_PULL = 1.0  # placeholder seconds: a defender takes his called man unless it costs more
 BALL_LATE = 4.0  # stop the ball first: a second late on it outweighs the worst mismatch
@@ -185,10 +194,45 @@ def driving_at_rim(state: GameState) -> bool:
     """The ball handler is on a drive to the rim: his target is the drive's stop, or his run
     to it passes within RUN_PAST_RIM of the rim on the way. A steered handler is pointed in
     one of eight directions, so most runs at the rim are not straight at it (user log
-    keypress02.jsonl, 2026-12-24: help never saw ten steered drives that ended in dunks)."""
+    keypress02.jsonl, 2026-12-24: help never saw ten steered drives that ended in dunks).
+    Or he runs down the side of the lane toward the baseline (`down_the_lane`), or,
+    whatever his target, he is `penetrating`."""
     holder = state.player(state.ball.holder)
     return holder.target.distance_to(state.basket) <= DRIVE_STOP + 0.5 \
-        or running_at_rim(holder, state.basket)
+        or running_at_rim(holder, state.basket) or down_the_lane(holder, state.basket) \
+        or penetrating(holder, state.basket)
+
+
+def down_the_lane(player: Player, rim: Point) -> bool:
+    """`player` runs from in front of the rim to its depth or past it, toward the baseline,
+    on a line passing within DOWN_THE_LANE of the rim: down the side of the lane, where he
+    turns in at the rim (not a run to a spot short of it). Read from outside the arc,
+    before he is `penetrating` (user log refs.jsonl tick 1478, replayed: contest 7.4 ft with
+    penetration alone, 3.7 with this too)."""
+    at, to = player.position, player.target
+    if (to.x - rim.x) * (at.x - rim.x) > 0:
+        return False  # he stops in front of the rim, or runs away from the baseline
+    dx, dy = to.x - at.x, to.y - at.y
+    length2 = dx * dx + dy * dy
+    if length2 == 0.0:
+        return False
+    t = min(max(((rim.x - at.x) * dx + (rim.y - at.y) * dy) / length2, 0.0), 1.0)
+    return Point(at.x + t * dx, at.y + t * dy).distance_to(rim) <= DOWN_THE_LANE
+
+
+def penetrating(player: Player, rim: Point) -> bool:
+    """`player` is inside PENETRATION of the rim and closing on it at CLOSING of his top
+    speed or more: what a defender sees of a drive, read from how he moves, not where he
+    means to go. A steered handler comes down the side of the lane toward the baseline, or
+    across the free-throw line, and turns in at the rim at the last; read by his line, help
+    saw those drives only at the turn, 0.6 s from the rim (user logs refs, refspbp,
+    refspbp02, 2026-12-27: 12 of 22 rim shots against the computer open by 6 ft or more)."""
+    out = player.position.distance_to(rim)
+    if out == 0.0 or out > PENETRATION:
+        return False
+    toward = ((rim.x - player.position.x) * player.velocity.x
+              + (rim.y - player.position.y) * player.velocity.y) / out
+    return toward >= CLOSING * player.max_speed
 
 
 def running_at_rim(player: Player, rim: Point) -> bool:
