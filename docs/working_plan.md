@@ -4677,3 +4677,21 @@ Frame time (`draw_frame`, autopilot, 1280x720, 1200 ticks x 3 frames, headless):
 on a loaded machine 4.40 ms mean / 4.68 ms p95 on main vs 3.27 / 3.47 with the text cache;
 back to back on a quiet one, main 1.94 ms mean vs 1.5-1.8 ms here. The arena costs nothing
 per frame (~115 ms once per scale, in the floor build). Tests: `tests/test_look.py`.
+
+## Referee look (feature/referee-look, 2026-12-26)
+
+Rendering only, on top of the crew in `feature/referees` (GameState.crew, the calling ref
+and spot on call events) and the court look.
+
+- **Crew** drawn like players (`render/referees.py`, `draw.py _ref_figure/_draw_ref`): striped
+  shirt, black trousers, a stride from how far each moved (Effects tracks it by ref id),
+  smoothed between ticks, depth-sorted with the players.
+- **Calls** (`Effects.hear`, fed this tick's events by app.py): the calling ref blows the
+  whistle (hand to mouth, other arm up, lines over his head), then signals: a foul is a fist
+  then an arm chopped at the spot; three seconds an arm held level at the lane; out of bounds
+  and backcourt an arm pointed the way the ball goes. A label ("SHOOTING FOUL  AWAY 1") rides
+  over him and fades. 1.3 s for a violation, 2.2 s for a foul; it never touches input.
+  `CallMissed` shows nothing. The ref is the event's `ref`; where the sim names none (fouls,
+  line violations, not judged by the crew yet) the nearest ref signals.
+- Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
+  Tests: `tests/test_referee_look.py`.
