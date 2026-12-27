@@ -19,6 +19,10 @@ came up). Lanes are filled once the ball is live (a rebound, a steal, the throw-
 after a make), by runners still in the backcourt. A runner who catches the ball (a
 throw-ahead) stops filling his lane; where he takes it is his handler's call. Push will cost stamina, and defenses will counter it (get back, press).
 
+Running up. In transition, a man with no job whose target is still in the backcourt (the
+one who gave the ball up there, as the rebounder who throws the outlet) heads for his
+alignment spot (`run_up`).
+
 Numbers. In transition, the attackers level with or ahead of the ball (the handler
 included) against the defenders between the ball and the rim: a 3 on 2. It is information
 for the handler; attacking it stays his call.
@@ -94,6 +98,30 @@ def outlet_targets(state: GameState) -> GameState:
     if target == man.target:
         return state
     return replace(state, players=tuple(replace(p, target=target) if p.id == man.id else p
+                                        for p in state.players))
+
+
+def run_up(state: GameState) -> GameState:
+    """In transition, an offensive man with no job (not the ball or its receiver; no
+    screen, roll or route; not the outlet man while the outlet is on, `outlet_targets`)
+    whose target is still in the backcourt heads for his alignment spot. That is the man
+    who gave the ball up there: the possession's start sent everyone but him (user log
+    assists02.jsonl, 2026-12-26: a rebounder who threw the outlet where he caught the
+    board stood there 4-6 s). The lanes, on a push, come after (`fill_lanes`). A running
+    play leaves them alone."""
+    if not state.transition or state.play is not None \
+            or not isinstance(state.ball, BallHeld | BallInFlight):
+        return state
+    ball = state.ball  # the man with it, or the one it is thrown to, has his job
+    holder = ball.holder if isinstance(ball, BallHeld) else ball.receiver
+    outlet = outlet_man(state, state.offense) if wants_outlet(state) else None
+
+    def idle(p: Player) -> bool:
+        return (p.team is state.offense and p.id not in (holder, outlet)
+                and p.screen_for is None and not p.rolling and not p.route
+                and not in_frontcourt(state, replace(p, position=p.target)))
+
+    return replace(state, players=tuple(replace(p, target=spot_for(state, p)) if idle(p) else p
                                         for p in state.players))
 
 

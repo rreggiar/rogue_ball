@@ -434,3 +434,23 @@ def test_a_defender_beaten_by_his_man_chases_him_and_one_back_stays_home():
     home = [p for p in after.team(Team.HOME)
             if p.id != d.id and p.target == protect_spot(rim, ball_position(after))]
     assert len(home) == 1
+
+
+def test_the_rebounder_who_throws_the_outlet_runs_up_the_floor():
+    """User log assists02.jsonl, 2026-12-26: the user's rebounder threw the outlet where he
+    caught the board and stood there 4-6 s, till a play sent him (the computer's rebounder
+    dribbles first, so his target was already up the floor). After the pass he trails the
+    play to his alignment spot."""
+    state = run(defensive_board("away-5"), 40)
+    five = state.player("away-5")
+    assert five.target.distance_to(five.position) < 1.0 and not in_frontcourt(state, five)
+    state = run(state, 20, [Pass("away-5", "away-1")])
+    five = state.player("away-5")
+    assert state.transition and five.target == spot_for(state, five)
+
+
+def test_the_1_who_rebounds_and_gives_it_up_runs_up_too():
+    state = run(defensive_board("away-1"), 40)
+    state = run(state, 20, [Pass("away-1", "away-2")])
+    one = state.player("away-1")
+    assert state.transition and one.target == spot_for(state, one)

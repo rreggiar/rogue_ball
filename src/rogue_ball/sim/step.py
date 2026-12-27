@@ -9,7 +9,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.assists import track_assists
 from rogue_ball.sim.bounds import call_the_lines
 from rogue_ball.sim.boxout import box_out
-from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets
+from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets, run_up
 from rogue_ball.sim.chase import chase_screens
 from rogue_ball.sim.commands import (
     CallPlay,
@@ -233,6 +233,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = clear_the_paint(state, TICK_HZ)
     state = inbound_targets(state)
     state = outlet_targets(state)
+    state = run_up(state)
     state = fill_lanes(state)
     state = chase_lane(state)
     state = send_to_glass(state)
