@@ -1953,7 +1953,9 @@ class Computer:
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
         steer = self.carry.command(state, on_ball)  # he brings it up with the user's lever
         on_ball = on_ball if steer is None else [*on_ball, steer]
-        return (calls + on_ball + off_ball(state, self.team)
+        reads = off_ball(state, self.team)
+        moves = [c for c in reads if isinstance(c, Relocate)]  # he moves as the ball does
+        return (calls + moves + on_ball + [c for c in reads if c not in moves]
                 + ([] if shooting else post_read(state, self.team))
                 + off_screen_reads(state, self.team, rng)
                 + self.ice.command(state, early=self.offense.flip_in == state.possession
