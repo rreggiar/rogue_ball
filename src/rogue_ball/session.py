@@ -48,6 +48,7 @@ from rogue_ball.sim.commands import (
     PostMove,
     PostUp,
     PullBack,
+    Relocate,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -62,6 +63,7 @@ from rogue_ball.sim.commands import (
     SetPace,
     SetPressure,
     Shoot,
+    ShotFake,
     Steer,
 )
 from rogue_ball.sim.events import CoachRead, Event, to_record
@@ -73,7 +75,8 @@ from rogue_ball.steering import Control, queue_steer, steer_toward
 log = logging.getLogger(__name__)
 
 # what the user's actions (`input.action_to_command`) and steering can become
-LEVER_COMMANDS = (Pass, HandOff, Shoot, Drive, PullBack, PostUp, PostMove, Cut, ComeOff,
+LEVER_COMMANDS = (Pass, HandOff, Shoot, ShotFake, Drive, PullBack, PostUp, PostMove, Cut,
+                  Relocate, ComeOff,
                   FlipScreen, CallPlay, Steer, SetDefense, SetPressure, SetCoverage,
                   SetBreakDefense, SetGlass, SetAlignment, SetPace, SetInbounder, SetHelp,
                   SetDouble, SetDeny, SetMatchup, SetHandlers)
