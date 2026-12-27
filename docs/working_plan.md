@@ -4540,3 +4540,10 @@ Measured on 8dda581, ice probe (angle/icegames.py, 128 games):
 - Pts/trip by coverage: drop 1.218, hedge 1.226, ice 1.259, switch 1.202.
 - Ice stays the computer's worst coverage (1.259, e00b25b 1.242). Whether it should
   force the sideline side instead of the screen side is open with the user.
+
+Merged with main (46a5ac1: trade gate, backcourt run-up):
+- 512 check: 1.1998 pts/trip (se .0074), xP 1.2016, 30438 trips, against main's 1.1895,
+  xP 1.2009. The difference is within one se.
+- Suite: 1184 pass.
+- Spec change: the revert of e00b25b also undid the scout test's 16 -> 32 games. Restored:
+  on the merge, 32 seeds name the roller twice and 16 name it none.
