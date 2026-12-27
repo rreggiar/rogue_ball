@@ -82,6 +82,7 @@ src/rogue_ball/
   session.py      sim/client boundary: actions in, events + snapshots out, JSON
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
   harness.py      PnR harness: computer games with both offenses forced to ball screens, one alignment held, sampled rosters or shooting bigs; tables + pickled shot/trip rows
+  replay.py       `rogue-ball-replay LOG`: each logged shot rebuilt from the snapshots, the shooter on his logged path, the defense re-run on the current code
   drills.py       coverage drills (`rogue-ball --drills`): drop/hedge/blitz x bad/medium/great big, one half-court trip each, held coach (`DrillCoach`), per-drill tally
 tests/
 ```
@@ -4999,3 +5000,29 @@ seed 1, as seed 2 made no basket in its two minutes (assisted share over seeds 0
 Measured: suite 1282 pass. 512 check 1.1919 (se .0074), xP 1.2147; main 1.1992. Held back:
 feature/lead-passes (1.1300: turnovers toward NBA rates, the user's call) and
 feature/onball-shading (`OPEN_SHOULDER` uncalibrated; stacks with the closeout's shoulder).
+
+## The replay tool in the repo (feature/replay-tool, 2026-12-27)
+
+`rogue_ball/replay.py`, `rogue-ball-replay LOG [--seeds 16] [--lead 3.0] [--team home]
+[--zone rim]`: the scratchpad replay.py that measured the help reads, made durable. For
+each shot the team took, rebuild the game from the snapshot `lead` s before it (not before
+the shooter's catch; catch-and-finish shots under 1 s skipped): ratings, bodies,
+positions, targets, assignments, velocities, three-second counts and paint clears from the
+snapshots, both teams' calls. The shooter runs his logged path; the other team's defense is
+re-run on the current code over the seeds. Compare two versions with
+`uv run --project <worktree> rogue-ball-replay LOG`.
+
+Same numbers as the scratchpad script on refs.jsonl (rim shots, 16 seeds, main b59165d):
+1478 4.2 -> 3.7, 2952 7.3 -> 3.0, 6191 12.2 -> 5.4, 7057 6.5 -> 5.8, 7859 7.2 -> 3.0.
+Dropped: the experiment switches (LANE, MOTION; their answer is in transition.py) and the
+free-running handler (his duels took him off the user's path).
+
+Not rebuilt: screens, plays, holds, duels, the shot clock; teammates run to their targets
+at the start. A shot's final step to the rim depends on the defense
+(`shooting.release_spot`), so its distance differs from the log's even on rails (a test log:
+2.98 ft logged, 6.82 replayed with a defender in his path).
+
+Tests (tests/test_replay.py) write a real two-minute computer game the way the app writes a
+log (seed 1: three home shots replayable, one at the rim): the rebuild stands where the log
+had it, the same code reaches the logged shots from the shooter's spot, the CLI prints a
+line per shot and a summary.
