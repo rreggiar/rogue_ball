@@ -4827,3 +4827,4 @@ Measured, 32 games (agent-probes/tovprobe.py), per 100 trips, main against branc
 Within noise. Suite: 1199 pass.
 Open: a bitten (frozen) defender still contests a shot by his distance; the fake pays
 through the drive, not the jumper.
+After merging main c15ddfb (main 1.1992, se .0074): 1.2046 (se .0074), xP 1.2168, 30532 trips. Within noise. Suite: 1230 pass.
