@@ -4767,6 +4767,9 @@ floor in 11% of snapshots (running a change of ends).
 1.2042. Within noise; xP still prices the free throws of fouls the crew misses.
 Suite: 1201 pass.
 
+Merged with the timed paint exit and the court look: 512 games 1.1992 pts/trip (se .0074),
+xP 1.2149, 30677 trips. Suite: 1220 pass.
+
 ## Referee look (feature/referee-look, 2026-12-26)
 
 Rendering only, on top of the crew in `feature/referees` (GameState.crew, the calling ref
