@@ -4,10 +4,18 @@ import random
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds
-from rogue_ball.sim.referees import DEFENSIVE_THREE_SECONDS, miss_odds, move_crew, seat_crew
+from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds, ShootingFoul
+from rogue_ball.sim.referees import (
+    DEFENSIVE_THREE_SECONDS,
+    SHOOTING_FOUL,
+    miss_odds,
+    move_crew,
+    seat_crew,
+)
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Role
+from rogue_ball.sim.shooting import launch_shot
+from rogue_ball.sim.state import BallHeld, Role
 from rogue_ball.sim.step import TICK_HZ
 from rogue_ball.sim.three_seconds import THREE_SECONDS, run_defensive_three_seconds
 from rogue_ball.snapshot import snapshot
@@ -129,3 +137,41 @@ def test_a_missed_count_still_running_is_caught_late():
     called = [e for e in events if isinstance(e, DefensiveThreeSeconds)]
     assert len(called) == 1 and called[0].ref is not None
     assert not any(isinstance(e, CallMissed) for e in events)
+
+
+def _fouled_layup(state):
+    """home-1 3 ft in front of the rim, away-1 on top of him, nobody else near."""
+    rim = state.basket
+    state = _at(state, "home-1", Point(rim.x + 3.0, rim.y))
+    for i in range(1, 6):
+        state = _at(state, f"away-{i}", Point(court.HALF_LENGTH, 5.0 + 8 * i))
+    state = _at(state, "away-1", Point(rim.x + 2.0, rim.y))
+    return replace(state, ball=BallHeld("home-1"))
+
+
+def _shots(state, seeds):
+    out = []
+    for seed in seeds:
+        shot, events = launch_shot(state, Shoot("home-1"), random.Random(seed), TICK_HZ)
+        out.append((shot.ball, events))
+    return out
+
+
+def test_a_shooting_foul_the_crew_misses_plays_on_with_no_free_throws():
+    state = _fouled_layup(five_out_vs_man())
+    far = Point(court.LENGTH, court.WIDTH)  # a far-off crew misses some it would have seen
+    shots = _shots(_refs_at(state, {r: far for r in Role}), range(100))
+    missed = [(ball, events) for ball, events in shots
+              if any(isinstance(e, CallMissed) for e in events)]
+    assert missed
+    for ball, events in missed:
+        (miss,) = [e for e in events if isinstance(e, CallMissed)]
+        assert miss.call == SHOOTING_FOUL and miss.player == "away-1"
+        assert ball.fouled_by is None and not any(isinstance(e, ShootingFoul) for e in events)
+
+
+def test_the_crew_on_its_spots_calls_most_shooting_fouls():
+    shots = _shots(_fouled_layup(five_out_vs_man()), range(200))
+    called = sum(isinstance(e, ShootingFoul) for _, events in shots for e in events)
+    missed = sum(isinstance(e, CallMissed) for _, events in shots for e in events)
+    assert called > 4 * missed > 0 or (called > 0 and missed == 0)
