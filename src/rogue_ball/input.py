@@ -1,13 +1,13 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
-Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePostMove`,
+Sim actions (`PassTo`, `TakeShot`, `FakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePostMove`,
 `PostUpMate`, `SendCut`, `SendRelocate`, `ComeOffScreen`, `FlipTheScreen`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`,
 `CallInbounder`, `CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
 `action_to_command`; app actions (`OpenCalls`, `OpenPlays`, `SearchAlignments`, `TogglePause`,
 `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`) are handled by the app itself.
 
-The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
+The keymap binds only what must be instant in live play (pass, shoot, S (shift-s) the shot fake, drive, pull back,
 cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; F (shift-f) flips the ball screen; shift + a cut key relocates that man behind the help; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
 (`command_menu`); every other call lives there. d drives and a pulls back; h/j/k/l and the
 arrows steer the ball-handler (the app reads them first, rogue_ball/steering.py), so they
@@ -51,6 +51,7 @@ from rogue_ball.sim.commands import (
     SetPace,
     SetPressure,
     Shoot,
+    ShotFake,
 )
 from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.offscreens import off_ball_screener
@@ -84,6 +85,11 @@ class PassTo:
 @dataclass(frozen=True)
 class TakeShot:
     """Input action: the ball-handler shoots."""
+
+
+@dataclass(frozen=True)
+class FakeShot:
+    """Input action: the ball-handler shows the shot (a shot fake)."""
 
 
 @dataclass(frozen=True)
@@ -291,7 +297,7 @@ class Quit:
     """App action: close the game."""
 
 
-SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
+SimAction = (PassTo | TakeShot | FakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
              | SendRelocate
              | ComeOffScreen | FlipTheScreen | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
@@ -336,6 +342,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     **{key: SendRelocate(n) for n, key in enumerate("QWERT", start=1)},  # shift: behind the help
     "a": PullOut(),  # home row, left hand: pull back, shoot, drive (h/j/k/l steer)
     "s": TakeShot(),
+    "S": FakeShot(),  # shift-s: show the shot
     "d": AttackRim(),
     "f": PostUpHere(),  # with the ball near the rim; posting, `d` backs down and `s` is a hook
     "g": MakePostMove("drop step"),
@@ -443,6 +450,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return None
     if isinstance(action, TakeShot):
         return Shoot(holder.id)
+    if isinstance(action, FakeShot):
+        return ShotFake(holder.id)
     if isinstance(action, AttackRim):
         return Drive(holder.id)
     if isinstance(action, PullOut):
@@ -457,7 +466,7 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     return HandOff(holder.id, target) if can_hand_off(state, holder.id, target) else Pass(holder.id, target)
 
 
-BALL_ACTIONS = (PassTo, TakeShot, AttackRim, PullOut, PostUpHere, MakePostMove)  # need it in hand
+BALL_ACTIONS = (PassTo, TakeShot, FakeShot, AttackRim, PullOut, PostUpHere, MakePostMove)  # need it in hand
 
 
 def for_the_catch(state: GameState, action: Action, user_team: Team) -> bool:

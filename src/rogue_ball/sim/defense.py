@@ -62,6 +62,8 @@ SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the pl
 ICE_SHOW = 2.0  # ice: feet from the handler, on the screen side, his man stands. Placeholder
 ICE_FORCE = 6.0  # ice: feet to the side away from the screen the big plays the ball from. Placeholder
 NO_SHIFT = Point(0.0, 0.0)
+CLOSING_FROM = 6.0  # feet off his man with the ball: farther, he is closing out
+CLOSEOUT_ANGLE = math.radians(30.0)  # placeholder: how far off the line to the rim he comes
 
 
 def no_deeper(target: Point, rim: Point, depth: float) -> Point:
@@ -361,7 +363,40 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         targets[d.id] = coverage or man_target(
             read_man(state, d, man), ball, state.basket, defender_pressure(state, d),
             help_depth(state, d))
+        if coverage is None and closing_out(state, d, man):
+            targets[d.id] = closeout_spot(state, d, man, targets[d.id])
     return targets
+
+
+def closing_out(state: GameState, defender: Player, man: Player) -> bool:
+    """In the half court, `man` has the ball and `defender`, his man, is more than
+    CLOSING_FROM off him. In the break he is getting back, not closing out."""
+    return (not state.transition and isinstance(state.ball, BallHeld)
+            and state.ball.holder == man.id
+            and defender.position.distance_to(man.position) > CLOSING_FROM)
+
+
+def help_side(state: GameState, defender: Player, man: Player) -> float:
+    """+1 if `defender`'s nearest teammate to `man` is left of his line to the rim (looking
+    at it), -1 if right, 0 with none or on the line."""
+    others = [d for d in state.team(defender.team) if d.id != defender.id]
+    if not others:
+        return 0.0
+    helper = min(others, key=lambda d: d.position.distance_to(man.position))
+    rim = state.basket
+    cross = ((rim.x - man.position.x) * (helper.position.y - man.position.y)
+             - (rim.y - man.position.y) * (helper.position.x - man.position.x))
+    return math.copysign(1.0, cross) if cross else 0.0
+
+
+def closeout_spot(state: GameState, defender: Player, man: Player, spot: Point) -> Point:
+    """Where a defender closing out on the ball runs: his spot turned CLOSEOUT_ANGLE about
+    `man`, away from the side his help is on (`help_side`). He takes away the side with no
+    help, so the open shoulder runs the shooter at it (sim/driving.py `open_shoulder`)."""
+    turn = -CLOSEOUT_ANGLE * help_side(state, defender, man)
+    dx, dy = spot.x - man.position.x, spot.y - man.position.y
+    c, s = math.cos(turn), math.sin(turn)
+    return Point(man.position.x + dx * c - dy * s, man.position.y + dx * s + dy * c)
 
 
 def chasing(state: GameState, defender: Player, man: Player) -> bool:

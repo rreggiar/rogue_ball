@@ -4892,3 +4892,44 @@ relocated that trip: 1.20. Helped 74.56 vs 81.04.
 512 games: 1.1932 (se .0074), xP 1.2028, 30469 trips. Main was 1.1998. Within noise.
 Suite: 1197 pass.
 After merging main c15ddfb (main 1.1992, se .0074): 1.1895 (se .0074), xP 1.2118, 30690 trips. Within noise (0.9 se). Suite: 1228 pass.
+
+## Close out on an angle, drive by the open shoulder, fake the shot (feature/closeout-angle, 2026-12-26)
+
+Checked first: a closeout ran straight at the shooter's goal-side spot; a drive went
+straight at the rim whatever the defender's angle; there was no shot fake. All three missing.
+
+What and why: a closeout should take away one side and run the shooter toward the help; a
+defender coming in off the line should give up the shoulder he is not on; an unset closer
+should be fakeable, and the fake should pay through the drive.
+
+Mechanism:
+- `defense.closing_out` / `closeout_spot`: in the half court, a man more than CLOSING_FROM
+  (6 ft) off the ball turns his spot CLOSEOUT_ANGLE (30 deg) about the shooter, away from
+  his nearest teammate (`help_side`).
+- `driving.open_shoulder`: a drive with no ball screen, at a man within SHOULDER_RANGE
+  (10 ft) in front and SQUARE (10 deg) or more off the line to the rim, steps SHOULDER_STEP
+  (6 ft) by his far shoulder (SHOULDER_TURN 35 deg), then downhill. The autopilot's
+  `drive_value` prices that route and duels only defenders not frozen.
+- `sim/fake.py`, `ShotFake` (shift-s; menu "shot fake: N bites X%" only while someone is
+  fakeable): the holder stands FAKE_TICKS (6). Each opponent within FAKE_RANGE, nearer the
+  rim and not set, bites with odds BASE_BITE (.15, placeholder) x the unset factor of the
+  duel x a gambler's tilt x the shooter's skill from there; one who bites is frozen for the
+  fake plus a beaten freeze. One fake per hold. The autopilot prices it as bite odds x a
+  loose drive + the rest x what he does otherwise, and reads again when the fake ends.
+
+Spec changes: none. Two suite failures on the first run were code bugs: an iced handler
+took the shoulder route (now no shoulder when a screen is set), and closeouts in transition
+slowed getting back (now half court only).
+New tests: tests/test_closeout.py (8).
+
+Measured, 32 games (agent-probes/tovprobe.py), per 100 trips, main against branch:
+- ShotFaked 0 / 16.06, FakeBit 0 / 4.17;
+- DriveStarted 106.86 / 119.28; shoulder drives (first step not at the rim) 6.24 / 36.79;
+- Helped 74.61 / 82.17; BeatenOnBall 92.26 / 90.96;
+- ShotTaken 100.06 / 101.58; TO 7.55 / 6.70.
+
+512 games: 1.1967 pts/trip (se .0074), xP 1.2070, 30583 trips, against main's 1.1998.
+Within noise. Suite: 1199 pass.
+Open: a bitten (frozen) defender still contests a shot by his distance; the fake pays
+through the drive, not the jumper.
+After merging main c15ddfb (main 1.1992, se .0074): 1.2046 (se .0074), xP 1.2168, 30532 trips. Within noise. Suite: 1230 pass.
