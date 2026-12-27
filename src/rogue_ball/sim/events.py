@@ -141,6 +141,12 @@ class CutStarted(Event):
 
 
 @dataclass(frozen=True)
+class Relocated(Event):
+    player: str
+    dive: bool = False
+
+
+@dataclass(frozen=True)
 class LaneJumped(Event):
     defender: str
 

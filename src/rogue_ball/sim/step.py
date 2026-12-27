@@ -23,6 +23,7 @@ from rogue_ball.sim.commands import (
     PostMove,
     PostUp,
     PullBack,
+    Relocate,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -72,6 +73,7 @@ from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.post import apply_post_move, apply_post_up, post_duel, seal, update_posts
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
+from rogue_ball.sim.relocate import launch_relocate
 from rogue_ball.sim.screens import catch_on_screens, flip_screen, set_screens
 from rogue_ball.sim.shooting import resolve_shot
 from rogue_ball.sim.shot_clock import run_shot_clock
@@ -147,6 +149,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = launch_cut(state, cmd)
         elif isinstance(cmd, ComeOff):
             state, event = launch_come_off(state, cmd)
+        elif isinstance(cmd, Relocate):
+            state, event = launch_relocate(state, cmd)
         elif isinstance(cmd, SetDefense):
             state, event = apply_defense_call(state, cmd)
         elif isinstance(cmd, SetPressure):

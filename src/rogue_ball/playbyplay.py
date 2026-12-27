@@ -43,6 +43,7 @@ from rogue_ball.sim.events import (
     PressureSet,
     PullBackStarted,
     Rebound,
+    Relocated,
     Rotated,
     Scrambled,
     Screened,
@@ -110,6 +111,8 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.player)} pulls back"
         case CutStarted():
             text = f"{who(event.player)} cuts {'through' if event.through else 'backdoor'}"
+        case Relocated():
+            text = f"{who(event.player)} {'dives' if event.dive else 'drifts'} behind the help"
         case LaneJumped():
             text = f"{who(event.defender)} jumps the lane"
         case PassStolen():

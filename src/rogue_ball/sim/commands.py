@@ -56,6 +56,14 @@ class Cut(Command):
 
 
 @dataclass(frozen=True)
+class Relocate(Command):
+    """An off-ball offensive player whose defender has left him to help on a drive moves
+    behind the help: a drift along the arc, or a dive to the dunker spot (sim/relocate.py)."""
+
+    player: str
+
+
+@dataclass(frozen=True)
 class HandOff(Command):
     """The ball-handler hands the ball to a teammate: at once if he is in reach, else as
     soon as the teammate running at him for it gets there (sim/handoff.py)."""
