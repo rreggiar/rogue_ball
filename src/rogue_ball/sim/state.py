@@ -553,6 +553,32 @@ class GameClock:
     final: bool = False  # the game is over
 
 
+class Role(StrEnum):
+    """A referee's spot in the crew (sim/referees.py)."""
+
+    LEAD = "lead"  # on the baseline the offense attacks
+    TRAIL = "trail"  # on his sideline, behind the ball
+    SLOT = "slot"  # on the other sideline, at the free-throw line extended
+
+
+@dataclass(frozen=True)
+class Ref:
+    id: str  # "ref-1".."ref-3": fixed for the game, while roles swap on a change of ends
+    role: Role
+    position: Point
+    heading: float = 0.0  # radians: he watches the ball
+
+
+@dataclass(frozen=True)
+class Crew:
+    """The game's three referees (sim/referees.py): a matchup setting, not a coach's call."""
+
+    refs: tuple[Ref, ...]
+    basket: Point  # the end they are set up at: a change of ends swaps lead and trail
+    trail_side: float  # +1 or -1: the trail's sideline (y), the slot's the other
+    accuracy: float = 0.5  # league percentile 0..1: how few calls the crew misses
+
+
 @dataclass(frozen=True)
 class GameState:
     tick: int
@@ -579,6 +605,7 @@ class GameState:
     game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
     frontcourt: int | None = None  # the possession whose ball reached its frontcourt (sim/bounds.py)
     assist: AssistChance | None = None  # the last catch, for crediting an assist (sim/assists.py)
+    crew: Crew | None = None  # the referees (sim/referees.py); None: every infraction is called
 
     def player(self, player_id: str) -> Player:
         for p in self.players:
