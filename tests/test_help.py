@@ -238,6 +238,21 @@ def test_a_steered_run_that_passes_the_rim_draws_help():
     assert run(past)[0].helping is not None
 
 
+
+def test_a_steered_run_down_the_lane_line_draws_help():
+    """User log refspbp02.jsonl, 2026-12-27: steered toward the baseline along the side of
+    the lane, the handler turned in at the rim before help read a drive; six of eight rim
+    shots open. A run down the lane line is a drive; one along the far wing, or back up
+    the lane line, is not."""
+    def steered(at, to):
+        state = drive(**{"home-1": at, "away-1": Point(at.x + 4.0, at.y + 2.0)})
+        return replace(state, players=tuple(replace(p, target=to) if p.id == "home-1"
+                                            else p for p in state.players))
+
+    assert run(steered(Point(25.0, 35.0), Point(1.0, 34.0)))[0].helping is not None
+    assert run(steered(Point(25.0, 45.0), Point(1.0, 45.0)))[0].helping is None
+    assert run(steered(Point(12.0, 35.0), Point(40.0, 35.0)))[0].helping is None
+
 SIDE = {"home-1": Point(24.0, 39.0), "away-1": Point(28.0, 41.0),  # a drive from the left wing
         "home-2": Point(32.0, 47.0), "away-2": Point(31.0, 45.5),
         "home-3": Point(32.0, 3.0), "away-3": Point(31.0, 4.5),
