@@ -128,7 +128,7 @@ def _team_of(state, cmd) -> Team:
     if hasattr(cmd, "team"):
         return cmd.team
     who = (getattr(cmd, "passer", None) or getattr(cmd, "shooter", None)
-           or getattr(cmd, "giver", None) or cmd.player)
+           or getattr(cmd, "giver", None) or getattr(cmd, "screener", None) or cmd.player)
     return state.player(who).team
 
 
