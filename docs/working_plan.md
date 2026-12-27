@@ -5169,3 +5169,21 @@ pts/trip 1.1436 → 1.1519 (se .0073), xP 1.1538 → 1.1597; ShotFaked 14.50 →
 FakeBit 3.50 → 3.26. The computer fakes set men often because a fake on one prices near
 holding (bite × edge, no cost but the late clock) and the softmax picks near-ties; bites per
 trip did not rise. About 8 computer fakes a team a game; no NBA count to check it against.
+
+### A pass ahead stays with its man's defender; a leak-out is denied goal side (2026-12-27)
+
+User, threat02.jsonl Q4: "defenders just left" away-2 (three .97). Tick 8351: a 21 ft shot open
+by 28 ft. Home denied slot 2 (tick 3033). Off home-5's free throw away-2 leaked out:
+
+- 8250-8264: his denier played the passing lane, which pointed back at the inbounder 60 ft
+  behind, so he ran to the sideline and trailed by 20 ft. Fix (`_shadow_spot`): while the
+  denied man is ahead of the ball, his denier runs with him goal side, tight, reading his lane.
+- 8306, the pass ahead in the air: away-2 was past home-2, so `gives_up` handed the ball to
+  the cheapest stopper; home-2 was excluded as passed, so it was home-4 from the far corner
+  (44 ft), and home-2 took home-4's man; they crossed the floor. Fix: only a ball attacking
+  the rim (`attacking_rim`, the holder's `driving_at_rim` read for any man) is given up; a
+  man spotting up is kept and chased.
+
+Tests: two new ones fail on the old code; a rim run past its defender still goes to a stopper.
+test_assists seed 1 made no basket in two minutes: seed 0 (assisted share seeds 0-15: .78 →
+.82). Suite 1308. 512: 1.1501 (se .0074), xP 1.1597, vs 1.1519 before.
