@@ -6,7 +6,7 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.render import arena, markings
-from rogue_ball.render.clock_hud import BOX, TOP
+from rogue_ball.render.clock_hud import clock_cluster
 from rogue_ball.render.scoreboard import ROW_H, Bug, bug_rect, draw_bug
 from rogue_ball.render.text import typeface
 from rogue_ball.sim.state import Score, Team
@@ -69,15 +69,15 @@ def test_text_is_rendered_once_and_reused_until_the_font_changes(font):
     assert typeface(pygame.font.Font(None, 22)) is not face
 
 
-def test_the_score_bug_stays_clear_of_the_shot_clock():
-    window_w = 1280
-    clock = pygame.Rect(window_w // 2 - BOX[0] // 2, TOP, *BOX)
-    assert not bug_rect().colliderect(clock)
+def test_the_score_bug_stays_clear_of_the_clocks():
+    for clock in clock_cluster(1280):
+        assert not bug_rect().colliderect(clock)
 
 
 def test_the_score_bug_shows_both_colours_and_points_at_the_team_with_the_ball(font):
     surface = pygame.Surface((1280, 720))
-    bug = Bug(Score(3, 0), Team.AWAY, "Q1 11:40", 2)
+    # spec change (user, 2026-12-27): the game clock left the bug for the clock cluster
+    bug = Bug(Score(3, 0), Team.AWAY, 2)
     rect = draw_bug(surface, typeface(font), bug, COLOURS)
     chip_x = rect.left + 2
     assert surface.get_at((chip_x, rect.top + ROW_H // 2))[:3] == COLOURS[Team.HOME]

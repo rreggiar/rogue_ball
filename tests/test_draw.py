@@ -1,16 +1,30 @@
+import random
 from dataclasses import replace
 
 import pygame
 import pytest
 
 from rogue_ball import court
-from rogue_ball.render.draw import BALL, LINE, RIM, SHADOW, TEAM_COLOURS, _skin, draw_frame
+from rogue_ball.render.clock_hud import clock_cluster
+from rogue_ball.render.draw import (
+    AND_ONE_INK,
+    BALL,
+    LINE,
+    RIM,
+    SHADOW,
+    TEAM_COLOURS,
+    _skin,
+    draw_frame,
+)
+from rogue_ball.render.effects import Effects
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
 from rogue_ball.render.figure import HEAD_CENTRE, HIP, SHOULDER
 from rogue_ball.render.iso import IsoProjection
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import ball_position
+from rogue_ball.sim.shooting import resolve_shot
+from rogue_ball.sim.state import BallShot, ball_position
+from rogue_ball.sim.step import TICK_HZ
 
 
 @pytest.fixture(scope="module")
@@ -186,3 +200,28 @@ def test_the_feed_hangs_from_the_top_right_corner_at_any_window_width():
 
     for width in (1280, 1512, 1728):
         assert feed_left(width, 300) + 300 + PANEL_PAD == width - FEED_MARGIN
+
+
+def _gold_under_the_clocks(surface):
+    _, shot = clock_cluster(surface.get_width())
+    return [(x, y) for x in range(400, 880, 2) for y in range(shot.bottom, shot.bottom + 120, 2)
+            if surface.get_at((x, y))[:3] == AND_ONE_INK]
+
+
+def test_an_and_one_stamps_its_callout_under_the_clocks_and_a_clean_make_does_not(font):
+    proj = IsoProjection.fit(1280, 720)
+    s = five_out_vs_man()
+    drawn = {}
+    for fouled_by in ("away-1", None):
+        arriving = replace(s, ball=BallShot("home-1", s.player("home-1").position, s.basket,
+                                            s.tick, s.tick, True, 2, fouled_by))
+        after, events = resolve_shot(arriving, random.Random(0), TICK_HZ)
+        fx = Effects()
+        fx.observe(arriving, arriving, 0.0)
+        fx.hear(events, after)
+        later = replace(after, tick=after.tick + 10)  # the stamp has landed
+        fx.observe(after, later, 0.0)
+        surface = pygame.Surface((1280, 720))
+        draw_frame(surface, proj, font, after, later, alpha=0.0, paused=False, effects=fx)
+        drawn[fouled_by] = _gold_under_the_clocks(surface)
+    assert drawn["away-1"] and not drawn[None]
