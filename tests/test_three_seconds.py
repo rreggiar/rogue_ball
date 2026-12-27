@@ -293,3 +293,43 @@ def test_a_defender_who_cleared_the_paint_steps_back_in_on_a_cutter():
     rim = state.basket
     state = _at(state, "home-2", Point(rim.x + 9.0, rim.y - 3.0))  # a cut through the lane
     assert in_lane(state, clear_the_paint(state, TICK_HZ).player("away-5").target)
+
+
+def _ball_side_of_the_lane(state, discipline=0.1, awareness=None):
+    """away-5 deep in the lane on the ball side, his man in the far corner below the rim:
+    careless, so his count reaches `clear_paint_after` too late to cross to his man's side
+    (user log tagNhelp.jsonl, 2026-12-26, tick 3400: he cleared toward the ball and ran
+    back across the lane to his man 1.5 s later)."""
+    rim = state.basket
+    d = state.player("away-5")
+    profile = replace(d.profile, discipline=discipline,
+                      awareness=d.profile.awareness if awareness is None else awareness)
+    state = _at(state, d.assignment, Point(rim.x + 1.0, rim.y - 23.0))
+    at = Point(rim.x + 4.0, rim.y + 6.0)
+    return replace(state, players=tuple(
+        replace(p, position=at, target=at, velocity=Point(0, 0), in_lane_since=state.tick,
+                profile=profile) if p.id == "away-5" else p for p in state.players))
+
+
+def _cleared_at(state):
+    """The tick into his count at which away-5 clears, and where to."""
+    start = state.tick
+    for n in range(round(THREE_SECONDS * TICK_HZ)):
+        now = replace(state, tick=start + n)
+        p = clear_the_paint(now, TICK_HZ).player("away-5")
+        if p.cleared_on is not None:
+            return n, p.target
+    raise AssertionError("never cleared")
+
+
+def test_a_defender_times_his_exit_to_leave_on_his_own_man_s_side():
+    state = _ball_side_of_the_lane(five_out_vs_man())
+    n, out = _cleared_at(state)
+    assert not in_lane(state, out) and out.y < state.basket.y
+    assert n < round(clear_paint_after(state.player("away-5")) * TICK_HZ)
+
+
+def test_an_unaware_defender_times_his_exit_later():
+    sharp = _cleared_at(_ball_side_of_the_lane(five_out_vs_man(), awareness=0.95))[0]
+    slow = _cleared_at(_ball_side_of_the_lane(five_out_vs_man(), awareness=0.05))[0]
+    assert sharp < slow
