@@ -16,6 +16,9 @@ holds or passes the ball (`GameState.frontcourt`, the possession that has it); a
 a loose ball or a dead one ends it. The NBA also keeps it through a deflection by the
 offense; the sim does not track touches, so a loose ball always ends it.
 
+A loose pass (sim/passing.py) that rolls over a line is out off the passing team: the
+same turnover, charged to the passer.
+
 The sim throws in only from behind a baseline, so the other team takes either ball out
 under the rim the violating offense was attacking (the NBA: the nearest spot out of
 bounds). There is no eight-second count.
@@ -27,7 +30,7 @@ from rogue_ball import court
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Backcourt, Event, OutOfBounds
 from rogue_ball.sim.shot_clock import dead_ball_turnover
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState
+from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, GameState, ball_position
 
 log = logging.getLogger(__name__)
 
@@ -68,8 +71,17 @@ def _with_frontcourt(state: GameState, possession: int | None) -> GameState:
 
 
 def call_the_lines(state: GameState) -> tuple[GameState, list[Event]]:
-    """Call a holder out of bounds, or back in the backcourt; keep frontcourt status."""
+    """Call a holder out of bounds, or back in the backcourt, or a loose pass rolled out;
+    keep frontcourt status."""
     ball = state.ball
+    if isinstance(ball, BallLoose) and ball.passed_by is not None:
+        at = ball_position(state)
+        if court.out_of_bounds(at):
+            log.debug("tick %d loose pass from %s out at (%.1f, %.1f)", state.tick,
+                      ball.passed_by, at.x, at.y)
+            called = OutOfBounds(state.tick, str(state.offense), ball.passed_by)
+            state, started = dead_ball_turnover(state, court.keep_inside(at, court.FOOT))
+            return _with_frontcourt(state, None), [called, started]
     if isinstance(ball, BallHeld):
         holder = state.player(ball.holder)
         called: Event | None = None

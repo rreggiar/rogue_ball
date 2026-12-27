@@ -34,6 +34,7 @@ from rogue_ball.sim.events import (
     FreeThrow,
     GameOver,
     HandedOff,
+    LooseBallRecovered,
     OutOfBounds,
     PassCaught,
     PassStolen,
@@ -56,8 +57,8 @@ ASSIST_WINDOW = 3.0  # placeholder seconds, catch to release: longer is his own 
 CATCH_AND_GO = 1.0  # placeholder seconds after the catch: an attack begun by then is the pass's
 
 # Any of these between the catch and the basket breaks the chain.
-BREAKS = (Rebound, ShotMissed, ShotBlocked, PassStolen, BallStripped, ShotClockViolation,
-          FiveSeconds, ThreeSeconds, OutOfBounds, Backcourt, DefensiveThreeSeconds, FreeThrow,
+BREAKS = (Rebound, LooseBallRecovered, ShotMissed, ShotBlocked, PassStolen, BallStripped,
+          ShotClockViolation, FiveSeconds, ThreeSeconds, OutOfBounds, Backcourt, DefensiveThreeSeconds, FreeThrow,
           PeriodEnded, GameOver, PossessionStarted)
 
 

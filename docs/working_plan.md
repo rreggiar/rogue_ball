@@ -4790,6 +4790,49 @@ and spot on call events) and the court look.
 - Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
   Tests: `tests/test_referee_look.py`.
 
+## Lead passes, placement and the catch (feature/lead-passes, 2026-12-26)
+
+What: a pass is thrown to where the receiver will be, not where he stands, and lands
+where the passer's skill puts it. A ball out of his reach is loose; one behind a runner kills
+his stride.
+
+Mechanism (sim/passing.py):
+- aim: `lead_spot` leads his run by the flight time, as far as the passer reads it
+  (`read_share`: awareness, LEAD_K). The sim aims; the autopilot only prices it (`catch_spot`).
+- placement: gaussian error on both axes, PLACEMENT ft sd per ft of flight, less for a
+  better passer (`placement_sd`). Lane reads use the real flight line.
+- catch reach: CATCH_REACH x wingspan / average x hands (`catch_reach`). Past it the pass
+  is missed (`PassMissed`) and rolls on ROLL_FEET as a `BallLoose` with `passed_by`. Both teams
+  race it (no defensive edge, no box-out); a defensive recovery is a turnover on the passer
+  (`LooseBallRecovered`, box score), one over a line is out on the passer (sim/bounds.py).
+- meet the ball: in flight the receiver goes to the ball's end, unless he is led in stride
+  at the rim (`meet_the_ball`). Without this a third of passes missed: spacing and the
+  inbound re-picked the receiver's spot mid-flight.
+- reached back: a catch behind a runner stops him and he is not shot-ready (sim/gather.py).
+
+Spec change: `test_a_pass_is_priced_where_the_receiver_will_catch_it` prices the flight to
+the led spot (docstring note). After merging main (c15ddfb):
+`test_the_scout_credits_the_glass_with_both_ends_of_a_miss` counts a miss as a new loose
+ball that is no missed pass (`passed_by` None), as the scout already does (docstring note).
+
+Measured, 16 games (passprobe, sampled rosters), main against the branch: 2367 against 2358
+passes; missed 0 against 1.70% of passes (5.1 per 100 trips; none on inbounds); missed by a
+median 4.6 ft; recovered by the offense 2.7, by the defense 1.5, out 0.4 per 100 trips;
+reached back 2.2% of catches.
+
+32 games (tovprobe), main against the branch, per 100 trips: box-score TO 7.55 against
+11.53, STL 6.05 against 7.22 (NBA 2021-22 regular seasons, data/raw game.csv: TO 13.69, STL
+7.33 per 100 possessions); PassStolen 4.68 against 6.14; ShotTaken 100.1 against 96.2.
+
+512 games: 1.1403 pts/trip (se .0074), xP 1.1437, 30321 trips, against main's 1.1998 (se
+.0074). The drop is about 5.7 combined se. It is the turnovers: shots fell 5.1 per 100 trips
+(101.5 to 96.5), PassStolen rose 4.18 to 6.30, and missed passes add about 2 more; xP fell
+with the points, so the shots kept their quality. Main sat well below NBA turnover rates;
+the branch moves toward them. Not tuned. Suite: 1199 pass.
+Open: steals rose with the real flight line and receivers waiting on the ball; inbound
+throws use the same reach.
+After merging main c15ddfb (main 1.1992, se .0074): 1.1300 (se .0073), xP 1.1518, 30519 trips; PassStolen 6.20. Suite: 1230 pass.
+
 ## A seeded game is the same game under any PYTHONHASHSEED (bug/deterministic-seed, 2026-12-27)
 
 - **Leak**: `sim/boxout.py box_out` walked the unboxed crashers as
@@ -5001,6 +5044,13 @@ Measured: suite 1282 pass. 512 check 1.1919 (se .0074), xP 1.2147; main 1.1992. 
 feature/lead-passes (1.1300: turnovers toward NBA rates, the user's call) and
 feature/onball-shading (`OPEN_SHOULDER` uncalibrated; stacks with the closeout's shoulder).
 
+### Leading passes on the current main (2026-12-27)
+
+Merged main b59165d (going under, relocation, closeout angles, penetration reads; state.py:
+`reached_back` beside `faked_at`); golden logs regenerated. Suite 1290 pass. 512 check
+1.1386 (se .0073), xP 1.1512; main 1.1919. PassStolen 6.29 per 100 trips (main 4.02).
+Pushed for the user to play.
+
 ## The replay tool in the repo (feature/replay-tool, 2026-12-27)
 
 `rogue_ball/replay.py`, `rogue-ball-replay LOG [--seeds 16] [--lead 3.0] [--team home]
@@ -5084,3 +5134,17 @@ Measured, 512 games (main 75a5320 merged in; main / branch): pts a trip 1.1931 /
 13.57, FakeBit 3.34 / 3.25, BeatenOnBall 96.94 / 96.62, PickedUp 16.25 / 16.14,
 ShotTaken 102.64 / 102.49, PassStolen 4.03 / 4.16. Within noise: the computer already
 faked almost only on the catch, standing. Suite: 1295 pass.
+
+### The lead to where a runner stops; the out-of-bounds line (2026-12-27)
+
+User log leadPasses.jsonl, tick 7573: a corner man running at ~14 ft/s at a spacing spot
+1.4 ft ahead was led to the spot, slid 5 ft past it, and the pass (missed by 5.2 ft) rolled
+over the sideline: out on the passer, called right, but the play-by-play said the passer
+"steps out of bounds" from under the rim.
+- `lead_spot(state, passer, mate)`: a man running to a spot nearer than he can stop
+  (`Player.pull_up`) is led to where he comes to rest, by `read_share`; not a run at the
+  rim (`at_the_rim`), who finishes on the run.
+- Play-by-play: `PassMissed` gets a line; `OutOfBounds` reads "out of bounds off X" (spec
+  change in tests/test_playbyplay.py: the call also comes off a pass that rolls out).
+Merged main 75a5320. Goldens regenerated. Suite 1298 pass. 512 check 1.1459 (se .0073), xP
+1.1585 (before: 1.1386); PassStolen 6.44 per 100. Merged to main on the user's call.

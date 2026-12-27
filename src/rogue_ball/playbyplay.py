@@ -36,6 +36,7 @@ from rogue_ball.sim.events import (
     MatchupSet,
     OutOfBounds,
     PaceSet,
+    PassMissed,
     PassStarted,
     PassStolen,
     PeriodEnded,
@@ -92,7 +93,9 @@ def describe(event: Event) -> str | None:
         case ThreeSeconds():
             text = f"three seconds on {who(event.player)}: turnover"
         case OutOfBounds():
-            text = f"{who(event.player)} steps out of bounds: turnover"
+            text = f"out of bounds off {who(event.player)}: turnover"  # a foot out, or his pass rolled out
+        case PassMissed():
+            text = f"{who(event.passer)}'s pass gets by {who(event.receiver)}: loose ball"
         case Backcourt():
             text = f"backcourt on {who(event.player)}: turnover"
         case DefensiveThreeSeconds():

@@ -374,6 +374,24 @@ class PassCaught(Event):
 
 
 @dataclass(frozen=True)
+class PassMissed(Event):
+    """The pass came down `by` feet from `receiver`, beyond his reach: it is loose."""
+
+    passer: str
+    receiver: str
+    by: float
+
+
+@dataclass(frozen=True)
+class LooseBallRecovered(Event):
+    """`player` picked up a loose pass from `passer`; not `offensive`: a turnover."""
+
+    player: str
+    offensive: bool
+    passer: str
+
+
+@dataclass(frozen=True)
 class ShotTaken(Event):
     shooter: str
     zone: str

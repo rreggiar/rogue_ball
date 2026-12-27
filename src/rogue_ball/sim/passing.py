@@ -1,18 +1,45 @@
 """Pass launch and arrival. A better passer (sim/profile.py) throws a crisper ball:
-PASS_SPEED for an average one, so less time for a defender to read the lane."""
+PASS_SPEED for an average one, so less time for a defender to read the lane.
+
+A pass is thrown where the passer reads the receiver will be (`lead_spot`): along his run
+for the ball's flight. An aware passer reads all of the run; a less aware one less of it
+(`read_share`), so his ball arrives behind a cutter. The throw lands off its aim by a
+placement error that grows with the pass's length and shrinks with the passer's passing
+(`placement_sd`). The ball flies to where it was thrown, not to the man, so a defender
+reads the real flight line (sim/lanes.py).
+
+While it is in the air the receiver goes to where it comes down (`meet_the_ball`), unless
+he is led in stride on a run at the rim. On arrival the receiver catches it if it comes down within his reach (`catch_reach`: his
+wingspan and hands). A ball behind a running man is caught reaching back: his run stops
+and he is not shot-ready. Beyond his reach it is loose (BallLoose `passed_by`), rolling on
+ROLL_FEET along its line; whoever gets to it first has it (sim/rebounding.py), and if it
+rolls over a line it is out off the passing team (sim/bounds.py)."""
 
 import math
+import random
 
 from rogue_ball import court
+from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass
-from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassStarted
+from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassMissed, PassStarted
 from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, Body, GameState, Player
 
 PASS_SPEED = 35.0  # feet per second, for an average passer
 PASSING_K = 0.3  # 30 ft/s for the worst passer, 41 for the best
 AT_THE_RIM = 2.0  # feet: a run that gains at least this on the rim is a run at it
+LEAD_K = 1.0  # awareness: an average passer reads all of the run, the least aware 0.61 of it
+LEAD_PASSES = 3  # refinements of the lead: the flight depends on how far ahead it is thrown
+PLACEMENT = 0.04  # placeholder: feet of placement error (sd, each axis) per foot of pass, average passer
+PLACEMENT_K = 1.0  # passing: the sd x1.65 for the worst passer, x0.61 for the best
+CATCH_REACH = 3.0  # placeholder feet: how far off him an average man can still catch the ball
+HANDS_K = 0.5  # hands: catch reach x0.78 worst .. x1.28 best
+RUNNING = 5.0  # ft/s: a man this fast is on a run, and a ball behind it is caught reaching back
+BEHIND = 1.0  # feet behind him, along his run, that a ball must come down to be reached back for
+ROLL_FEET = 8.0  # placeholder: a loose pass rolls on this far along its line
+ROLL_SPEED = 15.0  # ft/s it rolls at
+AVERAGE_WINGSPAN = Body().wingspan_in
 
 
 def pass_speed(passer: Player) -> float:
@@ -38,14 +65,68 @@ def _reject(state: GameState, cmd: Pass) -> str | None:
     return None
 
 
-def launch_pass(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, Event]:
-    """Put the ball in flight at state.tick, or reject the command."""
+def read_share(passer: Player) -> float:
+    """How much of a receiver's run the passer reads: all of it for an average passer."""
+    return min(1.0, tilt(passer.profile.awareness, LEAD_K))
+
+
+def lead_spot(state: GameState, passer: Player, mate: Player) -> Point:
+    """Where the passer throws to `mate`: along his run toward his target, at his current
+    speed, for the ball's flight, as much of it as the passer reads (`read_share`). A man
+    standing catches it where he stands. A man running at a spot nearer than he can stop
+    (`Player.pull_up`: a spacing spot sliding along with him) is led to where he comes to
+    rest, as much of the way as the passer reads (not a man running at the rim, who
+    finishes on the run, `at_the_rim`): thrown at the spot, it lands behind a man
+    who slides past it (user log leadPasses.jsonl, tick 7573: led 1.4 ft, he ran on 5 ft,
+    the ball rolled over the sideline)."""
+    share = read_share(passer)
+    speed = math.hypot(mate.velocity.x, mate.velocity.y) * share
+    if not speed:
+        return mate.position
+    left = mate.position.distance_to(mate.target)
+    rest = mate.pull_up
+    if mate.position.distance_to(rest) > left and not at_the_rim(state, mate):
+        return Point(mate.position.x + (rest.x - mate.position.x) * share,
+                     mate.position.y + (rest.y - mate.position.y) * share)
+    at = mate.position
+    for _ in range(LEAD_PASSES):
+        flight = passer.position.distance_to(at) / pass_speed(passer)
+        at = short_of(mate.position, mate.target, max(left - speed * flight, 0.0))
+    return at
+
+
+def short_of(start: Point, to: Point, by: float) -> Point:
+    """`by` feet from `to`, on the side `start` comes from (sim/driving.py's, which this
+    module cannot import: driving leads back here through the defense)."""
+    a = to.angle_to(start)
+    return Point(to.x + by * math.cos(a), to.y + by * math.sin(a))
+
+
+def placement_sd(passer: Player, distance: float) -> float:
+    """Feet of placement error (sd, along each axis) on a pass of `distance` feet."""
+    return PLACEMENT * distance / tilt(passer.profile.passing, PLACEMENT_K)
+
+
+def catch_reach(receiver: Player) -> float:
+    """How far off him `receiver` can still catch the ball: his length and his hands."""
+    length = receiver.body.wingspan_in / AVERAGE_WINGSPAN
+    return CATCH_REACH * length * tilt(receiver.profile.hands, HANDS_K)
+
+
+def launch_pass(state: GameState, cmd: Pass, tick_hz: int,
+                rng: random.Random | None = None) -> tuple[GameState, Event]:
+    """Put the ball in flight at state.tick, or reject the command. Thrown at the lead
+    (`lead_spot`), off it by the placement error when `rng` is given; without one, where
+    the passer means to throw it (what a defense or a decision reads ahead of the throw)."""
     reason = _reject(state, cmd)
     if reason is not None:
         return state, CommandRejected(state.tick, repr(cmd), reason)
     passer = state.player(cmd.passer)
     start = passer.position
-    end = state.player(cmd.receiver).position
+    end = lead_spot(state, passer, state.player(cmd.receiver))
+    if rng is not None:
+        sd = placement_sd(passer, start.distance_to(end))
+        end = Point(end.x + rng.gauss(0.0, sd), end.y + rng.gauss(0.0, sd))
     distance = start.distance_to(end)
     arrival = state.tick + flight_ticks(distance, tick_hz, pass_speed(passer))
     ball = BallInFlight(cmd.passer, cmd.receiver, start, end, state.tick, arrival)
@@ -70,13 +151,70 @@ def caught_run(state: GameState, p: Player) -> Player:
     return replace(p, target=p.pull_up, route=())
 
 
-def resolve_flight(state: GameState) -> tuple[GameState, list[Event]]:
-    """Complete a pass whose arrival tick has been reached; the catcher's run is
-    `caught_run`. His gather runs from the catch (sim/gather.py)."""
+def run_spot(p: Player, seconds: float) -> Point:
+    """Where `p`'s run takes him in `seconds`: toward his target at his current speed."""
+    run = math.hypot(p.velocity.x, p.velocity.y) * seconds
+    left = p.position.distance_to(p.target)
+    return short_of(p.position, p.target, max(left - run, 0.0)) if run else p.position
+
+
+def meet_the_ball(state: GameState, tick_hz: int) -> GameState:
+    """While a pass is in the air (after every other job has set targets), its receiver
+    goes to where it comes down and waits for it there, unless he is running at the rim
+    and his run takes him within his reach of it when it gets there: a cutter or roller led
+    in stride runs on, to finish it."""
     ball = state.ball
-    if isinstance(ball, BallInFlight) and state.tick >= ball.arrival_tick:
-        caught = PassCaught(state.tick, ball.passer, ball.receiver)
-        players = tuple(caught_run(state, p) if p.id == ball.receiver else p
-                        for p in state.players)
-        return replace(state, ball=BallHeld(ball.receiver, caught=state.tick), players=players), [caught]
-    return state, []
+    if not isinstance(ball, BallInFlight):
+        return state
+    receiver = state.player(ball.receiver)
+    left = max(0, ball.arrival_tick - state.tick) / tick_hz
+    if at_the_rim(state, receiver) \
+            and run_spot(receiver, left).distance_to(ball.end) <= catch_reach(receiver):
+        return state
+    players = tuple(replace(p, target=ball.end, route=()) if p.id == receiver.id else p
+                    for p in state.players)
+    return replace(state, players=players)
+
+
+def behind_him(receiver: Player, at: Point) -> bool:
+    """A ball at `at` is behind `receiver`'s run: he is running and it is BEHIND feet or
+    more back along it."""
+    v = receiver.velocity
+    speed = math.hypot(v.x, v.y)
+    if speed < RUNNING:
+        return False
+    along = ((at.x - receiver.position.x) * v.x + (at.y - receiver.position.y) * v.y) / speed
+    return along <= -BEHIND
+
+
+def reached_back(p: Player) -> Player:
+    """A catch reaching back for a ball behind him: his run is over."""
+    return replace(p, target=p.position, route=(), velocity=Point(0.0, 0.0))
+
+
+def rolled(ball: BallInFlight, tick: int, tick_hz: int) -> BallLoose:
+    """A pass nobody caught, rolling on ROLL_FEET from where it came down, along its line."""
+    a = ball.start.angle_to(ball.end)
+    end = Point(ball.end.x + ROLL_FEET * math.cos(a), ball.end.y + ROLL_FEET * math.sin(a))
+    return BallLoose(ball.end, end, tick, tick + math.ceil(ROLL_FEET / ROLL_SPEED * tick_hz),
+                     passed_by=ball.passer)
+
+
+def resolve_flight(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
+    """Complete a pass whose arrival tick has been reached: caught within the receiver's
+    reach (his run after it is `caught_run`; a ball behind his run is `reached_back` for),
+    loose beyond it. His gather runs from the catch (sim/gather.py)."""
+    ball = state.ball
+    if not (isinstance(ball, BallInFlight) and state.tick >= ball.arrival_tick):
+        return state, []
+    receiver = state.player(ball.receiver)
+    off = receiver.position.distance_to(ball.end)
+    if off > catch_reach(receiver):
+        missed = PassMissed(state.tick, ball.passer, ball.receiver, round(off, 2))
+        return replace(state, ball=rolled(ball, state.tick, tick_hz)), [missed]
+    back = behind_him(receiver, ball.end)
+    caught = PassCaught(state.tick, ball.passer, ball.receiver)
+    after = reached_back(receiver) if back else caught_run(state, receiver)
+    players = tuple(after if p.id == ball.receiver else p for p in state.players)
+    held = BallHeld(ball.receiver, caught=state.tick, reached_back=back)
+    return replace(state, ball=held, players=players), [caught]

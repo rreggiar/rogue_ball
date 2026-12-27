@@ -549,7 +549,10 @@ GLASS_WEIGHTS_EVEN = {Glass.CRASH: 1.0, Glass.BALANCE: 1.0, Glass.BACK: 1.0}
 def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
     """Ten minutes of a real game: every own possession with a missed shot is filed under
     the glass call in force at the miss, valued at its expected points minus those of the
-    other team's next possession."""
+    other team's next possession.
+
+    Spec 2026-12-26 (lead passes): a pass nobody caught also lies loose (`passed_by`); it is
+    no miss, so the reference skips it as the scout does. Was: any new loose ball."""
     from rogue_ball.sim.autopilot import GLASS, Computer
     from rogue_ball.sim.fouls import expected_points
     from rogue_ball.sim.shooting import shot_launched, shot_odds
@@ -567,7 +570,8 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
             # odds on the shot's own tick, as the step takes it (a hold may end on it)
             expected += expected_points(shot_odds(replace(state, tick=new.tick), shot[0]),
                                         state.player(shot[0]))
-        if isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose):
+        if (isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose)
+                and new.ball.passed_by is None):
             glass = glass or new.glass[new.offense]
         if new.possession != state.possession:
             rows.append((state.offense, glass, expected))
@@ -1437,7 +1441,10 @@ def test_nobody_back_cuts_into_a_taken_paint():
 
 def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     """A man standing catches it where he stands; a man running to the rim catches it
-    further along his run (by his speed over the ball's flight), never past his target."""
+    further along his run (by his speed over the ball's flight), never past his target.
+    Spec change (lead passes, 2026-12-26): the flight is to where the ball is thrown, the
+    led spot (sim/passing.py `lead_spot`, refined LEAD_PASSES times), not to where he
+    stands, so the run is his speed over that flight, to within the refinement."""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import catch_spot
     from rogue_ball.sim.passing import pass_speed
@@ -1451,8 +1458,8 @@ def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     running = replace(mate, target=rim, velocity=Point(-speed * math.cos(toward),
                                                        -speed * math.sin(toward)))
     spot = catch_spot(state, passer, running)
-    flight = passer.position.distance_to(mate.position) / pass_speed(passer)
-    assert mate.position.distance_to(spot) == pytest.approx(speed * flight)
+    flight = passer.position.distance_to(spot) / pass_speed(passer)
+    assert mate.position.distance_to(spot) == pytest.approx(speed * flight, rel=0.02)
     assert spot.distance_to(rim) < mate.position.distance_to(rim)
     sprint = replace(running, velocity=Point(-99.0 * math.cos(toward), -99.0 * math.sin(toward)))
     assert catch_spot(state, passer, sprint).distance_to(rim) == pytest.approx(0.0, abs=1e-9)

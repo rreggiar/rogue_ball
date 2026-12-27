@@ -95,11 +95,13 @@ def stride_spot(state: GameState, player: Player, time: float) -> Point:
 
 
 def ready_up(state: GameState, rng: random.Random) -> GameState:
-    """On the tick of a catch: roll whether he caught it shot-ready."""
+    """On the tick of a catch: roll whether he caught it shot-ready. A man who reached back
+    for a ball behind his run (sim/passing.py) is not."""
     ball = state.ball
     if not (isinstance(ball, BallHeld) and ball.caught == state.tick):
         return state
-    return replace(state, ball=replace(ball, ready=rng.random() < ready_odds(state, ball.holder)))
+    ready = rng.random() < ready_odds(state, ball.holder) and not ball.reached_back
+    return replace(state, ball=replace(ball, ready=ready))
 
 
 def gathering_left(state: GameState, tick_hz: int) -> float:
