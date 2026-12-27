@@ -66,7 +66,7 @@ from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import launch_come_off
 from rogue_ball.sim.onball import duel
-from rogue_ball.sim.passing import launch_pass, resolve_flight
+from rogue_ball.sim.passing import launch_pass, meet_the_ball, resolve_flight
 from rogue_ball.sim.periods import run_game_clock
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
@@ -107,7 +107,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defender), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a waiting hand-off is made (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, hand-off runners steer at the ball and free-lance givers leave their screens, free offensive players re-align to the open spots, men long in the lane step out of it,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
-    targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
+    targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, a pass's receiver goes to meet it, the shooting team crashes or gets back, crashers go
     for a loose ball and the defense boxes them out; at free throws everyone lines the lane), players move, opponents in contact are pushed apart,
     a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
     run (sim/three_seconds.py), the offense's and then the defense's. Last, the tick's
@@ -125,7 +125,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             events.extend(thrown)
             continue
         if isinstance(cmd, Pass):
-            state, event = launch_pass(state, cmd, TICK_HZ)
+            state, event = launch_pass(state, cmd, TICK_HZ, rng)
             state, jumped = jump_lane(state, TICK_HZ)
             events.extend([event, *jumped])
             continue
@@ -195,7 +195,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     for post_phase in (post_duel, seal):
         state, post_events = post_phase(state, rng)
         events.extend(post_events)
-    state, flight_events = resolve_flight(state)
+    state, flight_events = resolve_flight(state, TICK_HZ)
     events.extend(flight_events)
     state, handoff_events = exchange(state, rng)
     events.extend(handoff_events)
@@ -239,6 +239,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = run_up(state)
     state = fill_lanes(state)
     state = chase_lane(state)
+    state = meet_the_ball(state, TICK_HZ)
     state = send_to_glass(state)
     state = crash_boards(state)
     state, box_events = box_out(state, rng)

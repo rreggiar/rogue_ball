@@ -107,7 +107,7 @@ from rogue_ball.sim.onball import (
     in_post,
     trap_pair,
 )
-from rogue_ball.sim.passing import pass_speed
+from rogue_ball.sim.passing import lead_spot, pass_speed
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
@@ -708,13 +708,10 @@ def _over_half_court(state: GameState, passer: Player, mate: Player) -> bool:
 
 
 def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
-    """Where `mate` will be when a pass from `passer` gets there: along his run toward his
-    target, at his current speed, for the ball's flight (a roller or cutter catches it
-    nearer the rim; a man standing catches it where he stands)."""
-    flight = passer.position.distance_to(mate.position) / pass_speed(passer)
-    run = math.hypot(mate.velocity.x, mate.velocity.y) * flight
-    left = mate.position.distance_to(mate.target)
-    return short_of(mate.position, mate.target, max(left - run, 0.0)) if run else mate.position
+    """Where `mate` will catch a pass from `passer`: where the passer throws it, his read
+    of the run (sim/passing.py `lead_spot`; a roller or cutter catches it nearer the rim,
+    a man standing where he stands)."""
+    return lead_spot(passer, mate)
 
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
@@ -1094,7 +1091,7 @@ class Scout:
             if state.offense is not self.team and look >= GOOD_LOOK and self.damage is None:
                 self.damage = (self._damage(before, shooter, points), shooter)
         if (isinstance(ball, BallLoose) and not isinstance(before.ball, BallLoose)
-                and state.offense is self.team and self.missed_with is None):
+                and ball.passed_by is None and state.offense is self.team and self.missed_with is None):
             self.missed_with = state.glass[self.team]
         if state.possession != before.possession:
             self._close(before)

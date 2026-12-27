@@ -76,7 +76,8 @@ def box_spot(man: Player, defender: Player, ball: Point) -> Point:
 def box_out(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     """Keep, start and hold the box-outs (after the targets for the miss are set)."""
     ball = state.ball
-    live = isinstance(ball, BallShot) or (isinstance(ball, BallLoose) and not ball.free_throw)
+    live = isinstance(ball, BallShot) or (isinstance(ball, BallLoose) and not ball.free_throw
+                                           and ball.passed_by is None)
     if not live:
         return (replace(state, boxing=()) if state.boxing else state), []
     crashing = {p.id for p in _crashing(state)}

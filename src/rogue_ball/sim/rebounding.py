@@ -35,6 +35,12 @@ against an average body (boxing out), and by his rebounding and motor ratings
 
 An offensive rebound keeps the possession and the rest of the offense spreads out again;
 a defensive rebound changes possession where the rebounder stands.
+
+A loose pass (BallLoose `passed_by`, sim/passing.py) is a race, not a board: it is on the
+floor, so whoever comes within GRAB_RANGE of the ball as it rolls is in the roll, nobody
+holds inside position on it (no DEFENSIVE_EDGE), and nobody boxes out. The nearest man on
+each team goes for it, and anyone it is rolling to (`goes_for_it`); the rest stay with
+their jobs. A defender who gets it is a turnover (LooseBallRecovered).
 """
 
 import math
@@ -44,7 +50,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import corner_lane, outlet_man, outlet_spot_at
-from rogue_ball.sim.events import Event, PossessionStarted, Rebound
+from rogue_ball.sim.events import Event, LooseBallRecovered, PossessionStarted, Rebound
 from rogue_ball.sim.glass import BIGS, back_targets, glass_roles
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
@@ -58,6 +64,7 @@ from rogue_ball.sim.state import (
     GameState,
     Pace,
     Player,
+    ball_position,
 )
 
 CAROM_BASE = (3.0, 7.0)  # feet from the rim, before shot length adds to it
@@ -128,6 +135,10 @@ def crashers(state: GameState) -> set[str]:
     ball = state.ball
     if not isinstance(ball, BallLoose):
         return set()
+    if ball.passed_by is not None:
+        return {p.id for p in state.players if goes_for_it(state, p, ball)} | {
+            min(state.team(t), key=lambda p: p.position.distance_to(ball.end)).id
+            for t in (state.offense, state.offense.opponent)}
     crashing = glass_roles(state, ball.shooter, ball.shot_distance)[0]
     going = {p.id for p in crashing if p.id == ball.shooter or goes_for_it(state, p, ball)}
     defense = state.team(state.offense.opponent)
@@ -159,6 +170,10 @@ def crash_boards(state: GameState) -> GameState:
     if not isinstance(ball, BallLoose):
         return state
     going = crashers(state)
+    if ball.passed_by is not None:
+        players = tuple(replace(p, target=ball.end, route=()) if p.id in going else p
+                        for p in state.players)
+        return replace(state, players=players)
     back = [p for p in state.team(state.offense) if p.id not in going]
     targets = back_targets(state, back, ball.shooter) | release_targets(state, going)
     targets |= {pid: ball.end for pid in going}
@@ -172,7 +187,8 @@ def board_weight(state: GameState, p: Player, spot: Point) -> float:
     weight = 0.5 ** (grab_distance(p, spot) / DIST_HALF)
     weight *= (p.body.weight_lb / AVERAGE_WEIGHT) * tilt(p.profile.rebounding, REBOUNDING_K) \
         * tilt(p.profile.motor, MOTOR_K)
-    if p.team is state.offense:
+    if p.team is state.offense or (isinstance(state.ball, BallLoose)
+                                   and state.ball.passed_by is not None):
         return weight
     free_throw = isinstance(state.ball, BallLoose) and state.ball.free_throw
     return weight * (FREE_THROW_EDGE if free_throw else DEFENSIVE_EDGE)
@@ -182,15 +198,21 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
     """Once the ball is down and someone is within GRAB_RANGE, roll the board among
     everyone within CONTEST_RANGE."""
     ball = state.ball
-    if not (isinstance(ball, BallLoose) and state.tick >= ball.arrival_tick):
+    if not isinstance(ball, BallLoose):
         return state, []
-    if not any(grab_distance(p, ball.end) <= GRAB_RANGE for p in state.players):
+    loose_pass = ball.passed_by is not None
+    if not (loose_pass or state.tick >= ball.arrival_tick):
         return state, []
-    contenders = [p for p in state.players if grab_distance(p, ball.end) <= CONTEST_RANGE]
-    weights = [board_weight(state, p, ball.end) for p in contenders]
+    at = ball_position(state) if loose_pass else ball.end
+    if not any(grab_distance(p, at) <= GRAB_RANGE for p in state.players):
+        return state, []
+    contenders = [p for p in state.players if grab_distance(p, at) <= CONTEST_RANGE]
+    weights = [board_weight(state, p, at) for p in contenders]
     rebounder = rng.choices(contenders, weights=weights)[0]
     offensive = rebounder.team is state.offense
-    events: list[Event] = [Rebound(state.tick, rebounder.id, offensive)]
+    events: list[Event] = [
+        LooseBallRecovered(state.tick, rebounder.id, offensive, ball.passed_by) if loose_pass
+        else Rebound(state.tick, rebounder.id, offensive)]
     if offensive:
         players = tuple(replace(p, target=spot_for(state, p)) if p.team is state.offense
                         and p.id != rebounder.id else p for p in state.players)

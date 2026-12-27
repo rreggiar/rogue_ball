@@ -1427,7 +1427,10 @@ def test_nobody_back_cuts_into_a_taken_paint():
 
 def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     """A man standing catches it where he stands; a man running to the rim catches it
-    further along his run (by his speed over the ball's flight), never past his target."""
+    further along his run (by his speed over the ball's flight), never past his target.
+    Spec change (lead passes, 2026-12-26): the flight is to where the ball is thrown, the
+    led spot (sim/passing.py `lead_spot`, refined LEAD_PASSES times), not to where he
+    stands, so the run is his speed over that flight, to within the refinement."""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import catch_spot
     from rogue_ball.sim.passing import pass_speed
@@ -1441,8 +1444,8 @@ def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     running = replace(mate, target=rim, velocity=Point(-speed * math.cos(toward),
                                                        -speed * math.sin(toward)))
     spot = catch_spot(state, passer, running)
-    flight = passer.position.distance_to(mate.position) / pass_speed(passer)
-    assert mate.position.distance_to(spot) == pytest.approx(speed * flight)
+    flight = passer.position.distance_to(spot) / pass_speed(passer)
+    assert mate.position.distance_to(spot) == pytest.approx(speed * flight, rel=0.02)
     assert spot.distance_to(rim) < mate.position.distance_to(rim)
     sprint = replace(running, velocity=Point(-99.0 * math.cos(toward), -99.0 * math.sin(toward)))
     assert catch_spot(state, passer, sprint).distance_to(rim) == pytest.approx(0.0, abs=1e-9)

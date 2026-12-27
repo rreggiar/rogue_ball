@@ -114,6 +114,7 @@ class BallHeld:
     shot_at: int | None = None  # tick his gathered shot goes up: he is committed to it
     stride: bool = False  # gathering that shot in his steps to the rim: he keeps moving
     handoff_to: str | None = None  # the teammate he hands it to once in reach (sim/handoff.py)
+    reached_back: bool = False  # he caught a pass thrown behind his run: not shot-ready (sim/passing.py)
 
 
 @dataclass(frozen=True)
@@ -154,7 +155,8 @@ class BallShot:
 @dataclass(frozen=True)
 class BallLoose:
     """A missed shot coming off the rim (or a blocked one, off the shooter): it falls at
-    `end` on `arrival_tick` and lies there until someone gets to it."""
+    `end` on `arrival_tick` and lies there until someone gets to it. Or a pass nobody
+    caught (`passed_by`), rolling on from where it came down."""
 
     start: Point  # the rim
     end: Point  # where it comes down
@@ -165,6 +167,7 @@ class BallLoose:
     blocked_by: str | None = None  # a blocked shot: it never reached the rim
     free_throw: bool = False  # a missed last free throw, off a lined-up lane
     dunk: bool = False  # a missed or blocked dunk: for the renderer
+    passed_by: str | None = None  # a pass nobody caught (sim/passing.py): it rolls from `start`
 
 
 @dataclass(frozen=True)

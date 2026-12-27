@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -5,7 +6,7 @@ import pytest
 
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, PassCaught, PassStarted
-from rogue_ball.sim.passing import flight_ticks
+from rogue_ball.sim.passing import flight_ticks, launch_pass
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallInFlight
 from rogue_ball.sim.step import TICK_HZ, step
@@ -70,3 +71,151 @@ def test_a_better_passer_throws_a_crisper_ball():
     sharp = replace(passer, profile=replace(passer.profile, passing=1.0))
     assert pass_speed(sharp) > PASS_SPEED
     assert flight_ticks(30.0, TICK_HZ, pass_speed(sharp)) < flight_ticks(30.0, TICK_HZ)
+
+
+def _running(state, pid, to, speed=15.0):
+    """`pid` running at `speed` toward `to`."""
+    from rogue_ball.court import Point
+
+    p = state.player(pid)
+    a = p.position.angle_to(to)
+    run = replace(p, target=to, velocity=Point(speed * math.cos(a), speed * math.sin(a)))
+    return replace(state, players=tuple(run if q.id == pid else q for q in state.players))
+
+
+def _with(state, pid, **kw):
+    return replace(state, players=tuple(replace(p, **kw) if p.id == pid else p
+                                        for p in state.players))
+
+
+def test_a_pass_is_thrown_ahead_of_a_runner_and_behind_him_by_an_unaware_passer():
+    from rogue_ball.sim.passing import lead_spot
+
+    state = _running(five_out_vs_man(), "home-5", five_out_vs_man().basket)
+    passer, mate = state.player("home-1"), state.player("home-5")
+    led = lead_spot(passer, mate)
+    assert led.distance_to(state.basket) < mate.position.distance_to(state.basket)
+    unaware = replace(passer, profile=replace(passer.profile, awareness=0.0))
+    late = lead_spot(unaware, mate)
+    assert mate.position.distance_to(late) < mate.position.distance_to(led)
+    still = replace(mate, velocity=type(mate.velocity)(0.0, 0.0))
+    assert lead_spot(passer, still) == mate.position
+    thrown, _ = launch_pass(state, Pass("home-1", "home-5"), TICK_HZ)
+    assert thrown.ball.end == led  # without an error roll, thrown where he reads the run
+
+
+def test_placement_error_grows_with_length_and_shrinks_with_passing():
+    from rogue_ball.sim.passing import placement_sd
+
+    passer = five_out_vs_man().player("home-1")
+    sharp = replace(passer, profile=replace(passer.profile, passing=1.0))
+    assert placement_sd(passer, 30.0) == pytest.approx(2 * placement_sd(passer, 15.0))
+    assert placement_sd(sharp, 30.0) < placement_sd(passer, 30.0)
+
+
+def test_length_and_hands_widen_the_catch():
+    from rogue_ball.sim.passing import CATCH_REACH, catch_reach
+    from rogue_ball.sim.state import Body
+
+    p = replace(five_out_vs_man().player("home-2"), body=Body())
+    assert catch_reach(p) == pytest.approx(CATCH_REACH)
+    long = replace(p, body=replace(p.body, wingspan_in=p.body.wingspan_in + 8))
+    soft = replace(p, profile=replace(p.profile, hands=1.0))
+    assert catch_reach(long) > catch_reach(p) and catch_reach(soft) > catch_reach(p)
+
+
+def _arriving(state, end):
+    """The pass from home-1 to home-2, thrown to `end`, on its arrival tick."""
+    from rogue_ball.sim.state import BallInFlight as Flight
+
+    start = state.player("home-1").position
+    return replace(state, ball=Flight("home-1", "home-2", start, end, state.tick - 10, state.tick))
+
+
+def test_a_pass_beyond_his_reach_is_loose_and_rolls_on():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.events import PassMissed
+    from rogue_ball.sim.passing import catch_reach, resolve_flight
+    from rogue_ball.sim.state import BallLoose
+
+    state = five_out_vs_man()
+    at = state.player("home-2").position
+    far = Point(at.x, at.y + catch_reach(state.player("home-2")) + 1.0)
+    after, events = resolve_flight(_arriving(state, far), TICK_HZ)
+    assert [type(e) for e in events] == [PassMissed]
+    assert isinstance(after.ball, BallLoose) and after.ball.passed_by == "home-1"
+    assert after.ball.start == far and after.ball.end.distance_to(far) > 0
+    near = Point(at.x, at.y + 1.0)
+    caught, events = resolve_flight(_arriving(state, near), TICK_HZ)
+    assert [type(e) for e in events] == [PassCaught] and caught.ball.holder == "home-2"
+
+
+def test_a_ball_behind_a_runner_stops_him_and_he_is_not_shot_ready():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.gather import ready_up
+    from rogue_ball.sim.passing import resolve_flight
+
+    state = _running(five_out_vs_man(), "home-2", Point(60.0, 25.0))
+    p = state.player("home-2")
+    a = p.position.angle_to(p.target)
+    behind = Point(p.position.x - 2.0 * math.cos(a), p.position.y - 2.0 * math.sin(a))
+    after, _ = resolve_flight(_arriving(state, behind), TICK_HZ)
+    assert after.ball.reached_back
+    assert after.player("home-2").velocity == Point(0.0, 0.0)
+
+    class Lucky(random.Random):
+        def random(self):
+            return 0.0
+
+    assert not ready_up(after, Lucky()).ball.ready
+    ahead = Point(p.position.x + 2.0 * math.cos(a), p.position.y + 2.0 * math.sin(a))
+    led, _ = resolve_flight(_arriving(state, ahead), TICK_HZ)
+    assert not led.ball.reached_back and ready_up(led, Lucky()).ball.ready
+
+
+def test_the_receiver_comes_to_the_ball_unless_led_in_stride_at_the_rim():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.passing import lead_spot, meet_the_ball
+
+    state = five_out_vs_man()
+    end = Point(state.player("home-2").position.x + 4.0, state.player("home-2").position.y)
+    met = meet_the_ball(_arriving(_with(state, "home-2", target=Point(10.0, 40.0)), end), TICK_HZ)
+    assert met.player("home-2").target == end
+    cutting = _running(state, "home-2", state.basket)
+    led = lead_spot(cutting.player("home-1"), cutting.player("home-2"))
+    flight = replace(_arriving(cutting, led), tick=cutting.tick - 10)
+    kept = meet_the_ball(flight, TICK_HZ)
+    assert kept.player("home-2").target == state.basket
+
+
+def test_a_loose_pass_rolled_over_a_line_is_out_off_the_passer():
+    from rogue_ball.court import Point
+    from rogue_ball.sim.events import OutOfBounds
+    from rogue_ball.sim.state import BallDead, BallLoose
+
+    state = five_out_vs_man()
+    ball = BallLoose(Point(30.0, 1.0), Point(30.0, -6.0), state.tick - 2, state.tick + 4,
+                     passed_by="home-1")
+    result = step(replace(state, ball=ball), [], random.Random(0))
+    out = [e for e in result.events if isinstance(e, OutOfBounds)]
+    assert out and out[0].player == "home-1"
+    assert isinstance(result.state.ball, BallDead) and result.state.offense is not state.offense
+
+
+def test_a_loose_pass_is_a_race_without_the_defensive_edge():
+    from rogue_ball.sim.events import LooseBallRecovered
+    from rogue_ball.sim.rebounding import board_weight
+    from rogue_ball.sim.state import BallLoose
+
+    state = five_out_vs_man()
+    d = state.player("away-2")
+    ball = BallLoose(d.position, d.position, state.tick, state.tick + 1, passed_by="home-1")
+    loose = replace(state, ball=ball)
+    o = state.player("home-2")
+    assert board_weight(loose, d, d.position) == pytest.approx(
+        board_weight(loose, replace(o, position=d.position, body=d.body,
+                                    profile=d.profile), d.position))
+    result = step(loose, [], random.Random(0))
+    got = [e for e in result.events if isinstance(e, LooseBallRecovered)]
+    assert got and got[0].player == "away-2" and not got[0].offensive
+    assert got[0].passer == "home-1" and result.state.offense is not state.offense
