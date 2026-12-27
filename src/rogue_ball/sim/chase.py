@@ -29,7 +29,8 @@ or a hedge (switch, blitz and ice already say how he plays it):
            chases the ball on its hip.
     under  he steps beneath the screener (UNDER_DEPTH feet goal side of him), so the
            screen never meets him, and he is in front of the ball once it comes off; he
-           gives up the pull-up behind the screen: the counter for a man who cannot shoot.
+           gives up the pull-up behind the screen: the counter for a man who cannot shoot,
+           and only for him (a jumper below AVERAGE; a shooter is always gone over).
 
 Where the technique leaves him, and whether the screen catches him (sim/screens.py), is
 geometry; the cutter's read (sim/offscreens.py) is what punishes it.
@@ -43,7 +44,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import GUARD_DISTANCE, goal_side, switches
 from rogue_ball.sim.offscreens import read_spot
-from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.profile import AVERAGE, tilt
 from rogue_ball.sim.screens import set_ball_screen
 from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player
 from rogue_ball.sim.vision import plays_man
@@ -195,9 +196,12 @@ def chase_screens(state: GameState, rng: random.Random) -> GameState:
 
 def _play_ball_screen(state: GameState, d: Player, man: Player, screener: Player,
                       rng: random.Random) -> Player:
-    """Over or under his man's ball screen, picked once per screen; under, he heads
-    beneath the screener (over, the coverage already has him on the ball)."""
-    if d.chase is None:
+    """Over or under his man's ball screen, picked once per screen: over a man whose
+    jumper is average or better, else read (`pick`); under, he heads beneath the screener
+    (over, the coverage already has him on the ball)."""
+    if d.chase is None and gives_up(d, man)["under"] >= AVERAGE:
+        d = replace(d, chase="trail")  # nobody goes under a man who can shoot
+    elif d.chase is None:
         d = replace(d, chase=pick(d, man, rng, BALL_TECHNIQUES))
         log.debug("tick %d %s plays %s's ball screen for %s: %s", state.tick, d.id,
                   screener.id, man.id, d.chase)
