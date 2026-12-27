@@ -5042,3 +5042,10 @@ seed 1, as seed 2 made no basket in its two minutes (assisted share over seeds 0
 Measured: suite 1282 pass. 512 check 1.1919 (se .0074), xP 1.2147; main 1.1992. Held back:
 feature/lead-passes (1.1300: turnovers toward NBA rates, the user's call) and
 feature/onball-shading (`OPEN_SHOULDER` uncalibrated; stacks with the closeout's shoulder).
+
+### Leading passes on the current main (2026-12-27)
+
+Merged main b59165d (going under, relocation, closeout angles, penetration reads; state.py:
+`reached_back` beside `faked_at`); golden logs regenerated. Suite 1290 pass. 512 check
+1.1386 (se .0073), xP 1.1512; main 1.1919. PassStolen 6.29 per 100 trips (main 4.02).
+Pushed for the user to play.
