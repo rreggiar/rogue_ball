@@ -73,8 +73,12 @@ def test_back_cut_loses_the_ball_watcher_until_he_glances():
     state, rng = five_out_vs_man(), random.Random(0)
     for _ in range(40):
         state = step(state, [], rng).state
-    cut = Point(8.25, 28)  # a cut: there and back (spec change, 2026-12-18: a free man
-    state = replace(state, players=tuple(  # with no route re-aligns to the set on his look)
+    # a cut: there and back (spec change, 2026-12-18: a free man with no route re-aligns to
+    # the set on his look). Spec change, 2026-12-26: all the way to the rim, not to (8.25,
+    # 28), a cut that ended before an average defender's glance once the helpers it bumped
+    # into stopped stepping in and out of the lane (sim/three_seconds.py, `cleared_on`).
+    cut = Point(6.75, 25)
+    state = replace(state, players=tuple(
         replace(p, target=cut, route=(p.position,)) if p.id == "home-2" else p
         for p in state.players))
     gaps, unseen = [], []
@@ -101,8 +105,12 @@ def _back_cut_gap(awareness: float) -> float:
         for p in state.players))
     for _ in range(40):
         state = step(state, [], rng).state
-    cut = Point(8.25, 28)  # a cut: there and back (spec change, 2026-12-18: a free man
-    state = replace(state, players=tuple(  # with no route re-aligns to the set on his look)
+    # a cut: there and back (spec change, 2026-12-18: a free man with no route re-aligns to
+    # the set on his look). Spec change, 2026-12-26: all the way to the rim, not to (8.25,
+    # 28), a cut that ended before an average defender's glance once the helpers it bumped
+    # into stopped stepping in and out of the lane (sim/three_seconds.py, `cleared_on`).
+    cut = Point(6.75, 25)
+    state = replace(state, players=tuple(
         replace(p, target=cut, route=(p.position,)) if p.id == "home-2" else p
         for p in state.players))
     gaps = []
