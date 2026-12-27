@@ -188,6 +188,17 @@ class Crossed(Event):
 
 
 @dataclass(frozen=True)
+class ShotFaked(Event):
+    player: str
+
+
+@dataclass(frozen=True)
+class FakeBit(Event):
+    defender: str
+    shooter: str
+
+
+@dataclass(frozen=True)
 class BeatenOnBall(Event):
     holder: str
     defender: str

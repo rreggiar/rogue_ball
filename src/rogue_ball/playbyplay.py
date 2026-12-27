@@ -20,6 +20,7 @@ from rogue_ball.sim.events import (
     DoubleSet,
     DriveStarted,
     Event,
+    FakeBit,
     FiveSeconds,
     FreeThrow,
     GameOver,
@@ -51,6 +52,7 @@ from rogue_ball.sim.events import (
     ShootingFoul,
     ShotBlocked,
     ShotClockViolation,
+    ShotFaked,
     ShotMade,
     ShotMissed,
     ShotTaken,
@@ -108,6 +110,10 @@ def describe(event: Event) -> str | None:
             text = f"{who(event.player)} drives"
         case PullBackStarted():
             text = f"{who(event.player)} pulls back"
+        case ShotFaked():
+            text = f"{who(event.player)} shows the shot"
+        case FakeBit():
+            text = f"{who(event.defender)} bites on {who(event.shooter)}'s fake"
         case CutStarted():
             text = f"{who(event.player)} cuts {'through' if event.through else 'backdoor'}"
         case LaneJumped():

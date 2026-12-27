@@ -37,6 +37,13 @@ class PullBack(Command):
 
 
 @dataclass(frozen=True)
+class ShotFake(Command):
+    """The ball-handler shows the shot: the man closing on him may bite (sim/fake.py)."""
+
+    player: str
+
+
+@dataclass(frozen=True)
 class Steer(Command):
     """The ball-handler runs where he is pointed: (dx, dy) is a direction on the court,
     (0, 0) stops him. Free control by the user (sim/driving.py)."""

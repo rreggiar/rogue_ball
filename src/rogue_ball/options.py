@@ -15,6 +15,7 @@ from rogue_ball.input import (
     Action,
     AttackRim,
     ComeOffScreen,
+    FakeShot,
     FlipTheScreen,
     MakePostMove,
     OpenCalls,
@@ -54,7 +55,9 @@ from rogue_ball.sim.commands import (
     SetPace,
     SetPressure,
     Shoot,
+    ShotFake,
 )
+from rogue_ball.sim.fake import bite_odds, fakeable
 from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
@@ -63,7 +66,7 @@ from rogue_ball.sim.offscreens import READS
 from rogue_ball.sim.onball import duel_odds, in_post
 from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import BallHeld, BallOut, GameState, Team
+from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -150,6 +153,7 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
         (AttackRim(), _back_down_label(state, holder.id) if holder.posting
          else _drive_label(state, holder.id)),
         (PullOut(), "pull back"),
+        *fake_choices(state, holder),
         *post_choices(state, holder.id),
     ]
     mates = [m for m in state.team(user_team) if m.id != holder.id]
@@ -224,6 +228,17 @@ def hint_line(keymap: dict[str, Action]) -> str:
     return "   ".join(f"{k.upper()} {what}" for k, what in parts if k is not None)
 
 
+def fake_choices(state: GameState, holder: Player) -> list[tuple[Action, str]]:
+    """The shot fake, while a man closing on him can be sold (sim/fake.py) and he has not
+    faked on this hold: the nearest such man's odds of biting."""
+    sold = fakeable(state, holder)
+    if not sold or state.ball.faked_at is not None:
+        return []
+    closer = min(sold, key=lambda d: d.position.distance_to(holder.position))
+    odds = bite_odds(state, closer, holder)
+    return [(FakeShot(), f"shot fake: {closer.id.split('-')[1]} bites {odds:.0%}")]
+
+
 def command_label(cmd: Command) -> str:
     """Short text for a queued command."""
     match cmd:
@@ -235,6 +250,8 @@ def command_label(cmd: Command) -> str:
             return "drive"
         case PullBack():
             return "pull back"
+        case ShotFake():
+            return "shot fake"
         case Cut():
             return f"cut {cmd.player.split('-')[1]}"
         case ComeOff():

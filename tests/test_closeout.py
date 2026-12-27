@@ -1,0 +1,145 @@
+"""The closeout angle, the drive by the open shoulder, and the shot fake."""
+
+import math
+import random
+from dataclasses import replace
+
+from rogue_ball.court import Point
+from rogue_ball.input import DEFAULT_KEYMAP, FakeShot, action_to_command
+from rogue_ball.sim.autopilot import fake_value
+from rogue_ball.sim.commands import Drive, ShotFake
+from rogue_ball.sim.defense import (
+    CLOSING_FROM,
+    closeout_spot,
+    closing_out,
+    goal_side,
+    help_side,
+    man_targets,
+)
+from rogue_ball.sim.driving import SHOULDER_STEP, open_shoulder
+from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
+from rogue_ball.sim.onball import beaten_ticks
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import BallHeld, Team
+from rogue_ball.sim.step import step
+
+
+def _side(man: Point, rim: Point, at: Point) -> float:
+    """+ left of man's line to the rim, - right."""
+    return (rim.x - man.x) * (at.y - man.y) - (rim.y - man.y) * (at.x - man.x)
+
+
+def _wing_catch(closer_at: Point | None = None, closing: float = 0.0, **profile):
+    """home-2 holds it on the left wing; his man away-2 is moved to `closer_at`, running at
+    him at `closing` of his top speed, with `profile` overrides."""
+    state = five_out_vs_man()
+    man = state.player("home-2")
+    players = []
+    for p in state.players:
+        if p.id == "away-2" and closer_at is not None:
+            gap = closer_at.distance_to(man.position)
+            ux, uy = (man.position.x - closer_at.x) / gap, (man.position.y - closer_at.y) / gap
+            speed = closing * p.max_speed
+            p = replace(p, position=closer_at, velocity=Point(ux * speed, uy * speed),
+                        profile=replace(p.profile, **profile))
+        players.append(p)
+    return replace(state, players=tuple(players), ball=BallHeld("home-2"))
+
+
+def _in_front(state, feet: float, degrees: float) -> Point:
+    """`feet` from home-2 toward the rim, turned `degrees` (counterclockwise) off the line."""
+    man = state.player("home-2").position
+    a = man.angle_to(state.basket) + math.radians(degrees)
+    return Point(man.x + feet * math.cos(a), man.y + feet * math.sin(a))
+
+
+def test_a_closeout_comes_on_an_angle_away_from_his_help():
+    """Closing out on the ball, he takes away the side with no help: his spot is off the
+    line to the rim, across it from his nearest teammate."""
+    state = five_out_vs_man()
+    state = _wing_catch(_in_front(state, 14.0, 0.0), closing=1.0)
+    man, closer = state.player("home-2"), state.player("away-2")
+    assert closing_out(state, closer, man)
+    straight = goal_side(man.position, state.basket, 3.0)
+    spot = closeout_spot(state, closer, man, straight)
+    assert abs(spot.distance_to(man.position) - straight.distance_to(man.position)) < 1e-9
+    helper_side = help_side(state, closer, man)
+    assert helper_side != 0.0
+    assert math.copysign(1.0, _side(man.position, state.basket, spot)) == -helper_side
+    assert man_targets(state, (closer,))[closer.id] != straight  # the scheme uses it
+
+
+def test_a_defender_on_his_man_is_not_closing_out():
+    state = five_out_vs_man()
+    state = _wing_catch(_in_front(state, CLOSING_FROM - 1.0, 0.0))
+    assert not closing_out(state, state.player("away-2"), state.player("home-2"))
+
+
+def test_the_drive_goes_by_the_open_shoulder_of_a_man_off_the_line():
+    """A defender in front off the driver's line to the rim: the first step goes by the
+    other shoulder, SHOULDER_STEP feet, then downhill. A square one: straight."""
+    state = five_out_vs_man()
+    left = _wing_catch(_in_front(state, 8.0, 30.0))
+    step_to = open_shoulder(left, left.player("home-2"))
+    man = left.player("home-2").position
+    assert step_to is not None
+    assert abs(step_to.distance_to(man) - SHOULDER_STEP) < 1e-6
+    assert _side(man, left.basket, step_to) < 0.0  # right: away from him
+    square = _wing_catch(_in_front(state, 8.0, 0.0))
+    assert open_shoulder(square, square.player("home-2")) is None
+    driven = step(left, [Drive("home-2")], random.Random(0)).state.player("home-2")
+    assert driven.target == step_to and len(driven.route) == 1
+
+
+def test_a_set_defender_does_not_bite_on_the_fake():
+    state = five_out_vs_man()
+    set_man = _wing_catch(_in_front(state, 3.0, 0.0))
+    set_man = replace(set_man, players=tuple(
+        replace(p, target=p.position) if p.id == "away-2" else p for p in set_man.players))
+    assert fakeable(set_man, set_man.player("home-2")) == []
+
+
+def test_a_flying_closeout_bites_more_than_a_slow_one_and_a_gambler_more_than_a_disciplined_one():
+    state = five_out_vs_man()
+    at = _in_front(state, 8.0, 0.0)
+    flying = _wing_catch(at, closing=1.0)
+    slow = _wing_catch(at, closing=0.3)
+    gambler = _wing_catch(at, closing=1.0, discipline=0.0)
+
+    def odds(s):
+        return bite_odds(s, s.player("away-2"), s.player("home-2"))
+    assert odds(slow) < odds(flying) < odds(gambler)
+
+
+def test_a_bite_freezes_him_for_the_fake_and_then_the_beaten_freeze():
+    """The holder stands for the fake; the man who bit is frozen through it and a beaten
+    freeze more. One fake a hold."""
+    state = five_out_vs_man()
+    state = _wing_catch(_in_front(state, 8.0, 0.0), closing=1.0, discipline=0.0)
+    for seed in range(50):
+        result = step(state, [ShotFake("home-2")], random.Random(seed))
+        if any(e.kind == "FakeBit" for e in result.events):
+            break
+    after = result.state
+    tick = after.tick
+    assert after.player("home-2").held_until == tick + FAKE_TICKS
+    closer = after.player("away-2")
+    assert closer.held_until == tick + FAKE_TICKS + beaten_ticks(closer)
+    again = step(after, [ShotFake("home-2")], random.Random(0))
+    assert [e.kind for e in again.events if e.kind == "CommandRejected"] == ["CommandRejected"]
+
+
+def test_the_autopilot_prices_a_fake_only_with_a_man_to_sell():
+    state = five_out_vs_man()
+    flying = _wing_catch(_in_front(state, 8.0, 0.0), closing=1.0)
+    holder = flying.player("home-2")
+    assert fake_value(flying, holder, 1.0) is not None
+    calm = _wing_catch()
+    calm = replace(calm, players=tuple(replace(p, target=p.position) for p in calm.players))
+    assert fake_value(calm, calm.player("home-2"), 1.0) is None
+
+
+def test_shift_s_is_the_shot_fake():
+    state = _wing_catch()
+    assert DEFAULT_KEYMAP["S"] == FakeShot()
+    assert action_to_command(state, FakeShot(), Team.HOME) == ShotFake("home-2")

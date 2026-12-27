@@ -114,6 +114,7 @@ class BallHeld:
     shot_at: int | None = None  # tick his gathered shot goes up: he is committed to it
     stride: bool = False  # gathering that shot in his steps to the rim: he keeps moving
     handoff_to: str | None = None  # the teammate he hands it to once in reach (sim/handoff.py)
+    faked_at: int | None = None  # tick he shot-faked on this hold: one fake a hold (sim/fake.py)
 
 
 @dataclass(frozen=True)
