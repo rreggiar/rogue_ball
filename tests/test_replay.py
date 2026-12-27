@@ -1,0 +1,101 @@
+"""The replay tool (rogue_ball/replay.py) on a real game log: two minutes of computer
+basketball with sampled rosters, written the way the app writes one (a Roster record, the
+events, a Snapshot every two ticks)."""
+
+import json
+import random
+
+import pytest
+
+from rogue_ball import replay
+from rogue_ball.court import Point
+from rogue_ball.sim.autopilot import Computer
+from rogue_ball.sim.events import EventLog
+from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
+from rogue_ball.sim.state import Team
+from rogue_ball.sim.step import TICK_HZ, step
+from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
+
+
+@pytest.fixture(scope="module")
+def game_log(tmp_path_factory):
+    """Seed 1: three of its eight home shots come after a held ball (one at the rim), not
+    off a catch-and-finish, so they can be replayed."""
+    path = tmp_path_factory.mktemp("replay") / "game.jsonl"
+    rng, roster_rng = random.Random(1), random.Random(1)
+    state = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng), roster_rng)
+    computers = [Computer(t) for t in Team]
+    with path.open("w") as f:
+        events = EventLog(f)
+        f.write(json.dumps(roster(state)) + "\n")
+        for _ in range(2 * 60 * TICK_HZ):
+            result = step(state, [c for k in computers for c in k.commands(state, rng)], rng)
+            state = result.state
+            events.write([r for k in computers for r in k.take_reads()])
+            events.write(result.events)
+            if state.tick % SNAPSHOT_EVERY == 0:
+                f.write(json.dumps(snapshot(state)) + "\n")
+    return path
+
+
+def replayable(play):
+    """The shots with a clean start, and where they start."""
+    starts = [(shot, replay.start_tick(play, shot, 3.0)) for shot in play.shots]
+    return [(shot, start) for shot, (start, skipped) in starts if not skipped]
+
+
+def test_the_log_is_read_for_one_teams_shots_and_both_teams_calls(game_log):
+    play = replay.read_log(game_log, Team.HOME)
+    assert play.shots and all(s["shooter"].startswith("home") for s in play.shots)
+    assert set(play.roster) == {p.id for p in five_out_vs_man().players}
+    assert {c.team for _, c in play.calls} == set(Team)
+
+
+def test_a_rebuilt_game_stands_where_the_log_had_it(game_log):
+    play = replay.read_log(game_log, Team.HOME)
+    shot, start = replayable(play)[0]
+    state = replay.rebuild(play, start)
+    assert snapshot(state)["players"] == play.snapshots[start]["players"]
+    assert state.ball.holder == shot["shooter"]
+    assert state.player(shot["shooter"]).profile.__dict__ \
+        == play.roster[shot["shooter"]]["profile"]
+
+
+def test_the_same_code_replays_the_logs_shots_from_the_shooters_path(game_log):
+    """Replayed on the code that wrote the log, the shooter on rails gets to his shot in
+    most replays, from the spot the log had him: his final step toward the rim
+    (`shooting.release_spot`) only brings it closer, and how far depends on the defense,
+    which is re-run."""
+    play = replay.read_log(game_log, Team.HOME)
+    rows = [replay.ShotReplay(shot, start, "",
+                              tuple(replay.replay_shot(play, shot, start, s) for s in range(4)))
+            for shot, start in replayable(play)]
+    assert rows
+    reached = [r.shot for row in rows for r in row.replays if r.shot is not None]
+    assert len(reached) >= len(rows) * 4 / 2
+    for row in rows:
+        basket = replay.rebuild(play, row.start).basket
+        for r in row.replays:
+            if r.shot is not None:
+                assert r.shot.shooter == row.logged["shooter"]
+                before = max(t for t in play.snapshots if t < row.logged["tick"])
+                last = replay._row(play.snapshots[before], row.logged["shooter"])
+                stood = Point(last[1], last[2]).distance_to(basket)
+                run = play.roster[row.logged["shooter"]]["max_speed"] * SNAPSHOT_EVERY / TICK_HZ
+                assert r.shot.distance <= stood + run  # his run since the snapshot
+
+
+def test_a_log_without_a_roster_is_refused(tmp_path):
+    path = tmp_path / "events.jsonl"
+    path.write_text(json.dumps({"kind": "PassCaught", "tick": 3, "passer": "home-1",
+                                "receiver": "home-2"}) + "\n")
+    with pytest.raises(ValueError, match="no Roster"):
+        replay.read_log(path)
+
+
+def test_the_command_line_prints_a_line_a_shot_and_a_summary(game_log, capsys):
+    replay.main([str(game_log), "--seeds", "2"])
+    lines = capsys.readouterr().out.strip().splitlines()
+    play = replay.read_log(game_log, Team.HOME)
+    assert len(lines) == len(play.shots) + 2
+    assert lines[-1].startswith("replayed ")

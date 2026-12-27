@@ -1023,6 +1023,16 @@ def test_downhill_against_the_best_coverage_tries_a_zone_then_doubles_or_loads_h
     assert coach.call(state, random.Random(0)) == [SetHelp(Team.AWAY, Help.LOAD)]
 
 
+def test_downhill_off_stay_home_brings_help_back_before_any_coverage():
+    """A log (helpAndSpatial, 2026-12-27): stay home called on three damage, then drives
+    off the catch at an empty rim answered by hedge and drop for the rest of the game."""
+    from rogue_ball.sim.autopilot import Damage
+
+    hurt = [(Damage.DOWNHILL, "home-1"), (Damage.DOWNHILL, "home-2")]
+    state, coach = _hurt(hurt, lambda c: c.set_help(Team.AWAY, Help.STAY_HOME))
+    assert coach.call(state, random.Random(0)) == [SetHelp(Team.AWAY, Help.NORMAL)]
+
+
 def test_downhill_against_a_zone_packs_the_paint_then_goes_man():
     from rogue_ball.sim.autopilot import Damage
     from rogue_ball.sim.state import Scheme
