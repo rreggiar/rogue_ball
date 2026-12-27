@@ -5231,3 +5231,22 @@ unchanged.
   under it) slams down from 2.6x (`stamp_scale`), bounces, holds and fades over 1.8 s just
   under the clocks; rings in his colour burst flat from the rim for 0.7 s.
 Suite 1321 pass.
+
+### The helper on a drive is not turned out of the paint (fix/help-beats-paint-clear, 2026-12-27)
+
+User log hudNhelp.jsonl, tick 8143: home-3's baseline drive was dunked at 14.8 ft. away-1
+was sent to help at 8127 from inside the lane, but his count had run out, and
+`clear_the_paint` (which runs after `help_the_ball`) overwrote his help target with a
+lane-side spot for 5 ticks. He kept running away from the drive; once out of the lane he
+turned, too late. `_stays_out` already exempted the helper and rotator; the first clear did
+not. Now both use `_on_the_drive`.
+
+Measured:
+- New test `test_the_helper_on_a_loose_drive_is_not_turned_out_of_the_paint` fails on
+  main, passes here. Suite 1323; goldens unchanged.
+- Replay, hudNhelp.jsonl rim shots, 16 seeds: 8143 contest 6.6 -> 2.7 ft; other shots
+  unchanged. Mean 4.20 -> 2.89 ft.
+- 512 games: pts/trip 1.1287 -> 1.1284 (se .0073), xP 1.1519 -> 1.1512: rare in
+  computer games.
+- Open: a helper chosen while running away from the drive is still priced as if standing
+  (`help.cost` is distance / max speed, ignoring his momentum; threat03 9585, here 8127).
