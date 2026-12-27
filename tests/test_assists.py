@@ -125,8 +125,9 @@ def test_an_and_one_is_assisted_and_its_free_throw_is_not():
 
 def test_computer_games_credit_assists_to_a_teammate_on_the_basket():
     """Two minutes of computer basketball through step(): assists come, each right after
-    its basket, to a teammate of the scorer."""
-    rng, state = random.Random(2), five_out_vs_man()
+    its basket, to a teammate of the scorer. Spec change (feature/referees): a perfect
+    crew (none), as the seeded run had no assist once the crew's dice were rolled."""
+    rng, state = random.Random(2), replace(five_out_vs_man(), crew=None)
     computers = [Computer(t) for t in Team]
     events = []
     for _ in range(2 * 60 * TICK_HZ):
