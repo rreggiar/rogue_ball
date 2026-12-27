@@ -8,7 +8,7 @@ Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePo
 `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`) are handled by the app itself.
 
 The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
-cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; o flips the ball screen; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
+cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; F (shift-f) flips the ball screen; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
 (`command_menu`); every other call lives there. d drives and a pulls back; h/j/k/l and the
 arrows steer the ball-handler (the app reads them first, rogue_ball/steering.py), so they
 are left unbound here. A number key on a teammate running at the holder
@@ -335,7 +335,7 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "x": ComeOffScreen("straight"),
     "z": ComeOffScreen("fade"),
     "b": ComeOffScreen("back"),
-    "o": FlipTheScreen(),  # the ball screener flips his screen to the handler's other side
+    "F": FlipTheScreen(),  # shift-f: the ball screener flips his screen to the handler's other side
     "/": OpenCalls(),
     "p": OpenPlays(),
     "space": TogglePause(),
