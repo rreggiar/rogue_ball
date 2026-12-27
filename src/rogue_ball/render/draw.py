@@ -136,7 +136,8 @@ SPARK_RAYS = 7
 LINE_HEIGHT = 20
 OPTIONS_LEFT = 12
 OPTIONS_ABOVE_BOTTOM = 34  # the panel's last line ends this far above the window's bottom, over the hint
-FEED_TOP_LEFT = (860, 10)  # above the court's top-right edge
+FEED_TOP = 10  # the feed hangs from the window's top-right corner (`feed_left`)
+FEED_MARGIN = 5  # between its panel and the window's right edge
 PANEL_PAD = 5  # a HUD panel reaches this far past its text
 
 
@@ -662,8 +663,18 @@ def _draw_lines(surface, face: Typeface, lines: Sequence[str], left: float, top:
         surface.blit(w, (left, top + i * LINE_HEIGHT))
 
 
+def feed_left(window_width: float, text_width: float) -> float:
+    """Where the feed's text starts so its panel sits FEED_MARGIN from the right edge,
+    whatever the window's width."""
+    return window_width - FEED_MARGIN - PANEL_PAD - text_width
+
+
 def _draw_feed(surface, face: Typeface, hud: Hud) -> None:
-    _draw_lines(surface, face, hud.feed, *FEED_TOP_LEFT, len(hud.feed) - 1)
+    if not hud.feed:
+        return
+    width = max(face.render(line, TEXT).get_width() for line in hud.feed)
+    _draw_lines(surface, face, hud.feed, feed_left(surface.get_width(), width), FEED_TOP,
+                len(hud.feed) - 1)
 
 
 def _ball_depth(proj: IsoProjection, floor: Point, depth: float) -> float:
