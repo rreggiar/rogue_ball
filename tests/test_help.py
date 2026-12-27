@@ -239,19 +239,23 @@ def test_a_steered_run_that_passes_the_rim_draws_help():
 
 
 
-def test_a_steered_run_down_the_lane_line_draws_help():
-    """User log refspbp02.jsonl, 2026-12-27: steered toward the baseline along the side of
-    the lane, the handler turned in at the rim before help read a drive; six of eight rim
-    shots open. A run down the lane line is a drive; one along the far wing, or back up
-    the lane line, is not."""
-    def steered(at, to):
+def test_a_handler_penetrating_inside_the_arc_draws_help_whatever_his_line():
+    """User logs refs, refspbp and refspbp02, 2026-12-27: steered down the side of the lane
+    or across the free-throw line, the handler turned in at the rim before help read a
+    drive. Inside the arc and coming at the rim fast, he is driving, whatever his target;
+    standing there, going across or away, or outside the arc, he is not."""
+    def moving(at, velocity):
         state = drive(**{"home-1": at, "away-1": Point(at.x + 4.0, at.y + 2.0)})
-        return replace(state, players=tuple(replace(p, target=to) if p.id == "home-1"
-                                            else p for p in state.players))
+        return replace(state, players=tuple(
+            replace(p, target=Point(1.0, 40.0), velocity=velocity) if p.id == "home-1"
+            else p for p in state.players))
 
-    assert run(steered(Point(25.0, 35.0), Point(1.0, 34.0)))[0].helping is not None
-    assert run(steered(Point(25.0, 45.0), Point(1.0, 45.0)))[0].helping is None
-    assert run(steered(Point(12.0, 35.0), Point(40.0, 35.0)))[0].helping is None
+    assert run(moving(Point(20.0, 35.0), Point(-15.0, 0.0)))[0].helping is not None
+    assert run(moving(Point(18.0, 8.0), Point(0.0, 15.0)))[0].helping is not None
+    assert run(moving(Point(20.0, 35.0), Point(0.0, 0.0)))[0].helping is None
+    assert run(moving(Point(20.0, 35.0), Point(0.0, 15.0)))[0].helping is None
+    assert run(moving(Point(30.0, 35.0), Point(-15.0, 0.0)))[0].helping is None
+
 
 SIDE = {"home-1": Point(24.0, 39.0), "away-1": Point(28.0, 41.0),  # a drive from the left wing
         "home-2": Point(32.0, 47.0), "away-2": Point(31.0, 45.5),
