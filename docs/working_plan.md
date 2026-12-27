@@ -5078,3 +5078,9 @@ Spec changes:
 
 New tests: tests/test_triple_threat.py (7), one through the session (pass, fake on the
 catch, then steer: the dribble is alive and starts on the steer).
+
+Measured, 512 games (main 75a5320 merged in; main / branch): pts a trip 1.1931 / 1.1947
+(se .0074), xP 1.2145 / 1.2143, trips 30600 / 30633. Per 100 trips: ShotFaked 14.20 /
+13.57, FakeBit 3.34 / 3.25, BeatenOnBall 96.94 / 96.62, PickedUp 16.25 / 16.14,
+ShotTaken 102.64 / 102.49, PassStolen 4.03 / 4.16. Within noise: the computer already
+faked almost only on the catch, standing. Suite: 1295 pass.
