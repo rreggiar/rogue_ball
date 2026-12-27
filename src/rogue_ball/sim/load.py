@@ -40,6 +40,7 @@ So the call sets that the roll is covered from the weak side; the defenders' awa
 and feet set how early and how well.
 """
 
+import math
 from itertools import permutations
 
 from rogue_ball.court import Point
@@ -181,26 +182,45 @@ def start(state: GameState) -> Loading | None:
     return Loading(holder.id, screener.id, low.id, split.id if split else None)
 
 
-def run_time(d: Player, man: Player) -> float:
+def run_time(d: Player, to: Point) -> float:
     """Seconds for `d` to read the pass (his reaction time, sim/reaction.py) and run to
-    where `man` stands: an aware defender wins a close race to the catch, an unaware one
-    loses a race he would win on his feet."""
-    return reaction_ticks(d, READ_HZ) / READ_HZ + d.position.distance_to(man.position) / d.max_speed
+    `to`: an aware defender wins a close race to the catch, an unaware one loses a race he
+    would win on his feet."""
+    return reaction_ticks(d, READ_HZ) / READ_HZ + d.position.distance_to(to) / d.max_speed
+
+
+def race_spot(state: GameState, man: Player) -> Point:
+    """Where the race for `man` is run to. For the pass's receiver, where he will catch it:
+    the way he is heading (to his target), at his pace, for the rest of the flight. A
+    cutter caught at the rim is the defender's who is there, not the one who stood nearest
+    him at the throw. Anyone else, where he stands."""
+    ball = state.ball
+    if not (isinstance(ball, BallInFlight) and ball.receiver == man.id):
+        return man.position
+    pace = math.hypot(man.velocity.x, man.velocity.y)
+    run = pace * max(ball.arrival_tick - state.tick, 0) / READ_HZ
+    left = man.position.distance_to(man.target)
+    if left <= run:
+        return man.target
+    f = run / left
+    return Point(man.position.x + f * (man.target.x - man.position.x),
+                 man.position.y + f * (man.target.y - man.position.y))
 
 
 def scramble(state: GameState, ids: list[str],
              catch: str | None = None) -> tuple[GameState, list[Event]]:
-    """The defenders `ids` take their men by the race: the one nearest `catch` (the
-    pass's receiver, if he is one of their men) takes him, and the rest the men left by
-    the least summed `run_time`. Size is sorted out later, by swaps. Each who changes man
-    rotates to his new one."""
+    """The defenders `ids` take their men by the race: the one first to `catch` (the
+    pass's receiver, if he is one of their men, raced to where he will catch it) takes
+    him, and the rest the men left by the least summed `run_time`. Size is sorted out
+    later, by swaps. Each who changes man rotates to his new one."""
     ds = [state.player(i) for i in ids]
     if any(d.assignment is None for d in ds):
         return state, []
     men = [state.player(d.assignment) for d in ds]
+    spots = {m.id: race_spot(state, m) for m in men}
     best = min(permutations(men),
-               key=lambda order: (sum(run_time(d, m) for d, m in zip(ds, order) if m.id == catch),
-                                  sum(run_time(d, m) for d, m in zip(ds, order))))
+               key=lambda order: (sum(run_time(d, spots[m.id]) for d, m in zip(ds, order) if m.id == catch),
+                                  sum(run_time(d, spots[m.id]) for d, m in zip(ds, order))))
     moved = {d.id: replace(d, assignment=m.id, man_seen=None)
              for d, m in zip(ds, best) if m.id != d.assignment}
     state = replace(state, players=tuple(moved.get(p.id, p) for p in state.players))
