@@ -67,6 +67,7 @@ from rogue_ball.sim.commands import (
     Pass,
     PostMove,
     PostUp,
+    Relocate,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -120,6 +121,7 @@ from rogue_ball.sim.post import (
     post_spot,
 )
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
+from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
@@ -229,9 +231,14 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
     (in man) has lost sight of him for his own reaction time back-cuts, if the look at the
     rim beats his squared-up look where he stands, and the paint is his to cut into: no
     teammate in it or heading for the rim (`_paint_taken`). Screeners, rollers, cutters
-    and a running play's cast are left to what they are doing."""
-    if (state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition
-            or _paint_taken(state, team)):
+    and a running play's cast are left to what they are doing. A man whose defender has
+    gone to help on a drive relocates behind the help (`relocation`), paint taken or not."""
+    if state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition:
+        return []
+    moved = relocation(state, team)
+    if moved is not None:
+        return [moved]
+    if _paint_taken(state, team):
         return []
     cast = state.play.cast if state.play is not None else ()
     cuts: list[Command] = []
@@ -250,6 +257,23 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
             log.debug("tick %d %s back-cuts: %s lost him", state.tick, mate.id, man.id)
             return [Cut(mate.id)]  # one at a time: his cut takes the paint
     return cuts
+
+
+def relocation(state: GameState, team: Team) -> Relocate | None:
+    """The man the helper left relocates behind him (sim/relocate.py) once he reads the
+    help: his own reaction time after it."""
+    h = state.helping
+    if h is None or h.helper is None:
+        return None
+    man = state.player(h.helper).assignment
+    if man is None or state.player(man).team is not team:
+        return None
+    mate = state.player(man)
+    if state.tick - h.helped_at != reaction_ticks(mate, TICK_HZ) \
+            or relocation_spot(state, mate, state.player(state.ball.holder)) is None:
+        return None
+    log.debug("tick %d %s reads the help and relocates", state.tick, mate.id)
+    return Relocate(mate.id)
 
 
 READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
@@ -1929,7 +1953,9 @@ class Computer:
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
         steer = self.carry.command(state, on_ball)  # he brings it up with the user's lever
         on_ball = on_ball if steer is None else [*on_ball, steer]
-        return (calls + on_ball + off_ball(state, self.team)
+        reads = off_ball(state, self.team)
+        moves = [c for c in reads if isinstance(c, Relocate)]  # he moves as the ball does
+        return (calls + moves + on_ball + [c for c in reads if c not in moves]
                 + ([] if shooting else post_read(state, self.team))
                 + off_screen_reads(state, self.team, rng)
                 + self.ice.command(state, early=self.offense.flip_in == state.possession

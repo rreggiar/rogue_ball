@@ -4874,3 +4874,21 @@ screens); Screened on the ball's guard 2.61 vs 2.43.
 512 games: 1.2055 (se .0074), xP 1.2032, 30544 trips. Main was 1.1998. Within noise.
 Suite: 1195 pass.
 After merging main c15ddfb (main 1.1992, se .0074): 1.1976 (se .0074), xP 1.2193, 30700 trips. Within noise. Suite: 1226 pass.
+
+## Relocation behind the help (feature/relocation, 2026-12-26)
+
+What: the man whose defender leaves to help on a drive relocates. He drifts along the arc
+away from the driver, or lifts to the middle on a baseline drive. If he is inside OUT_FROM,
+he dives to the dunker spot on the driver's far side.
+Why: before, nothing reacted to the helper leaving. Spacing only re-aligned to spots, and
+the back-cut was the only off-ball read.
+Mechanism: `sim/relocate.py`, with DRIFT 8 ft as a placeholder. The user's command is
+`Relocate` (keys QWERT). The autopilot fires it one reaction time after `helped_at`, puts it
+ahead of the handler's command on the same tick, and never sends it for the holder.
+Spec changes: none. The first suite run had one failure: a Relocate sent on the tick the
+ball was passed was rejected (test_cli). Fixed in code.
+Measured, 32 games per 100 trips: Relocated 14.22 (dives 7.21). Shots by a man who had
+relocated that trip: 1.20. Helped 74.56 vs 81.04.
+512 games: 1.1932 (se .0074), xP 1.2028, 30469 trips. Main was 1.1998. Within noise.
+Suite: 1197 pass.
+After merging main c15ddfb (main 1.1992, se .0074): 1.1895 (se .0074), xP 1.2118, 30690 trips. Within noise (0.9 se). Suite: 1228 pass.

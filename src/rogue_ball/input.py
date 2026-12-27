@@ -1,14 +1,14 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePostMove`,
-`PostUpMate`, `SendCut`, `ComeOffScreen`, `FlipTheScreen`, `RunPlay`, `CallDefense`,
+`PostUpMate`, `SendCut`, `SendRelocate`, `ComeOffScreen`, `FlipTheScreen`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`,
 `CallInbounder`, `CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
 `action_to_command`; app actions (`OpenCalls`, `OpenPlays`, `SearchAlignments`, `TogglePause`,
 `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`) are handled by the app itself.
 
 The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
-cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; F (shift-f) flips the ball screen; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
+cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; F (shift-f) flips the ball screen; shift + a cut key relocates that man behind the help; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
 (`command_menu`); every other call lives there. d drives and a pulls back; h/j/k/l and the
 arrows steer the ball-handler (the app reads them first, rogue_ball/steering.py), so they
 are left unbound here. A number key on a teammate running at the holder
@@ -36,6 +36,7 @@ from rogue_ball.sim.commands import (
     PostMove,
     PostUp,
     PullBack,
+    Relocate,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -122,6 +123,14 @@ class SendCut:
 
     slot: int
     through: bool = False
+
+
+@dataclass(frozen=True)
+class SendRelocate:
+    """Input action: the teammate wearing this number (1-5), his man gone to help on a
+    drive, relocates behind the help: drift or dive (sim/relocate.py)."""
+
+    slot: int
 
 
 @dataclass(frozen=True)
@@ -283,6 +292,7 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
+             | SendRelocate
              | ComeOffScreen | FlipTheScreen | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CallInbounder | CallHelp | CallDouble | CallDeny | CallMatchup | CallHandlers)
@@ -323,6 +333,7 @@ DEFAULT_PLAYBOOK: dict[str, Play] = load_playbook()
 DEFAULT_KEYMAP: dict[str, Action] = {
     **{str(n): PassTo(n) for n in range(1, 6)},  # top row: the ball goes to that number
     **{key: SendCut(n) for n, key in enumerate("qwert", start=1)},  # under each number
+    **{key: SendRelocate(n) for n, key in enumerate("QWERT", start=1)},  # shift: behind the help
     "a": PullOut(),  # home row, left hand: pull back, shoot, drive (h/j/k/l steer)
     "s": TakeShot(),
     "d": AttackRim(),
@@ -409,6 +420,9 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
         ours = state.offense is user_team and cutter != holder
         return Cut(cutter, action.through) if ours else None
+    if isinstance(action, SendRelocate):
+        mover = f"{user_team}-{action.slot}"
+        return Relocate(mover) if state.offense is user_team else None
     if isinstance(action, PostUpMate):
         return PostUp(f"{user_team}-{action.slot}") if state.offense is user_team else None
     if isinstance(action, ComeOffScreen):
