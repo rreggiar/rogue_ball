@@ -4787,3 +4787,20 @@ and spot on call events) and the court look.
   line violations, not judged by the crew yet) the nearest ref signals.
 - Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
   Tests: `tests/test_referee_look.py`.
+
+## Over or under a ball screen (feature/screen-over-under, 2026-12-26)
+
+What: in drop or hedge, the ball's guard now picks over (trail) or under a ball screen,
+once per screen. Before, he always went over; only ice and blitz varied.
+Why: going under is the counter for a handler who cannot shoot.
+Mechanism: `chase.ball_screen_read` gates the read. It needs half court, drop or hedge, his
+man holding the ball, a set ball screen, and no switch. A man whose jumper is AVERAGE or
+better is always gone over. Below that, `chase.pick` softmaxes over (trail, under). Under, he
+heads for `under_spot` (UNDER_DEPTH 3 ft goal side of the screener, a placeholder), and
+`screens.goes_under` exempts him from `catch_on_screens`.
+Spec changes: none. A first cut let average shooters be read too, and it broke 7 screen
+tests: the guard went under and was never Screened. Fixed in code.
+Measured, 32 games per 100 trips, main vs branch: chase set to under 1.74 vs 2.99 (all
+screens); Screened on the ball's guard 2.61 vs 2.43.
+512 games: 1.2055 (se .0074), xP 1.2032, 30544 trips. Main was 1.1998. Within noise.
+Suite: 1195 pass.
