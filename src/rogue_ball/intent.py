@@ -11,7 +11,7 @@ the code is doing, not a guess at it:
   handler in), zone, back (no assignment: transition), the screen coverage he is playing
   (drop / hedge / show: switch), on roll (his man is rolling), nail (sim/nail.py), low
   man (sim/lowman.py), else guard N.
-- offense: drive / ball (picked up, trapped, contained) for the handler, screen N / set, roll, else space.
+- offense: drive / ball (picked up, trapped, contained, triple threat: not yet dribbled) for the handler, screen N / set, roll, else space.
 """
 
 from rogue_ball.sim.defense import screen_coverage_target
@@ -45,6 +45,8 @@ def _offense(state: GameState, p: Player) -> str:
             return "trapped"
         if p.contained_until > state.tick:
             return "contained"
+        if not state.ball.dribbled:
+            return "triple threat"
         return "drive" if driving_at_rim(state) else "ball"
     if p.rolling:
         return "roll"

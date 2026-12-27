@@ -410,8 +410,8 @@ def _pose(state: GameState, shown: Ball, p: Player, fx: Effects) -> tuple[float,
     if fx.holder(shown, state) == p.id:
         throwing = shown is not ball  # the pass leaves his hands at the end of this tick
         gathering = fx.since(fx.carried_since) < GATHER_SECONDS
-        held = isinstance(shown, BallHeld) and not shown.picked_up
-        return 0.0, Arms.DRIBBLE if held and not (throwing or gathering) else Arms.CHEST, dip
+        dribbling = isinstance(shown, BallHeld) and shown.dribbled and not shown.picked_up
+        return 0.0, Arms.DRIBBLE if dribbling and not (throwing or gathering) else Arms.CHEST, dip
     if (isinstance(shown, BallInFlight) and shown.receiver == p.id
             and pass_progress(shown, now) >= RECEIVER_READY):
         return 0.0, Arms.CHEST, dip  # hands up for the catch

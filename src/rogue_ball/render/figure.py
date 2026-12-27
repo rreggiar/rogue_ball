@@ -11,7 +11,7 @@ so a lifted foot or a lowered hip folds the knee forward. On top of that:
 - `crouch` (0..1) sinks the hips, widens the feet and tips the chest forward: a defender's
   stance, a dribbler's, the dip before a jump and the landing after it;
 - `lean` (feet) tips the chest over the hips, the way he accelerates or turns;
-- arm poses: up for a jump, both hands at the chest (ball picked up), the right hand low
+- arm poses: up for a jump, both hands at the chest (ball picked up, or not yet dribbled), the right hand low
   (a dribble, pushed out ahead at speed), out wide (a defender in his stance).
 """
 

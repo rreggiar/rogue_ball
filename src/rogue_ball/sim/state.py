@@ -117,6 +117,8 @@ class BallHeld:
     handoff_to: str | None = None  # the teammate he hands it to once in reach (sim/handoff.py)
     reached_back: bool = False  # he caught a pass thrown behind his run: not shot-ready (sim/passing.py)
     faked_at: int | None = None  # tick he shot-faked on this hold: one fake a hold (sim/fake.py)
+    dribbled: bool = False  # he has put it on the floor this hold; not yet: triple threat (sim/dribble.py)
+    bitten: tuple[str, ...] = ()  # the defenders who left their feet on his fake (sim/fake.py)
 
 
 @dataclass(frozen=True)

@@ -14,7 +14,15 @@ from rogue_ball.sim.defense import update_defense_targets, zone_2_3_targets
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallOut, DefenseCalls, GameState, Scheme, Team
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallInFlight,
+    BallOut,
+    DefenseCalls,
+    GameState,
+    Scheme,
+    Team,
+)
 from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.transition import PICKUP_DEPTH, get_back, protect_spot
 
@@ -241,3 +249,44 @@ def test_of_two_back_in_time_the_big_protects_the_rim():
     assert state.player("home-1").body.height_in < state.player("home-5").body.height_in
     assert state.player("home-5").target == home
     assert state.player("home-1").assignment is not None  # the guard takes a man instead
+
+
+def test_a_pass_ahead_to_a_man_spotting_up_past_his_defender_stays_his():
+    """The ball is thrown ahead to away-2, already in the corner past his defender home-2.
+    He is not attacking the rim, so home-2 keeps him and chases; the far corner's defender
+    is not pulled 44 ft across to stop him, leaving his own man (user log threat02.jsonl
+    tick 8306)."""
+    corner, far = Point(RIM.x - 2.0, 3.0), Point(RIM.x - 3.0, 47.0)
+    state = turned_over({"away-2": corner, "away-5": far, "home-2": Point(64.0, 4.0),
+                         "home-4": Point(RIM.x - 8.0, 45.0)})
+    state = replace(state, players=tuple(
+        replace(p, target=p.position, assignment={"home-2": "away-2", "home-4": "away-5"}
+                .get(p.id, p.assignment)) for p in state.players),
+        ball=BallInFlight("away-1", "away-2", BALL, corner, state.tick, state.tick + 30))
+    after = get_back(state)
+    assert after.player("home-2").assignment == "away-2"
+    assert after.player("home-4").assignment == "away-5"
+
+
+def test_a_ball_past_its_defender_and_at_the_rim_goes_to_a_stopper():
+    """Running at the rim past his defender, the ball goes to the man back to stop it."""
+    state = turned_over({"home-1": Point(25.0, 25.0), "home-3": Point(80.0, 25.0)})
+    state = replace(state, players=tuple(
+        replace(p, assignment="away-1") if p.id == "home-1"
+        else replace(p, target=RIM) if p.id == "away-1" else p for p in state.players))
+    after = get_back(state)
+    assert after.player("home-1").assignment != "away-1"
+
+
+def test_a_denied_man_ahead_of_the_ball_is_played_goal_side_not_from_the_lane():
+    """Off an inbound from deep, the denied man leaks out ahead of the ball: his denier runs
+    with him goal side, not back in the lane toward the ball, where he trailed him by 20 ft
+    (user log threat02.jsonl tick 8250)."""
+    runner = Point(40.0, 9.0)
+    state = turned_over({"away-2": runner, "home-2": Point(37.0, 10.0)})
+    state = replace(state, calls=state.calls.set_deny(Team.HOME, 2), players=tuple(
+        replace(p, assignment="away-2") if p.id == "home-2"
+        else replace(p, velocity=Point(16.0, -1.0), target=Point(89.0, 3.0))
+        if p.id == "away-2" else p for p in state.players))
+    spot = get_back(state).player("home-2").target
+    assert spot.distance_to(RIM) < runner.distance_to(RIM)  # goal side of him

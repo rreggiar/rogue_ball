@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, FakeShot, action_to_command
+from rogue_ball.render.motion import takeoff_tick
 from rogue_ball.sim.autopilot import fake_value
 from rogue_ball.sim.commands import Drive, ShotFake
 from rogue_ball.sim.defense import (
@@ -91,12 +92,19 @@ def test_the_drive_goes_by_the_open_shoulder_of_a_man_off_the_line():
     assert driven.target == step_to and len(driven.route) == 1
 
 
-def test_a_set_defender_does_not_bite_on_the_fake():
+def test_a_set_defender_can_bite_on_the_fake_but_less_than_one_unset():
+    """Spec change (user, 2026-12-27): a set man is not immune to the fake; he bites at
+    SET_BITE of the odds, below any closeout still flying at him."""
     state = five_out_vs_man()
     set_man = _wing_catch(_in_front(state, 3.0, 0.0))
     set_man = replace(set_man, players=tuple(
         replace(p, target=p.position) if p.id == "away-2" else p for p in set_man.players))
-    assert fakeable(set_man, set_man.player("home-2")) == []
+    assert [d.id for d in fakeable(set_man, set_man.player("home-2"))] == ["away-2"]
+    flying = _wing_catch(_in_front(state, 8.0, 0.0), closing=1.0)
+
+    def odds(s):
+        return bite_odds(s, s.player("away-2"), s.player("home-2"))
+    assert 0.0 < odds(set_man) < odds(flying)
 
 
 def test_a_flying_closeout_bites_more_than_a_slow_one_and_a_gambler_more_than_a_disciplined_one():
@@ -125,6 +133,9 @@ def test_a_bite_freezes_him_for_the_fake_and_then_the_beaten_freeze():
     assert after.player("home-2").held_until == tick + FAKE_TICKS
     closer = after.player("away-2")
     assert closer.held_until == tick + FAKE_TICKS + beaten_ticks(closer)
+    assert after.ball.bitten == ("away-2",)  # the screen shows him leave his feet
+    assert takeoff_tick(after, closer) > after.ball.faked_at
+    assert takeoff_tick(after, after.player("home-2")) is None
     again = step(after, [ShotFake("home-2")], random.Random(0))
     assert [e.kind for e in again.events if e.kind == "CommandRejected"] == ["CommandRejected"]
 
@@ -134,9 +145,13 @@ def test_the_autopilot_prices_a_fake_only_with_a_man_to_sell():
     flying = _wing_catch(_in_front(state, 8.0, 0.0), closing=1.0)
     holder = flying.player("home-2")
     assert fake_value(flying, holder, 1.0) is not None
-    calm = _wing_catch()
+    sagging = _wing_catch(_in_front(state, 12.0, 0.0))  # nobody within FAKE_RANGE
+    sagging = replace(sagging, players=tuple(replace(p, target=p.position)
+                                             for p in sagging.players))
+    assert fake_value(sagging, sagging.player("home-2"), 1.0) is None
+    calm = _wing_catch(_in_front(state, 3.0, 0.0))  # set on him: less to sell than flying
     calm = replace(calm, players=tuple(replace(p, target=p.position) for p in calm.players))
-    assert fake_value(calm, calm.player("home-2"), 1.0) is None
+    assert fake_value(calm, calm.player("home-2"), 0.0) < fake_value(flying, holder, 0.0)
 
 
 def test_shift_s_is_the_shot_fake():

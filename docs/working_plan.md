@@ -5090,6 +5090,51 @@ Fix: in man, downhill damage off stay home goes back to normal help first; from 
 ladder is unchanged (load help last). Test from the log. Suite 1288 pass. 512 check 1.1931
 (se .0074), xP 1.2145; main 1.1919, a wash: computer coaches rarely sit on stay home.
 
+## Triple threat: a new holder has not dribbled (feature/triple-threat, 2026-12-27)
+
+User: "shot fake picks up dribble by its nature, but receiving the ball also puts the new
+handler in a dribble, I think we need a state where the receiver hasn't dribbled, could shot
+fake, shoot, dribble, or pass."
+
+Checked first (main 09d8a33): a catch made `BallHeld(receiver, caught=tick)` (passing.py:81)
+with nothing to tell a fresh catch from a man dribbling; the client drew every holder not
+picked up with the dribbling arm (render/draw.py:414); and the fake never ended a dribble
+(fake.py:72 set only `faked_at`), so a man could dribble, fake, and drive on.
+
+Mechanism (`sim/dribble.py`):
+- `BallHeld.dribbled`, False on every new hold: a catch, a hand-off, a rebound, the
+  opening ball. That is triple threat: shoot, pass, fake or put it down.
+- `start_dribble` (in step, just before players move): the dribble starts the first tick
+  his target is more than DRIBBLE_FROM (4 ft, placeholder) past his pull-up. One rule for
+  whatever sent him: a steer, drive, pull back, a cutter going on to the rim with it, a
+  post-up. Braking to a stop on the catch is not a dribble (`caught_run` aims him at his
+  pull-up; probe: the gap is p99 1.2 ft, up to ~3 ft when a detour turns a sprinting
+  catcher). Once started it is his for the hold. No new command: moving starts it.
+- `shot_fake`: from triple threat the dribble stays alive (fake, then drive or steer);
+  after dribbling the fake sets `picked_up` (pass or shoot only).
+- Autopilot `fake_value`: only from triple threat. The fake pays through the drive, and a
+  fake off the dribble ends the drive, so the computer does not take it. The user can.
+- Client: a man in triple threat holds the ball at his chest (draw.py), the callout reads
+  "triple threat" (intent.py), and the menu's fake says ", ends dribble" once he has
+  dribbled (options.py).
+- Composes with the catch gather (gather.py): the gather still runs from the catch;
+  catch-and-shoot timing is unchanged. Forced pickups and traps are unchanged (they set
+  `picked_up` whatever `dribbled` is).
+
+Spec changes:
+- tests/test_intent.py, the Spain screener test: the 1 holds the opening ball at the top
+  without moving (the play never moves the handler), so his callout may be "triple threat".
+- Golden logs regenerated (seed-2: fewer computer fakes).
+
+New tests: tests/test_triple_threat.py (7), one through the session (pass, fake on the
+catch, then steer: the dribble is alive and starts on the steer).
+
+Measured, 512 games (main 75a5320 merged in; main / branch): pts a trip 1.1931 / 1.1947
+(se .0074), xP 1.2145 / 1.2143, trips 30600 / 30633. Per 100 trips: ShotFaked 14.20 /
+13.57, FakeBit 3.34 / 3.25, BeatenOnBall 96.94 / 96.62, PickedUp 16.25 / 16.14,
+ShotTaken 102.64 / 102.49, PassStolen 4.03 / 4.16. Within noise: the computer already
+faked almost only on the catch, standing. Suite: 1295 pass.
+
 ### The lead to where a runner stops; the out-of-bounds line (2026-12-27)
 
 User log leadPasses.jsonl, tick 7573: a corner man running at ~14 ft/s at a spacing spot
@@ -5103,3 +5148,42 @@ over the sideline: out on the passer, called right, but the play-by-play said th
   change in tests/test_playbyplay.py: the call also comes off a pass that rolls out).
 Merged main 75a5320. Goldens regenerated. Suite 1298 pass. 512 check 1.1459 (se .0073), xP
 1.1585 (before: 1.1386); PassStolen 6.44 per 100. Merged to main on the user's call.
+
+### Triple threat on main 660e586 (leading passes merged, 2026-12-27)
+
+Conflicts: sim/step.py docstring (kept both: the receiver meets the ball, the holder starts
+his dribble); goldens regenerated. Suite 1305 pass. 512 check 1.1436 (se .0073), xP 1.1538,
+against main 660e586's 1.1459: a wash. PassStolen 6.66 per 100. Pushed for the user to play.
+
+### Set men bite, at a lower rate; the bite is a jump (feature/triple-threat, 2026-12-27)
+
+User, from threat.jsonl: 1 of their 8 fakes drew a bite, and the bite was hard to see. A set
+defender was immune (`fakeable` dropped him). Now every man in range can bite:
+`bite_odds` scales BASE_BITE by SET_BITE (0.4, placeholder) for a set man, rising with how unset
+he is to 1 + UNSET_BEATEN. An average set man against the menu's start-of-possession wing reads
+"bites 6%". The ball keeps who bit (`BallHeld.bitten`); render/motion.py `takeoff_tick` sends
+him up in the jump arc (dip on the fake), arms up.
+
+512 (PYTHONHASHSEED=0, per 100 trips), before (ed1c79a) → after:
+pts/trip 1.1436 → 1.1519 (se .0073), xP 1.1538 → 1.1597; ShotFaked 14.50 → 26.95;
+FakeBit 3.50 → 3.26. The computer fakes set men often because a fake on one prices near
+holding (bite × edge, no cost but the late clock) and the softmax picks near-ties; bites per
+trip did not rise. About 8 computer fakes a team a game; no NBA count to check it against.
+
+### A pass ahead stays with its man's defender; a leak-out is denied goal side (2026-12-27)
+
+User, threat02.jsonl Q4: "defenders just left" away-2 (three .97). Tick 8351: a 21 ft shot open
+by 28 ft. Home denied slot 2 (tick 3033). Off home-5's free throw away-2 leaked out:
+
+- 8250-8264: his denier played the passing lane, which pointed back at the inbounder 60 ft
+  behind, so he ran to the sideline and trailed by 20 ft. Fix (`_shadow_spot`): while the
+  denied man is ahead of the ball, his denier runs with him goal side, tight, reading his lane.
+- 8306, the pass ahead in the air: away-2 was past home-2, so `gives_up` handed the ball to
+  the cheapest stopper; home-2 was excluded as passed, so it was home-4 from the far corner
+  (44 ft), and home-2 took home-4's man; they crossed the floor. Fix: only a ball attacking
+  the rim (`attacking_rim`, the holder's `driving_at_rim` read for any man) is given up; a
+  man spotting up is kept and chased.
+
+Tests: two new ones fail on the old code; a rim run past its defender still goes to a stopper.
+test_assists seed 1 made no basket in two minutes: seed 0 (assisted share seeds 0-15: .78 →
+.82). Suite 1308. 512: 1.1501 (se .0074), xP 1.1597, vs 1.1519 before.
