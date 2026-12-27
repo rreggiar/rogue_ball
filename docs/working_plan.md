@@ -4804,3 +4804,4 @@ Measured, 32 games per 100 trips: Relocated 14.22 (dives 7.21). Shots by a man w
 relocated that trip: 1.20. Helped 74.56 vs 81.04.
 512 games: 1.1932 (se .0074), xP 1.2028, 30469 trips. Main was 1.1998. Within noise.
 Suite: 1197 pass.
+After merging main c15ddfb (main 1.1992, se .0074): 1.1895 (se .0074), xP 1.2118, 30690 trips. Within noise (0.9 se). Suite: 1228 pass.
