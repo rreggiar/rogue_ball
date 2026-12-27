@@ -90,13 +90,16 @@ def test_an_undisciplined_defender_fouls_more_and_a_finisher_draws_more():
 
 
 def test_the_foul_is_rolled_at_release_and_names_the_defender():
-    s = _rate(_at(3.0, 1.0), "away-1", contest=0.0)  # no block
+    """Spec change (feature/referees): the crew is perfect here (no crew), and the
+    ShootingFoul also names the calling ref and the spot, so it is matched by its players."""
+    s = replace(_rate(_at(3.0, 1.0), "away-1", contest=0.0), crew=None)  # no block
     odds = shot_odds(s, "home-1")
     rolls = [odds.poster + 0.001] if odds.poster else []
     rolls += [odds.block + 0.001] if odds.block else []
     s, events = launch_shot(s, Shoot("home-1"), _Rolls(*rolls, 0.0, 0.99), TICK_HZ)
     assert s.ball.fouled_by == "away-1"
-    assert ShootingFoul(s.tick, "home-1", "away-1") in events
+    assert any(isinstance(e, ShootingFoul) and (e.tick, e.shooter, e.defender)
+               == (s.tick, "home-1", "away-1") for e in events)
 
 
 def _arriving(made, points, fouled_by="away-1"):

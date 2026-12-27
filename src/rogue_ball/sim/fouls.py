@@ -1,6 +1,7 @@
 """Shooting fouls, after the shot: the free throws and what follows them. Whether a shot
 is fouled, and by whom, is part of its odds (sim/shooting.py: `ShotOdds.foul`, rolled at
-release; the ball carries `BallShot.fouled_by`).
+release; the ball carries `BallShot.fouled_by`). The referees may miss it (sim/referees.py):
+the contact still costs the shot, but there are no free throws.
 
 On arrival a fouled make counts and the shooter goes to the line for one free throw (the
 and-one); a fouled miss is no shot, and he takes two, three on a three. The ball is dead

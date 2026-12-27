@@ -51,8 +51,9 @@ from collections.abc import Callable
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim import referees
 from rogue_ball.sim.defense import goal_side
-from rogue_ball.sim.events import DefensiveThreeSeconds, Event, ThreeSeconds
+from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds, Event, ThreeSeconds
 from rogue_ball.sim.free_throw import free_throw
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
@@ -150,17 +151,25 @@ def clear_paint_after(p: Player) -> float:
     return CLEAR_PAINT_AFTER / tilt(p.profile.discipline, CLEAR_K)
 
 
-def run_three_seconds(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
-    """Run every offensive man's count one tick, and call the violation."""
+def run_three_seconds(state: GameState, rng: random.Random,
+                      tick_hz: int) -> tuple[GameState, list[Event]]:
+    """Run every offensive man's count one tick, and call the violation if the referees
+    see it (`_whistle`)."""
     control = _controlled(state)
     state = _count(state, state.offense, lambda p: control and in_lane(state, p.position))
+    missed: list[Event] = []
     for p in state.team(state.offense):
         if _ran_out(state, p, tick_hz) and p.id != _shooting(state):
+            look, miss = _whistle(state, referees.THREE_SECONDS, p, rng, tick_hz)
+            if not look.called:
+                missed.extend(miss)
+                continue
             log.debug("tick %d three seconds on %s", state.tick, p.id)
-            called = ThreeSeconds(state.tick, str(state.offense), p.id)
+            called = ThreeSeconds(state.tick, str(state.offense), p.id, look.ref,
+                                  *_spot(look))
             state, started = dead_ball_turnover(state, ball_position(state))
-            return _uncounted(state), [called, started]
-    return state, []
+            return _uncounted(state), [*missed, called, started]
+    return state, missed
 
 
 def guarding(state: GameState, defender: Player) -> bool:
@@ -181,13 +190,36 @@ def run_defensive_three_seconds(state: GameState, rng: random.Random,
                    and not guarding(state, p))
     if _shooting(state) is not None:
         return state, []
+    missed: list[Event] = []
     for p in state.team(state.offense.opponent):
         if _ran_out(state, p, tick_hz):
+            look, miss = _whistle(state, referees.DEFENSIVE_THREE_SECONDS, p, rng, tick_hz)
+            if not look.called:
+                missed.extend(miss)
+                continue
             log.debug("tick %d defensive three seconds on %s", state.tick, p.id)
-            called = DefensiveThreeSeconds(state.tick, str(p.team), p.id)
+            called = DefensiveThreeSeconds(state.tick, str(p.team), p.id, look.ref,
+                                           *_spot(look))
             state, shot = free_throw(state, rng)
-            return _uncounted(_offense_keeps(state, ball_position(state))), [called, shot]
-    return state, []
+            return _uncounted(_offense_keeps(state, ball_position(state))), [*missed, called, shot]
+    return state, missed
+
+
+def _whistle(state: GameState, call: str, p: Player, rng: random.Random,
+          tick_hz: int) -> tuple[referees.Look, list[Event]]:
+    """The referees' look at a count past three seconds: once as it runs out (a miss is a
+    CallMissed), then, while it keeps running, a late look each tick."""
+    if state.tick - p.in_lane_since == math.ceil(THREE_SECONDS * tick_hz):
+        look = referees.whistle(state, call, p.position, (p.id,), rng)
+        if look.called:
+            return look, []
+        log.debug("tick %d %s missed on %s by %s", state.tick, call, p.id, look.ref)
+        return look, [CallMissed(state.tick, call, p.id, look.ref, *_spot(look))]
+    return referees.late_whistle(state, call, p.position, (p.id,), rng, tick_hz), []
+
+
+def _spot(look: referees.Look) -> tuple[float, float]:
+    return round(look.at.x, 1), round(look.at.y, 1)
 
 
 def _offense_keeps(state: GameState, at: Point) -> GameState:
