@@ -2,10 +2,10 @@
 beside it on its right, the shot clock (`clock_cluster`).
 
 The shot clock is an arena's LED unit: two seven-segment digits in a dark housing, the
-unlit segments glowing faintly ("ghosts") behind the lit ones, and a bar under them that
+unlit segments a faint dark red ("ghosts") behind the lit red-orange ones, and a bar under them that
 drains smoothly between ticks. Over URGENT_SECONDS it reads whole seconds, rounded up, as
 an arena shows them; under it, tenths (a lit decimal point between the digits), in a colour
-that runs from amber to red, with the housing pulsing on every whole second. When the clock
+that runs from red-orange to red, with the housing pulsing on every whole second. When the clock
 (re)starts the housing flashes white, the digits dark on it, for
 effects.RESET_FLASH_SECONDS. While the clock is off it shows "--", dimmed.
 
@@ -24,11 +24,11 @@ from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import GameClock
 
 URGENT_SECONDS = 5.0
-LIT = (255, 170, 40)  # a lit segment, amber ...
-URGENT = (255, 45, 32)  # ... running to red at zero
+LIT = (255, 69, 0)  # a lit segment, the red-orange of an arena LED ...
+URGENT = (255, 16, 16)  # ... running to red at zero
 OFF = (110, 112, 120)  # the dashes while the shot clock is off
-GHOST = 0.12  # an unlit segment glows this share of the way from the housing to lit
-HOUSING = (10, 10, 12)
+GHOST = (44, 10, 6)  # an unlit segment: faint dark red
+HOUSING = (10, 10, 12)  # near black
 BEZEL = (70, 72, 80)
 BAR_BACK = (40, 40, 46)
 FLASH = (255, 255, 255)
@@ -163,7 +163,7 @@ def draw_shot_clock(surface: pygame.Surface, left: float | None, since_start: fl
     lit = OFF if left is None else _mix(LIT, URGENT, hot)
     edge = BEZEL if left is None or hot == 0.0 else _mix(BEZEL, URGENT, hot)
     pygame.draw.rect(surface, edge, rect, 2 + round(2 * beat), border_radius=6)
-    ink, ghost = _mix(lit, housing, flash), _mix(housing, lit, GHOST * (1.0 - flash))
+    ink, ghost = _mix(lit, housing, flash), _mix(GHOST, housing, flash)
     digits_w = 2 * DIGIT[0] + DIGIT_GAP
     x = rect.centerx - digits_w / 2
     for i, (char, point) in enumerate(cells(clock_text(left))):
