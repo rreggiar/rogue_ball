@@ -1,12 +1,15 @@
 import json
+import random
 
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.referees import move_crew
+from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds
+from rogue_ball.sim.referees import DEFENSIVE_THREE_SECONDS, miss_odds, move_crew, seat_crew
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Role
 from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.three_seconds import THREE_SECONDS, run_defensive_three_seconds
 from rogue_ball.snapshot import snapshot
 
 
@@ -49,3 +52,80 @@ def test_the_snapshot_carries_the_crew_and_skips_it_without_one():
     record = json.loads(json.dumps(snapshot(state)))
     assert [row[0] for row in record["refs"]] == ["ref-1", "ref-2", "ref-3"]
     assert "refs" not in snapshot(replace(state, crew=None))
+
+
+def _at(state, pid, at):
+    return replace(state, players=tuple(replace(p, position=at, target=at, velocity=Point(0, 0))
+                                        if p.id == pid else p for p in state.players))
+
+
+def _refs_at(state, where):
+    """Every ref of the crew moved to `where` (role: point)."""
+    return replace(state, crew=replace(state.crew, refs=tuple(
+        replace(r, position=where.get(r.role, r.position)) for r in state.crew.refs)))
+
+
+def _free_in_the_lane(state):
+    """away-5 in the lane, out of arm's length of every man (all out on the perimeter)."""
+    rim = state.basket
+    return _at(state, "away-5", Point(rim.x + 6.0, rim.y + 3.0))
+
+
+def _counts(state, ticks, rng):
+    events = []
+    for _ in range(ticks):
+        state, called = run_defensive_three_seconds(replace(state, tick=state.tick + 1), rng,
+                                                    TICK_HZ)
+        events.extend(called)
+    return state, events
+
+
+def _odds(state):
+    p = state.player("away-5")
+    return miss_odds(state, DEFENSIVE_THREE_SECONDS, p.position, (p.id,))
+
+
+def test_a_ref_misses_more_far_off_out_of_his_area_or_screened():
+    state = _free_in_the_lane(five_out_vs_man())
+    near = _odds(state)
+    far = _odds(_refs_at(state, {Role.LEAD: Point(-2.0, -2.0)}))
+    at = state.player("away-5").position
+    lead = _ref(state, Role.LEAD).position
+    body = Point((at.x + lead.x) / 2, (at.y + lead.y) / 2)
+    screened = _odds(_at(state, "home-5", body))
+    assert near < far and near < screened
+    worse = _odds(replace(state, crew=replace(state.crew, accuracy=0.1)))
+    better = _odds(replace(state, crew=replace(state.crew, accuracy=0.9)))
+    assert better < near < worse
+
+
+def test_with_no_crew_the_count_is_called_at_three_seconds():
+    state = replace(_free_in_the_lane(five_out_vs_man()), crew=None)
+    state, events = _counts(state, round(THREE_SECONDS * TICK_HZ) + 1, random.Random(0))
+    assert isinstance(events[0], DefensiveThreeSeconds) and events[0].ref is None
+
+
+def test_a_count_nobody_sees_is_missed_once_and_runs_on():
+    state = _free_in_the_lane(five_out_vs_man())
+    far = Point(court.LENGTH, court.WIDTH)  # the whole crew at the far corner: no look at all
+    blind = _refs_at(state, {r: far for r in Role})
+    assert _odds(blind) == 1.0
+    rng = random.Random(0)
+    blind, events = _counts(blind, round(THREE_SECONDS * TICK_HZ) + 2 * TICK_HZ, rng)
+    (missed,) = events
+    assert isinstance(missed, CallMissed) and missed.call == DEFENSIVE_THREE_SECONDS
+    assert missed.player == "away-5" and missed.ref in {"ref-1", "ref-2", "ref-3"}
+    assert blind.player("away-5").in_lane_since is not None  # the count runs on
+
+
+def test_a_missed_count_still_running_is_caught_late():
+    state = _free_in_the_lane(five_out_vs_man())
+    far = Point(court.LENGTH, court.WIDTH)
+    blind = _refs_at(state, {r: far for r in Role})
+    rng = random.Random(0)
+    blind, _ = _counts(blind, round(THREE_SECONDS * TICK_HZ) + 1, rng)
+    looking = replace(blind, crew=seat_crew(blind).crew)  # the crew back on its spots
+    _, events = _counts(looking, 20 * TICK_HZ, rng)
+    called = [e for e in events if isinstance(e, DefensiveThreeSeconds)]
+    assert len(called) == 1 and called[0].ref is not None
+    assert not any(isinstance(e, CallMissed) for e in events)

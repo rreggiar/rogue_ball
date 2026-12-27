@@ -255,7 +255,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(period_events)
     state, clock_events = run_shot_clock(before, state, TICK_HZ)
     events.extend(clock_events)
-    state, lane_events = run_three_seconds(state, TICK_HZ)
+    state, lane_events = run_three_seconds(state, rng, TICK_HZ)
     events.extend(lane_events)
     state, paint_events = run_defensive_three_seconds(state, rng, TICK_HZ)
     events.extend(paint_events)
