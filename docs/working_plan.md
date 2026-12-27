@@ -4787,3 +4787,31 @@ and spot on call events) and the court look.
   line violations, not judged by the crew yet) the nearest ref signals.
 - Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
   Tests: `tests/test_referee_look.py`.
+
+## A seeded game is the same game under any PYTHONHASHSEED (bug/deterministic-seed, 2026-12-27)
+
+- **Leak**: `sim/boxout.py box_out` walked the unboxed crashers as
+  `sorted(state.player(m) for m in crashing - boxed)` by distance to the rim. Two crashers
+  the same distance out (it happens on long games) kept the set's order, which follows the
+  string hash. Fix: walk them in roster order, then sort (stable), so ties go to roster order.
+- **Audit**: every other set or frozenset in `sim/` is used for membership or difference
+  only, sorted before it is logged, or read with `next(iter())` at size 1. No `hash()` calls,
+  no module-level `random`.
+- **Proof**: on main c15ddfb, 2 of 16 full pairs games (seeds 6, 7) differed between
+  PYTHONHASHSEED 0 and 1; seed 7 first parted at tick 8861 (BoxedOut order). With the fix,
+  64 full games match bit for bit (sha256 of the event stream) under hash seeds 0, 1 and 2.
+  The fix changes 4 of the first 16 games under hash seed 0 (seeds 1, 6, 7, 9).
+- **Golden logs** (`tests/golden/*.jsonl`, ~13 KB each, 1200 ticks): seed-1..3 are
+  computer-vs-computer; user-1 has home on a fixed script of the user's actions and steering
+  keys fed as the app feeds keys. `tests/test_golden.py` replays them line by line and plays
+  a whole game (seed 7) under two hash seeds in subprocesses. Regenerate with
+  `uv run python tests/test_golden.py --regenerate`; the logs WILL shift whenever sim
+  mechanics change. Negative control: the old box-out passes the 1-minute goldens under
+  five hash seeds (no tie in a minute) but fails the whole-game test.
+- **512** (PYTHONHASHSEED=0, 16 workers): main c15ddfb 1.1992 pts/trip (se .0074), xP
+  1.2149, 30677 trips; the fix 1.2026 (se .0074), xP 1.2135, 30660 trips. Within noise.
+- **OOM**: the earlier machine kills during this work came from my probe calling
+  `tuple(state.score)`: `Score.__getitem__` takes a team and never raises IndexError, so
+  tuple() never ends (26 GB in one process). Use `score.home` / `score.away`. Runs since
+  are in `systemd-run --user --scope -p MemoryMax=40G -p MemorySwapMax=0`.
+- Suite: 1222 pass before the golden tests; the 5 golden tests pass. ruff clean.
