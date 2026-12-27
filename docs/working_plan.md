@@ -5148,3 +5148,9 @@ over the sideline: out on the passer, called right, but the play-by-play said th
   change in tests/test_playbyplay.py: the call also comes off a pass that rolls out).
 Merged main 75a5320. Goldens regenerated. Suite 1298 pass. 512 check 1.1459 (se .0073), xP
 1.1585 (before: 1.1386); PassStolen 6.44 per 100. Merged to main on the user's call.
+
+### Triple threat on main 660e586 (leading passes merged, 2026-12-27)
+
+Conflicts: sim/step.py docstring (kept both: the receiver meets the ball, the holder starts
+his dribble); goldens regenerated. Suite 1305 pass. 512 check 1.1436 (se .0073), xP 1.1538,
+against main 660e586's 1.1459: a wash. PassStolen 6.66 per 100. Pushed for the user to play.
