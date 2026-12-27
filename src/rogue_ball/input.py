@@ -1,14 +1,14 @@
 """Map key presses to actions through a rebindable keymap. Pure; no pygame.
 
 Sim actions (`PassTo`, `TakeShot`, `AttackRim`, `PullOut`, `PostUpHere`, `MakePostMove`,
-`PostUpMate`, `SendCut`, `ComeOffScreen`, `RunPlay`, `CallDefense`,
+`PostUpMate`, `SendCut`, `ComeOffScreen`, `FlipTheScreen`, `RunPlay`, `CallDefense`,
 `CallPressure`, `CallCoverage`, `CallBreakDefense`, `CallGlass`, `CallAlignment`, `TogglePace`,
 `CallInbounder`, `CallHelp`, `CallDouble`, `CallDeny`, `CallHandlers`) become sim commands via
 `action_to_command`; app actions (`OpenCalls`, `OpenPlays`, `SearchAlignments`, `TogglePause`,
 `ToggleRatings`, `ToggleCallouts`, `ToggleBoxScore`, `Quit`) are handled by the app itself.
 
 The keymap binds only what must be instant in live play (pass, shoot, drive, pull back,
-cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
+cuts, the post up and post moves on f / g / v, the read off an off-ball screen: c curl, x straight, z fade, b back-cut; F (shift-f) flips the ball screen; pause, quit) plus the two menu keys: `/` opens the calls menu and `p` the plays menu
 (`command_menu`); every other call lives there. d drives and a pulls back; h/j/k/l and the
 arrows steer the ball-handler (the app reads them first, rogue_ball/steering.py), so they
 are left unbound here. A number key on a teammate running at the holder
@@ -30,6 +30,7 @@ from rogue_ball.sim.commands import (
     Command,
     Cut,
     Drive,
+    FlipScreen,
     HandOff,
     Pass,
     PostMove,
@@ -53,6 +54,7 @@ from rogue_ball.sim.commands import (
 from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.offscreens import off_ball_screener
 from rogue_ball.sim.plays import Play, load_playbook
+from rogue_ball.sim.screens import ball_screen
 from rogue_ball.sim.state import (
     BallHeld,
     BallInFlight,
@@ -128,6 +130,12 @@ class ComeOffScreen:
     (curl, straight or fade; sim/offscreens.py)."""
 
     read: str
+
+
+@dataclass(frozen=True)
+class FlipTheScreen:
+    """Input action: the teammate setting a ball screen for the user's handler flips it to
+    the handler's other side (the answer to ice; `FlipScreen`)."""
 
 
 @dataclass(frozen=True)
@@ -275,7 +283,7 @@ class Quit:
 
 
 SimAction = (PassTo | TakeShot | AttackRim | PullOut | PostUpHere | MakePostMove | PostUpMate | SendCut
-             | ComeOffScreen | RunPlay | CallDefense
+             | ComeOffScreen | FlipTheScreen | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CallInbounder | CallHelp | CallDouble | CallDeny | CallMatchup | CallHandlers)
 AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
@@ -325,12 +333,25 @@ DEFAULT_KEYMAP: dict[str, Action] = {
     "x": ComeOffScreen("straight"),
     "z": ComeOffScreen("fade"),
     "b": ComeOffScreen("back"),
+    "F": FlipTheScreen(),  # shift-f: the ball screener flips his screen to the handler's other side
     "/": OpenCalls(),
     "p": OpenPlays(),
     "space": TogglePause(),
     "tab": ToggleRatings(),  # the overview on the pause screen
     "escape": Quit(),
 }
+
+
+def ball_screener(state: GameState, user_team: Team) -> str | None:
+    """The user's man setting a ball screen (left or right) for the user's handler, on
+    offense; of two, the nearer the handler."""
+    if state.offense is not user_team or not isinstance(state.ball, BallHeld):
+        return None
+    holder = state.player(state.ball.holder)
+    screeners = [(s.position.distance_to(holder.position), s.id) for s in state.team(user_team)
+                 if ball_screen(state, s) and s.screen_side in ("left", "right")
+                 and s.screen_for == holder.id]
+    return min(screeners, default=(None, None))[1]
 
 
 def off_screen_cutter(state: GameState, user_team: Team) -> str | None:
@@ -393,6 +414,9 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
     if isinstance(action, ComeOffScreen):
         cutter = off_screen_cutter(state, user_team)
         return None if cutter is None else ComeOff(cutter, action.read)
+    if isinstance(action, FlipTheScreen):
+        screener = ball_screener(state, user_team)
+        return None if screener is None else FlipScreen(screener)
     if isinstance(state.ball, BallOut):  # throwing it in: number keys only
         inbounder = state.ball.inbounder
         target = f"{user_team}-{action.slot}" if isinstance(action, PassTo) else inbounder

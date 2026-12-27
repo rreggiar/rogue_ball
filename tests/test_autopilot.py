@@ -724,7 +724,8 @@ SPAIN = "spain pick and roll"
 
 def _seen(trips, patience=READ_PATIENCE, coverage=Coverage.DROP):
     """Away's coach, its opening call made, in `coverage`, with Spain running and a scout
-    that saw `trips` of it: (coverage, expected points) in order."""
+    that saw `trips` of it: (coverage, expected points) in order. His tendencies are drop,
+    hedge and switch: the reads are counted against those three."""
     from rogue_ball.sim.autopilot import COVERAGE, Scout, Trip
 
     scout = Scout(Team.AWAY)
@@ -734,8 +735,10 @@ def _seen(trips, patience=READ_PATIENCE, coverage=Coverage.DROP):
         scout.trips[SPAIN].append(Trip(cov, points))
     state = _running(five_out_vs_man(Team.HOME), SPAIN)
     state = replace(state, calls=state.calls.set_coverage(Team.AWAY, coverage))
+    tendencies = {Coverage.DROP: 0.5, Coverage.HEDGE: 0.25, Coverage.SWITCH: 0.25}
     return state, lambda: DefensiveCoach(Team.AWAY, scout=scout, patience=patience,
-                                         last_possession=state.possession)
+                                         last_possession=state.possession,
+                                         coverage_weights=dict(tendencies))
 
 G = GOOD_LOOK  # a trip at G or more is a good look against the coverage
 

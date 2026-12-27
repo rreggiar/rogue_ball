@@ -15,6 +15,7 @@ from rogue_ball.input import (
     Action,
     AttackRim,
     ComeOffScreen,
+    FlipTheScreen,
     MakePostMove,
     OpenCalls,
     OpenPlays,
@@ -27,6 +28,7 @@ from rogue_ball.input import (
     ToggleBoxScore,
     ToggleCallouts,
     TogglePause,
+    ball_screener,
     off_screen_cutter,
 )
 from rogue_ball.sim.breaks import numbers, outlet_man, wants_outlet
@@ -164,6 +166,9 @@ def on_ball_options(state: GameState, keymap: dict[str, Action], user_team: Team
     cutter = off_screen_cutter(state, user_team)
     reads = [(key_for(keymap, ComeOffScreen(r)), r) for r in READS]
     reads = [(k, r) for k, r in reads if k is not None]
+    screener, flip = ball_screener(state, user_team), key_for(keymap, FlipTheScreen())
+    if screener is not None and flip is not None and not state.player(screener).screen_flipped:
+        options.append(Option(flip, f"{screener.split('-')[1]} flips the screen"))
     if cutter is not None and reads:
         options.append(Option("/".join(k for k, _ in reads),
                               f"{cutter.split('-')[1]} off the screen: "

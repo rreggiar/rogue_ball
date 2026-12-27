@@ -67,6 +67,8 @@ class Player:
     # or behind: the rim side of the screened player's defender
     screen_set: bool = False  # offense: the screen is set (he has arrived and stopped)
     screen_at: Point | None = None  # offense: an off-ball screen set at this floor spot
+    screen_facing: float | None = None  # offense: radians, the way his set screen walls a defender (sim/screens.py)
+    screen_flipped: bool = False  # offense: he has flipped this screen to the other side (`FlipScreen`)
     came_off: str | None = None  # offense: the off-ball screener whose screen he has read
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he cannot move (caught on a screen)
@@ -271,6 +273,7 @@ class Coverage(StrEnum):
     HEDGE = "hedge"  # he steps out in front of the handler until the screener leaves
     SWITCH = "switch"  # the two defenders swap men: no gap, but maybe a mismatch
     BLITZ = "blitz"  # he traps the handler with his defender (sim/trap.py); his man is tagged
+    ICE = "ice"  # the handler's man jumps the screen side; the big drops on the side he is sent
 
 
 class Help(StrEnum):

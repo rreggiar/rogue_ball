@@ -46,6 +46,7 @@ from rogue_ball.sim.events import (
     Rotated,
     Scrambled,
     Screened,
+    ScreenFlipped,
     ScreenSet,
     ShootingFoul,
     ShotBlocked,
@@ -188,6 +189,8 @@ def describe(event: Event) -> str | None:
             text = f"{event.team} runs {event.play}"
         case ScreenSet():
             text = f"{who(event.screener)} sets a screen for {event.screened_for.split('-')[1]}"
+        case ScreenFlipped():
+            text = f"{who(event.screener)} flips the screen to {event.screened_for.split('-')[1]}'s {event.side}"
         case Screened():
             text = f"{who(event.defender)} is caught on the screen"
         case Switched():

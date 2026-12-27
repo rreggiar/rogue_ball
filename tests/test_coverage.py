@@ -5,7 +5,10 @@ import pytest
 
 from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
-from rogue_ball.sim.commands import CallPlay, SetCoverage
+from rogue_ball.input import DEFAULT_KEYMAP, action_to_command
+from rogue_ball.options import on_ball_options
+from rogue_ball.sim.autopilot import IceRead, Scout
+from rogue_ball.sim.commands import CallPlay, Drive, FlipScreen, SetCoverage
 from rogue_ball.sim.defense import (
     DROP_DEPTH,
     GUARD_DISTANCE,
@@ -14,9 +17,11 @@ from rogue_ball.sim.defense import (
     screen_coverage_target,
 )
 from rogue_ball.sim.plays import load_playbook
+from rogue_ball.sim.reaction import reaction_ticks
+from rogue_ball.sim.screens import FLIPPED_SIDE, iced
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Coverage, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 HIGH = load_playbook()["high pick and roll"]
 
@@ -168,3 +173,164 @@ def test_drop_reads_the_roll_ahead_or_behind_by_awareness():
              for a in (0.2, 0.5, 0.9)}
     assert depth[0.9] < depth[0.5] < depth[0.2]
     assert ball.distance_to(state.basket) > DROP_DEPTH
+
+
+def test_ice_jumps_the_screen_and_drops_the_big_away_from_it():
+    """Under ice the handler's man stands top side, on the screen side of the ball, so the
+    screen walls nobody; the big drops to the side away from it."""
+    (state, events), *_ = _screen_window(Coverage.ICE)
+    handler, screener = state.player("home-1"), state.player("home-5")
+    guard, big = state.player("away-1"), state.player("away-5")
+    side = screener.position.y - handler.position.y  # the screen is set across the floor
+    assert (guard.position.y - handler.position.y) * side > 1.0
+    assert (big.target.y - handler.position.y) * side < -1.0
+    assert not [e for e in events if e.kind == "Screened"]
+
+
+def test_an_iced_handler_drives_away_from_the_screen():
+    """Iced, the drive does not go over the screen (off his screener's hip): his man is in
+    the way. It goes downhill, away from it, at the dropped big."""
+    (state, _), *_ = _screen_window(Coverage.ICE)
+    screener = state.player("home-5")
+    below = replace(screener, position=Point(screener.position.x - 3.0, screener.position.y))
+    state = replace(state, players=tuple(below if p.id == below.id else p for p in state.players))
+    driven = step(state, [Drive("home-1")], random.Random(0)).state
+    handler = driven.player("home-1")
+    assert handler.route == ()
+    assert handler.target.distance_to(state.basket) < 10.0
+
+
+def _iced_then(flip):
+    """The high PnR against ice, the handler driving off a set screen as the user would;
+    `flip`, the screener flips it the tick his screen is first iced. The events."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [SetCoverage(Team.AWAY, Coverage.ICE), CallPlay(Team.HOME, HIGH)]
+    events, user = [], ScreenUser()
+    for _ in range(120):
+        result = step(state, commands, rng)
+        state, commands = result.state, user(result.state, result.events)
+        events.extend(result.events)
+        screener, handler = state.player("home-5"), state.player("home-1")
+        if flip and screener.screen_for and not screener.screen_flipped \
+                and iced(state, handler, screener):
+            commands = [*commands, FlipScreen("home-5")]
+    return events
+
+
+def test_a_flipped_screen_catches_the_man_who_iced_it():
+    """Flipped, the screen is set on the side the handler's man has left: he drives off it
+    and his man is caught on it. Iced and not flipped, nobody is caught."""
+    caught = {flip: [e.defender for e in _iced_then(flip) if e.kind == "Screened"]
+              for flip in (False, True)}
+    assert caught == {False: [], True: ["away-1"]}
+
+
+def test_a_screen_flips_once():
+    state = five_out_vs_man()
+    screener = replace(state.player("home-5"), screen_for="home-1", screen_side="right")
+    state = replace(state, players=tuple(screener if p.id == screener.id else p
+                                         for p in state.players))
+    flipped = step(state, [FlipScreen("home-5")], random.Random(0))
+    again = step(flipped.state, [FlipScreen("home-5")], random.Random(0))
+    assert flipped.state.player("home-5").screen_side == "left"
+    assert [e.kind for e in flipped.events if e.kind in ("ScreenFlipped", "CommandRejected")] \
+        == ["ScreenFlipped"]
+    assert [e.reason for e in again.events if e.kind == "CommandRejected"] \
+        == ["he has flipped this screen"]
+
+
+def test_the_computer_screener_flips_the_ice_after_his_reaction_time():
+    """The computer's screener reads the ice no faster than his awareness lets him: the
+    flip comes his reaction time after his screen was first iced, and not before."""
+    (state, _), *_ = _screen_window(Coverage.ICE)
+    assert iced(state, state.player("home-1"), state.player("home-5"))
+    read, wait = IceRead(Team.HOME), reaction_ticks(state.player("home-5"), TICK_HZ)
+    calls = [read.command(replace(state, tick=state.tick + t)) for t in range(wait + 1)]
+    assert calls == [[]] * wait + [[FlipScreen("home-5")]]
+
+
+def test_the_user_flips_his_ball_screen_with_a_key():
+    """The user has the computer's lever: his flip key flips the screen set for his
+    handler, and the on-ball panel offers it until it is used. The key is F, shift-f (the
+    user's call, 2026-12-26; it was o)."""
+    (state, _), *_ = _screen_window(Coverage.ICE)
+    command = action_to_command(state, DEFAULT_KEYMAP["F"], Team.HOME)
+    assert command == FlipScreen("home-5")
+    assert ("F", "5 flips the screen") in [(o.key, o.label) for o in
+                                           on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    flipped = step(state, [command], random.Random(0)).state
+    assert flipped.player("home-5").screen_flipped
+    assert "5 flips the screen" not in [o.label for o in
+                                        on_ball_options(flipped, DEFAULT_KEYMAP, Team.HOME)]
+
+
+def _on_the_way(coverage):
+    """The high PnR's first states with home-5 on his way to screen for home-1, not set."""
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [SetCoverage(Team.AWAY, coverage), CallPlay(Team.HOME, HIGH)]
+    for _ in range(120):
+        state, commands = step(state, commands, rng).state, []
+        screener = state.player("home-5")
+        if screener.screen_set:
+            return
+        if screener.screen_for == "home-1":
+            yield state
+
+
+def test_the_user_flips_the_screen_during_the_play_before_it_sets():
+    """No side to pick when the play is called: Shift-F while the screener is on his way
+    sends him to the handler's other side, where he sets it (the user's call, 2026-12-26)."""
+    state = next(_on_the_way(Coverage.DROP))
+    side = state.player("home-5").screen_side
+    assert ("F", "5 flips the screen") in [(o.key, o.label) for o in
+                                           on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)]
+    command = action_to_command(state, DEFAULT_KEYMAP["F"], Team.HOME)
+    assert command == FlipScreen("home-5")
+    rng, commands = random.Random(0), [command]
+    for _ in range(80):
+        state, commands = step(state, commands, rng).state, []
+        if state.player("home-5").screen_set:
+            break
+    assert state.player("home-5").screen_set
+    assert state.player("home-5").screen_side == FLIPPED_SIDE[side]
+
+
+def test_the_computer_screener_reads_no_ice_before_his_screen_sets():
+    """Playing the computer, 2026-12-26: its screeners flipped 285 of 348 screens, mostly
+    before they set, as a guard trailing top side read as ice. The screen must be up."""
+    way = list(_on_the_way(Coverage.ICE))
+    assert any(iced(st, st.player("home-1"), st.player("home-5")) for st in way)
+    read = IceRead(Team.HOME)
+    assert [read.command(st) for st in way] == [[]] * len(way)
+
+
+def test_the_coach_s_early_flip_sends_the_trip_s_first_ball_screen_to_the_other_side():
+    state = next(_on_the_way(Coverage.DROP))
+    read = IceRead(Team.HOME)
+    assert read.command(state, early=True) == [FlipScreen("home-5")]
+    assert read.command(replace(state, tick=state.tick + 1), early=True) == []
+
+
+def test_the_scout_files_the_screen_side_by_flips_before_the_set():
+    """SIDE is True for a ball screen flipped before it set, False for one set as the play
+    had it, and a flip of a set screen (a read of the defense) leaves it False."""
+    way = next(_on_the_way(Coverage.DROP))
+    flip = [FlipScreen("home-5")]
+
+    def filed(state, commands):
+        scout, rng = Scout(Team.HOME), random.Random(0)
+        for _ in range(80):
+            scout.watch(state)
+            state, commands = step(state, commands, rng).state, []
+            if state.player("home-5").screen_set:
+                scout.watch(state)
+                return scout.flipped_early
+        return "never set"
+
+    assert filed(way, flip) is True
+    assert filed(way, []) is False
+    (set_state, _), *_ = _screen_window(Coverage.ICE)
+    scout = Scout(Team.HOME)
+    scout.watch(set_state)
+    scout.watch(step(set_state, flip, random.Random(0)).state)
+    assert scout.flipped_early is not True

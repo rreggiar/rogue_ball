@@ -17,6 +17,7 @@ from rogue_ball.sim.commands import (
     Command,
     Cut,
     Drive,
+    FlipScreen,
     HandOff,
     Pass,
     PostMove,
@@ -71,7 +72,7 @@ from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.post import apply_post_move, apply_post_up, post_duel, seal, update_posts
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
-from rogue_ball.sim.screens import catch_on_screens, set_screens
+from rogue_ball.sim.screens import catch_on_screens, flip_screen, set_screens
 from rogue_ball.sim.shooting import resolve_shot
 from rogue_ball.sim.shot_clock import run_shot_clock
 from rogue_ball.sim.spacing import keep_spacing
@@ -176,6 +177,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_play_call(state, cmd)
         elif isinstance(cmd, HandOff):
             state, event = request_handoff(state, cmd)
+        elif isinstance(cmd, FlipScreen):
+            state, event = flip_screen(state, cmd)
         elif isinstance(cmd, PostUp):
             state, event = apply_post_up(state, cmd)
         else:

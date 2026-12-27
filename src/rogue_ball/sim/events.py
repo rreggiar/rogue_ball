@@ -307,6 +307,13 @@ class ScreenSet(Event):
 
 
 @dataclass(frozen=True)
+class ScreenFlipped(Event):
+    screener: str
+    screened_for: str
+    side: str  # the side he sets it on now
+
+
+@dataclass(frozen=True)
 class CameOff(Event):
     """A cutter's read off an off-ball screen (sim/offscreens.py)."""
 
