@@ -36,12 +36,14 @@ from rogue_ball.sim.step import step
 
 def test_start_of_possession_lists_shoot_drive_and_four_passes():
     options = on_ball_options(five_out_vs_man(), DEFAULT_KEYMAP, Team.HOME)
-    assert [o.key for o in options] == ["s", "d", "a", "2", "3", "4", "5", "w/e/r/t"]  # h/j/k/l steer
+    # spec change (user, 2026-12-27): a set man can bite, so the fake is on the menu
+    assert [o.key for o in options] == ["s", "d", "a", "S", "2", "3", "4", "5", "w/e/r/t"]  # h/j/k/l steer
     assert options[0].label.startswith("shoot: three ")
     assert options[0].label.endswith("%")
     assert options[1].label == "drive at 1: beat 10%, strip 0.4%"
     assert options[2].label == "pull back"
-    assert options[3].label.startswith("pass to 2: defender ")
+    assert options[3].label == "shot fake: 1 bites 6%"
+    assert options[4].label.startswith("pass to 2: defender ")
     assert options[-1].label == "back-cut 2/3/4/5 (twice: through)"
 
 

@@ -141,6 +141,8 @@ def rebounders(state: GameState) -> list[str]:
 def takeoff_tick(state: GameState, p: Player) -> float | None:
     """The (visual) tick `p` leaves the floor, if the state says he is jumping."""
     ball, half = state.ball, JUMP_SECONDS / 2 * TICK_HZ
+    if isinstance(ball, BallHeld) and p.id in ball.bitten:
+        return ball.faked_at + DIP_SECONDS * TICK_HZ  # he sinks on the fake and goes up
     if isinstance(ball, BallHeld) and ball.holder == p.id and ball.shot_at is not None:
         return ball.shot_at - RISE_SECONDS * TICK_HZ
     if isinstance(ball, BallShot) and p.id == ball.shooter:

@@ -1,18 +1,20 @@
 """The shot fake: the holder shows the shot, and the man closing on him may bite.
 
 `ShotFake` (the user's key, or the autopilot) stops the holder for FAKE_TICKS with the ball
-up. Each opponent in front of him (nearer the rim) within FAKE_RANGE and not set
-(sim/readiness.py) bites or not, rolled once each:
+up. Each opponent in front of him (nearer the rim) within FAKE_RANGE bites or not, rolled
+once each:
 
 - incidence is the holder's: he fakes when he chooses to, once per hold (`BallHeld.faked_at`).
-- success is the ratings': BASE_BITE for an average defender barely unset, up to
-  (1 + UNSET_BEATEN) times that for one not set at all, as a closeout flying at him is beaten
-  off the dribble (sim/onball.py); a gambler (low discipline) bites more; and the fake is as
+- success is the ratings': SET_BITE times BASE_BITE for an average defender set on him
+  (sim/readiness.py), rising with how unset he is to (1 + UNSET_BEATEN) times BASE_BITE for
+  one not set at all, as a closeout flying at him is beaten off the dribble (sim/onball.py);
+  a gambler (low discipline) bites more; and the fake is as
   good as the shot it shows (his skill from where he stands, `shooting.skill_factor`): a
   non-shooter's fake is not respected.
 
 A man who bites has left his feet: frozen for the fake and then the beaten freeze
-(`onball.beaten_ticks`), so the holder can go by him. A set defender does not bite.
+(`onball.beaten_ticks`), so the holder can go by him. The ball keeps who bit
+(`BallHeld.bitten`) so the screen shows him leave his feet (render/motion.py).
 
 A fake from triple threat (he has not dribbled this hold, sim/dribble.py) keeps his dribble:
 he can still put it down and go. A fake after he has dribbled ends it (`picked_up`): he
@@ -35,24 +37,25 @@ log = logging.getLogger(__name__)
 
 FAKE_TICKS = 6  # 0.3 s with the ball up
 FAKE_RANGE = 10.0  # feet: a man closing from this near can be sold
-BASE_BITE = 0.15  # placeholder: an average defender just unset, against an average shooter
+BASE_BITE = 0.15  # placeholder: the bite odds' scale, an average defender against an average shooter
+SET_BITE = 0.4  # placeholder: a set man bites SET_BITE * BASE_BITE
 GAMBLE_K = 1.0  # discipline: a gambler leaves his feet more
 
 
 def fakeable(state: GameState, holder: Player) -> list[Player]:
-    """The opponents a fake can sell: in front of him within FAKE_RANGE, not set, not frozen."""
+    """The opponents a fake can sell: in front of him within FAKE_RANGE, not frozen."""
     rim = state.basket
     return [d for d in state.team(holder.team.opponent)
             if d.position.distance_to(holder.position) <= FAKE_RANGE
             and d.position.distance_to(rim) < holder.position.distance_to(rim)
-            and d.held_until <= state.tick and readiness(d, holder) < 1.0]
+            and d.held_until <= state.tick]
 
 
 def bite_odds(state: GameState, defender: Player, holder: Player) -> float:
     """The chance `defender` bites on `holder`'s fake (the module docstring)."""
     zone, distance, _ = zone_at(holder.position, state.basket)
     shooter = min(1.0, skill_factor(holder.profile, zone, distance))
-    unset = 1.0 + UNSET_BEATEN * (1.0 - readiness(defender, holder))
+    unset = SET_BITE + (1.0 + UNSET_BEATEN - SET_BITE) * (1.0 - readiness(defender, holder))
     return min(1.0, BASE_BITE * unset * tilt(defender.profile.discipline, -GAMBLE_K) * shooter)
 
 
@@ -75,5 +78,7 @@ def shot_fake(state: GameState, cmd: ShotFake,
     players = tuple(frozen.get(p.id, p) for p in state.players)
     if ball.dribbled:
         log.debug("tick %d %s fakes off the dribble: picked up", state.tick, holder.id)
-    held = replace(ball, faked_at=state.tick, picked_up=ball.picked_up or ball.dribbled)
+    bitten = tuple(e.defender for e in events if isinstance(e, FakeBit))
+    held = replace(ball, faked_at=state.tick, picked_up=ball.picked_up or ball.dribbled,
+                   bitten=bitten)
     return replace(state, players=players, ball=held), events
