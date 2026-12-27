@@ -66,8 +66,15 @@ def steer_command(state: GameState, team: Team, held: set[str],
                   control: Control) -> tuple[Steer | None, Control]:
     """The Steer to send this frame and the control after it: a direction while keys are
     held, one stop when they are let go, else nothing (module docstring)."""
+    dx, dy = steer_direction(held)
+    return steer_toward(state, team, dx, dy, bool(held), control)
+
+
+def steer_toward(state: GameState, team: Team, dx: float, dy: float, keys: bool,
+                 control: Control) -> tuple[Steer | None, Control]:
+    """`steer_command` for a direction (dx, dy) on the court and whether any steering
+    control is held (`keys`), from keys or a stick."""
     holder = _handler(state, team)
-    keys = bool(held)
     ball = state.ball
     if isinstance(ball, BallInFlight) and ball.receiver == control.steering:
         return None, control  # thrown to the man he steers: the keys carry on at the catch
@@ -76,7 +83,6 @@ def steer_command(state: GameState, team: Team, held: set[str],
         return None, Control(steering=ball.receiver)  # pressed fresh in the air: his on the catch
     if holder is None or (control.steering not in (None, holder)) or control.held_over:
         return None, Control(held_over=keys)  # nobody to steer, or keys held over a change
-    dx, dy = steer_direction(held)
     if (dx, dy) == (0.0, 0.0):
         stop = Steer(holder, 0.0, 0.0) if control.steering == holder else None
         return stop, Control()
