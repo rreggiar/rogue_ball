@@ -37,6 +37,13 @@ class PullBack(Command):
 
 
 @dataclass(frozen=True)
+class ShotFake(Command):
+    """The ball-handler shows the shot: the man closing on him may bite (sim/fake.py)."""
+
+    player: str
+
+
+@dataclass(frozen=True)
 class Steer(Command):
     """The ball-handler runs where he is pointed: (dx, dy) is a direction on the court,
     (0, 0) stops him. Free control by the user (sim/driving.py)."""
@@ -53,6 +60,14 @@ class Cut(Command):
 
     player: str
     through: bool = False
+
+
+@dataclass(frozen=True)
+class Relocate(Command):
+    """An off-ball offensive player whose defender has left him to help on a drive moves
+    behind the help: a drift along the arc, or a dive to the dunker spot (sim/relocate.py)."""
+
+    player: str
 
 
 @dataclass(frozen=True)

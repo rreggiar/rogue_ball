@@ -67,6 +67,7 @@ from rogue_ball.sim.commands import (
     Pass,
     PostMove,
     PostUp,
+    Relocate,
     SetAlignment,
     SetBreakDefense,
     SetCoverage,
@@ -79,11 +80,13 @@ from rogue_ball.sim.commands import (
     SetPace,
     SetPressure,
     Shoot,
+    ShotFake,
 )
 from rogue_ball.sim.defense import GUARD_DISTANCE
-from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target, short_of
+from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target, open_shoulder, short_of
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
+from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
 from rogue_ball.sim.gather import (
     expected_gather,
@@ -103,6 +106,7 @@ from rogue_ball.sim.onball import (
     BASE_BEATEN,
     BASE_STRIP,
     DUEL_TICKS,
+    ON_THE_MOVE,
     duel_odds,
     in_post,
     trap_pair,
@@ -120,6 +124,7 @@ from rogue_ball.sim.post import (
     post_spot,
 )
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
+from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
@@ -197,6 +202,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return []  # he is gathering to shoot: committed
     if state.ball.handoff_to is not None:
         return []  # he has called a hand-off: committed
+    if state.ball.faked_at is not None and state.tick < state.ball.faked_at + FAKE_TICKS:
+        return []  # the ball is up on his fake
     holder = state.player(state.ball.holder)
     outlet = _outlet(state, holder.id)
     if outlet is not None:
@@ -229,9 +236,14 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
     (in man) has lost sight of him for his own reaction time back-cuts, if the look at the
     rim beats his squared-up look where he stands, and the paint is his to cut into: no
     teammate in it or heading for the rim (`_paint_taken`). Screeners, rollers, cutters
-    and a running play's cast are left to what they are doing."""
-    if (state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition
-            or _paint_taken(state, team)):
+    and a running play's cast are left to what they are doing. A man whose defender has
+    gone to help on a drive relocates behind the help (`relocation`), paint taken or not."""
+    if state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition:
+        return []
+    moved = relocation(state, team)
+    if moved is not None:
+        return [moved]
+    if _paint_taken(state, team):
         return []
     cast = state.play.cast if state.play is not None else ()
     cuts: list[Command] = []
@@ -250,6 +262,23 @@ def off_ball(state: GameState, team: Team) -> list[Command]:
             log.debug("tick %d %s back-cuts: %s lost him", state.tick, mate.id, man.id)
             return [Cut(mate.id)]  # one at a time: his cut takes the paint
     return cuts
+
+
+def relocation(state: GameState, team: Team) -> Relocate | None:
+    """The man the helper left relocates behind him (sim/relocate.py) once he reads the
+    help: his own reaction time after it."""
+    h = state.helping
+    if h is None or h.helper is None:
+        return None
+    man = state.player(h.helper).assignment
+    if man is None or state.player(man).team is not team:
+        return None
+    mate = state.player(man)
+    if state.tick - h.helped_at != reaction_ticks(mate, TICK_HZ) \
+            or relocation_spot(state, mate, state.player(state.ball.holder)) is None:
+        return None
+    log.debug("tick %d %s reads the help and relocates", state.tick, mate.id)
+    return Relocate(mate.id)
 
 
 READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
@@ -484,7 +513,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       (`screens.set_ball_screen`) the drive comes off it (sim/driving.py), so it is worth at
       least what holding for the screen was: `rest_value` + SCREEN_EDGE. Coming off a
       screen is his choice, priced as his others; the play never moves him.
-    - hand off (to a teammate running at him for it): `handoff_value`."""
+    - hand off (to a teammate running at him for it): `handoff_value`.
+    - shot fake (frontcourt, standing, dribble alive, once a hold, a man closing on him):
+      `fake_value`."""
     rest = rest_value(state)
     handlers = (primary(state, holder.team), secondary(state, holder.team))
     handling = holder.id in handlers
@@ -522,6 +553,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             values[Drive(holder.id)] = drive_value(state, holder, rest)
             if screen is not None:  # the drive comes off it: what holding for it was worth
                 values[Drive(holder.id)] = max(values[Drive(holder.id)], rest + SCREEN_EDGE)
+        fake = fake_value(state, holder, rest if handling else rest - RESET_COST)
+        if fake is not None:
+            values[ShotFake(holder.id)] = fake
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
     for mate in state.team(holder.team):
         if mate.id == holder.id:
@@ -542,6 +576,23 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             look = max(look, post_value(state, mate))
         values[Pass(holder.id, mate.id)] = max(look, going_on)
     return _with_post_options(state, holder, values)
+
+
+def fake_value(state: GameState, holder: Player, going_on: float) -> float | None:
+    """A shot fake's worth, if he can fake (standing, dribble alive, not yet faked this hold)
+    and a man closing on him can be sold (sim/fake.py `fakeable`): the nearest such bites
+    (`bite_odds`) and he goes by him, a drive past its man (`loose_drive_value`); or he
+    does not and the possession goes on (`going_on`)."""
+    ball = state.ball
+    if ball.faked_at is not None or not _can_drive(state, holder) \
+            or math.hypot(holder.velocity.x, holder.velocity.y) >= ON_THE_MOVE:
+        return None
+    sold = fakeable(state, holder)
+    if not sold:
+        return None
+    closer = min(sold, key=lambda d: d.position.distance_to(holder.position))
+    bite = bite_odds(state, closer, holder)
+    return bite * loose_drive_value(state, holder) + (1.0 - bite) * going_on
 
 
 def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -> float:
@@ -625,28 +676,35 @@ def _softmax(values: dict, temp: float, rng: random.Random):
 
 
 def _closing_out(state: GameState, holder: Player) -> bool:
-    """No defender is set on him: the nearest is more than CLOSEOUT_GAP off."""
-    nearest = min(d.position.distance_to(holder.position)
-                  for d in state.team(holder.team.opponent))
+    """No defender is set on him: the nearest not frozen (one who bit on his fake, or is
+    caught on a screen) is more than CLOSEOUT_GAP off."""
+    nearest = min((d.position.distance_to(holder.position)
+                   for d in state.team(holder.team.opponent) if d.held_until <= state.tick),
+                  default=math.inf)
     return nearest > CLOSEOUT_GAP
 
 
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
-    """A drive's worth: over DRIVE_DUELS duels against the nearest defender
+    """A drive's worth: over DRIVE_DUELS duels against the nearest defender not frozen
     (`duel_odds`), the share that beats him is worth the better of the look at the drive's
     end and the kick out (`rest`), the share stripped nothing, and the share contained the
     possession going on (`rest`). The look at the end is against the defense as it will be
     when he gets there: every defender closes on the stop for the drive's time at the
-    driver's top speed (`closed_in`), so the help and the low man are in it."""
-    defender = min(state.team(holder.team.opponent),
+    driver's top speed (`closed_in`), so the help and the low man are in it. With no ball
+    screen, the drive goes by his man's open shoulder first (sim/driving.py `open_shoulder`):
+    the stop, and the time, are that route's."""
+    free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
+    defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
     odds = duel_odds(defender, holder, in_post(state, holder))
     decided = odds.beaten + odds.strip
     ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
     beat = ends * odds.beaten / decided
     stripped = ends * odds.strip / decided
-    stop = drive_target(holder.position, state.basket)
-    time = holder.position.distance_to(stop) / holder.max_speed
+    first = None if set_ball_screen(state, holder) else open_shoulder(state, holder)
+    first = first or holder.position
+    stop = drive_target(first, state.basket)
+    time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
     end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
     return beat * max(end, rest) + (1.0 - beat - stripped) * rest
 
@@ -1811,7 +1869,8 @@ class Reader:
     has been set for him (he can come off it now). He acts on
     it after his reaction time (`help.reaction_ticks`, the defenders' rule) plus
     DECIDE_TIME: a computer holder reads no faster than the human playing him. A catch he
-    was shot-ready for (sim/gather.py) he acts on at once: he read it in the air."""
+    was shot-ready for (sim/gather.py) he acts on at once: he read it in the air; so is the
+    end of his own shot fake (sim/fake.py): he watched his man while the ball was up."""
 
     holder: str | None = None
     helping: Helping | None = None
@@ -1832,6 +1891,8 @@ class Reader:
         screens = frozenset() if holder is None else frozenset(
             p.id for p in state.players if p.screen_set and p.screen_for == holder)
         caught = holder is not None and holder != self.holder
+        faked = holder is not None and state.ball.faked_at is not None \
+            and state.tick == state.ball.faked_at + FAKE_TICKS
         beaten = helping is not None and (before is None or helping.since != before.since)
         opened = not caught and bool(open_men - self.open_men)
         handing = not caught and bool(coming - self.coming)
@@ -1847,6 +1908,9 @@ class Reader:
             if state.ball.ready:  # shot-ready: he read the floor while the ball was in the air
                 self.seen = None
                 return True
+        if faked:  # the end of his own fake: he read the bite while the ball was up
+            self.seen = None
+            return True
         if holder is None:
             self.seen = None
         if self.seen is None or state.tick - self.seen < reaction_ticks(
@@ -1926,7 +1990,9 @@ class Computer:
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
         steer = self.carry.command(state, on_ball)  # he brings it up with the user's lever
         on_ball = on_ball if steer is None else [*on_ball, steer]
-        return (calls + on_ball + off_ball(state, self.team)
+        reads = off_ball(state, self.team)
+        moves = [c for c in reads if isinstance(c, Relocate)]  # he moves as the ball does
+        return (calls + moves + on_ball + [c for c in reads if c not in moves]
                 + ([] if shooting else post_read(state, self.team))
                 + off_screen_reads(state, self.team, rng)
                 + self.ice.command(state, early=self.offense.flip_in == state.possession

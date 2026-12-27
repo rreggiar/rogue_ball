@@ -162,6 +162,12 @@ class CutStarted(Event):
 
 
 @dataclass(frozen=True)
+class Relocated(Event):
+    player: str
+    dive: bool = False
+
+
+@dataclass(frozen=True)
 class LaneJumped(Event):
     defender: str
 
@@ -206,6 +212,17 @@ class Crossed(Event):
 
     holder: str
     defender: str
+
+
+@dataclass(frozen=True)
+class ShotFaked(Event):
+    player: str
+
+
+@dataclass(frozen=True)
+class FakeBit(Event):
+    defender: str
+    shooter: str
 
 
 @dataclass(frozen=True)

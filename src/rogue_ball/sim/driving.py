@@ -7,7 +7,9 @@ the first duel goes to his handle against the defender's on-ball D. With a ball 
 for him that he has not yet come level with (sim/screens.py `set_ball_screen`), a drive
 comes off it: through `off_the_hip` (tight or wide by his feel), then on at the rim. That
 is how he uses a screen: when he chooses to (the user's key, or the autopilot). A drive
-before the screen is set rejects it, and so, with free control, does a steer away. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
+before the screen is set rejects it, and so, with free control, does a steer away. With no
+screen and a defender in front of him off his line to the rim (a closeout on an angle), his
+first step goes by that man's open shoulder, then downhill (`open_shoulder`). Steer: free control; the handler runs where the user points him, to the lines (or, pointed
 at the rim, on a drive: the same target, so help reads it as one). Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
 in bounds and in the frontcourt), to make space; the on-ball duel can still strip him on
 the way but neither holds nor beats him (sim/onball.py). Cut: an off-ball player runs to a spot beside the rim and, on arrival,
@@ -44,6 +46,10 @@ PULL_BACK = 8.0  # feet a pull back retreats
 INSIDE_LINES = 1.0  # feet a pull back stops short of a sideline, baseline or half court
 DRIVE_CONE = 20.0  # degrees: steered this close to straight at the rim, he is driving
 RESTEER = 0.5  # feet: a steer that moves the target less than this is no new event
+SHOULDER_RANGE = 10.0  # feet: a defender in front of the driver this near shapes his first step
+SQUARE = math.radians(10.0)  # a defender this near the driver's line to the rim is square: straight
+SHOULDER_TURN = math.radians(35.0)  # placeholder: the first step off the line, by the open shoulder
+SHOULDER_STEP = 6.0  # placeholder feet: that first step, before he turns down at the rim
 
 
 def short_of(start: Point, to: Point, by: float) -> Point:
@@ -84,10 +90,13 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
         return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     driver = state.player(cmd.player)
     screener = set_ball_screen(state, driver)
+    shoulder = open_shoulder(state, driver) if screener is None else None
     if screener is not None and iced(state, driver, screener):
         log.debug("tick %d %s is iced off %s's screen", state.tick, driver.id, screener.id)
         screener = None  # his man is top side: he goes away from it, at the dropped big
-    if screener is None:
+    if shoulder is not None:  # by his man's open shoulder, then downhill
+        target, route = shoulder, (drive_target(shoulder, state.basket),)
+    elif screener is None:
         target, route = drive_target(driver.position, state.basket), ()
     else:  # off his screener's hip, then downhill
         hip = off_the_hip(state, driver, screener)
@@ -99,6 +108,33 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     players = tuple(pointed if p.id == driver.id else p for p in state.players)
     event = DriveStarted(state.tick, driver.id, round(target.x, 2), round(target.y, 2))
     return replace(state, players=players), event
+
+
+def open_shoulder(state: GameState, driver: Player) -> Point | None:
+    """The drive's first step past a defender in front of him (goal side, within
+    SHOULDER_RANGE) who is off his line to the rim: SHOULDER_STEP feet turned SHOULDER_TURN
+    off it, by the shoulder the defender is not on, kept inside the lines. None with no
+    such defender, or one square (within SQUARE of the line): the drive goes straight. A
+    closeout on an angle (sim/defense.py `closeout_spot`) runs him this way, at the help."""
+    rim = state.basket
+    on_a_drive = bool(driver.route) and driver.route[-1].distance_to(rim) <= DRIVE_STOP + 0.5
+    if on_a_drive or driver.position.distance_to(rim) <= DRIVE_STOP + SHOULDER_STEP:
+        return None  # already past that first step, or too close in for one
+    to_rim = driver.position.angle_to(rim)
+    near = [d for d in state.team(driver.team.opponent)
+            if d.position.distance_to(driver.position) <= SHOULDER_RANGE
+            and d.position.distance_to(rim) < driver.position.distance_to(rim)]
+    if not near:
+        return None
+    man = min(near, key=lambda d: d.position.distance_to(driver.position))
+    off = wrap_angle(driver.position.angle_to(man.position) - to_rim)
+    if abs(off) < SQUARE:
+        return None
+    a = to_rim - math.copysign(SHOULDER_TURN, off)
+    step = Point(driver.position.x + SHOULDER_STEP * math.cos(a),
+                 driver.position.y + SHOULDER_STEP * math.sin(a))
+    step = court.keep_inside(step, INSIDE_LINES)
+    return None if court.behind_backboard(step, rim) else step
 
 
 def pull_back_target(start: Point, rim: Point, feet: float = PULL_BACK) -> Point:

@@ -27,8 +27,6 @@ from rogue_ball.input import (
     ToggleCallouts,
     TogglePause,
     ToggleRatings,
-    action_to_command,
-    for_the_catch,
     key_name,
 )
 from rogue_ball.intent import coach_lines, intent
@@ -45,9 +43,10 @@ from rogue_ball.ratings import legend, ratings_table
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.effects import Effects
+from rogue_ball.session import Session, Steering
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.commands import Command, Steer
+from rogue_ball.sim.commands import Steer
 from rogue_ball.sim.events import EventLog
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import (
@@ -56,10 +55,10 @@ from rogue_ball.sim.setup import (
     with_sampled_bodies,
     with_sampled_profiles,
 )
-from rogue_ball.sim.state import BallInFlight, GameState, Team
-from rogue_ball.sim.step import DT, TICK_HZ, step
-from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
-from rogue_ball.steering import STEER_KEYS, Control, queue_steer, steer_command
+from rogue_ball.sim.state import GameState, Team
+from rogue_ball.sim.step import DT, TICK_HZ
+from rogue_ball.snapshot import SNAPSHOT_EVERY, roster
+from rogue_ball.steering import STEER_KEYS, steer_direction
 
 WINDOW = (1280, 720)  # the window before it is maximized (`open_window`)
 FPS = 60
@@ -126,20 +125,19 @@ def main(argv: list[str] | None = None) -> None:
     box = BoxScore()  # folded from every event the sim emits
     roster_seed = pick_roster_seed(args.seed, args.roster_seed, args.random_roster)
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
-    state = prev = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
-                                       roster_rng)
-    opening = state  # the sampled rosters, five out: every drill starts from it
-    state = prev = start_game(state, TICK_HZ)  # four quarters (sim/periods.py); not in drills
+    opening = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
+                                  roster_rng)  # the sampled rosters, five out: drills start here
+    state = start_game(opening, TICK_HZ)  # four quarters (sim/periods.py); not in drills
     drills = None
     if args.drills is not None:
         names = None if args.drills == "all" else [n.strip() for n in args.drills.split(",")]
         drills = Drills(drills_for(names))
     if drills is not None:
-        state = prev = drill_state(opening, drills.drill)
+        state = drill_state(opening, drills.drill)
         computer = drill_computer(drills.drill)
+    session = Session(state, rng, [computer], USER_TEAM)  # owns the game: actions in, events out
     camera = Camera(look_at(state))
     effects = Effects()  # the renderer's animation memory (strides, flashes)
-    pending: list[Command] = []
     search: OpenMenu | AlignmentSearch | None = None  # an open menu takes every key
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
@@ -157,10 +155,9 @@ def main(argv: list[str] | None = None) -> None:
             log.info("%s", drills.label)
         running = True
         taps = DoubleTap()
-        control = Control()  # who the steering keys move (rogue_ball/steering.py)
-        waiting = None  # a ball key pressed with the pass in the air, sent on the catch
         while running:
             elapsed = frame_clock.tick(FPS) / 1000.0
+            state = session.state  # read to draw and to build the menus, never to decide
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     running = False
@@ -184,7 +181,7 @@ def main(argv: list[str] | None = None) -> None:
                 else:
                     continue
                 if isinstance(action, OpenPlays):
-                    if state.offense is USER_TEAM:
+                    if session.user_on_offense:
                         search = OpenMenu("plays")
                 elif isinstance(action, OpenCalls):
                     search = OpenMenu("calls")
@@ -203,62 +200,47 @@ def main(argv: list[str] | None = None) -> None:
                     sim_clock.toggle_pause()
                     log.info("%s at tick %d", "paused" if sim_clock.paused else "resumed", state.tick)
                 else:
-                    cmd = action_to_command(state, action, USER_TEAM)
-                    if cmd is None and for_the_catch(state, action, USER_TEAM):
-                        waiting = action  # the latest ball key wins
-                        log.info("holding %s for the catch at tick %d", action, state.tick)
-                    elif cmd is None:
-                        log.info("ignored %s at tick %d", action, state.tick)
-                    else:
-                        pending.append(cmd)
+                    cmd = session.act(action)  # held for the catch or ignored: logged there
+                    if cmd is not None:
                         log.info("queued %s for tick %d", command_label(cmd), state.tick + 1)
 
             if search is None:
                 pressed_keys = pygame.key.get_pressed()
                 held = {k for k in STEER_KEYS if pressed_keys[pygame.key.key_code(k)]}
-                cmd, control = steer_command(state, USER_TEAM, held, control)
-                pending = queue_steer(pending, cmd)
+                session.steer(Steering(*steer_direction(held), held=bool(held)))
             menu_pause.menu(search is not None)
             for _ in range(sim_clock.advance(elapsed)):
-                commands = pending + computer.commands(state, rng)
-                pending = []
-                result = step(state, commands, rng)
-                prev = state
-                state = result.state
-                if waiting is not None and not isinstance(state.ball, BallInFlight):
-                    cmd, waiting = action_to_command(state, waiting, USER_TEAM), None
-                    if cmd is not None:  # caught (a steal sends nothing)
-                        pending.append(cmd)
-                        log.info("queued %s on the catch for tick %d", command_label(cmd), state.tick + 1)
-                event_log.write(computer.take_reads())  # read before this step
-                event_log.write(result.events)
-                box = box.record_all(result.events)
-                effects.hear(result.events, state)  # a referee's call to signal
+                stepped = session.advance()
+                state = session.state
+                event_log.write(stepped.reads)  # read before this step
+                event_log.write(stepped.events)
+                box = box.record_all(stepped.events)
+                effects.hear(stepped.events, state)  # a referee's call to signal
                 if state.tick % SNAPSHOT_EVERY == 0:
-                    f.write(json.dumps(snapshot(state)) + "\n")
-                for e in result.events:
+                    f.write(json.dumps(session.snapshot()) + "\n")
+                for e in stepped.events:
                     log.info("%s", e)
                     line = describe(e)
                     if line is not None:
                         feed.append(line)
-                if drills is not None and drills.watch(state, result.events):
+                if drills is not None and drills.watch(state, stepped.events):
                     f.write(json.dumps(drills.end_record(state)) + "\n")
                     drills.advance()
-                    state = prev = drill_state(opening, drills.drill, state)
-                    computer = drill_computer(drills.drill)
-                    pending, waiting = [], None
+                    session.restart(drill_state(opening, drills.drill, state),
+                                    [drill_computer(drills.drill)])
+                    state = session.state
                     f.write(json.dumps(drills.start(state)) + "\n")
                     log.info("%s", drills.label)
                     feed.append(drills.label)
 
-            on_defense = state.offense is not USER_TEAM
+            on_defense = not session.user_on_offense
             if on_defense and isinstance(search, OpenMenu) and search.root == "plays":
                 search = None  # the ball changed hands: no play to call
             options = (on_ball_options(state, keymap, USER_TEAM)
                        + play_options(state, keymap, USER_TEAM)
                        + calls_options(state, keymap, USER_TEAM))
             title = ("on defense" if on_defense
-                     else "on ball: steering" if control.steering else "on ball")
+                     else "on ball: steering" if session.steering else "on ball")
             if isinstance(search, OpenMenu):
                 title, options = command_menu.panel(search, menu_root(search, state))
             elif isinstance(search, AlignmentSearch):
@@ -268,7 +250,7 @@ def main(argv: list[str] | None = None) -> None:
             overview = sim_clock.paused and search is None  # a menu keeps the screen
             hud = Hud(options=options,
                       title=title,
-                      queued=[command_label(c) for c in pending  # a steer is not a call
+                      queued=[command_label(c) for c in session.queued  # a steer is not a call
                               if not isinstance(c, Steer)],
                       feed=list(feed), hint=hint_line(keymap),
                       callouts=({p.id: intent(state, p) for p in state.players}
@@ -283,9 +265,9 @@ def main(argv: list[str] | None = None) -> None:
                       ratings_legend=legend(ratings_key),
                       box_score=box_table(box, state) if show_box else ())
             camera = camera.follow(look_at(state), elapsed)
-            effects.observe(prev, state, sim_clock.alpha)
+            effects.observe(session.prev, state, sim_clock.alpha)
             screen = pygame.display.get_surface()  # resized with the window
-            draw_frame(screen, camera.projection(*screen.get_size()), font, prev, state,
+            draw_frame(screen, camera.projection(*screen.get_size()), font, session.prev, state,
                        sim_clock.alpha, sim_clock.paused, hud, effects)
             pygame.display.flip()
 

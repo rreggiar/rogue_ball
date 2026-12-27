@@ -78,7 +78,8 @@ src/rogue_ball/
   command_menu.py `/` calls menu and `P` plays menu: every call nested under mnemonic keys (pure)
   alignment_search.py `/ o a` alignment search: type to narrow, enter sets it (pure)
   playbyplay.py   event → one play-by-play line (pure)
-  app.py          pygame window, input → commands, main loop
+  app.py          pygame window, input → session actions, main loop
+  session.py      sim/client boundary: actions in, events + snapshots out, JSON
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
   harness.py      PnR harness: computer games with both offenses forced to ball screens, one alignment held, sampled rosters or shooting bigs; tables + pickled shot/trip rows
   drills.py       coverage drills (`rogue-ball --drills`): drop/hedge/blitz x bad/medium/great big, one half-court trip each, held coach (`DrillCoach`), per-drill tally
@@ -4830,3 +4831,214 @@ the branch moves toward them. Not tuned. Suite: 1199 pass.
 Open: steals rose with the real flight line and receivers waiting on the ball; inbound
 throws use the same reach.
 After merging main c15ddfb (main 1.1992, se .0074): 1.1300 (se .0073), xP 1.1518, 30519 trips; PassStolen 6.20. Suite: 1230 pass.
+
+## A seeded game is the same game under any PYTHONHASHSEED (bug/deterministic-seed, 2026-12-27)
+
+- **Leak**: `sim/boxout.py box_out` walked the unboxed crashers as
+  `sorted(state.player(m) for m in crashing - boxed)` by distance to the rim. Two crashers
+  the same distance out (it happens on long games) kept the set's order, which follows the
+  string hash. Fix: walk them in roster order, then sort (stable), so ties go to roster order.
+- **Audit**: every other set or frozenset in `sim/` is used for membership or difference
+  only, sorted before it is logged, or read with `next(iter())` at size 1. No `hash()` calls,
+  no module-level `random`.
+- **Proof**: on main c15ddfb, 2 of 16 full pairs games (seeds 6, 7) differed between
+  PYTHONHASHSEED 0 and 1; seed 7 first parted at tick 8861 (BoxedOut order). With the fix,
+  64 full games match bit for bit (sha256 of the event stream) under hash seeds 0, 1 and 2.
+  The fix changes 4 of the first 16 games under hash seed 0 (seeds 1, 6, 7, 9).
+- **Golden logs** (`tests/golden/*.jsonl`, ~13 KB each, 1200 ticks): seed-1..3 are
+  computer-vs-computer; user-1 has home on a fixed script of the user's actions and steering
+  keys fed as the app feeds keys. `tests/test_golden.py` replays them line by line and plays
+  a whole game (seed 7) under two hash seeds in subprocesses. Regenerate with
+  `uv run python tests/test_golden.py --regenerate`; the logs WILL shift whenever sim
+  mechanics change. Negative control: the old box-out passes the 1-minute goldens under
+  five hash seeds (no tie in a minute) but fails the whole-game test.
+- **512** (PYTHONHASHSEED=0, 16 workers): main c15ddfb 1.1992 pts/trip (se .0074), xP
+  1.2149, 30677 trips; the fix 1.2026 (se .0074), xP 1.2135, 30660 trips. Within noise.
+  The fix under PYTHONHASHSEED=1: the same report, byte for byte.
+- **OOM**: the earlier machine kills during this work came from my probe calling
+  `tuple(state.score)`: `Score.__getitem__` takes a team and never raises IndexError, so
+  tuple() never ends (26 GB in one process). Use `score.home` / `score.away`. Runs since
+  are in `systemd-run --user --scope -p MemoryMax=40G -p MemorySwapMax=0`.
+- Suite: 1222 pass before the golden tests; the 5 golden tests pass. ruff clean.
+
+## The sim/client boundary (feature/sim-client-boundary, 2026-12-27)
+
+Groundwork for a native client (Swift/Metal, a gamepad) that drives the Python sim instead
+of porting it. No sim change; the golden logs replay unchanged.
+
+- **`rogue_ball/session.py`** owns stepping the game. `Session(state, rng, computers,
+  user_team)`:
+  - in: `act(action)` takes any `input.SimAction` (the keymap's and menus' levers) and
+    returns the queued command or None (holds a ball action for the catch, as before);
+    `steer(Steering(dx, dy, held))` queues the handler's steer (latest wins).
+  - out: `advance()` plays one tick and returns `Stepped(reads, events)` (the computers'
+    coach reads, then the step's events: the game log's order); `snapshot()` is the log's
+    Snapshot record. `state`, `prev`, `queued`, `steering`, `user_on_offense` are read only;
+    `restart(state, computers)` for drills.
+  - JSON: `action_to_json` / `action_from_json` (`{"action": "PassTo", "slot": 2}`, enums
+    by value, tuples as lists; unknown actions or fields raise ValueError);
+    `stepped_to_json` gives the events as log records.
+- **steering.py**: `steer_toward(state, team, dx, dy, held, control)` steers from a
+  direction; `steer_command` (key names) is now the keyboard's wrapper around it, so a stick
+  can send any direction.
+- **app.py** drives the game only through the session: it no longer imports `step`,
+  `action_to_command`, `for_the_catch`, `queue_steer` or `snapshot`. It still reads
+  `session.state` / `session.prev` to draw and to build menus (presentation, read only), and
+  handles app actions itself (menus, pause, quit, drills, keymap). One log line changed: a
+  command converted on the catch is logged by the session ("queued X on the catch").
+- **Computer parity** (`tests/test_session.py`, 3000 ticks, both teams on the computer):
+  every computer command is a `LEVER_COMMANDS` type, for its own team and players.
+- **Proof the app path is unchanged**: tests/test_golden.py's drivers now run through
+  `Session` (both computers for seed-N; the scripted user for user-1, recorded on
+  bug/deterministic-seed with the app's old inline loop) and all four logs match.
+  Headless app run (`--screenshot`, `--log` in the scratchpad) and a drill run both work.
+- Suite: 1260 pass (`-n 16`, MemoryMax=40G scope). ruff clean.
+
+Open:
+- The computer's `ComeOff` names its screener (autopilot); the user's `ComeOffScreen`
+  takes the nearest. Same command type, more say for the computer.
+- The computer's `Steer` takes any direction; the keyboard has 8. A stick closes it.
+- No server or wire protocol yet: the JSON helpers are the contract a pipe would carry.
+
+## Over or under a ball screen (feature/screen-over-under, 2026-12-26)
+
+What: in drop or hedge, the ball's guard now picks over (trail) or under a ball screen,
+once per screen. Before, he always went over; only ice and blitz varied.
+Why: going under is the counter for a handler who cannot shoot.
+Mechanism: `chase.ball_screen_read` gates the read. It needs half court, drop or hedge, his
+man holding the ball, a set ball screen, and no switch. A man whose jumper is AVERAGE or
+better is always gone over. Below that, `chase.pick` softmaxes over (trail, under). Under, he
+heads for `under_spot` (UNDER_DEPTH 3 ft goal side of the screener, a placeholder), and
+`screens.goes_under` exempts him from `catch_on_screens`.
+Spec changes: none. A first cut let average shooters be read too, and it broke 7 screen
+tests: the guard went under and was never Screened. Fixed in code.
+Measured, 32 games per 100 trips, main vs branch: chase set to under 1.74 vs 2.99 (all
+screens); Screened on the ball's guard 2.61 vs 2.43.
+512 games: 1.2055 (se .0074), xP 1.2032, 30544 trips. Main was 1.1998. Within noise.
+Suite: 1195 pass.
+After merging main c15ddfb (main 1.1992, se .0074): 1.1976 (se .0074), xP 1.2193, 30700 trips. Within noise. Suite: 1226 pass.
+
+## Relocation behind the help (feature/relocation, 2026-12-26)
+
+What: the man whose defender leaves to help on a drive relocates. He drifts along the arc
+away from the driver, or lifts to the middle on a baseline drive. If he is inside OUT_FROM,
+he dives to the dunker spot on the driver's far side.
+Why: before, nothing reacted to the helper leaving. Spacing only re-aligned to spots, and
+the back-cut was the only off-ball read.
+Mechanism: `sim/relocate.py`, with DRIFT 8 ft as a placeholder. The user's command is
+`Relocate` (keys QWERT). The autopilot fires it one reaction time after `helped_at`, puts it
+ahead of the handler's command on the same tick, and never sends it for the holder.
+Spec changes: none. The first suite run had one failure: a Relocate sent on the tick the
+ball was passed was rejected (test_cli). Fixed in code.
+Measured, 32 games per 100 trips: Relocated 14.22 (dives 7.21). Shots by a man who had
+relocated that trip: 1.20. Helped 74.56 vs 81.04.
+512 games: 1.1932 (se .0074), xP 1.2028, 30469 trips. Main was 1.1998. Within noise.
+Suite: 1197 pass.
+After merging main c15ddfb (main 1.1992, se .0074): 1.1895 (se .0074), xP 1.2118, 30690 trips. Within noise (0.9 se). Suite: 1228 pass.
+
+## Close out on an angle, drive by the open shoulder, fake the shot (feature/closeout-angle, 2026-12-26)
+
+Checked first: a closeout ran straight at the shooter's goal-side spot; a drive went
+straight at the rim whatever the defender's angle; there was no shot fake. All three missing.
+
+What and why: a closeout should take away one side and run the shooter toward the help; a
+defender coming in off the line should give up the shoulder he is not on; an unset closer
+should be fakeable, and the fake should pay through the drive.
+
+Mechanism:
+- `defense.closing_out` / `closeout_spot`: in the half court, a man more than CLOSING_FROM
+  (6 ft) off the ball turns his spot CLOSEOUT_ANGLE (30 deg) about the shooter, away from
+  his nearest teammate (`help_side`).
+- `driving.open_shoulder`: a drive with no ball screen, at a man within SHOULDER_RANGE
+  (10 ft) in front and SQUARE (10 deg) or more off the line to the rim, steps SHOULDER_STEP
+  (6 ft) by his far shoulder (SHOULDER_TURN 35 deg), then downhill. The autopilot's
+  `drive_value` prices that route and duels only defenders not frozen.
+- `sim/fake.py`, `ShotFake` (shift-s; menu "shot fake: N bites X%" only while someone is
+  fakeable): the holder stands FAKE_TICKS (6). Each opponent within FAKE_RANGE, nearer the
+  rim and not set, bites with odds BASE_BITE (.15, placeholder) x the unset factor of the
+  duel x a gambler's tilt x the shooter's skill from there; one who bites is frozen for the
+  fake plus a beaten freeze. One fake per hold. The autopilot prices it as bite odds x a
+  loose drive + the rest x what he does otherwise, and reads again when the fake ends.
+
+Spec changes: none. Two suite failures on the first run were code bugs: an iced handler
+took the shoulder route (now no shoulder when a screen is set), and closeouts in transition
+slowed getting back (now half court only).
+New tests: tests/test_closeout.py (8).
+
+Measured, 32 games (agent-probes/tovprobe.py), per 100 trips, main against branch:
+- ShotFaked 0 / 16.06, FakeBit 0 / 4.17;
+- DriveStarted 106.86 / 119.28; shoulder drives (first step not at the rim) 6.24 / 36.79;
+- Helped 74.61 / 82.17; BeatenOnBall 92.26 / 90.96;
+- ShotTaken 100.06 / 101.58; TO 7.55 / 6.70.
+
+512 games: 1.1967 pts/trip (se .0074), xP 1.2070, 30583 trips, against main's 1.1998.
+Within noise. Suite: 1199 pass.
+Open: a bitten (frozen) defender still contests a shot by his distance; the fake pays
+through the drive, not the jumper.
+After merging main c15ddfb (main 1.1992, se .0074): 1.2046 (se .0074), xP 1.2168, 30532 trips. Within noise. Suite: 1230 pass.
+
+## A steered run down the lane line is a drive (bug/lane-line-drives, 2026-12-27)
+
+User logs refs, refspbp and refspbp02: against the computer's man, 12 of 22 rim shots were
+open by 6 ft or more. Steered toward the baseline along the side of the lane, the handler's
+run passed 9-10 ft from the rim; `driving_at_rim` needed 4 ft (`RUN_PAST_RIM`), so help only
+read the drive when he turned in at the rim. `transition.down_the_lane`: a run from in
+front of the rim to its depth or past it, passing within LANE_WIDTH / 2 + 2 ft of the rim,
+is a drive. A run to a spot short of the rim (a pull-up, a floater) is not (spec kept:
+test_no_help_when_the_handler_is_not_driving).
+
+Measured:
+- Sim, 128 games, rimcf.py: bit-identical to main (rim 786, open .322). The computer
+  attacks with Drive (to the drive stop), never a steered lane-line run, so the 512 cannot
+  move; not re-run.
+- User logs replayed (lanereplay.py, unbroken drive status before each home rim shot):
+  the drive is read earlier on 8 of 22 shots, by 0.2-1.2 s. Of the 12 open shots, 6 gain
+  (0.2-1.2 s); the two widest (12.7 ft refspbp02 3729, 12.2 ft refs 6191) do not: there
+  the drive was read 0.65-0.75 s out and help still never came. Open question.
+- Suite 1223 pass.
+
+### The open question: help reads a penetrating handler by how he moves (2026-12-27)
+
+Diagnosis (helpwhy.py, state rebuilt from snapshots): on refspbp02 3729 the handler ran at
+y 35.4, 10.1-10.4 ft off the rim, just outside lane line + 2; on refs 6191 he ran east-west
+across the free-throw line (13.8 ft at closest). Either way the drive was read only at the
+turn-in, 0.65-0.75 s out, when no helper could reach a meet spot. In both, the low man was
+clearing the paint (three seconds) and walking away from the drive (not changed).
+
+Fix: `transition.penetrating`, an OR in `driving_at_rim`: inside the arc (22 ft) and closing
+on the rim at 0.6 of top speed or more, whatever his target. What a defender sees, not what
+the handler means. `DOWN_THE_LANE` widened to lane line + 4 ft (12 ft), still read from
+outside the arc.
+
+Replay tool (scratchpad replay.py, ab.sh): rebuilds the state 1.6-3 s before each logged
+home shot, puts the handler on rails (his logged path), re-simulates the computer's defense
+with the logged calls, 16 seeds. Fidelity on main: within ~1 ft of the logged contest on
+7 of 16 shots; tighter on others, since screens, plays and holds are not reconstructed.
+
+Rails A/B, 16 seeds, mean replay contest (ft) by log, refspbp02 / refs / refspbp / newest:
+
+| Read | Contest | Help share |
+|---|---|---|
+| main | 5.86 / 6.08 / 5.24 / 5.68 | .38 / .33 / .83 / .28 |
+| lane 10 | 5.77 / 5.30 / 5.08 / 5.96 | .38 / .44 / 1.00 / .44 |
+| lane 12 | 5.73 / 5.30 / 5.16 / 5.91 | .42 / .44 / 1.00 / .66 |
+| penetrating alone | 5.84 / 4.80 / 5.05 / 5.91 | .41 / .60 / 1.00 / .44 |
+| penetrating + lane 12 | 5.71 / 4.06 / 5.10 / 5.87 | .42 / .66 / 1.00 / .66 |
+
+Shots: refs 6191 12.2 -> 5.4 (help 16/16; main replay 11.6); refspbp02 3729 12.7 -> 4.8
+(main replay 5.6); refs 1478 needs the lane read (7.4 penetrating alone, 3.7 with it).
+Penetration at 18 ft read 6191 too late (10.9). False alarms are not measured on rails.
+
+## Merged together: seed, session, going under, relocation, closeout angles, penetration reads (merge/batch, 2026-12-27)
+
+On top of main c15ddfb: bug/deterministic-seed, feature/sim-client-boundary,
+feature/screen-over-under, feature/relocation, feature/closeout-angle, bug/lane-line-drives.
+Integration fixes: Relocate and ShotFake are user levers (`session.LEVER_COMMANDS`; the
+computer-parity test needs them). Spec changes: golden logs regenerated (the merged
+mechanics change seeded games, as test_golden.py expects); the computer-assists test runs
+seed 1, as seed 2 made no basket in its two minutes (assisted share over seeds 0-15: .83,
+.84 before).
+
+Measured: suite 1282 pass. 512 check 1.1919 (se .0074), xP 1.2147; main 1.1992. Held back:
+feature/lead-passes (1.1300: turnovers toward NBA rates, the user's call) and
+feature/onball-shading (`OPEN_SHOULDER` uncalibrated; stacks with the closeout's shoulder).

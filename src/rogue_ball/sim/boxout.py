@@ -86,8 +86,8 @@ def box_out(state: GameState, rng: random.Random) -> tuple[GameState, list[Event
     taken = {b.defender for b in kept}
     boxed = {b.man for b in kept}
     events: list[Event] = []
-    for man in sorted((state.player(m) for m in crashing - boxed),
-                      key=lambda p: p.position.distance_to(state.basket)):
+    unboxed = [p for p in state.team(state.offense) if p.id in crashing and p.id not in boxed]
+    for man in sorted(unboxed, key=lambda p: p.position.distance_to(state.basket)):
         free = [d for d in state.team(state.offense.opponent)
                 if d.id not in taken and d.id not in releasing]
         defender = _boxer(state, man, free)

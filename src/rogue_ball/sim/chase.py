@@ -22,6 +22,16 @@ watching him all the while (sim/facing.py):
 `pick` weighs what each gives up against the shooter (his three, moving, finishing),
 sharper the more aware and disciplined the defender.
 
+A ball screen he reads the same way, between two of them (BALL_TECHNIQUES), under a drop
+or a hedge (switch, blitz and ice already say how he plays it):
+
+    trail  over the top: he fights through it (sim/screens.py holds him on it) and
+           chases the ball on its hip.
+    under  he steps beneath the screener (UNDER_DEPTH feet goal side of him), so the
+           screen never meets him, and he is in front of the ball once it comes off; he
+           gives up the pull-up behind the screen: the counter for a man who cannot shoot,
+           and only for him (a jumper below AVERAGE; a shooter is always gone over).
+
 Where the technique leaves him, and whether the screen catches him (sim/screens.py), is
 geometry; the cutter's read (sim/offscreens.py) is what punishes it.
 """
@@ -32,15 +42,19 @@ import random
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.defense import GUARD_DISTANCE, goal_side
+from rogue_ball.sim.defense import GUARD_DISTANCE, goal_side, switches
 from rogue_ball.sim.offscreens import read_spot
-from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.state import BallHeld, GameState, Player
+from rogue_ball.sim.profile import AVERAGE, tilt
+from rogue_ball.sim.screens import set_ball_screen
+from rogue_ball.sim.state import BallHeld, Coverage, GameState, Player
 from rogue_ball.sim.vision import plays_man
 
 log = logging.getLogger(__name__)
 
 TECHNIQUES = ("trail", "under", "lock")
+BALL_TECHNIQUES = ("trail", "under")  # a ball screen: over the top or under it
+UNDER_COVERAGES = (Coverage.DROP, Coverage.HEDGE)  # the calls that leave him the read
+UNDER_DEPTH = 3.0  # feet goal side of the screener a guard going under it steps. Placeholder
 PICK_TEMP = 0.1  # softmax temperature over what each technique gives up, for an average
 PICK_K = 3.0  # read of the game (awareness and discipline): x2.5 hotter at 0.2, x0.4 at 0.8
 TRAIL_EDGE = 0.3  # what trailing gives up, less this x (on_ball_d - 0.5): legs to stay attached
@@ -63,22 +77,40 @@ def gives_up(defender: Player, man: Player) -> dict[str, float]:
     return {"trail": trail, "under": jumper, "lock": downhill}
 
 
-def pick(defender: Player, man: Player, rng: random.Random) -> str:
-    """His technique for this screen, reading the shooter: by softmax over what each gives
-    up (`gives_up`), sharper the better he reads the game (awareness and discipline). A
-    poor reader gambles near at random; a good one goes under a man who cannot shoot and
-    top-locks one who cannot finish."""
+def pick(defender: Player, man: Player, rng: random.Random,
+         techniques: tuple[str, ...] = TECHNIQUES) -> str:
+    """His technique for this screen, of `techniques`, reading the shooter: by softmax
+    over what each gives up (`gives_up`), sharper the better he reads the game (awareness
+    and discipline). A poor reader gambles near at random; a good one goes under a man who
+    cannot shoot and top-locks one who cannot finish."""
     read = (defender.profile.awareness + defender.profile.discipline) / 2
     temp = PICK_TEMP / tilt(read, PICK_K)
     cost = gives_up(defender, man)
-    low = min(cost.values())
-    weights = [math.exp(-(cost[t] - low) / temp) for t in TECHNIQUES]
+    low = min(cost[t] for t in techniques)
+    weights = [math.exp(-(cost[t] - low) / temp) for t in techniques]
     draw = rng.random() * sum(weights)
-    for technique, w in zip(TECHNIQUES, weights, strict=True):
+    for technique, w in zip(techniques, weights, strict=True):
         draw -= w
         if draw < 0:
             return technique
-    return TECHNIQUES[-1]
+    return techniques[-1]
+
+
+def ball_screen_read(state: GameState, defender: Player, man: Player) -> Player | None:
+    """The set ball screen `defender` reads over or under: his man has the ball off it
+    (`set_ball_screen`), in the half court, under a drop or a hedge it does not switch."""
+    if state.transition or state.calls.coverage(defender.team) not in UNDER_COVERAGES:
+        return None
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or ball.holder != man.id:
+        return None
+    screener = set_ball_screen(state, man)
+    return None if screener is None or switches(state, screener) else screener
+
+
+def under_spot(state: GameState, screener: Player) -> Point:
+    """Beneath the screener: UNDER_DEPTH feet goal side of him."""
+    return goal_side(screener.position, state.basket, UNDER_DEPTH)
 
 
 def _screener(state: GameState, man: Player) -> Player | None:
@@ -139,6 +171,10 @@ def chase_screens(state: GameState, rng: random.Random) -> GameState:
     players = []
     for d in state.players:
         man = state.player(d.assignment) if plays_man(state, d) else None
+        ball_screener = ball_screen_read(state, d, man) if man is not None else None
+        if ball_screener is not None:
+            players.append(_play_ball_screen(state, d, man, ball_screener, rng))
+            continue
         screener = _screener(state, man) if man is not None else None
         if screener is None:
             if d.chase is not None and still_running(state, man):
@@ -156,3 +192,19 @@ def chase_screens(state: GameState, rng: random.Random) -> GameState:
         players.append(d)
     return replace(state, players=tuple(players))
 
+
+
+def _play_ball_screen(state: GameState, d: Player, man: Player, screener: Player,
+                      rng: random.Random) -> Player:
+    """Over or under his man's ball screen, picked once per screen: over a man whose
+    jumper is average or better, else read (`pick`); under, he heads beneath the screener
+    (over, the coverage already has him on the ball)."""
+    if d.chase is None and gives_up(d, man)["under"] >= AVERAGE:
+        d = replace(d, chase="trail")  # nobody goes under a man who can shoot
+    elif d.chase is None:
+        d = replace(d, chase=pick(d, man, rng, BALL_TECHNIQUES))
+        log.debug("tick %d %s plays %s's ball screen for %s: %s", state.tick, d.id,
+                  screener.id, man.id, d.chase)
+    if d.chase == "under" and d.held_until <= state.tick:
+        d = replace(d, target=under_spot(state, screener))
+    return d
