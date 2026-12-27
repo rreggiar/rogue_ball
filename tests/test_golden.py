@@ -38,17 +38,15 @@ from rogue_ball.input import (
     SendCut,
     TakeShot,
     TogglePace,
-    action_to_command,
-    for_the_catch,
 )
+from rogue_ball.session import Session, Steering
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.commands import Command
 from rogue_ball.sim.events import to_record
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man, with_sampled_bodies, with_sampled_profiles
-from rogue_ball.sim.state import BallInFlight, Coverage, Glass, Team
-from rogue_ball.sim.step import TICK_HZ, step
-from rogue_ball.steering import Control, queue_steer, steer_command
+from rogue_ball.sim.state import Coverage, Glass, Team
+from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.steering import steer_direction
 
 GOLDEN = Path(__file__).parent / "golden"
 SEEDS = (1, 2, 3)
@@ -64,20 +62,25 @@ def opening(seed: int):
 
 
 def golden_game(seed: int, ticks: int = TICKS) -> Iterator[dict]:
-    """The records of one seeded computer game, the sim driven by random.Random(seed)."""
-    state = opening(seed)
-    rng = random.Random(seed)
-    computers = [Computer(team) for team in Team]
+    """The records of one seeded computer game (a `Session` with both teams on the
+    computer), the sim driven by random.Random(seed)."""
+    session = Session(opening(seed), random.Random(seed), [Computer(team) for team in Team])
     yield {"kind": "Golden", "seed": seed, "ticks": ticks}
     for _ in range(ticks):
-        commands = [c for computer in computers for c in computer.commands(state, rng)]
-        result = step(state, commands, rng)
-        state = result.state
-        for computer in computers:
-            yield from (to_record(r) for r in computer.take_reads())
-        yield from (to_record(e) for e in result.events)
-    yield {"kind": "Final", "tick": state.tick, "home": state.score.home,
-           "away": state.score.away}
+        yield from stepped_records(session)
+    yield final(session)
+
+
+def stepped_records(session: Session) -> Iterator[dict]:
+    stepped = session.advance()
+    yield from (to_record(r) for r in stepped.reads)
+    yield from (to_record(e) for e in stepped.events)
+
+
+def final(session: Session) -> dict:
+    state = session.state
+    return {"kind": "Final", "tick": state.tick, "home": state.score.home,
+            "away": state.score.away}
 
 
 USER_SCRIPT = (PassTo(2), AttackRim(), PassTo(4), SendCut(3), TakeShot(), PassTo(1),
@@ -94,38 +97,18 @@ def steer_keys(tick: int) -> set[str]:
 
 
 def user_game(seed: int, ticks: int = TICKS) -> Iterator[dict]:
-    """The records of one seeded game with the home team on `USER_SCRIPT`, fed as the app
-    feeds keys: before each tick the script's action (held for the catch if the ball is in
-    the air to a teammate) and its steering keys."""
-    state = opening(seed)
-    rng = random.Random(seed)
-    computer = Computer(Team.AWAY)
-    pending: list[Command] = []
-    waiting = None
-    control = Control()
+    """The records of one seeded game with the home team on `USER_SCRIPT`, fed through a
+    `Session` as the app feeds keys: before each tick the script's action and its
+    steering keys."""
+    session = Session(opening(seed), random.Random(seed), [Computer(Team.AWAY)], Team.HOME)
     yield {"kind": "Golden", "seed": seed, "ticks": ticks, "user": "home"}
     for tick in range(ticks):
         if tick % SCRIPT_EVERY == 0:
-            action = USER_SCRIPT[tick // SCRIPT_EVERY % len(USER_SCRIPT)]
-            cmd = action_to_command(state, action, Team.HOME)
-            if cmd is None and for_the_catch(state, action, Team.HOME):
-                waiting = action
-            elif cmd is not None:
-                pending.append(cmd)
-        cmd, control = steer_command(state, Team.HOME, steer_keys(tick), control)
-        pending = queue_steer(pending, cmd)
-        commands = pending + computer.commands(state, rng)
-        pending = []
-        result = step(state, commands, rng)
-        state = result.state
-        if waiting is not None and not isinstance(state.ball, BallInFlight):
-            cmd, waiting = action_to_command(state, waiting, Team.HOME), None
-            if cmd is not None:
-                pending.append(cmd)
-        yield from (to_record(r) for r in computer.take_reads())
-        yield from (to_record(e) for e in result.events)
-    yield {"kind": "Final", "tick": state.tick, "home": state.score.home,
-           "away": state.score.away}
+            session.act(USER_SCRIPT[tick // SCRIPT_EVERY % len(USER_SCRIPT)])
+        held = steer_keys(tick)
+        session.steer(Steering(*steer_direction(held), held=bool(held)))
+        yield from stepped_records(session)
+    yield final(session)
 
 
 GAMES = ({f"seed-{s}": (golden_game, s) for s in SEEDS}
