@@ -769,7 +769,7 @@ def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
     """Where `mate` will catch a pass from `passer`: where the passer throws it, his read
     of the run (sim/passing.py `lead_spot`; a roller or cutter catches it nearer the rim,
     a man standing where he stands)."""
-    return lead_spot(passer, mate)
+    return lead_spot(state, passer, mate)
 
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:

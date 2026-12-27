@@ -94,7 +94,7 @@ def test_a_runner_sliding_past_his_spot_is_led_to_where_he_stops():
     ahead = Point(mate.position.x + 1.0, mate.position.y)
     state = _running(base, "home-5", ahead, speed=14.0)
     mate = state.player("home-5")
-    led = lead_spot(state.player("home-1"), mate)
+    led = lead_spot(state, state.player("home-1"), mate)
     assert led.distance_to(mate.pull_up) < 0.5
     assert mate.position.distance_to(led) > mate.position.distance_to(ahead) + 2.0
 
@@ -109,13 +109,13 @@ def test_a_pass_is_thrown_ahead_of_a_runner_and_behind_him_by_an_unaware_passer(
 
     state = _running(five_out_vs_man(), "home-5", five_out_vs_man().basket)
     passer, mate = state.player("home-1"), state.player("home-5")
-    led = lead_spot(passer, mate)
+    led = lead_spot(state, passer, mate)
     assert led.distance_to(state.basket) < mate.position.distance_to(state.basket)
     unaware = replace(passer, profile=replace(passer.profile, awareness=0.0))
-    late = lead_spot(unaware, mate)
+    late = lead_spot(state, unaware, mate)
     assert mate.position.distance_to(late) < mate.position.distance_to(led)
     still = replace(mate, velocity=type(mate.velocity)(0.0, 0.0))
-    assert lead_spot(passer, still) == mate.position
+    assert lead_spot(state, passer, still) == mate.position
     thrown, _ = launch_pass(state, Pass("home-1", "home-5"), TICK_HZ)
     assert thrown.ball.end == led  # without an error roll, thrown where he reads the run
 
@@ -198,7 +198,7 @@ def test_the_receiver_comes_to_the_ball_unless_led_in_stride_at_the_rim():
     met = meet_the_ball(_arriving(_with(state, "home-2", target=Point(10.0, 40.0)), end), TICK_HZ)
     assert met.player("home-2").target == end
     cutting = _running(state, "home-2", state.basket)
-    led = lead_spot(cutting.player("home-1"), cutting.player("home-2"))
+    led = lead_spot(cutting, cutting.player("home-1"), cutting.player("home-2"))
     flight = replace(_arriving(cutting, led), tick=cutting.tick - 10)
     kept = meet_the_ball(flight, TICK_HZ)
     assert kept.player("home-2").target == state.basket

@@ -70,12 +70,13 @@ def read_share(passer: Player) -> float:
     return min(1.0, tilt(passer.profile.awareness, LEAD_K))
 
 
-def lead_spot(passer: Player, mate: Player) -> Point:
+def lead_spot(state: GameState, passer: Player, mate: Player) -> Point:
     """Where the passer throws to `mate`: along his run toward his target, at his current
     speed, for the ball's flight, as much of it as the passer reads (`read_share`). A man
     standing catches it where he stands. A man running at a spot nearer than he can stop
     (`Player.pull_up`: a spacing spot sliding along with him) is led to where he comes to
-    rest, as much of the way as the passer reads: thrown at the spot, it lands behind a man
+    rest, as much of the way as the passer reads (not a man running at the rim, who
+    finishes on the run, `at_the_rim`): thrown at the spot, it lands behind a man
     who slides past it (user log leadPasses.jsonl, tick 7573: led 1.4 ft, he ran on 5 ft,
     the ball rolled over the sideline)."""
     share = read_share(passer)
@@ -84,7 +85,7 @@ def lead_spot(passer: Player, mate: Player) -> Point:
         return mate.position
     left = mate.position.distance_to(mate.target)
     rest = mate.pull_up
-    if mate.position.distance_to(rest) > left:
+    if mate.position.distance_to(rest) > left and not at_the_rim(state, mate):
         return Point(mate.position.x + (rest.x - mate.position.x) * share,
                      mate.position.y + (rest.y - mate.position.y) * share)
     at = mate.position
@@ -122,7 +123,7 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int,
         return state, CommandRejected(state.tick, repr(cmd), reason)
     passer = state.player(cmd.passer)
     start = passer.position
-    end = lead_spot(passer, state.player(cmd.receiver))
+    end = lead_spot(state, passer, state.player(cmd.receiver))
     if rng is not None:
         sd = placement_sd(passer, start.distance_to(end))
         end = Point(end.x + rng.gauss(0.0, sd), end.y + rng.gauss(0.0, sd))
