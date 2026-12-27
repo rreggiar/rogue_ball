@@ -4653,3 +4653,4 @@ Measured, 48 snapshot games (sampled rosters), main c78cfd3 against the fix:
 
 512 games: 1.2007 pts/trip (se .0074), xP 1.2068, 30571 trips, against main's 1.1917.
 Within noise. Suite: 1190 pass.
+Merged with help at the rim: 1.1998 (se .0074), xP 1.2042, 30558 trips. Suite: 1191 pass.
