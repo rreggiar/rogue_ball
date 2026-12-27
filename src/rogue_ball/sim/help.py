@@ -19,7 +19,10 @@ strong side does not jump in ahead of the weak-side help the call wants (sim gam
 still reacting). His meet spot is the farthest point of the driver's path he reaches HELP_LEAD before the
 driver (so he is set there; never deeper than HELP_FLOOR); a defender who beats the
 driver to none of it in time to be set may still be sent if he gets to some of it no later
-than the driver (he arrives unset, sim/readiness.py); one trailing the play cannot help. In front of the driver
+than the driver (he arrives unset, sim/readiness.py). If nobody gets to any of it in time, the
+cheapest who reaches the rim no more than LATE after the driver goes there to contest the
+finish, late and unset (user log hud.jsonl, 2026-12-27: baseline drives finished at 8-13 ft
+with nobody sent). One trailing the play cannot help. In front of the driver
 he is the ball's defender like any other (sim/onball.py): he duels and contests.
 
 Rotation. Once help has gone, the others notice after their own reaction time (counted
@@ -58,6 +61,7 @@ STEP = 1.0  # feet between the points of the driver's path tried as meet spots
 HELP_BUDGET = 1.5  # seconds: the most a help or rotation may cost (run + leaving his man)
 ROTATE_GAP = 3.0  # feet goal side of the helper's man the rotator picks him up
 DUNKER = 10.0  # placeholder feet from the rim: a man this close is a dump-off behind the help
+LATE = 0.3  # placeholder seconds: the most a late contest may trail the driver to the rim
 
 
 def apply_help_call(state: GameState, cmd: SetHelp) -> tuple[GameState, Event]:
@@ -174,21 +178,37 @@ def dump_off_covered(state: GameState, helper: Player, holder: Player) -> bool:
                and d.held_until <= state.tick)
 
 
+def late_spot(defender: Player, holder: Player, rim: Point, lag: float) -> Point | None:
+    """The deepest help spot, in front of the rim, if `defender` gets there no more than
+    LATE after the driver: too late to stop the drive, in time to contest the finish."""
+    if holder.position.distance_to(rim) <= HELP_FLOOR:
+        return None  # he is met where he is (meet_spot)
+    spot = path_point(holder, rim, HELP_FLOOR)
+    driver_time = holder.position.distance_to(spot) / holder.max_speed
+    if lag + defender.position.distance_to(spot) / defender.max_speed <= driver_time + LATE:
+        return spot
+    return None
+
+
 def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
     """The cheapest helper, counting the reaction he has left; None while he is still
-    reacting (or nobody can help)."""
+    reacting (or nobody can help). If nobody can get into the drive's path in time, the
+    cheapest who reaches the rim a step late (`late_spot`) goes to contest the finish."""
     rim = state.basket
-    options = []
+    options, late = [], []
     for d in free(state, {holder.id}):
+        if not dump_off_covered(state, d, holder):
+            continue
         lag = reacting(state, d, h.since, hz)
         spot = meet_spot(d, holder, rim, HELP_LEAD + lag) or meet_spot(d, holder, rim, lag)
-        if spot is None or not dump_off_covered(state, d, holder):
-            continue
-        if cost(state, d, spot) <= HELP_BUDGET:
-            options.append((lag + cost(state, d, spot), lag, d))
-    if not options:
+        pool = options
+        if spot is None:
+            spot, pool = late_spot(d, holder, rim, lag), late
+        if spot is not None and cost(state, d, spot) <= HELP_BUDGET:
+            pool.append((lag + cost(state, d, spot), lag, d))
+    if not options and not late:
         return None
-    _, lag, d = min(options, key=lambda o: o[0])
+    _, lag, d = min(options or late, key=lambda o: o[0])
     return d if lag == 0 else None
 
 

@@ -5187,3 +5187,23 @@ by 28 ft. Home denied slot 2 (tick 3033). Off home-5's free throw away-2 leaked 
 Tests: two new ones fail on the old code; a rim run past its defender still goes to a stopper.
 test_assists seed 1 made no basket in two minutes: seed 0 (assisted share seeds 0-15: .78 →
 .82). Suite 1308. 512: 1.1501 (se .0074), xP 1.1597, vs 1.1519 before.
+
+### A drive nobody can get in front of draws a late contest at the rim (fix/late-help-contest, 2026-12-27)
+
+User log hud.jsonl: home-2's baseline drives at 5381, 5767 and 8836 were finished at 9.3,
+12.6 and 7.6 ft with no `Helped`. Probing the rebuilt states: no free defender had a meet
+spot even at zero lead, so `pick_helper` sent nobody; the "deep in front of the rim"
+fallback existed only in `chase_spot`, for a helper already sent.
+
+Fix (sim/help.py): if nobody can get into the path, the cheapest free defender whose run to
+the deepest help spot (HELP_FLOOR) trails the driver by no more than LATE (0.3 s,
+placeholder) is sent there, inside HELP_BUDGET and the dump-off rule. A real meet spot
+always wins over a late one. He arrives late and unset (sim/readiness.py).
+
+Measured:
+- New test `test_a_drive_nobody_can_get_in_front_of_still_draws_a_late_contest_at_the_rim`
+  fails on main, passes here. Suite 1309, goldens regenerated.
+- Replay, hud.jsonl rim shots, 16 seeds, main -> fix: help share .17 -> .65, mean contest
+  3.54 -> 2.93 ft (5381: 5.1 -> 3.3; 8836: 5.2 -> 3.6). threat02/threat03: unchanged.
+- 512 games: pts/trip 1.1501 -> 1.1287 (se .0073), xP 1.1597 -> 1.1519.
+- Open: LATE is a placeholder; the par refit is still owed once mechanics settle.

@@ -330,3 +330,23 @@ def test_a_man_with_the_ball_at_the_rim_draws_the_defender_beside_him():
     (helped,) = kinds(events, "Helped")
     assert helped.defender == "away-5"
     assert after.player("away-5").target.distance_to(Point(9.0, 25.0)) < 1.0
+
+
+def test_a_drive_nobody_can_get_in_front_of_still_draws_a_late_contest_at_the_rim():
+    """User log hud.jsonl, 2026-12-27, tick 5381: a quick baseline drive outran every
+    helper's meet spot, nobody was sent, and he laid it in at 9 ft. Somebody still goes to
+    the rim, a step late, to contest the finish."""
+    baseline = {"home-1": Point(9.5, 42.0), "away-1": Point(13.0, 46.0),
+                "away-2": Point(20.0, 30.0), "away-3": Point(21.0, 26.0),
+                "away-4": Point(10.0, 16.0), "away-5": Point(19.0, 34.0)}
+    state = drive(**baseline)
+    state = replace(state, players=tuple(
+        replace(p, velocity=Point(-4.0, -15.0), target=state.basket) if p.id == "home-1" else p
+        for p in state.players))
+    holder = state.player("home-1")
+    assert all(meet_spot(state.player(d), holder, state.basket, 0.0) is None
+               for d in ("away-2", "away-3", "away-4", "away-5"))
+    after, events = run(state)
+    (helped,) = kinds(events, "Helped")
+    d = after.player(helped.defender)
+    assert d.target.distance_to(state.basket) <= 4.5
