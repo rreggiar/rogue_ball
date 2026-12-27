@@ -78,7 +78,8 @@ src/rogue_ball/
   command_menu.py `/` calls menu and `P` plays menu: every call nested under mnemonic keys (pure)
   alignment_search.py `/ o a` alignment search: type to narrow, enter sets it (pure)
   playbyplay.py   event → one play-by-play line (pure)
-  app.py          pygame window, input → commands, main loop
+  app.py          pygame window, input → session actions, main loop
+  session.py      sim/client boundary: actions in, events + snapshots out, JSON
   cli.py          headless game, both teams on autopilot: --seed --ticks --out; score + PPP
   harness.py      PnR harness: computer games with both offenses forced to ball screens, one alignment held, sampled rosters or shooting bigs; tables + pickled shot/trip rows
   drills.py       coverage drills (`rogue-ball --drills`): drop/hedge/blitz x bad/medium/great big, one half-court trip each, held coach (`DrillCoach`), per-drill tally
@@ -4816,3 +4817,42 @@ and spot on call events) and the court look.
   tuple() never ends (26 GB in one process). Use `score.home` / `score.away`. Runs since
   are in `systemd-run --user --scope -p MemoryMax=40G -p MemorySwapMax=0`.
 - Suite: 1222 pass before the golden tests; the 5 golden tests pass. ruff clean.
+
+## The sim/client boundary (feature/sim-client-boundary, 2026-12-27)
+
+Groundwork for a native client (Swift/Metal, a gamepad) that drives the Python sim instead
+of porting it. No sim change; the golden logs replay unchanged.
+
+- **`rogue_ball/session.py`** owns stepping the game. `Session(state, rng, computers,
+  user_team)`:
+  - in: `act(action)` takes any `input.SimAction` (the keymap's and menus' levers) and
+    returns the queued command or None (holds a ball action for the catch, as before);
+    `steer(Steering(dx, dy, held))` queues the handler's steer (latest wins).
+  - out: `advance()` plays one tick and returns `Stepped(reads, events)` (the computers'
+    coach reads, then the step's events: the game log's order); `snapshot()` is the log's
+    Snapshot record. `state`, `prev`, `queued`, `steering`, `user_on_offense` are read only;
+    `restart(state, computers)` for drills.
+  - JSON: `action_to_json` / `action_from_json` (`{"action": "PassTo", "slot": 2}`, enums
+    by value, tuples as lists; unknown actions or fields raise ValueError);
+    `stepped_to_json` gives the events as log records.
+- **steering.py**: `steer_toward(state, team, dx, dy, held, control)` steers from a
+  direction; `steer_command` (key names) is now the keyboard's wrapper around it, so a stick
+  can send any direction.
+- **app.py** drives the game only through the session: it no longer imports `step`,
+  `action_to_command`, `for_the_catch`, `queue_steer` or `snapshot`. It still reads
+  `session.state` / `session.prev` to draw and to build menus (presentation, read only), and
+  handles app actions itself (menus, pause, quit, drills, keymap). One log line changed: a
+  command converted on the catch is logged by the session ("queued X on the catch").
+- **Computer parity** (`tests/test_session.py`, 3000 ticks, both teams on the computer):
+  every computer command is a `LEVER_COMMANDS` type, for its own team and players.
+- **Proof the app path is unchanged**: tests/test_golden.py's drivers now run through
+  `Session` (both computers for seed-N; the scripted user for user-1, recorded on
+  bug/deterministic-seed with the app's old inline loop) and all four logs match.
+  Headless app run (`--screenshot`, `--log` in the scratchpad) and a drill run both work.
+- Suite: 1260 pass (`-n 16`, MemoryMax=40G scope). ruff clean.
+
+Open:
+- The computer's `ComeOff` names its screener (autopilot); the user's `ComeOffScreen`
+  takes the nearest. Same command type, more say for the computer.
+- The computer's `Steer` takes any direction; the keyboard has 8. A stick closes it.
+- No server or wire protocol yet: the JSON helpers are the contract a pipe would carry.
