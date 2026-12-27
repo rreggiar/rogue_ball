@@ -1,0 +1,138 @@
+{"kind": "Golden", "seed": 3, "ticks": 1200}
+{"kind": "HandlersSet", "tick": 1, "team": "home", "primary": 5, "secondary": 1}
+{"kind": "AlignmentSet", "tick": 1, "team": "home", "name": "three out two in"}
+{"kind": "PressureSet", "tick": 1, "team": "away", "pressure": "pack the paint"}
+{"kind": "BreakDefenseSet", "tick": 1, "team": "away", "call": "full-court press"}
+{"kind": "CutStarted", "tick": 5, "player": "home-5", "through": false}
+{"kind": "ShotTaken", "tick": 14, "shooter": "home-1", "zone": "three", "distance": 25.0, "contest": 3.95, "facing_off": 0.0, "probability": 0.3763, "made": false, "arrival_tick": 39, "dunk": false, "fouled": false, "expected": 1.1519}
+{"kind": "BoxedOut", "tick": 22, "defender": "away-4", "man": "home-4", "held": true}
+{"kind": "BoxedOut", "tick": 22, "defender": "away-5", "man": "home-5", "held": true}
+{"kind": "ShotMissed", "tick": 39, "shooter": "home-1"}
+{"kind": "Rebound", "tick": 57, "player": "away-5", "offensive": false}
+{"kind": "PossessionStarted", "tick": 57, "offense": "away", "possession": 2}
+{"kind": "CoverageSet", "tick": 58, "team": "home", "coverage": "switch"}
+{"kind": "HandlersSet", "tick": 58, "team": "away", "primary": 4, "secondary": 2}
+{"kind": "AlignmentSet", "tick": 58, "team": "away", "name": "overload"}
+{"kind": "Steered", "tick": 58, "player": "away-5", "target_x": 85.75, "target_y": 24.86}
+{"kind": "PassStarted", "tick": 100, "passer": "away-5", "receiver": "away-4", "distance": 16.17, "arrival_tick": 109}
+{"kind": "PassCaught", "tick": 109, "passer": "away-5", "receiver": "away-4"}
+{"kind": "Steered", "tick": 115, "player": "away-4", "target_x": 85.9, "target_y": 24.06}
+{"kind": "PassStarted", "tick": 170, "passer": "away-4", "receiver": "away-2", "distance": 23.65, "arrival_tick": 184}
+{"kind": "PassCaught", "tick": 184, "passer": "away-4", "receiver": "away-2"}
+{"kind": "Switched", "tick": 195, "defender": "home-2", "other": "home-5"}
+{"kind": "PassStarted", "tick": 196, "passer": "away-2", "receiver": "away-5", "distance": 21.98, "arrival_tick": 209}
+{"kind": "PassCaught", "tick": 209, "passer": "away-2", "receiver": "away-5"}
+{"kind": "ShotTaken", "tick": 217, "shooter": "away-5", "zone": "short", "distance": 7.77, "contest": 3.55, "facing_off": 0.0, "probability": 0.3279, "made": false, "arrival_tick": 233, "dunk": false, "fouled": false, "expected": 0.8634}
+{"kind": "BoxedOut", "tick": 217, "defender": "home-4", "man": "away-5", "held": false}
+{"kind": "BoxedOut", "tick": 217, "defender": "home-2", "man": "away-4", "held": true}
+{"kind": "ShotMissed", "tick": 233, "shooter": "away-5"}
+{"kind": "Rebound", "tick": 248, "player": "home-2", "offensive": false}
+{"kind": "PossessionStarted", "tick": 248, "offense": "home", "possession": 3}
+{"kind": "BeatenOnBall", "tick": 249, "holder": "home-2", "defender": "away-4"}
+{"kind": "Steered", "tick": 251, "player": "home-2", "target_x": 8.24, "target_y": 25.26}
+{"kind": "BeatenOnBall", "tick": 264, "holder": "home-2", "defender": "away-5"}
+{"kind": "PassStarted", "tick": 272, "passer": "home-2", "receiver": "home-5", "distance": 9.13, "arrival_tick": 278}
+{"kind": "PassCaught", "tick": 278, "passer": "home-2", "receiver": "home-5"}
+{"kind": "DriveStarted", "tick": 281, "player": "home-5", "target_x": 8.11, "target_y": 25.92}
+{"kind": "BeatenOnBall", "tick": 304, "holder": "home-5", "defender": "away-4"}
+{"kind": "PassStarted", "tick": 321, "passer": "home-5", "receiver": "home-1", "distance": 24.06, "arrival_tick": 335}
+{"kind": "PassCaught", "tick": 335, "passer": "home-5", "receiver": "home-1"}
+{"kind": "PassStarted", "tick": 336, "passer": "home-1", "receiver": "home-3", "distance": 19.08, "arrival_tick": 346}
+{"kind": "PassCaught", "tick": 346, "passer": "home-1", "receiver": "home-3"}
+{"kind": "ShotTaken", "tick": 354, "shooter": "home-3", "zone": "three", "distance": 24.5, "contest": 20.1, "facing_off": 0.0, "probability": 0.4342, "made": false, "arrival_tick": 379, "dunk": false, "fouled": false, "expected": 1.3025}
+{"kind": "BoxedOut", "tick": 354, "defender": "away-5", "man": "home-4", "held": false}
+{"kind": "BoxedOut", "tick": 354, "defender": "away-2", "man": "home-5", "held": false}
+{"kind": "ShotMissed", "tick": 379, "shooter": "home-3"}
+{"kind": "Rebound", "tick": 398, "player": "away-2", "offensive": false}
+{"kind": "PossessionStarted", "tick": 398, "offense": "away", "possession": 4}
+{"kind": "Steered", "tick": 399, "player": "away-2", "target_x": 85.77, "target_y": 25.36}
+{"kind": "PassStarted", "tick": 427, "passer": "away-2", "receiver": "away-4", "distance": 8.49, "arrival_tick": 432}
+{"kind": "PassCaught", "tick": 432, "passer": "away-2", "receiver": "away-4"}
+{"kind": "Steered", "tick": 434, "player": "away-4", "target_x": 85.88, "target_y": 25.89}
+{"kind": "PassStarted", "tick": 463, "passer": "away-4", "receiver": "away-2", "distance": 16.94, "arrival_tick": 473}
+{"kind": "PassCaught", "tick": 473, "passer": "away-4", "receiver": "away-2"}
+{"kind": "PassStarted", "tick": 504, "passer": "away-2", "receiver": "away-4", "distance": 9.62, "arrival_tick": 510}
+{"kind": "PassCaught", "tick": 510, "passer": "away-2", "receiver": "away-4"}
+{"kind": "BeatenOnBall", "tick": 528, "holder": "away-4", "defender": "home-5"}
+{"kind": "Helped", "tick": 545, "defender": "home-3", "holder": "away-4"}
+{"kind": "PassStarted", "tick": 549, "passer": "away-4", "receiver": "away-2", "distance": 7.4, "arrival_tick": 554}
+{"kind": "PassCaught", "tick": 554, "passer": "away-4", "receiver": "away-2"}
+{"kind": "SwappedBack", "tick": 558, "defender": "home-2", "other": "home-3"}
+{"kind": "DriveStarted", "tick": 566, "player": "away-2", "target_x": 87.59, "target_y": 22.23}
+{"kind": "Crossed", "tick": 568, "holder": "away-2", "defender": "home-4"}
+{"kind": "PassStarted", "tick": 598, "passer": "away-2", "receiver": "away-3", "distance": 15.73, "arrival_tick": 607}
+{"kind": "PassCaught", "tick": 607, "passer": "away-2", "receiver": "away-3"}
+{"kind": "ShotTaken", "tick": 615, "shooter": "away-3", "zone": "corner3", "distance": 23.0, "contest": 8.95, "facing_off": 0.0, "probability": 0.4034, "made": false, "arrival_tick": 639, "dunk": false, "fouled": false, "expected": 1.2103}
+{"kind": "BoxedOut", "tick": 615, "defender": "home-3", "man": "away-5", "held": false}
+{"kind": "BoxedOut", "tick": 615, "defender": "home-5", "man": "away-4", "held": false}
+{"kind": "ShotMissed", "tick": 639, "shooter": "away-3"}
+{"kind": "Rebound", "tick": 671, "player": "home-4", "offensive": false}
+{"kind": "PossessionStarted", "tick": 671, "offense": "home", "possession": 5}
+{"kind": "Steered", "tick": 676, "player": "home-4", "target_x": 8.23, "target_y": 25.33}
+{"kind": "PassStarted", "tick": 677, "passer": "home-4", "receiver": "home-5", "distance": 18.95, "arrival_tick": 688}
+{"kind": "PassCaught", "tick": 688, "passer": "home-4", "receiver": "home-5"}
+{"kind": "Steered", "tick": 692, "player": "home-5", "target_x": 8.08, "target_y": 25.99}
+{"kind": "BeatenOnBall", "tick": 719, "holder": "home-5", "defender": "away-5"}
+{"kind": "PlayCalled", "tick": 765, "team": "home", "play": "ghost screen"}
+{"kind": "PlayStepped", "tick": 765, "play": "ghost screen", "step": 1}
+{"kind": "Steered", "tick": 766, "player": "home-5", "target_x": 8.21, "target_y": 25.49}
+{"kind": "Steered", "tick": 772, "player": "home-5", "target_x": 1.0, "target_y": 35.51}
+{"kind": "BeatenOnBall", "tick": 778, "holder": "home-5", "defender": "away-5"}
+{"kind": "Steered", "tick": 779, "player": "home-5", "target_x": 1.0, "target_y": 36.06}
+{"kind": "BeatenOnBall", "tick": 792, "holder": "home-5", "defender": "away-1"}
+{"kind": "Steered", "tick": 802, "player": "home-5", "target_x": 1.0, "target_y": 35.47}
+{"kind": "Steered", "tick": 807, "player": "home-5", "target_x": 1.0, "target_y": 34.88}
+{"kind": "Steered", "tick": 811, "player": "home-5", "target_x": 1.0, "target_y": 34.31}
+{"kind": "Steered", "tick": 815, "player": "home-5", "target_x": 1.0, "target_y": 33.63}
+{"kind": "Steered", "tick": 818, "player": "home-5", "target_x": 1.0, "target_y": 33.01}
+{"kind": "Steered", "tick": 819, "player": "home-5", "target_x": 5.0, "target_y": 33.52}
+{"kind": "Steered", "tick": 825, "player": "home-5", "target_x": 5.0, "target_y": 32.91}
+{"kind": "Steered", "tick": 828, "player": "home-5", "target_x": 5.0, "target_y": 32.33}
+{"kind": "Tagged", "tick": 829, "defender": "away-5", "runner": "home-1"}
+{"kind": "Steered", "tick": 830, "player": "home-5", "target_x": 6.3, "target_y": 27.81}
+{"kind": "Steered", "tick": 835, "player": "home-5", "target_x": 5.77, "target_y": 27.95}
+{"kind": "Steered", "tick": 841, "player": "home-5", "target_x": 18.44, "target_y": 1.0}
+{"kind": "ScreenSet", "tick": 841, "screener": "home-4", "screened_for": "home-5"}
+{"kind": "Steered", "tick": 842, "player": "home-5", "target_x": 20.83, "target_y": 1.0}
+{"kind": "PlayStepped", "tick": 842, "play": "ghost screen", "step": 2}
+{"kind": "PlayEnded", "tick": 842, "play": "ghost screen"}
+{"kind": "Steered", "tick": 843, "player": "home-5", "target_x": 23.06, "target_y": 1.0}
+{"kind": "Steered", "tick": 844, "player": "home-5", "target_x": 25.11, "target_y": 1.0}
+{"kind": "Steered", "tick": 845, "player": "home-5", "target_x": 26.95, "target_y": 1.0}
+{"kind": "Steered", "tick": 846, "player": "home-5", "target_x": 28.53, "target_y": 1.0}
+{"kind": "Steered", "tick": 847, "player": "home-5", "target_x": 29.8, "target_y": 1.0}
+{"kind": "Steered", "tick": 848, "player": "home-5", "target_x": 31.15, "target_y": 1.0}
+{"kind": "Steered", "tick": 849, "player": "home-5", "target_x": 32.64, "target_y": 1.0}
+{"kind": "PassStarted", "tick": 850, "passer": "home-5", "receiver": "home-4", "distance": 5.7, "arrival_tick": 854}
+{"kind": "PassCaught", "tick": 854, "passer": "home-5", "receiver": "home-4"}
+{"kind": "PassStarted", "tick": 855, "passer": "home-4", "receiver": "home-3", "distance": 25.79, "arrival_tick": 869}
+{"kind": "PassCaught", "tick": 869, "passer": "home-4", "receiver": "home-3"}
+{"kind": "Tagged", "tick": 891, "defender": "away-4", "runner": "home-4"}
+{"kind": "CutStarted", "tick": 892, "player": "home-4", "through": false}
+{"kind": "PassStarted", "tick": 900, "passer": "home-3", "receiver": "home-1", "distance": 17.89, "arrival_tick": 911}
+{"kind": "Rotated", "tick": 900, "defender": "away-3", "man": "home-2"}
+{"kind": "Rotated", "tick": 900, "defender": "away-4", "man": "home-5"}
+{"kind": "Rotated", "tick": 900, "defender": "away-2", "man": "home-4"}
+{"kind": "PassCaught", "tick": 911, "passer": "home-3", "receiver": "home-1"}
+{"kind": "Tagged", "tick": 911, "defender": "away-3", "runner": "home-4"}
+{"kind": "Rotated", "tick": 922, "defender": "away-3", "man": "home-5"}
+{"kind": "Rotated", "tick": 922, "defender": "away-4", "man": "home-2"}
+{"kind": "PassStarted", "tick": 925, "passer": "home-1", "receiver": "home-4", "distance": 11.66, "arrival_tick": 932}
+{"kind": "PassCaught", "tick": 932, "passer": "home-1", "receiver": "home-4"}
+{"kind": "ShotTaken", "tick": 940, "shooter": "home-4", "zone": "short", "distance": 4.13, "contest": 3.09, "facing_off": 0.0, "probability": 0.6015, "made": false, "arrival_tick": 955, "dunk": false, "fouled": true, "expected": 1.4231}
+{"kind": "ShootingFoul", "tick": 940, "shooter": "home-4", "defender": "away-2", "ref": "ref-1", "x": 5.6, "y": 28.2}
+{"kind": "BoxedOut", "tick": 940, "defender": "away-2", "man": "home-4", "held": false}
+{"kind": "BoxedOut", "tick": 949, "defender": "away-3", "man": "home-5", "held": true}
+{"kind": "MatchedUp", "tick": 1002, "defender": "away-2", "man": "home-5"}
+{"kind": "MatchedUp", "tick": 1002, "defender": "away-3", "man": "home-2"}
+{"kind": "MatchedUp", "tick": 1002, "defender": "away-4", "man": "home-3"}
+{"kind": "MatchedUp", "tick": 1002, "defender": "away-5", "man": "home-4"}
+{"kind": "FreeThrow", "tick": 1033, "shooter": "home-4", "made": true, "home": 1, "away": 0}
+{"kind": "FreeThrow", "tick": 1091, "shooter": "home-4", "made": true, "home": 2, "away": 0}
+{"kind": "PossessionStarted", "tick": 1091, "offense": "away", "possession": 6}
+{"kind": "PassStarted", "tick": 1150, "passer": "away-5", "receiver": "away-4", "distance": 16.76, "arrival_tick": 1160}
+{"kind": "Inbounded", "tick": 1150, "inbounder": "away-5", "receiver": "away-4"}
+{"kind": "PassCaught", "tick": 1160, "passer": "away-5", "receiver": "away-4"}
+{"kind": "Steered", "tick": 1164, "player": "away-4", "target_x": 85.8, "target_y": 25.53}
+{"kind": "PassStarted", "tick": 1191, "passer": "away-4", "receiver": "away-2", "distance": 43.4, "arrival_tick": 1216}
+{"kind": "Final", "tick": 1200, "home": 2, "away": 0}
