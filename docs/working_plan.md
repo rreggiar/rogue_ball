@@ -4403,3 +4403,37 @@ Measured on e00b25b:
   under any coverage reads as ice, so the computer screener mostly flips before he sets.
   This is open: whether the read should need the guard to stay top side once the screener
   arrives, or whether early flips are fine.
+
+### Shift-F flips the screen mid-play; no side pick in the menu (2026-12-26)
+
+User: "once you call the play, during play you can hit shift-F to flip the screen". The
+flip is now a lever during the play, not a choice made in the plays menu.
+
+- ce2ba97: the user's `FlipTheScreen` key is "F" (shift-f, `input.key_name`), not "o".
+- dc143b6 reverts e00b25b. That takes out `CallPlay.other_side`, the menu's side level,
+  `Play.ball_screens`, `playrunner._screen_side`, and the old SIDE family and weights.
+  Its tests go back with it: the menu paths are "p14" and "p243" again, with no side key.
+- 0dca70e and 8dda581: one flip, two moments, both levers.
+  - Before the screen sets, a flip sends the screener walking to the other side.
+  - After it sets, it is the flip off ice (phase 2, step 3).
+  - The offensive coach draws `flip_in` after a CallPlay from SIDE_WEIGHTS: no .75,
+    yes .25 (placeholder). The draw is leaned by the Scout's SIDE family: True means the
+    trip's ball screen was flipped before it set, False means one set unflipped.
+  - That possession, `IceRead.command(early=True)` flips the called play's first unset,
+    unflipped ball screen once.
+  - Otherwise `IceRead` flips only a screen already set and iced, after the screener's
+    reaction time. That answers the open question above: the old read flipped 6 of 61
+    pre-set states in the new test.
+
+New tests (test_coverage): the user's flip before the set, no ice read before the set,
+the coach's early flip, and the scout filing the side.
+
+Measured on 8dda581, ice probe (angle/icegames.py, 128 games):
+- 574 flips, 123 of them of a set screen (e00b25b: 565 and 39).
+- Trips flipped early: 335 of 890 (.38). The scout leans the draw up from .25 because
+  flipped and unflipped trips pay the same: 1.206 and 1.207 pts/trip.
+- Ball screens set: drop 312, hedge 173, ice 116, switch 177. The guard was held on .29,
+  .34, .22 and .04 of them.
+- Pts/trip by coverage: drop 1.218, hedge 1.226, ice 1.259, switch 1.202.
+- Ice stays the computer's worst coverage (1.259, e00b25b 1.242). Whether it should
+  force the sideline side instead of the screen side is open with the user.
