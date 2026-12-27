@@ -4,7 +4,7 @@ import pygame
 import pytest
 
 from rogue_ball import court
-from rogue_ball.render.draw import BALL, RIM, SHADOW, TEAM_COLOURS, _skin, draw_frame
+from rogue_ball.render.draw import BALL, LINE, RIM, SHADOW, TEAM_COLOURS, _skin, draw_frame
 from rogue_ball.render.elevation import RIM_HEIGHT, ball_height
 from rogue_ball.render.figure import HEAD_CENTRE, HIP, SHOULDER
 from rogue_ball.render.iso import IsoProjection
@@ -29,7 +29,9 @@ def test_players_wear_team_colour_with_the_head_at_body_height(font):
         p = state.player(pid)
         height = p.body.height_in / 12.0
         sx, sy = proj.to_screen(p.position, (HIP + SHOULDER) / 2 * height)
-        assert surface.get_at((round(sx), round(sy)))[:3] == TEAM_COLOURS[p.team]  # jersey
+        jersey = _colours_near(surface, sx, sy)
+        assert TEAM_COLOURS[p.team] in jersey
+        assert LINE in jersey  # his number on it
         sx, sy = proj.to_screen(p.position, HEAD_CENTRE * height)
         assert surface.get_at((round(sx), round(sy)))[:3] == _skin(pid)
 

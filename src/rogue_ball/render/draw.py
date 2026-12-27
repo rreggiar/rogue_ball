@@ -16,7 +16,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.options import Option
 from rogue_ball.ratings import Table
 from rogue_ball.render.box_score import draw_box_score
-from rogue_ball.render.clock_hud import draw_game_clock, draw_shot_clock
+from rogue_ball.render.clock_hud import draw_shot_clock, game_clock_text
 from rogue_ball.render.dunk import dunk_floor, facing_rim, slam_ball
 from rogue_ball.render.effects import (
     AT_RIM_SECONDS,
@@ -47,6 +47,8 @@ from rogue_ball.render.iso import IsoProjection, box_faces
 from rogue_ball.render.motion import jump_pose, set_shot_pose
 from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
+from rogue_ball.render.scoreboard import Bug, draw_bug, panel
+from rogue_ball.render.text import Typeface, typeface
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS
 from rogue_ball.sim.state import (
@@ -83,6 +85,9 @@ SKIN_TONES = ((92, 60, 42), (128, 86, 58), (170, 120, 86), (214, 168, 130))
 SHORTS_SHADE = 0.72  # shorts are the jersey colour, darker
 SHORTS_LENGTH = 0.6  # of the way from hip to knee
 SHOE = (238, 238, 240)
+NUMBER_FT = 1.45  # jersey number height, as a font size in feet of court
+NUMBER_MIN_SIZE = 13
+NUMBER_UP = 0.55  # the number sits this share of the way from hips to neck
 WIDE_FROM = 0.3  # a defender this deep in his crouch holds his arms out
 RECEIVER_READY = 0.5  # share of a pass's flight after which the receiver shows his hands
 BALL_SPIN = 9.0  # radians per second the seam turns
@@ -132,6 +137,7 @@ LINE_HEIGHT = 20
 OPTIONS_LEFT = 12
 OPTIONS_ABOVE_BOTTOM = 34  # the panel's last line ends this far above the window's bottom, over the hint
 FEED_TOP_LEFT = (860, 10)  # above the court's top-right edge
+PANEL_PAD = 5  # a HUD panel reaches this far past its text
 
 
 @dataclass(frozen=True)
@@ -553,14 +559,14 @@ def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: floa
     _draw_ball(surface, proj, floor, height, now)
 
 
-def _draw_basket_pop(surface, proj: IsoProjection, fx: Effects) -> None:
+def _draw_basket_pop(surface, proj: IsoProjection, face: Typeface, fx: Effects) -> None:
     """The points of the last basket rising over its rim and fading."""
     basket = fx.basket
     age = fx.since(basket.tick) if basket else math.inf
     if basket is None or basket.rim is None or age >= POP_SECONDS:
         return
     x, y = proj.to_screen(basket.rim, RIM_HEIGHT + POP_ABOVE_FT + POP_RISE_FT * age / POP_SECONDS)
-    font = pygame.font.Font(None, POP_SIZE)
+    font = face.sized(POP_SIZE)  # rendered here: the fade changes the surfaces' alpha
     text = f"+{basket.points}"
     shadow = font.render(text, True, OUTLINE)
     words = font.render(text, True, _mix(TEAM_COLOURS[basket.team], LINE, 0.35))
@@ -575,20 +581,38 @@ def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, ...]:
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))
 
 
-def _draw_label(surface, proj, font, fig: Figure, prev: Player, cur: Player, alpha: float,
-                callout: str | None = None, lane: float = 0.0):
-    """His number; his three-second count (`lane` seconds) once it is LANE_SHOWN along."""
+def _chest(proj: IsoProjection, fig: Figure) -> tuple[float, float]:
+    """Screen point of the middle of his jersey, where the number goes."""
+    hips, neck = proj.to_screen(fig.hips.at, fig.hips.z), proj.to_screen(fig.neck.at, fig.neck.z)
+    return (hips[0] + (neck[0] - hips[0]) * NUMBER_UP, hips[1] + (neck[1] - hips[1]) * NUMBER_UP)
+
+
+def _draw_number(surface, proj: IsoProjection, face: Typeface, fig: Figure, number: str) -> None:
+    """His number on his jersey, white edged in dark so it reads on either team's colour."""
+    size = max(NUMBER_MIN_SIZE, round(NUMBER_FT * proj.scale))
+    cx, cy = _chest(proj, fig)
+    edge, ink = face.render(number, OUTLINE, size), face.render(number, LINE, size)
+    rect = ink.get_rect(center=(round(cx), round(cy)))
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        surface.blit(edge, rect.move(dx, dy))
+    surface.blit(ink, rect)
+
+
+def _draw_label(surface, proj, face: Typeface, fig: Figure, prev: Player, cur: Player,
+                alpha: float, callout: str | None = None, lane: float = 0.0):
+    """His number on his jersey; beside him his three-second count (`lane` seconds) once
+    it is LANE_SHOWN along, and what he is doing. Drawn over every figure, so a number is
+    never hidden behind a teammate (the keys pass by number)."""
+    _draw_number(surface, proj, face, fig, cur.id.split("-")[1])
     pos = _player_pos(prev, cur, alpha)
     sx, sy = proj.to_screen(pos, fig.hips.z)
     left = sx + cur.body.radius * SPRITE_SCALE * proj.scale + 6
-    label = font.render(cur.id.split("-")[1], True, TEXT)
-    surface.blit(label, label.get_rect(midleft=(left, sy)))
     if lane >= LANE_SHOWN:
-        count = font.render(f"{lane:.1f}", True, LANE_TEXT)
-        surface.blit(count, count.get_rect(midleft=(left + label.get_width() + 6, sy)))
+        count = face.render(f"{lane:.1f}", LANE_TEXT)
+        surface.blit(count, count.get_rect(midleft=(left, sy)))
     if callout:
-        words = font.render(callout, True, KEY_TEXT)
-        surface.blit(words, words.get_rect(topleft=(left, sy + label.get_height() / 2)))
+        words = face.render(callout, KEY_TEXT)
+        surface.blit(words, words.get_rect(topleft=(left, sy + LINE_HEIGHT / 2)))
 
 
 def options_top(window_height: int, hud: Hud) -> int:
@@ -598,25 +622,48 @@ def options_top(window_height: int, hud: Hud) -> int:
     return window_height - OPTIONS_ABOVE_BOTTOM - lines * LINE_HEIGHT
 
 
-def _draw_options(surface, font, hud: Hud) -> None:
+def _backing(surface, left: float, top: float, width: float, lines: int) -> None:
+    """A translucent panel behind `lines` lines of HUD text starting at (left, top)."""
+    if lines and width > 0:
+        rect = pygame.Rect(0, 0, round(width) + 2 * PANEL_PAD, lines * LINE_HEIGHT + PANEL_PAD)
+        rect.topleft = (round(left) - PANEL_PAD, round(top) - PANEL_PAD + 1)
+        panel(surface, rect)
+
+
+def _draw_options(surface, face: Typeface, hud: Hud) -> None:
     x, y = OPTIONS_LEFT, options_top(surface.get_height(), hud)
+    queued = [face.render(f"queued: {text}", KEY_TEXT) for text in hud.queued]
     if hud.options:
-        surface.blit(font.render(hud.title, True, DIM_TEXT), (x, y))
-        keys = [font.render(option.key.upper(), True, KEY_TEXT) for option in hud.options]
+        title = face.render(hud.title, DIM_TEXT)
+        keys = [face.render(option.key.upper(), KEY_TEXT) for option in hud.options]
+        labels = [face.render(option.label, TEXT) for option in hud.options]
         label_x = x + max(28, max(k.get_width() for k in keys) + 12)  # keys can be "W/E/R/T"
-        for i, (key, option) in enumerate(zip(keys, hud.options, strict=True), start=1):
+        width = max([title.get_width()] + [label_x - x + w.get_width() for w in labels]
+                    + [q.get_width() for q in queued])
+        _backing(surface, x, y, width, len(hud.options) + 1 + len(queued))
+        surface.blit(title, (x, y))
+        for i, (key, label) in enumerate(zip(keys, labels, strict=True), start=1):
             surface.blit(key, (x, y + i * LINE_HEIGHT))
-            surface.blit(font.render(option.label, True, TEXT), (label_x, y + i * LINE_HEIGHT))
+            surface.blit(label, (label_x, y + i * LINE_HEIGHT))
         y += (len(hud.options) + 1) * LINE_HEIGHT
-    for i, text in enumerate(hud.queued):
-        surface.blit(font.render(f"queued: {text}", True, KEY_TEXT), (x, y + i * LINE_HEIGHT))
+    elif queued:
+        _backing(surface, x, y, max(q.get_width() for q in queued), len(queued))
+    for i, words in enumerate(queued):
+        surface.blit(words, (x, y + i * LINE_HEIGHT))
 
 
-def _draw_feed(surface, font, hud: Hud) -> None:
-    x, y = FEED_TOP_LEFT
-    for i, line in enumerate(hud.feed):
-        colour = TEXT if i == len(hud.feed) - 1 else DIM_TEXT
-        surface.blit(font.render(line, True, colour), (x, y + i * LINE_HEIGHT))
+def _draw_lines(surface, face: Typeface, lines: Sequence[str], left: float, top: float,
+                bright: int) -> None:
+    """Lines of HUD text on a panel; line `bright` in full white, the rest dimmed."""
+    words = [face.render(line, TEXT if i == bright else DIM_TEXT) for i, line in enumerate(lines)]
+    if words:
+        _backing(surface, left, top, max(w.get_width() for w in words), len(words))
+    for i, w in enumerate(words):
+        surface.blit(w, (left, top + i * LINE_HEIGHT))
+
+
+def _draw_feed(surface, face: Typeface, hud: Hud) -> None:
+    _draw_lines(surface, face, hud.feed, *FEED_TOP_LEFT, len(hud.feed) - 1)
 
 
 def _ball_depth(proj: IsoProjection, floor: Point, depth: float) -> float:
@@ -628,12 +675,22 @@ def _ball_depth(proj: IsoProjection, floor: Point, depth: float) -> float:
     return depth
 
 
+def _bug(cur: GameState, fx: Effects) -> Bug:
+    """The score bug's contents; the scoring team's row lit while its points pop."""
+    basket = fx.basket
+    lit = fade(fx.since(basket.tick), POP_SECONDS) if basket is not None else 0.0
+    clock = game_clock_text(cur.game, _game_left(cur, fx.now)) if cur.game is not None else ""
+    return Bug(cur.score, cur.offense, clock, cur.possession,
+               basket.team if basket is not None else None, lit)
+
+
 def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.Font,
                prev: GameState, cur: GameState, alpha: float, paused: bool,
                hud: Hud = Hud(), effects: Effects | None = None) -> None:
     """Draw `cur`, interpolated from `prev` by `alpha` in [0, 1). `effects` is the window's
     animation memory (see render/effects.py); without one, this frame starts it afresh."""
     fx = effects or Effects()
+    face = typeface(font)
     if effects is None:
         fx.observe(prev, cur, alpha)
     surface.fill(BACKGROUND)
@@ -694,26 +751,20 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
     for _, draw in sorted(items, key=lambda item: item[0]):
         draw()
     for p, c in pairs:  # labels last so no sprite covers them
-        _draw_label(surface, proj, font, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
+        _draw_label(surface, proj, face, figures[c.id], p, c, alpha, hud.callouts.get(c.id),
                     lane_seconds(cur, c, TICK_HZ))
-    _draw_basket_pop(surface, proj, fx)
-    hint = font.render(hud.hint, True, DIM_TEXT)
+    _draw_basket_pop(surface, proj, face, fx)
+    hint = face.render(hud.hint, DIM_TEXT)
     surface.blit(hint, hint.get_rect(bottomleft=(12, surface.get_height() - 10)))
-    _draw_options(surface, font, hud)
-    _draw_feed(surface, font, hud)
-    just_scored = fx.basket is not None and fx.since(fx.basket.tick) < POP_SECONDS
-    score = font.render(f"HOME {cur.score.home}   AWAY {cur.score.away}   "
-                        f"possession {cur.possession}", True, KEY_TEXT if just_scored else TEXT)
-    surface.blit(score, (12, 10))
-    for i, line in enumerate(hud.coach):
-        colour = TEXT if i == 0 else DIM_TEXT
-        surface.blit(font.render(line, True, colour), (12, 10 + (i + 1.5) * LINE_HEIGHT))
-    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started))
-    draw_game_clock(surface, cur.game, _game_left(cur, fx.now))
+    _draw_options(surface, face, hud)
+    _draw_feed(surface, face, hud)
+    bug = draw_bug(surface, face, _bug(cur, fx), TEAM_COLOURS)
+    _draw_lines(surface, face, hud.coach, bug.left + PANEL_PAD, bug.bottom + 2 * PANEL_PAD, 0)
+    draw_shot_clock(surface, _clock_left(cur, fx.now), fx.since(fx.clock_started), face)
     if hud.box_score:
         draw_box_score(surface, hud.box_score)
     if paused:
-        text = font.render("   ".join(t for t in ("PAUSED", hud.pause_hint) if t), True, TEXT)
+        text = face.render("   ".join(t for t in ("PAUSED", hud.pause_hint) if t), TEXT)
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))
     if hud.ratings is not None:
         draw_ratings(surface, font, hud.ratings, hud.ratings_legend, LINE_HEIGHT)
