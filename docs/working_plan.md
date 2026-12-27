@@ -4787,3 +4787,20 @@ and spot on call events) and the court look.
   line violations, not judged by the crew yet) the nearest ref signals.
 - Frame time: refs add ~0.4-0.7 ms a frame (3.0 vs 3.3-3.7 ms mean, back to back).
   Tests: `tests/test_referee_look.py`.
+
+## Relocation behind the help (feature/relocation, 2026-12-26)
+
+What: the man whose defender leaves to help on a drive relocates. He drifts along the arc
+away from the driver, or lifts to the middle on a baseline drive. If he is inside OUT_FROM,
+he dives to the dunker spot on the driver's far side.
+Why: before, nothing reacted to the helper leaving. Spacing only re-aligned to spots, and
+the back-cut was the only off-ball read.
+Mechanism: `sim/relocate.py`, with DRIFT 8 ft as a placeholder. The user's command is
+`Relocate` (keys QWERT). The autopilot fires it one reaction time after `helped_at`, puts it
+ahead of the handler's command on the same tick, and never sends it for the holder.
+Spec changes: none. The first suite run had one failure: a Relocate sent on the tick the
+ball was passed was rejected (test_cli). Fixed in code.
+Measured, 32 games per 100 trips: Relocated 14.22 (dives 7.21). Shots by a man who had
+relocated that trip: 1.20. Helped 74.56 vs 81.04.
+512 games: 1.1932 (se .0074), xP 1.2028, 30469 trips. Main was 1.1998. Within noise.
+Suite: 1197 pass.
