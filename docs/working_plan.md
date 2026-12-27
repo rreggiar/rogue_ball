@@ -5089,3 +5089,17 @@ drop, hedge), which do nothing against drives off the catch.
 Fix: in man, downhill damage off stay home goes back to normal help first; from normal the
 ladder is unchanged (load help last). Test from the log. Suite 1288 pass. 512 check 1.1931
 (se .0074), xP 1.2145; main 1.1919, a wash: computer coaches rarely sit on stay home.
+
+### The lead to where a runner stops; the out-of-bounds line (2026-12-27)
+
+User log leadPasses.jsonl, tick 7573: a corner man running at ~14 ft/s at a spacing spot
+1.4 ft ahead was led to the spot, slid 5 ft past it, and the pass (missed by 5.2 ft) rolled
+over the sideline: out on the passer, called right, but the play-by-play said the passer
+"steps out of bounds" from under the rim.
+- `lead_spot(state, passer, mate)`: a man running to a spot nearer than he can stop
+  (`Player.pull_up`) is led to where he comes to rest, by `read_share`; not a run at the
+  rim (`at_the_rim`), who finishes on the run.
+- Play-by-play: `PassMissed` gets a line; `OutOfBounds` reads "out of bounds off X" (spec
+  change in tests/test_playbyplay.py: the call also comes off a pass that rolls out).
+Merged main 75a5320. Goldens regenerated. Suite 1298 pass. 512 check 1.1459 (se .0073), xP
+1.1585 (before: 1.1386); PassStolen 6.44 per 100. Merged to main on the user's call.
