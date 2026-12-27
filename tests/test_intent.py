@@ -34,7 +34,10 @@ def test_the_screener_and_his_defender_show_the_screen_and_the_coverage():
     assert intent(state, state.player("home-5")) == "set"
     big = next(d for d in state.team(Team.AWAY) if d.assignment == "home-5")
     assert intent(state, big) == "drop"
-    assert intent(state, state.player("home-1")) in {"ball", "drive", "contained"}
+    # spec (2026-12-27, triple threat): the 1 holds the opening ball at the top without
+    # moving (the play never moves the handler), so he has not dribbled yet
+    assert intent(state, state.player("home-1")) in {"ball", "drive", "contained",
+                                                     "triple threat"}
 
 
 def test_hedge_reads_as_hedge():

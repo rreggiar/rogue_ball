@@ -13,6 +13,10 @@ up. Each opponent in front of him (nearer the rim) within FAKE_RANGE and not set
 
 A man who bites has left his feet: frozen for the fake and then the beaten freeze
 (`onball.beaten_ticks`), so the holder can go by him. A set defender does not bite.
+
+A fake from triple threat (he has not dribbled this hold, sim/dribble.py) keeps his dribble:
+he can still put it down and go. A fake after he has dribbled ends it (`picked_up`): he
+can only pass or shoot.
 """
 
 import logging
@@ -69,4 +73,7 @@ def shot_fake(state: GameState, cmd: ShotFake,
             events.append(FakeBit(state.tick, d.id, holder.id))
             log.debug("tick %d %s bites on %s's fake", state.tick, d.id, holder.id)
     players = tuple(frozen.get(p.id, p) for p in state.players)
-    return replace(state, players=players, ball=replace(ball, faked_at=state.tick)), events
+    if ball.dribbled:
+        log.debug("tick %d %s fakes off the dribble: picked up", state.tick, holder.id)
+    held = replace(ball, faked_at=state.tick, picked_up=ball.picked_up or ball.dribbled)
+    return replace(state, players=players, ball=held), events

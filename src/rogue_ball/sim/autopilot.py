@@ -514,7 +514,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       least what holding for the screen was: `rest_value` + SCREEN_EDGE. Coming off a
       screen is his choice, priced as his others; the play never moves him.
     - hand off (to a teammate running at him for it): `handoff_value`.
-    - shot fake (frontcourt, standing, dribble alive, once a hold, a man closing on him):
+    - shot fake (frontcourt, standing, in triple threat, once a hold, a man closing on him):
       `fake_value`."""
     rest = rest_value(state)
     handlers = (primary(state, holder.team), secondary(state, holder.team))
@@ -579,12 +579,14 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
 
 
 def fake_value(state: GameState, holder: Player, going_on: float) -> float | None:
-    """A shot fake's worth, if he can fake (standing, dribble alive, not yet faked this hold)
-    and a man closing on him can be sold (sim/fake.py `fakeable`): the nearest such bites
-    (`bite_odds`) and he goes by him, a drive past its man (`loose_drive_value`); or he
-    does not and the possession goes on (`going_on`)."""
+    """A shot fake's worth, if he can fake (standing, in triple threat, not yet faked this
+    hold) and a man closing on him can be sold (sim/fake.py `fakeable`): the nearest such
+    bites (`bite_odds`) and he goes by him, a drive past its man (`loose_drive_value`); or
+    he does not and the possession goes on (`going_on`). The fake pays through the drive,
+    so a man who has dribbled (his fake would end his dribble, sim/dribble.py) does not
+    fake."""
     ball = state.ball
-    if ball.faked_at is not None or not _can_drive(state, holder) \
+    if ball.faked_at is not None or ball.dribbled or not _can_drive(state, holder) \
             or math.hypot(holder.velocity.x, holder.velocity.y) >= ON_THE_MOVE:
         return None
     sold = fakeable(state, holder)

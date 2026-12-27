@@ -230,13 +230,15 @@ def hint_line(keymap: dict[str, Action]) -> str:
 
 def fake_choices(state: GameState, holder: Player) -> list[tuple[Action, str]]:
     """The shot fake, while a man closing on him can be sold (sim/fake.py) and he has not
-    faked on this hold: the nearest such man's odds of biting."""
+    faked on this hold: the nearest such man's odds of biting, and whether it ends his
+    dribble (he has dribbled this hold, sim/dribble.py)."""
     sold = fakeable(state, holder)
     if not sold or state.ball.faked_at is not None:
         return []
     closer = min(sold, key=lambda d: d.position.distance_to(holder.position))
     odds = bite_odds(state, closer, holder)
-    return [(FakeShot(), f"shot fake: {closer.id.split('-')[1]} bites {odds:.0%}")]
+    ends = ", ends dribble" if state.ball.dribbled else ""
+    return [(FakeShot(), f"shot fake: {closer.id.split('-')[1]} bites {odds:.0%}{ends}")]
 
 
 def command_label(cmd: Command) -> str:

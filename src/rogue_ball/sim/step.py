@@ -50,6 +50,7 @@ from rogue_ball.sim.defense import (
     switch_on_screens,
     update_defense_targets,
 )
+from rogue_ball.sim.dribble import start_dribble
 from rogue_ball.sim.driving import launch_cut, launch_drive, launch_pull_back, launch_steer
 from rogue_ball.sim.events import CommandRejected, Event
 from rogue_ball.sim.facing import update_facing
@@ -113,7 +114,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, the shooting team crashes or gets back, crashers go
-    for a loose ball and the defense boxes them out; at free throws everyone lines the lane), players move, opponents in contact are pushed apart, the referees run to their spots (sim/referees.py),
+    for a loose ball and the defense boxes them out; at free throws everyone lines the lane), a holder headed somewhere starts his dribble (sim/dribble.py), players move, opponents in contact are pushed apart, the referees run to their spots (sim/referees.py),
     a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
     run (sim/three_seconds.py), the offense's and then the defense's. Last, the tick's
     events are read for assists (sim/assists.py: bookkeeping, no decisions).
@@ -255,6 +256,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, box_events = box_out(state, rng)
     events.extend(box_events)
     state = line_up(state)
+    state = start_dribble(state)
     state = update_movement(state, DT)
     state = separate(state)
     state = move_crew(state, TICK_HZ)
