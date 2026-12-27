@@ -105,7 +105,7 @@ def apply_play_call(state: GameState, cmd: CallPlay) -> tuple[GameState, Event]:
     # an off-ball play runs on its cutter's side of the floor, the ball's otherwise
     sided = players[cmd.play.cutter_roles[0] - 1] if cmd.play.cutter_roles else handler
     running = RunningPlay(cmd.play, index=0, step_tick=state.tick,
-                          cast=players, hand=play_hand(state, sided), other_side=cmd.other_side)
+                          cast=players, hand=play_hand(state, sided))
     log.debug("%s cast %s", cmd.play.name, running.cast)
     return replace(state, play=running), PlayCalled(state.tick, str(cmd.team), cmd.play.name)
 
@@ -130,18 +130,13 @@ def _to_the_right(state: GameState, pid: str) -> float:
 
 def _screen_side(state: GameState, action: PlayAction, mirrored: bool) -> str:
     """The side to screen on: the play's (mirrored with it), except a ball screen on a
-    wing, set on the handler's middle side. On the right wing his left is the middle. A
-    play called to the other side (`RunningPlay.other_side`) sets its ball screens on the
-    handler's other side: off the wing, the sideline side."""
+    wing, set on the handler's middle side. On the right wing his left is the middle."""
     screened = _role_id(state, action.screen_for)
-    side = MIRRORED_SIDE[action.side] if mirrored else action.side
     if action.side != "behind" and screened == _handler(state):
         right = _to_the_right(state, screened)
         if abs(right) > CENTER_BAND:
-            side = "left" if right > 0 else "right"
-        if state.play.other_side:
-            side = MIRRORED_SIDE[side]
-    return side
+            return "left" if right > 0 else "right"
+    return MIRRORED_SIDE[action.side] if mirrored else action.side
 
 
 def _handler(state: GameState) -> str | None:

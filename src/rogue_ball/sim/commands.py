@@ -200,14 +200,12 @@ class CallPlay(Command):
     """The offense starts a play; it replaces any play in progress. Passing, shooting
     and driving stay available throughout. `screeners` (player ids) fill the play's
     screener roles in order; empty leaves every role to its own slot. `receivers` fill its
-    hand-off receiver roles (`Play.receiver_roles`) the same way. `other_side`: its ball
-    screens are set on the handler's other side (off the wing, the sideline side)."""
+    hand-off receiver roles (`Play.receiver_roles`) the same way."""
 
     team: Team
     play: Play
     screeners: tuple[str, ...] = ()
     receivers: tuple[str, ...] = ()
-    other_side: bool = False
 
 
 @dataclass(frozen=True)

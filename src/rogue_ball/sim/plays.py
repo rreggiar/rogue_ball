@@ -90,12 +90,6 @@ class Play:
     category: str | None = None  # one of CATEGORIES; None: uncategorised
 
     @property
-    def ball_screens(self) -> bool:
-        """It sets a screen, left or right, for role 1 (the handler when it is called)."""
-        return any(a.do == "screen" and a.screen_for == 1 and a.side != "behind"
-                   for step in self.steps for a in step.actions)
-
-    @property
     def screener_roles(self) -> tuple[int, ...]:
         """Roles that set a screen, in the order the play first uses them."""
         roles: list[int] = []

@@ -952,7 +952,6 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 
 # The coaches' families of calls, as the scout records them.
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
-SIDE = "screen side"  # on offense: a ball-screen play's side, as called or the other
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
 HELP, DOUBLE, MATCHUP = "help", "double", "matchup"  # defensive calls the scout does not record
 NO_PLAY = "no play"  # the play family's option of calling none
@@ -1028,7 +1027,7 @@ class Tally:
         return leaned
 
 
-OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY, GLASS, SIDE)
+OFFENSE_FAMILIES = (ALIGNMENT, PACE, PLAY, GLASS)
 
 
 def glass_tally() -> Tally:
@@ -1040,8 +1039,8 @@ def glass_tally() -> Tally:
 @dataclass
 class Scout:
     """Watches the game for `team` and keeps a `Tally` per family of calls: what each
-    alignment, pace, play and ball-screen side yielded on its possessions, and what each
-    scheme, pressure, coverage and break defense allowed on the other team's. Coverage has a second record
+    alignment, pace and play yielded on its possessions, and what each scheme, pressure,
+    coverage and break defense allowed on the other team's. Coverage has a second record
     per play faced, under `(COVERAGE, play name)`, so the coach can re-cover a play it has
     seen (`DefensiveCoach`), and the play's `trips` in order, for the coach's short memory.
 
@@ -1072,7 +1071,6 @@ class Scout:
     screeners: set[str] = field(default_factory=set)  # who set a screen in it
     switched: set[str] = field(default_factory=set)  # who was switched onto in it
     play: str | None = None  # the play run in the current possession, if any (either side)
-    other_side: bool | None = None  # its ball screens' side (`CallPlay`); None: none in it
     missed_with: Glass | None = None  # the glass call at the first miss of an own possession
     glass_owed: tuple[Glass, float] | None = None  # (call, own expected points) to net
 
@@ -1100,7 +1098,6 @@ class Scout:
             self._close(before)
         if state.play is not None:
             self.play = state.play.play.name
-            self.other_side = state.play.other_side if state.play.play.ball_screens else None
         elif state.offense is self.team and self.play is None and settled(state):
             self.play = NO_PLAY
 
@@ -1126,7 +1123,7 @@ class Scout:
         """Record the possession that `state` (its last tick) ends."""
         if state.offense is self.team:
             options = {ALIGNMENT: alignment_set(state.alignment[self.team]),
-                       PACE: state.pace[self.team], PLAY: self.play, SIDE: self.other_side}
+                       PACE: state.pace[self.team], PLAY: self.play}
             self.own.append(self.expected)
         else:
             calls = state.calls
@@ -1144,7 +1141,6 @@ class Scout:
                   state.possession, state.offense, self.expected, options)
         self._net_glass(state)
         self.expected, self.play, self.missed_with = 0.0, None, None
-        self.other_side = None
         self.damage, self.screeners, self.switched = None, set(), set()
 
     def _net_glass(self, state: GameState) -> None:
@@ -1220,7 +1216,6 @@ def replacement(scout: Scout, family: str, weights: dict, current,
 
 
 PLAY_RATE = 0.5  # placeholder share of possessions that start with a called play
-SIDE_WEIGHTS = {False: 0.75, True: 0.25}  # placeholder: a ball-screen play to the other side
 GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # placeholder
 
 
@@ -1230,9 +1225,7 @@ class OffensiveCoach:
     `team` possession, when the ball has been brought up; who comes for a hand-off in it is
     picked by his look off it (`pick_receivers`), as the user picks him. The tendency is a `play_rate`
     share of possessions with a play, spread evenly over the plays; with a `scout` it is
-    leaned by what each choice has yielded in this game (`Scout.lean`). A play with a ball
-    screen goes to the other side (`CallPlay.other_side`) by SIDE_WEIGHTS, leaned the same
-    way, as the user picks it in the plays menu.
+    leaned by what each choice has yielded in this game (`Scout.lean`).
 
     The glass call is made at the first such possession, by `glass_weights` leaned by the
     roster (`glass_lean`) and the record, and kept until its nets since then fail
@@ -1268,9 +1261,7 @@ class OffensiveCoach:
         plays = {name: w for name, w in weights.items() if name != NO_PLAY}
         if rng.random() < sum(plays.values()) / sum(weights.values()):
             play = half_court[_pick(plays, rng)]
-            other = play.ball_screens and _pick(_lean(self.scout, SIDE, SIDE_WEIGHTS), rng)
-            calls.append(CallPlay(self.team, play, receivers=pick_receivers(state, play),
-                                  other_side=other))
+            calls.append(CallPlay(self.team, play, receivers=pick_receivers(state, play)))
         return calls
 
     def glass(self, state: GameState, rng: random.Random) -> Glass | None:
