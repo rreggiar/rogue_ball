@@ -4810,6 +4810,7 @@ and spot on call events) and the court look.
   five hash seeds (no tie in a minute) but fails the whole-game test.
 - **512** (PYTHONHASHSEED=0, 16 workers): main c15ddfb 1.1992 pts/trip (se .0074), xP
   1.2149, 30677 trips; the fix 1.2026 (se .0074), xP 1.2135, 30660 trips. Within noise.
+  The fix under PYTHONHASHSEED=1: the same report, byte for byte.
 - **OOM**: the earlier machine kills during this work came from my probe calling
   `tuple(state.score)`: `Score.__getitem__` takes a team and never raises IndexError, so
   tuple() never ends (26 GB in one process). Use `score.home` / `score.away`. Runs since
