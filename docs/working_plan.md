@@ -5026,3 +5026,16 @@ Tests (tests/test_replay.py) write a real two-minute computer game the way the a
 log (seed 1: three home shots replayable, one at the rim): the rebuild stands where the log
 had it, the same code reaches the logged shots from the shooter's spot, the CLI prints a
 line per shot and a summary.
+
+## Downhill damage takes back stay home first (bug/downhill-undoes-stay-home, 2026-12-27)
+
+User log helpAndSpatial.jsonl: the away coach called stay home at tick 1967 on three damage
+and kept it all game. Against five shooters stay home sends no help (sim/leaving.py), so
+the user's drives off the catch reached the rim open (2083 contest 23.5 ft, 6609 13.9, 8759
+14.1). Rail replay agrees: help on 1 of 11 replayed shots (share .05). The coach read
+downhill damage twice (6824, 8965) but its ladder answered with screen coverages (hedge,
+drop, hedge), which do nothing against drives off the catch.
+
+Fix: in man, downhill damage off stay home goes back to normal help first; from normal the
+ladder is unchanged (load help last). Test from the log. Suite 1288 pass. 512 check 1.1931
+(se .0074), xP 1.2145; main 1.1919, a wash: computer coaches rarely sit on stay home.
