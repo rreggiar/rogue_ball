@@ -5154,3 +5154,18 @@ Merged main 75a5320. Goldens regenerated. Suite 1298 pass. 512 check 1.1459 (se 
 Conflicts: sim/step.py docstring (kept both: the receiver meets the ball, the holder starts
 his dribble); goldens regenerated. Suite 1305 pass. 512 check 1.1436 (se .0073), xP 1.1538,
 against main 660e586's 1.1459: a wash. PassStolen 6.66 per 100. Pushed for the user to play.
+
+### Set men bite, at a lower rate; the bite is a jump (feature/triple-threat, 2026-12-27)
+
+User, from threat.jsonl: 1 of their 8 fakes drew a bite, and the bite was hard to see. A set
+defender was immune (`fakeable` dropped him). Now every man in range can bite:
+`bite_odds` scales BASE_BITE by SET_BITE (0.4, placeholder) for a set man, rising with how unset
+he is to 1 + UNSET_BEATEN. An average set man against the menu's start-of-possession wing reads
+"bites 6%". The ball keeps who bit (`BallHeld.bitten`); render/motion.py `takeoff_tick` sends
+him up in the jump arc (dip on the fake), arms up.
+
+512 (PYTHONHASHSEED=0, per 100 trips), before (ed1c79a) → after:
+pts/trip 1.1436 → 1.1519 (se .0073), xP 1.1538 → 1.1597; ShotFaked 14.50 → 26.95;
+FakeBit 3.50 → 3.26. The computer fakes set men often because a fake on one prices near
+holding (bite × edge, no cost but the late clock) and the softmax picks near-ties; bites per
+trip did not rise. About 8 computer fakes a team a game; no NBA count to check it against.
