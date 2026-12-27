@@ -40,6 +40,7 @@ So the call sets that the roll is covered from the weak side; the defenders' awa
 and feet set how early and how well.
 """
 
+import math
 from itertools import permutations
 
 from rogue_ball.court import Point
@@ -189,13 +190,21 @@ def run_time(d: Player, to: Point) -> float:
 
 
 def race_spot(state: GameState, man: Player) -> Point:
-    """Where the race for `man` is run to: the pass's end if he is its receiver (a cutter
-    caught at the rim is the defender's who is there, not the one who stood nearest him
-    at the throw), else where he stands."""
+    """Where the race for `man` is run to. For the pass's receiver, where he will catch it:
+    the way he is heading (to his target), at his pace, for the rest of the flight. A
+    cutter caught at the rim is the defender's who is there, not the one who stood nearest
+    him at the throw. Anyone else, where he stands."""
     ball = state.ball
-    if isinstance(ball, BallInFlight) and ball.receiver == man.id:
-        return ball.end
-    return man.position
+    if not (isinstance(ball, BallInFlight) and ball.receiver == man.id):
+        return man.position
+    pace = math.hypot(man.velocity.x, man.velocity.y)
+    run = pace * max(ball.arrival_tick - state.tick, 0) / READ_HZ
+    left = man.position.distance_to(man.target)
+    if left <= run:
+        return man.target
+    f = run / left
+    return Point(man.position.x + f * (man.target.x - man.position.x),
+                 man.position.y + f * (man.target.y - man.position.y))
 
 
 def scramble(state: GameState, ids: list[str],
