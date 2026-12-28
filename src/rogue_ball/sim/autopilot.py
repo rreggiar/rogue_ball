@@ -1013,7 +1013,8 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
 SIDE = "screen side"  # on offense: True, a ball screen flipped before it set; False, none
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
-HELP, DOUBLE, MATCHUP, PICKUP = "help", "double", "matchup", "pickup"  # defensive calls the scout does not record
+# defensive calls the scout does not record
+HELP, DOUBLE, MATCHUP, PICKUP = "help", "double", "matchup", "pickup"
 NO_PLAY = "no play"  # the play family's option of calling none
 
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
@@ -1568,8 +1569,9 @@ class DefensiveCoach:
           normal help first (stay home is what leaves the rim bare against shooters, and no
           screen coverage helps a drive off the catch); then, if one man did it all and he
           is picked up above the arc, meet him at the arc again (met high, he has room to
-          drive and help is further); then, if one man did it all, put the defender who stops him best on him (`stopper_for`); stop pressing shooters
-          (tight on the ball is beaten off the dribble); the coverage whose record leans
+          drive and help is further); then, if one man did it all, put the defender who
+          stops him best on him (`stopper_for`); stop pressing shooters (tight on the ball
+          is beaten off the dribble); the coverage whose record leans
           best of the others, blitz included (untried ones are even with the team's, so
           each gets a try); a zone, to pack it in; if one man did it all, double him;
           help one notch more.
