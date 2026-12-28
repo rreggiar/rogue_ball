@@ -436,7 +436,9 @@ def test_block_odds_rise_with_the_defenders_lift_and_closeness_and_need_reach():
     assert odds(5, 1.0) > odds(5, 2.5)
     assert odds(5, 6.0) == 0.0  # out of reach
     assert block_odds(_alone_at(6.0), "home-1") == 0.0  # open: nothing to block
-    assert odds(5, 2.0, feet=24.0) == 0.0  # a three is not blocked (for now)
+    # a three is not blocked (for now); 24.5 ft: 24 ft is a foot on the line, a two
+    # (spec change, the foot rule)
+    assert odds(5, 2.0, feet=24.5) == 0.0
 
 
 
@@ -615,16 +617,20 @@ def test_a_man_on_the_shooters_hip_is_traffic():
 @pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
 @pytest.mark.parametrize("side", [1, -1])
 def test_zones_split_at_the_break_where_the_corner_line_meets_the_arc(rim, side):
-    """Just below the break, beyond 22 ft, is a corner three; just above it, beyond the
-    arc, an above-the-break three; just inside either line, a long two."""
+    """Just below the break, a foot clear of the 22 ft line, is a corner three; just above
+    it, a foot clear of the arc, an above-the-break three; a foot on either line, or
+    inside it, a long two. Spec change (foot rule, NBA Rule 5 Sec I): the shooter's centre
+    must be court.FOOT past the line, so the threes are tested at 22 + FOOT + .01."""
     toward_center = 1 if rim is court.LEFT_RIM else -1
 
     def at(along: float, across: float) -> str:
         x = rim.x + (court.CORNER_THREE_ALONG + along) * toward_center
         return zone_at(Point(x, rim.y + side * across), rim)[0]
 
-    assert at(-0.01, 22.01) == "corner3"
-    assert at(0.01, 22.01) == "three"
+    clear = 22.0 + court.FOOT + 0.01
+    assert at(-0.01, clear) == "corner3"
+    assert at(0.01, clear) == "three"
+    assert at(-0.01, 22.01) == "mid"  # foot on the corner line
     assert at(-0.01, 21.99) == "mid"
     assert at(0.01, 21.99) == "mid"
 

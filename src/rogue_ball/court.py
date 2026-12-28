@@ -75,17 +75,43 @@ def behind_backboard(at: Point, rim: Point) -> bool:
 
 
 def in_paint(at: Point, rim: Point) -> bool:
-    """Inside `rim`'s lane: LANE_WIDTH across, from the baseline to the free-throw line. By
-    the player's centre: Rule 1 makes the lines part of the lane, so a foot on one is in,
-    which this does not model (see docs/working_plan.md, the geometry audit)."""
+    """`at` is inside `rim`'s lane: LANE_WIDTH across, from the baseline to the free-throw
+    line. A point: for a man, his centre (see `foot_in_paint` for the rule)."""
     return (from_baseline(at, rim) < FREE_THROW_LINE_FROM_BASELINE
             and abs(at.y - rim.y) < LANE_WIDTH / 2)
 
 
-def is_three_point(spot: Point, rim: Point) -> bool:
-    """True if a shot from `spot` at `rim` is worth three (on-the-line counts as two)."""
+def foot_in_paint(at: Point, rim: Point) -> bool:
+    """A man at `at` is in `rim`'s lane by the rule: part of his foot (FOOT from his
+    centre) is on the lane or its lines (NBA Rule 1: the boundary lines are part of the
+    lane), so a foot on a lane line or the free-throw line is in."""
+    past_line = max(0.0, from_baseline(at, rim) - FREE_THROW_LINE_FROM_BASELINE)
+    off_side = max(0.0, abs(at.y - rim.y) - LANE_WIDTH / 2)
+    return math.hypot(past_line, off_side) < FOOT
+
+
+def inside_arc_by(spot: Point, rim: Point) -> float:
+    """Feet from `spot` to the floor inside `rim`'s three-point line, the line included (0
+    on or inside it). The line is the 22 ft corner lines out to CORNER_THREE_ALONG, then the
+    23.75 ft arc; both distances run to the line's outer edge (NBA Rule 1)."""
     toward_center = 1.0 if rim.x < HALF_LENGTH else -1.0
     along = (spot.x - rim.x) * toward_center
-    if along <= CORNER_THREE_ALONG:
-        return abs(spot.y - rim.y) > CORNER_THREE_DISTANCE
-    return spot.distance_to(rim) > THREE_POINT_RADIUS
+    across = abs(spot.y - rim.y)
+    r = math.hypot(along, across)
+    if (across <= CORNER_THREE_DISTANCE if along <= CORNER_THREE_ALONG
+            else r <= THREE_POINT_RADIUS):
+        return 0.0
+    # nearest the corner line and the break ...
+    near = math.hypot(max(0.0, along - CORNER_THREE_ALONG),
+                      max(0.0, across - CORNER_THREE_DISTANCE))
+    # ... or the arc, straight in toward the rim, where that lands beyond the break
+    if along * THREE_POINT_RADIUS / r >= CORNER_THREE_ALONG:
+        near = min(near, r - THREE_POINT_RADIUS)
+    return near
+
+
+def is_three_point(spot: Point, rim: Point) -> bool:
+    """A shot from a man standing at `spot` is worth three: no part of his foot (FOOT from
+    his centre) touches the three-point line or the floor inside it (NBA Rule 5, Section I).
+    A foot on the line is a two."""
+    return inside_arc_by(spot, rim) > FOOT
