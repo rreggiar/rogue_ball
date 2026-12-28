@@ -86,7 +86,8 @@ def test_the_calls_line_then_the_standing_calls_for_this_end():
     assert labels == [("/", "calls: o offense, d defense, v view"), ("", "scheme: man"),
                       ("", "pressure: normal pressure"), ("", "screens: drop"),
                       ("", "help: normal help"), ("", "transition: normal transition"),
-                      ("", "double: none"), ("", "deny: none"), ("", "matchups: natural")]
+                      ("", "double: none"), ("", "deny: none"), ("", "matchups: natural"),
+                      ("", "pick up: at the arc")]
     calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
              SetCoverage(Team.HOME, Coverage.SWITCH)]
     zoned = step(state, calls, random.Random(0)).state

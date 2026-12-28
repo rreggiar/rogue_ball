@@ -16,6 +16,7 @@ from rogue_ball.input import (
     CallHelp,
     CallInbounder,
     CallMatchup,
+    CallPickup,
     CallPressure,
     ComeOffScreen,
     FakeShot,
@@ -48,6 +49,7 @@ from rogue_ball.sim.state import (
     Coverage,
     Glass,
     Help,
+    Pickup,
     Pressure,
     Scheme,
     Team,
@@ -61,7 +63,7 @@ ONE_OF_EACH = [
     CallPressure(Pressure.PRESS), CallCoverage(Coverage.ICE),
     CallBreakDefense(BreakDefense.PRESS), CallGlass(Glass.BACK), TogglePace(),
     CallInbounder(None), CallHelp(Help.LOAD), CallDouble(2), CallDeny(None),
-    CallMatchup(1, 4), CallHandlers(2, 1), Steering(1.0, -1.0, held=True),
+    CallMatchup(1, 4), CallPickup(3, Pickup.HIGH), CallHandlers(2, 1), Steering(1.0, -1.0, held=True),
 ]
 
 

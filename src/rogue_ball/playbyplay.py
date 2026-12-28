@@ -41,6 +41,7 @@ from rogue_ball.sim.events import (
     PassStolen,
     PeriodEnded,
     PickedUp,
+    PickupSet,
     PlayCalled,
     PossessionStarted,
     PressureSet,
@@ -186,6 +187,8 @@ def describe(event: Event) -> str | None:
                                                  else f"deny {event.slot}")
         case MatchupSet():
             text = f"{event.team} defense: matchups {matchups_text(event.calls)}"
+        case PickupSet():
+            text = f"{event.team} defense: pick up {event.slot} {event.pickup}"
         case HelpSet():
             text = f"{event.team} defense: {event.help}"
         case Helped():

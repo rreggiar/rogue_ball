@@ -34,6 +34,7 @@ from rogue_ball.input import (
     CallHelp,
     CallInbounder,
     CallMatchup,
+    CallPickup,
     CallPressure,
     PostUpMate,
     RunPlay,
@@ -45,6 +46,7 @@ from rogue_ball.input import (
 )
 from rogue_ball.options import Option
 from rogue_ball.sim.matchups import matchups_text
+from rogue_ball.sim.pickup import pickups_text
 from rogue_ball.sim.plays import CATEGORIES, Play
 from rogue_ball.sim.state import (
     BallHeld,
@@ -53,6 +55,7 @@ from rogue_ball.sim.state import (
     GameState,
     Glass,
     Help,
+    Pickup,
     Pressure,
     Scheme,
     Team,
@@ -66,6 +69,7 @@ PRESSURE_KEYS = {Pressure.PACK: "p", Pressure.NORMAL: "n", Pressure.PRESS: "s"}
 COVERAGE_KEYS = {Coverage.DROP: "d", Coverage.HEDGE: "h", Coverage.SWITCH: "s",
                  Coverage.BLITZ: "b", Coverage.ICE: "i"}
 HELP_KEYS = {Help.STAY_HOME: "s", Help.NORMAL: "n", Help.LOAD: "l"}
+PICKUP_KEYS = {Pickup.ARC: "a", Pickup.HIGH: "h", Pickup.HALF: "f"}
 BREAK_KEYS = {BreakDefense.NORMAL: "n", BreakDefense.GET_BACK: "g", BreakDefense.PRESS: "p"}
 GLASS_KEYS = {Glass.CRASH: "c", Glass.BALANCE: "b", Glass.BACK: "g"}
 CATEGORY_KEYS = {"pnr": "p", "off ball": "o", "iso": "i", "post": "b"}  # b: the block
@@ -129,6 +133,15 @@ def _matchups(calls: tuple[int | None, ...]) -> Menu:
         for d, m in zip(SLOTS, calls, strict=True)))
 
 
+def _pickups(calls: tuple[Pickup, ...]) -> Menu:
+    """Their player in slot 1-5, then where we meet him (at the arc, high, half court)."""
+    def where(man: int) -> Menu:
+        return _choices(f"pick up their {man}", PICKUP_KEYS,
+                        lambda pickup: CallPickup(man, pickup), calls[man - 1])
+    return Menu("pick up: their who?", tuple(
+        Entry(str(m), f"their {m} ({p})", where(m)) for m, p in zip(SLOTS, calls, strict=True)))
+
+
 def _handlers(current: tuple[int, int]) -> Menu:
     def secondary(primary: int) -> Menu:
         return Menu(f"primary {primary}; secondary?",
@@ -180,6 +193,8 @@ def defense_menu(state: GameState, team: Team) -> Menu:
               _whom("deny whom?", CallDeny, deny, "no deny")),
         Entry("m", f"matchups ({matchups_text(state.matchups[team])})",
               _matchups(state.matchups[team])),
+        Entry("u", f"pick up ({pickups_text(state.pickups[team])})",
+              _pickups(state.pickups[team])),
     ))
 
 

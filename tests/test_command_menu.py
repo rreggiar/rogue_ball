@@ -25,6 +25,7 @@ from rogue_ball.input import (
     CallHelp,
     CallInbounder,
     CallMatchup,
+    CallPickup,
     CallPressure,
     OpenCalls,
     OpenPlays,
@@ -46,6 +47,7 @@ from rogue_ball.sim.state import (
     Coverage,
     Glass,
     Help,
+    Pickup,
     Pressure,
     Scheme,
     Team,
@@ -100,6 +102,7 @@ def test_every_standing_call_is_in_the_calls_menu():
               | {CallDouble(s) for s in (None, *SLOTS)} | {CallDeny(s) for s in (None, *SLOTS)}
               | {CallInbounder(s) for s in (None, *SLOTS)}
               | {CallMatchup(d, m) for d in SLOTS for m in (None, *SLOTS)}
+              | {CallPickup(m, p) for m in SLOTS for p in Pickup}
               | {CallHandlers(a, b) for a in SLOTS for b in SLOTS if a != b}
               | {TogglePace(), SearchAlignments(), ToggleRatings(), ToggleCallouts(),
                  ToggleBoxScore()})
@@ -125,6 +128,8 @@ def test_keys_are_unique_at_every_level():
     ("dnn", CallDeny(None)),
     ("dm25", CallMatchup(2, 5)),
     ("dm4n", CallMatchup(4, None)),
+    ("du2h", CallPickup(2, Pickup.HIGH)),
+    ("du5f", CallPickup(5, Pickup.HALF)),
     ("ogc", CallGlass(Glass.CRASH)),
     ("op", TogglePace()),
     ("oh31", CallHandlers(3, 1)),

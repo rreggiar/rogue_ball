@@ -50,6 +50,7 @@ from rogue_ball.sim.state import (
     Glass,
     Help,
     Pace,
+    Pickup,
     Pressure,
     Scheme,
     Team,
@@ -74,6 +75,7 @@ CALLS = {
     "PaceSet": lambda team, e: C.SetPace(team, Pace(e["pace"])),
     "DenySet": lambda team, e: C.SetDeny(team, e["slot"]),
     "DoubleSet": lambda team, e: C.SetDouble(team, e["slot"]),
+    "PickupSet": lambda team, e: C.SetPickup(team, e["slot"], Pickup(e["pickup"])),
 }
 
 
