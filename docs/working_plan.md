@@ -6545,3 +6545,57 @@ User logs (pickup*, newest, new23rd, playing*, play; old model): 177 boards, 67%
 inside the arc carom too short: they arrive slowly (a 2 ft shot at 4 ft/s across) and
 seldom find the glass. The ORB rise is the physics, not tuning (rebounding tuning on hold).
 The free-throw edge (1.15) was fitted to the old carom.
+
+## Short misses, blocks and strips on the same physics (feature/ball-bounce, 2026-12-28)
+
+**What**:
+- Shots reach the rim by type (ball_path.ARRIVALS, by shooting.jumper_share): a finish
+  released at the rim at 35 deg, a floater from 9 ft at 55 deg, a jumper from 8 ft at 45 deg.
+  Finishes and floaters from the bank zone (30-60 deg off the board normal) are aimed off
+  the glass (`bank_spot`, closed form across the board, fixed point for height); a bank
+  with no aiming error drops through. A ball rolling on the rim (normal speed under
+  ROLLING_CONTACT) no longer loses speed to microbounces (it sat on the back rim up to 2.8 s).
+- A block sends the ball off the blocker's hand (`off_the_block`): contact on the shot line
+  within his reach, the hand's normal away from him tilted down and sprayed, the ball
+  reflected off it plus the hand's speed; it may then hit rim or board. Out of bounds it is
+  off the blocker: the shooting team's ball (TeamRebound to the offense, `dead_ball_kept`).
+- A strip knocks the ball loose (`off_the_strip`, carom.knocked_loose) at the handler's hip,
+  away from the stripper, for the duel, trap, post strip and a crowded hand-off take. It is
+  a race like a loose pass (BallLoose.race: nearest per team plus goes_for_it, no defensive
+  edge, no box-outs), decided by the same weighted roll over who can reach it. The defense
+  getting it is the stripper's steal (BallStripped); the offense keeps it and what was left on
+  the shot clock (NBA rule 7, LooseBallRecovered); out of bounds it is off the stripper
+  (KnockedOut, no turnover). KnockedLoose marks the strip itself (bench duel outcome, labs).
+- Placeholders, labelled in ball_path.py: arrival heights/angles, bank zone, E_HAND,
+  HAND_SPEED, SWAT_DOWN, SWAT_SPRAY, STRIP_HEIGHT, STRIP_SPEED, STRIP_DOWN, STRIP_SPRAY.
+
+**Measured** (loose-ball probe, 96 computer games; free-throw probe, 1200 missed last free
+throws off a lined-up lane, 64 rosters):
+
+| | stage 1 | now | NBA |
+|---|---|---|---|
+| inside the arc secured 7-21 ft | .045 | .056 | ~.20 |
+| inside the arc secured 0-3 ft | .81 | .76 | - |
+| threes secured 7-21 ft | .31 | .32 | ~.41 |
+| ORB, live misses | .191 | .194 | .274 |
+| ORB, missed FT (lane probe, n 1200) | .227 (n 44) | .225 | .118 |
+| block ORB | - | .24 | .41 |
+| block out of bounds | 0 | .08 | ~.25 (team-rebound share of blocks) |
+| strip: offense gets it back / out | - | .54 / .11 (n 90) | - |
+
+**Read**:
+- Inside misses still come down short (a 2-3 ft finish is first takeable ~1.8 ft from the rim,
+  a 15 ft jumper 3.6 ft). Scaling the aiming error 0.5-3x moved this by 0.1-0.3 ft, so no fit
+  to Nylon was made: the shortfall is energy (soft arrivals, placeholder rim/board
+  restitution, no spin), not aim.
+- Free throws: the lane probe says .225, so the 96-game .122 (n 98) was noise. Causes, not
+  tuned: FT misses come down ~2.7 ft from the rim, about equally far from the defense's lane
+  men (10 ft) and the offense's (12 ft); box-outs are skipped on free throws (boxout.py,
+  "the lane spots are already inside"); the 1.15 FREE_THROW_EDGE was fitted to the old carom.
+- Blocks go out a third as often as the NBA's: the hand sends most toward the floor inside.
+- Strip odds were fit as live-ball steals; now the offense gets back about half, so strip
+  steals and turnovers fall by that share. Not retuned.
+- Not done: loose and deflected passes stay on the straight roll; dunks have no arrival of
+  their own; the renderer draws the shot arc from 8 ft whatever the arrival; a block or strip
+  out of bounds restarts the shot clock at 24 on the throw-in (the NBA keeps it); an offense
+  recovering a block restarts at 14.
