@@ -1,8 +1,10 @@
 import random
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball import court
-from rogue_ball.sim.breaks import numbers, outlet_spot, wants_outlet
+from rogue_ball.sim.breaks import corner_lane, numbers, outlet_spot, wants_outlet
 from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.pickup import PICKUP_DEPTH
@@ -459,3 +461,9 @@ def test_the_1_who_rebounds_and_gives_it_up_runs_up_too():
     state = run(state, 20, [Pass("away-1", "away-2")])
     one = state.player("away-1")
     assert state.transition and one.target == spot_for(state, one)
+
+
+@pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
+@pytest.mark.parametrize("side_y", [10.0, 40.0])
+def test_the_corner_lane_is_behind_the_corner_three_line(rim, side_y):
+    assert court.is_three_point(corner_lane(rim, side_y), rim)

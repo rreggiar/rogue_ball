@@ -31,6 +31,7 @@ for the handler; attacking it stays his call.
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.alignments import CORNER_R
 from rogue_ball.sim.commands import SetPace
 from rogue_ball.sim.events import PaceSet
 from rogue_ball.sim.handlers import primary
@@ -42,7 +43,9 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Pace, Player
 OUTLET_FROM_SIDELINE = 4.0  # feet in from the sideline
 PUSH_SPRINT = 1.25  # speed multiple of an average player in a sprint (push, get back)
 SPRINT_MOTOR_K = 1.0  # the extra over a jog: 0.15 for no motor, 0.41 for the most
-CORNER_LANE = (22.0, 90.0)  # (feet from the rim, degrees), mirrored to the runner's side
+CORNER_LANE = CORNER_R  # (feet from the rim, degrees), mirrored to the runner's side: a
+#   foot behind the corner three's line (22 ft), as the half court's corner spot; at 22 ft
+#   he stood on the line, and a kick-out to him was a long two
 RIM_LANE = (4.0, 0.0)  # in front of the rim
 LEVEL_WITH_BALL = 3.0  # feet behind the ball an attacker still counts as in the break
 
