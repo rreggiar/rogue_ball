@@ -5569,17 +5569,21 @@ Fouls (sim/common_fouls.py; none existed but shooting fouls):
   one man (the user's lever: defense menu "f", 1-5 / a / o; play-by-play, replay CALLS).
   The nearest defender chases the holder and fouls him within half his wingspan, never on
   the gather (that would be a shooting foul).
-- Team fouls and the bonus, rule 12B-V: 4 a period without penalty (3 in OT); in the last
-  2:00 a team under its limit gets one more. In the bonus: two shots. Otherwise a throw-in
+- Team fouls and the bonus, rule 12B-V: 4 a period without penalty (3 in OT); late in a
+  period (the NBA's last 2:00, scaled to the quarter: `periods.late_seconds`) a team under
+  its limit gets one more. In the bonus: two shots. Otherwise a throw-in
   with the shot clock at max(left, 14) (7-IV.5.a), or 24 in the backcourt (7-IV.3).
   Throw-ins stay on the baseline, as everywhere in the sim (sideline / 28-ft throw-ins are
   feature/timeouts' work).
 
 Decisions (sim/endgame.py, called from the autopilot; it re-weighs the holder's options and
 sets the foul call, nothing else):
-- Run out: ahead with the game clock under the shot clock, hold and pass.
-- Milk: ahead in the final period's last 2:00, no early threes or looks under 1.3 expected
-  points until 8 s on the shot clock.
+- Run out: ahead with the game clock under the shot clock (the shot clock is off under
+  24 s), hold and pass.
+- Milk: ahead late in the final period (the NBA's last 2:00, scaled to the quarter), no
+  early threes or looks under 1.3 expected points until 8 s on the shot clock. With
+  two-minute quarters that window is the last 20 s, all of it under the 24 s cutoff, so run
+  out takes over and milking never fires; it does in longer games (tested at 12 minutes).
 - Last shot: tied, or down with the last trip, hold until 6 s, then play.
 - Down three, under 10 s: only a three. Hurry when the deficit needs more trips than the
   clock allows; 2-for-1 with 28-36 s left in a period (Sasan & Swartzentruber 2024,
@@ -5588,24 +5592,32 @@ sets the foul call, nothing else):
   within 2 s of the shot clock) and the deficit is one it can still get back, waiting for
   the worst free-throw shooter with more than 12 s left. Up exactly 3 under 5 s it fouls
   before the shot (Annis 2006, JQAS; NBA teams foul 34% of the time there). Never up 4+.
+- Only the milking and late-foul windows scale with the quarter. The rest (last shot 6 s,
+  three only 10 s, 2-for-1 28-36 s, the foul thresholds) are real seconds: the time a trip
+  or a foul-and-free-throws exchange takes against the unscaled 24 s shot clock. Scaled to
+  two-minute quarters the 2-for-1 would be 4.7-6 s, which no trip fits.
 - Most thresholds are placeholders, marked in the module.
 
 Late-game probe (scratch clock/late.py: 192 whole timed computer games, sampled rosters;
-trips that start in the 4th/OT with 24 s or less, by how they first ended):
+trips that start in the 4th/OT with 24 s or less, by how they first ended). On main
+a5da285, with the scaled windows and the 24 s rule:
 
 | | clock branch | here |
 |---|---|---|
-| close at 1:00 of Q4 (within 6) | 99 | 121 |
-| leader won (of those with a leader) | 75 / 90 (83%) | 87 / 110 (79%) |
-| common fouls per close game | 0 | 1.62 |
-| threes by a leader with > 8 s on the shot clock, last 2:00, per game | 2.40 | 0.00 |
-| late leading trips: three / two / turnover / clock out / fouled | 129 / 68 / 9 / 75 / 0 | 0 / 0 / 3 / 130 / 127 |
-| late trailing trips: three / two / turnover / clock out / fouled | 139 / 77 / 15 / 50 / 0 | 141 / 57 / 12 / 24 / 23 |
+| close at 1:00 of Q4 (within 6) | 109 | 105 |
+| leader won (of those with a leader) | 77 / 93 (83%) | 76 / 93 (82%) |
+| common fouls per close game | 0 | 3.06 |
+| overtime periods | 9 | 14 |
+| late leading trips: three / two / turnover / clock out / fouled | 117 / 57 / 12 / 57 / 0 | 0 / 0 / 1 / 111 / 120 |
+| late trailing trips: three / two / turnover / clock out / fouled | 135 / 70 / 12 / 71 / 0 | 86 / 47 / 21 / 24 / 12 |
+| threes by a leader in the 4th/OT with > 8 s on the shot clock, per game | 1.99 | 2.05 |
 
-The leader's win share does not move measurably (se about 4 points): the trailing team now
-fouls and gets trips back. Because a period is 2:00, milking covers all of the 4th, which
-is why more games are close at 1:00.
+A leader with 24 s or less never shoots now: he runs it out or is fouled. The trailing
+team fouls him and gets trips back, so the leader's win share does not move measurably
+(se about 4 points) and more games go to overtime. Early threes by a leader are unchanged
+because, with two-minute quarters, milking never fires (above). Before the scaling (all
+of the 4th was late) they fell from 2.40 to 0.00 a game.
 
-Suite 1389 passed; goldens unchanged. 512: pts/trip 1.1118 (se .0074), xP 1.1368,
-identical to the clock branch line for line: the pairs harness has no game clock, so no
-endgame mode or foul call ever fires there.
+Suite 1391 passed; goldens unchanged. No 512 for this branch: the pairs harness has no
+game clock, so no endgame mode or foul call fires there (the last one was identical to
+the clock branch line for line).
