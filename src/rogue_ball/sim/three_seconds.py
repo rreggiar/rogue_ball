@@ -24,8 +24,8 @@ while the holder gathers his shot waits for it (the shot going up ends it). Othe
 is a technical foul: the offense's best shooter takes one free throw (sim/free_throw.py)
 and the offense keeps the ball, dead where it is, its man nearest it taking it out beside
 the lane under its rim (the sim throws in only from behind a baseline; the NBA from the
-nearest spot out of bounds). The shot clock starts afresh on the catch, as after every
-throw-in here (the NBA keeps what was left, at least 14).
+nearest spot out of bounds). The shot clock keeps what was left, at least 14 seconds, and
+starts again on the catch (NBA rule 7-IV.5.b; sim/shot_clock.py `held_over`).
 
 Defenders keep the count too. Help at the nail, the low man's foot in the paint, a tag on
 the roll and a drop big are legal because they are brief or attached to a man; a
@@ -59,7 +59,7 @@ from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
-from rogue_ball.sim.shot_clock import dead_ball_turnover
+from rogue_ball.sim.shot_clock import dead_ball_turnover, held_over
 from rogue_ball.sim.state import (
     BallDead,
     BallHeld,
@@ -199,7 +199,8 @@ def run_defensive_three_seconds(state: GameState, rng: random.Random,
             called = DefensiveThreeSeconds(state.tick, str(p.team), p.id, look.ref,
                                            *_spot(look))
             state, shot = free_throw(state, rng)
-            return _uncounted(_offense_keeps(state, ball_position(state))), [*missed, called, shot]
+            kept = _offense_keeps(state, ball_position(state), tick_hz)
+            return _uncounted(kept), [*missed, called, shot]
     return state, missed
 
 
@@ -220,15 +221,17 @@ def _spot(look: referees.Look) -> tuple[float, float]:
     return round(look.at.x, 1), round(look.at.y, 1)
 
 
-def _offense_keeps(state: GameState, at: Point) -> GameState:
+def _offense_keeps(state: GameState, at: Point, tick_hz: int) -> GameState:
     """The ball is dead at `at` and the offense keeps it: its man nearest it takes it out
-    beside the lane under its rim, as the other team does after a violation."""
+    beside the lane under its rim, as the other team does after a violation, with the
+    shot clock held over (`held_over`)."""
     rim, offense = state.basket, state.offense
     inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
     side = 1.0 if at.y >= rim.y else -1.0
     ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id,
                     receiver_for(state, offense, inbounder.id), inbound_spot(rim, side))
-    return replace(state, ball=ball, play=None, shot_clock_ends=None)
+    return replace(state, ball=ball, play=None, shot_clock_ends=None,
+                   shot_clock_next=held_over(state, tick_hz))
 
 
 def clear_the_lane(state: GameState, tick_hz: int) -> GameState:

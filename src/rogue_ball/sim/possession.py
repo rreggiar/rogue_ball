@@ -82,7 +82,7 @@ def change_possession(state: GameState, offense: Team, holder: str) -> GameState
         players.append(p)  # the defense starts the break without men: get_back deals them
     return replace(state, players=tuple(players), ball=BallHeld(holder), offense=offense,
                    basket=basket, possession=state.possession + 1, play=None,
-                   transition=True, shot_clock_ends=None)
+                   transition=True, shot_clock_ends=None, shot_clock_next=None)
 
 
 def in_frontcourt(state: GameState, p: Player) -> bool:

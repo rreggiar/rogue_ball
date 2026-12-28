@@ -77,3 +77,53 @@ def test_a_miss_turns_the_clock_off():
     after = replace(before, tick=500, ball=loose)
     clocked, _ = run_shot_clock(before, after, TICK_HZ)
     assert remaining(clocked, TICK_HZ) is None
+
+
+def test_a_loose_pass_the_offense_comes_up_with_keeps_its_clock():
+    """NBA rule 7-IV.4.a resets to 14 only off the rim: a pass nobody caught runs on."""
+    state = five_out_vs_man()
+    loose = BallLoose(state.basket, state.basket, 499, 510, passed_by="home-2")
+    before = replace(state, tick=499, shot_clock_ends=600)
+    after = replace(before, tick=500, ball=loose)
+    clocked, _ = run_shot_clock(before, after, TICK_HZ)
+    assert clocked.shot_clock_ends == 600
+    held = replace(clocked, tick=501, ball=BallHeld("home-3"))
+    assert run_shot_clock(clocked, held, TICK_HZ)[0].shot_clock_ends == 600
+
+
+def test_a_blocked_shot_the_offense_recovers_after_the_horn_is_a_violation():
+    state = five_out_vs_man()
+    blocked = BallLoose(state.basket, state.basket, 495, 505, blocked_by="away-1")
+    before = replace(state, tick=499, ball=blocked, shot_clock_ends=500)
+    after = replace(before, tick=505, ball=BallHeld("home-1"))
+    _, events = run_shot_clock(before, after, TICK_HZ)
+    assert any(isinstance(e, ShotClockViolation) for e in events)
+
+
+def test_a_held_over_clock_keeps_what_was_left_but_at_least_fourteen():
+    """NBA rule 7-IV.5: a defensive whistle in the frontcourt leaves the offense its clock
+    or 14, whichever is greater."""
+    from rogue_ball.sim.shot_clock import held_over
+
+    state = replace(five_out_vs_man(), tick=100)
+    assert held_over(replace(state, shot_clock_ends=100 + 5 * TICK_HZ), TICK_HZ) == OREB_SECONDS
+    assert held_over(replace(state, shot_clock_ends=100 + 20 * TICK_HZ), TICK_HZ) == 20.0
+    out = replace(state, ball=BallOut("home-1", "home-2", state.basket, 0), shot_clock_next=20.0)
+    caught = replace(out, tick=101, ball=BallHeld("home-2"))
+    clocked, _ = run_shot_clock(out, caught, TICK_HZ)
+    assert remaining(clocked, TICK_HZ) == pytest.approx(20.0)
+    assert clocked.shot_clock_next is None
+
+
+def test_the_shot_clock_is_off_when_the_game_clock_runs_out_first():
+    """NBA rule 7-II.9."""
+    from rogue_ball.sim.periods import start_game
+
+    state = start_game(five_out_vs_man(), TICK_HZ)
+    late = replace(state, game=replace(state.game, left=20 * TICK_HZ),
+                   ball=BallOut("home-1", "home-2", state.basket, 0))
+    caught = replace(late, tick=late.tick + 1, ball=BallHeld("home-2"))
+    assert run_shot_clock(late, caught, TICK_HZ)[0].shot_clock_ends is None
+    loose = replace(late, ball=BallLoose(state.basket, state.basket, 0, 1))
+    oreb = replace(loose, tick=late.tick + 1, ball=BallHeld("home-4"))
+    assert remaining(run_shot_clock(loose, oreb, TICK_HZ)[0], TICK_HZ) == OREB_SECONDS

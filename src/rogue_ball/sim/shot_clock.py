@@ -1,12 +1,25 @@
-"""The shot clock: the offense must get a shot up within SHOT_CLOCK_SECONDS of having the
-ball, else it is a violation and the other team takes it out.
+"""The shot clock (NBA rule 7): the offense must get a shot up within SHOT_CLOCK_SECONDS of
+having the ball, else it is a violation and the other team takes it out.
 
 The clock is `GameState.shot_clock_ends`, the tick it runs out, or None while it is off.
 It starts when a team first holds a live ball (the catch of a throw-in, a rebound, a
-steal): SHOT_CLOCK_SECONDS, or OREB_SECONDS when the offense keeps it off its own miss.
-It runs through passes and drives, keeps running while a shot is in the air (a shot up
-before it runs out is good), and goes off when the ball comes off the rim, goes through
-the net or goes dead.
+steal; rule 7-II.2, a throw-in starts it on the touch): SHOT_CLOCK_SECONDS on a change of
+possession (7-IV.3.a), OREB_SECONDS when the offense keeps its own miss off the rim
+(7-IV.4.a), or what `GameState.shot_clock_next` holds over a whistle that leaves the
+offense the ball. It runs through passes and drives, keeps running while a shot is in the
+air (a shot up before it runs out is good), and goes off when the ball comes off the rim,
+goes through the net or goes dead. A ball that goes loose without touching the rim (a
+pass nobody caught, a blocked shot) does not touch it: the clock runs on, and the offense
+coming up with it has only what is left (7-IV.4.a resets only off the rim), a violation if
+nothing is.
+
+A defensive whistle that leaves the offense the ball in its frontcourt (in the sim,
+defensive three seconds) holds the clock at what was left, or OREB_SECONDS if that is more
+(7-IV.5: "remain the same ... or reset to 14 seconds, whichever is greater"; `held_over`).
+
+The clock does not run when the period has no more time than it would show (7-II.9: off
+after a change of possession with 24 seconds or less in the period; on with 14 after an
+offensive rebound only with more than 14 left): the game clock is the one that counts.
 
 On a violation the ball goes dead where it was held. The other team's man nearest it picks
 it up and takes it out under the rim the violating offense was attacking (sim/inbound.py),
@@ -20,11 +33,13 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, PossessionStarted, ShotClockViolation
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
+from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallLoose, BallShot, GameState
 
 SHOT_CLOCK_SECONDS = 24.0
-OREB_SECONDS = 14.0  # the clock after the offense rebounds its own miss
+OREB_SECONDS = 14.0  # the clock after the offense rebounds its own miss, and the least it
+# keeps over a defensive whistle in its frontcourt (NBA rule 7-IV.4, 7-IV.5)
 
 
 def remaining(state: GameState, tick_hz: int) -> float | None:
@@ -40,16 +55,44 @@ def run_shot_clock(before: GameState, after: GameState,
     call the violation once it has run out with the ball held."""
     ball = after.ball
     if not isinstance(ball, BallHeld | BallInFlight):
-        return (after if isinstance(ball, BallShot) else replace(after, shot_clock_ends=None)), []
+        if isinstance(ball, BallShot) or _off_no_rim(ball):
+            return after, []
+        return replace(after, shot_clock_ends=None), []
     if after.shot_clock_ends is None:
         if not isinstance(ball, BallHeld):
             return after, []  # a throw-in in the air: the clock starts on the catch
-        oreb = isinstance(before.ball, BallLoose) and before.possession == after.possession
-        seconds = OREB_SECONDS if oreb else SHOT_CLOCK_SECONDS
-        return replace(after, shot_clock_ends=after.tick + math.ceil(seconds * tick_hz)), []
+        seconds = _starts_at(before, after)
+        game = game_seconds_left(after, tick_hz)
+        if game is not None and game <= seconds:
+            return after, []  # the game clock runs out first: the shot clock is off
+        return replace(after, shot_clock_ends=after.tick + math.ceil(seconds * tick_hz),
+                       shot_clock_next=None), []
     if isinstance(ball, BallHeld) and after.tick >= after.shot_clock_ends:
         return violation(after)
     return after, []
+
+
+def _off_no_rim(ball) -> bool:
+    """A ball loose without having touched the rim: a pass nobody caught, a blocked shot."""
+    return isinstance(ball, BallLoose) and (ball.passed_by is not None
+                                            or ball.blocked_by is not None)
+
+
+def _starts_at(before: GameState, after: GameState) -> float:
+    """Seconds the clock starts with on this catch: what a whistle held over, OREB_SECONDS
+    off the offense's own miss off the rim, else a full clock."""
+    if after.shot_clock_next is not None:
+        return after.shot_clock_next
+    oreb = (isinstance(before.ball, BallLoose) and not _off_no_rim(before.ball)
+            and before.possession == after.possession)
+    return OREB_SECONDS if oreb else SHOT_CLOCK_SECONDS
+
+
+def held_over(state: GameState, tick_hz: int) -> float:
+    """What the offense keeps over a defensive whistle in its frontcourt: what was left, or
+    OREB_SECONDS if that is more (NBA rule 7-IV.5)."""
+    left = remaining(state, tick_hz)
+    return max(OREB_SECONDS, SHOT_CLOCK_SECONDS if left is None else left)
 
 
 def violation(state: GameState) -> tuple[GameState, list[Event]]:

@@ -637,6 +637,8 @@ class GameState:
     loading: Loading | None = None  # the low man on the roll (sim/load.py)
     boxing: tuple[BoxingOut, ...] = ()  # box-outs on a shot or a loose ball (sim/boxout.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)
+    shot_clock_next: float | None = None  # seconds the offense's clock starts at on its next
+    # catch, held over a whistle (sim/shot_clock.py `held_over`); None: the usual reset
     game: GameClock | None = None  # periods and a final buzzer; None: play runs on (sim/periods.py)
     frontcourt: int | None = None  # the possession whose ball reached its frontcourt (sim/bounds.py)
     assist: AssistChance | None = None  # the last catch, for crediting an assist (sim/assists.py)

@@ -162,6 +162,7 @@ def test_after_the_technical_the_offense_keeps_the_ball():
     assert state.player(state.ball.inbounder).team is Team.HOME
     assert state.possession == possession
     assert all(p.in_lane_since is None for p in state.players)
+    assert state.shot_clock_next == 24.0  # no clock was running: a full one (rule 7-IV.5.b)
 
 
 def test_a_defender_within_arms_length_of_a_man_is_guarding_him():
