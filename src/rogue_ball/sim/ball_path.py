@@ -26,6 +26,14 @@ it rolls, slowing by ROLL_DECEL, to rest. So longer shots carom longer and faste
 off the back rim comes back toward the shooter, one off the front rim pops up, and a
 flat miss off the side keeps going.
 
+A block (`off_the_block`): the blocker's hand meets the ball on its way up (before the
+top of its arc, NBA rule 11), where his line to the shot crosses it, no farther than his
+reach. His hand is a surface swinging at HAND_SPEED: the ball comes off it as off the rim
+(E_HAND of its speed into it back out), plus the swing, away from his body and down by
+SWAT_DOWN, sprayed by SWAT_SPRAY (a hand meets the ball at a glance as often as square).
+It falls from there as any loose ball does, so a swat from the baseline side or a big
+one goes out of bounds.
+
 The ball is out of bounds when it touches the floor on or over a line (NBA rule 8: the
 lines are out), a bounce or the roll, or when it passes over the backboard; in the air
 over a line it is still in play (`out` on the path). It cannot pass through the board:
@@ -37,7 +45,8 @@ around, BALL_RADIUS), the board 6 ft by 3.5 ft, its bottom 6 in under the rim (N
 E_FLOOR is the NBA's inflation rule: dropped from 6 ft (bottom of the ball) it must come back
 to 49-54 in (top of the ball), i.e. 39.6-44.6 in of bottom height, sqrt(h / 72) = .74-.79.
 The rest (E_RIM, E_BOARD, SLIDE_KEEP, FLOOR_GRIP, ROLL_DECEL, ROLL_FROM, ARRIVALS,
-BANK_ANGLES and the aiming error) are placeholders.
+BANK_ANGLES, the aiming error and the block's E_HAND, HAND_SPEED, SWAT_DOWN and
+SWAT_SPRAY) are placeholders.
 """
 
 import math
@@ -74,6 +83,10 @@ E_FLOOR = 0.76  # NBA inflation rule (module notes)
 FLOOR_GRIP = 0.9  # placeholder: speed along the floor kept through a bounce
 ROLL_FROM = 2.0  # placeholder: ft/s up off a bounce below which it is rolling
 ROLL_DECEL = 1.0  # placeholder: ft/s^2 a rolling ball slows by
+E_HAND = 0.5  # placeholder: speed into a blocker's hand kept, back out of it
+HAND_SPEED = 12.0  # placeholder: ft/s of the blocker's swing
+SWAT_DOWN = math.radians(20.0)  # placeholder: how far down he swings at it
+SWAT_SPRAY = math.radians(35.0)  # placeholder: sd of the swat's direction off square
 STEP = 0.002  # seconds per physics step near the rim
 LEAD_IN = 0.2  # seconds before the rim the stepping starts, so the front rim can be hit
 MAX_STEPPED = 3.0  # seconds of stepping before the ball is let fall
@@ -387,3 +400,42 @@ def off_the_rim(shot_from: Point, rim: Point, rng: random.Random,
     rest, out = falling(0.0, rim.x + back * ux, rim.y + back * uy, RIM_HEIGHT,
                         -across * ux * E_RIM, -across * uy * E_RIM, down * E_RIM)
     return BallPath(rim, tuple(rest), 0.0, out)
+
+
+def off_the_block(shot_from: Point, rim: Point, blocker: Point, reach: float, jumper: float,
+                  rng: random.Random) -> BallPath:
+    """A shot from `shot_from` at `rim` (`jumper` of the way from a finish to a jumper)
+    blocked by a man at `blocker` who can reach `reach` feet off the shooter: its path off
+    his hand (t = 0) to rest or out of bounds. See the module notes."""
+    distance = shot_from.distance_to(rim)
+    release, angle = arrival(jumper)
+    across, down = entry(distance, RIM_HEIGHT - release, angle)
+    rise = -down + G * max(distance, 1.0) / across  # up, as it leaves his hand
+    a = shot_from.angle_to(rim) if distance > 0 else 0.0
+    ux, uy = math.cos(a), math.sin(a)
+    along = (blocker.x - shot_from.x) * ux + (blocker.y - shot_from.y) * uy
+    top = across * max(rise, 0.0) / G  # feet out to the top of its arc
+    s = min(max(along, 0.5), reach, max(top, 0.5))
+    t = s / across
+    x, y, z = shot_from.x + ux * s, shot_from.y + uy * s, release + rise * t - G * t * t / 2
+    v = (across * ux, across * uy, rise - G * t)
+    square = math.atan2(y - blocker.y, x - blocker.x) if blocker.distance_to(Point(x, y)) > 0.1 \
+        else a + math.pi  # on top of the ball: back at the shooter
+    for _ in range(AIMS):
+        out = square + rng.gauss(0.0, SWAT_SPRAY)
+        n = (math.cos(out) * math.cos(SWAT_DOWN), math.sin(out) * math.cos(SWAT_DOWN),
+             -math.sin(SWAT_DOWN))
+        off = v
+        if off[0] * n[0] + off[1] * n[1] + off[2] * n[2] < 0:  # into his hand: back off it
+            off = _reflect(off, n, E_HAND)
+        off = [c + HAND_SPEED * k for c, k in zip(off, n)]
+        # near the rim it may still meet the rim or the board
+        arcs, last, ended, p, w, t = step_off(rim, [x, y, z], off, 0.0)
+        if ended == "over":
+            return BallPath(rim, tuple(arcs), last, t)
+        if ended == "free":
+            rest, gone = falling(t, *p, *w)
+            return BallPath(rim, tuple(arcs + rest), last, gone)
+    # every swat dropped it through the rim (rare): it is knocked straight down
+    arcs, gone = falling(0.0, x, y, z, 0.0, 0.0, -HAND_SPEED)
+    return BallPath(rim, tuple(arcs), 0.0, gone)

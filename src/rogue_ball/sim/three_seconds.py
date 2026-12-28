@@ -56,13 +56,11 @@ from rogue_ball.sim import referees
 from rogue_ball.sim.defense import goal_side
 from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds, Event, ThreeSeconds
 from rogue_ball.sim.free_throw import free_throw
-from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import free_throw_line_spot, sideline_spot
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
-from rogue_ball.sim.shot_clock import dead_ball_turnover, held_over
+from rogue_ball.sim.shot_clock import dead_ball_kept, dead_ball_turnover, held_over
 from rogue_ball.sim.state import (
-    BallDead,
     BallHeld,
     BallInFlight,
     GameState,
@@ -224,7 +222,9 @@ def run_defensive_three_seconds(state: GameState, rng: random.Random,
             called = DefensiveThreeSeconds(state.tick, str(p.team), p.id, look.ref,
                                            *_spot(look))
             state, shot = free_throw(state, rng)
-            kept = _offense_keeps(state, ball_position(state), tick_hz)
+            at = ball_position(state)
+            spot = sideline_spot(at, state.basket)  # rule 12A-V: play resumes where it stopped
+            kept = dead_ball_kept(state, at, spot, held_over(state, tick_hz))
             return _uncounted(kept), [*missed, called, shot]
     return state, missed
 
@@ -244,19 +244,6 @@ def _whistle(state: GameState, call: str, p: Player, rng: random.Random,
 
 def _spot(look: referees.Look) -> tuple[float, float]:
     return round(look.at.x, 1), round(look.at.y, 1)
-
-
-def _offense_keeps(state: GameState, at: Point, tick_hz: int) -> GameState:
-    """The ball is dead at `at` and the offense keeps it: its man nearest it takes it out
-    on the sideline nearest the point of interruption, no nearer the baseline than the
-    free-throw line extended (rule 12A-V, play resumes where it stopped), with the shot
-    clock held over (`held_over`)."""
-    offense = state.offense
-    inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
-    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id,
-                    receiver_for(state, offense, inbounder.id), sideline_spot(at, state.basket))
-    return replace(state, ball=ball, play=None, shot_clock_ends=None,
-                   shot_clock_next=held_over(state, tick_hz))
 
 
 def _on_a_part(p: Player) -> bool:

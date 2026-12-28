@@ -7,8 +7,10 @@ one mostly comes back. `end` (the landing spot below) is where an average man co
 take it (sim/carom.py); the crashers run there, and once it is there they run after it
 along its path (CHASE_LEAD on). It can be taken when it is off the rim and within a man's
 reach (`can_reach`): his standing reach, or his reach on a jump once he has had his
-reaction time to read it. If it touches the floor out of bounds first, the other team
-has a team rebound and the ball out of bounds there (`out_of_bounds`).
+reaction time to read it. If it touches the floor out of bounds first, it is out off
+whoever touched it last: a miss is the other team's ball, a block the shooting team's
+(`out_of_bounds`), a team rebound either way. A block (sim/ball_path.py `off_the_block`)
+is read and taken the same way as a miss.
 
 Who goes for it is each player's own read of the carom (`crashers`), not a radius around
 the landing spot (that sent four or five a side). A man goes if he is near where it comes
@@ -66,12 +68,13 @@ from rogue_ball.sim.events import (
     TeamRebound,
 )
 from rogue_ball.sim.glass import BIGS, back_targets, glass_roles
+from rogue_ball.sim.inbound import nearest_line_spot
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import BASKETS
 from rogue_ball.sim.shooting import jump_reach
-from rogue_ball.sim.shot_clock import dead_ball_turnover
+from rogue_ball.sim.shot_clock import dead_ball_kept, dead_ball_turnover, remaining
 from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
@@ -216,11 +219,21 @@ def board_weight(state: GameState, p: Player, spot: Point) -> float:
 
 
 def out_of_bounds(state: GameState, at: Point) -> tuple[GameState, list[Event]]:
-    """A miss touched the floor out of bounds at `at` before anyone got it: off the
-    shooting team, so the other team's ball out of bounds (a team rebound)."""
-    log.debug("tick %d miss out of bounds at (%.1f, %.1f)", state.tick, at.x, at.y)
+    """A loose ball touched the floor out of bounds at `at` before anyone got it: out off
+    whoever touched it last (NBA rule 8). A miss is off the shooting team, so it is the
+    other team's ball (a team rebound); a block is off the blocker, so the shooting team
+    keeps it (its team rebound). A block never touched the rim, so the shot clock ran on
+    while it was loose (sim/shot_clock.py) and the throw-in keeps what was left: a ball
+    out of bounds off the defense does not reset it. Either way the throw-in is from the
+    line nearest where it went out (rule 10-I, sim/inbound.py `nearest_line_spot`)."""
+    log.debug("tick %d loose ball out of bounds at (%.1f, %.1f)", state.tick, at.x, at.y)
+    dead, spot = keep_inside(at, FOOT), nearest_line_spot(at)
+    if state.ball.blocked_by is not None:
+        called = TeamRebound(state.tick, str(state.offense), at.x, at.y)
+        kept = dead_ball_kept(state, dead, spot, remaining(state, state.ball.path.hz))
+        return replace(kept, frontcourt=None), [called]
     called = TeamRebound(state.tick, str(state.offense.opponent), at.x, at.y)
-    state, started = dead_ball_turnover(state, keep_inside(at, FOOT))
+    state, started = dead_ball_turnover(state, dead, spot)
     return replace(state, frontcourt=None), [called, started]
 
 

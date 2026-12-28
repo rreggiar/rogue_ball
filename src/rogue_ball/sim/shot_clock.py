@@ -121,3 +121,15 @@ def dead_ball_turnover(state: GameState, at: Point,
     ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id, to, spot, handed=True)
     state = replace(state, ball=ball, shot_clock_ends=None)
     return state, PossessionStarted(state.tick, str(offense), state.possession)
+
+
+def dead_ball_kept(state: GameState, at: Point, spot: Point, clock: float | None) -> GameState:
+    """The ball is dead at `at` and the offense keeps it: its man nearest it takes it out at
+    `spot`, the throw-in spot the rule gives (sim/inbound.py), the shot clock starting on
+    the catch with `clock` seconds (`held_over` after a defensive whistle, what was left
+    after a ball out off the defense), or a full one if None."""
+    offense = state.offense
+    inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
+    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id,
+                    receiver_for(state, offense, inbounder.id), spot)
+    return replace(state, ball=ball, play=None, shot_clock_ends=None, shot_clock_next=clock)

@@ -31,6 +31,7 @@ from rogue_ball.sim.rebounding import (
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import (
+    BallDead,
     BallHeld,
     BallLoose,
     BallShot,
@@ -258,3 +259,28 @@ def test_a_miss_out_of_bounds_is_the_other_teams_ball_and_a_team_rebound():
     assert isinstance(events[0], TeamRebound) and events[0].team == "away"
     assert events[0].x < 0
     assert after.offense is Team.AWAY and isinstance(events[1], PossessionStarted)
+
+
+def test_a_block_out_of_bounds_is_the_shooting_teams_ball_and_its_team_rebound():
+    """Out off the blocker, who touched it last (NBA rule 8)."""
+    rng = random.Random(0)
+    arcs, out = falling(0.0, RIM.x + 3.0, RIM.y, 9.0, -12.0, 0.0, 0.0)  # swatted over the baseline
+    state = path_ball(place(five_out_vs_man(), home_2=FAR), BallPath(RIM, tuple(arcs), 0.0, out))
+    state = replace(state, tick=math.ceil(out * 20), ball=replace(state.ball, blocked_by="away-5"))
+    after, events = resolve_rebound(state, rng)
+    assert len(events) == 1 and isinstance(events[0], TeamRebound) and events[0].team == "home"
+    assert after.offense is Team.HOME and after.possession == state.possession
+    assert isinstance(after.ball, BallDead)
+    assert after.player(after.ball.inbounder).team is Team.HOME
+
+
+def test_a_block_out_of_bounds_keeps_what_was_left_on_the_shot_clock():
+    """The block never touched the rim, so the clock ran on while it was loose, and a ball
+    out of bounds off the defense does not reset it: the throw-in keeps what was left."""
+    arcs, out = falling(0.0, RIM.x + 3.0, RIM.y, 9.0, -12.0, 0.0, 0.0)
+    state = path_ball(place(five_out_vs_man(), home_2=FAR), BallPath(RIM, tuple(arcs), 0.0, out))
+    tick = math.ceil(out * 20)
+    state = replace(state, tick=tick, shot_clock_ends=tick + 9 * 20,
+                    ball=replace(state.ball, blocked_by="away-5"))
+    after, _ = resolve_rebound(state, random.Random(0))
+    assert after.shot_clock_ends is None and after.shot_clock_next == 9.0

@@ -86,8 +86,8 @@ Blocks. At the release of a two, every defender within BLOCK_REACH feet of the s
 may block it: likelier the closer he is, the more his jump reach (standing reach plus
 vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
 chase-down; `behind`, so beside a finish counts as in front), and never past MAX_BLOCK for
-one man. A blocked shot never reaches the rim: it comes loose off the shooter, and the
-rebound race decides who has it. A shot nobody can reach keeps its open rate.
+one man. A blocked shot never reaches the rim: it comes off the blocker's hand on its own
+path (sim/ball_path.py `off_the_block`), and the rebound race decides who has it. A shot nobody can reach keeps its open rate.
 
 Post shots. A posting holder (sim/post.py) shoots a hook inside HOOK_WITHIN and a
 turnaround beyond it. The move turns him, so his back to the basket costs nothing (no
@@ -109,7 +109,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim import referees
-from rogue_ball.sim.carom import carom
+from rogue_ball.sim.carom import carom, swatted
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
     CallMissed,
@@ -204,8 +204,6 @@ BLOCK_INCHES = 6.0  # every this many inches of jump reach over the shooter: odd
 TRAILING_BLOCK = 0.5  # odds multiple for a defender directly behind the shooter
 MAX_BLOCK = 0.5  # no one man blocks more than this, however he towers over the shooter
 BLOCK_K = 1.0  # contest rating: timing the jump, x0.61 worst .. x1.65 best
-BLOCK_CAROM = (3.0, 10.0)  # feet a blocked ball comes down from the shooter
-BLOCK_HANG = 0.5  # seconds before it does
 SHOT_HANG = 0.6  # seconds of flight on top of distance / SHOT_SPEED
 SHOT_SPEED = 40.0  # feet per second
 
@@ -596,13 +594,14 @@ def finish_odds(odds: ShotOdds) -> float:
 
 def _blocked(state: GameState, shooter_id: str, odds: ShotOdds, blocker: str,
              rng: random.Random, tick_hz: int) -> tuple[GameState, list[Event]]:
-    """The shot is swatted: it comes loose BLOCK_CAROM feet off the shooter, any way."""
-    start = state.player(shooter_id).position
-    length, angle = rng.uniform(*BLOCK_CAROM), rng.uniform(-math.pi, math.pi)
-    end = court.Point(min(max(start.x + length * math.cos(angle), 1.0), court.LENGTH - 1.0),
-                      min(max(start.y + length * math.sin(angle), 1.0), court.WIDTH - 1.0))
-    ball = BallLoose(start, end, state.tick, state.tick + max(1, round(BLOCK_HANG * tick_hz)),
-                     shooter_id, odds.distance, blocker, dunk=odds.dunk)
+    """The shot is swatted: it comes loose off the blocker's hand, on a path set by the
+    shot and where he met it from (sim/carom.py `swatted`)."""
+    released = at_release(state, shooter_id)
+    start = released.player(shooter_id).position
+    path, down, end = swatted(start, released.player(blocker).position, state.basket,
+                              BLOCK_REACH, jumper_share(odds.zone, odds.distance), rng, tick_hz)
+    ball = BallLoose(start, end, state.tick, state.tick + down, shooter_id, odds.distance,
+                     blocker, dunk=odds.dunk, path=path)
     taken = ShotTaken(state.tick, shooter_id, odds.zone, round(odds.distance, 2),
                       round(odds.contest, 2), round(math.degrees(odds.facing_off), 1),
                       round(odds.probability, 4), False, state.tick, odds.dunk, False,

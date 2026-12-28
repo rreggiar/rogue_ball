@@ -481,8 +481,9 @@ class Rebound(Event):
 
 @dataclass(frozen=True)
 class TeamRebound(Event):
-    """A miss touched the floor out of bounds at (`x`, `y`) before anyone got it: off the
-    shooting team, so `team` (the other) has a team rebound and the ball out of bounds."""
+    """A miss or a block touched the floor out of bounds at (`x`, `y`) before anyone got
+    it: `team` has a team rebound and the ball out of bounds, the other team after a miss
+    (off the shooting team), the shooting team after a block (off the blocker)."""
 
     team: str
     x: float

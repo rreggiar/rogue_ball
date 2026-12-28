@@ -22,6 +22,7 @@ from rogue_ball.sim.ball_path import (
     bank_spot,
     board_x,
     falling,
+    off_the_block,
     off_the_rim,
     step_off,
 )
@@ -183,3 +184,45 @@ def test_a_soft_miss_rolls_off_the_rim_and_does_not_sit_on_it(jumper):
     for d, degrees in ((1.0, 0.0), (2.0, 100.0), (2.5, 45.0), (3.5, 160.0)):
         clears = [off_the_rim(bank_from(d, degrees), RIM, rng, jumper).clear for _ in range(100)]
         assert max(clears) < 2.0
+
+
+def test_a_block_comes_off_the_hand_away_from_the_blocker():
+    rng = random.Random(3)
+    shooter, blocker = Point(RIM.x + 10.0, RIM.y), Point(RIM.x + 8.0, RIM.y)  # in his face
+    away = 0
+    for _ in range(200):
+        path = off_the_block(shooter, RIM, blocker, 4.0, 0.8, rng)
+        first = path.arcs[0]
+        away += first.vx > 0  # back out toward the shooter, away from the rim
+        assert 8.0 <= first.x - RIM.x < 10.0  # met between them, on the way up
+    assert away / 200 > 0.8
+
+
+def test_a_block_by_the_baseline_goes_out_where_it_touches_the_floor_over_the_line():
+    """From the baseline side, swatted toward the line: out where it comes down over it,
+    off the blocker (sim/rebounding.py `out_of_bounds`)."""
+    rng = random.Random(4)
+    shooter, blocker = Point(4.0, RIM.y + 8.0), Point(6.0, RIM.y + 6.0)
+    outs = [off_the_block(shooter, RIM, blocker, 4.0, 0.3, rng) for _ in range(200)]
+    gone = [p for p in outs if p.out is not None]
+    assert len(gone) > 50
+    for p in gone:
+        x, y, z = p.at(p.out)
+        assert z == pytest.approx(BALL_RADIUS) and not court.inside_lines(Point(x, y))
+
+
+def test_a_block_at_the_rim_never_goes_through_the_backboard():
+    rng = random.Random(5)
+    face = board_x(RIM)
+    for shooter, blocker in ((Point(RIM.x + 2.0, RIM.y + 1.0), Point(RIM.x + 1.0, RIM.y + 2.0)),
+                             (Point(RIM.x + 1.0, RIM.y - 3.0), Point(RIM.x + 3.0, RIM.y - 1.0))):
+        for _ in range(100):
+            path = off_the_block(shooter, RIM, blocker, 4.0, 0.0, rng)
+            before = path.at(0.0)
+            for k in range(1, int(min(path.out or 3.0, 3.0) / 0.002)):
+                now = path.at(k * 0.002)
+                crossed = (before[0] - face) * (now[0] - face) <= 0 and before[0] != now[0]
+                on_board = abs(now[1] - RIM.y) <= BOARD_HALF_WIDTH \
+                    and BOARD_BOTTOM <= now[2] <= BOARD_TOP
+                assert not (crossed and on_board)
+                before = now

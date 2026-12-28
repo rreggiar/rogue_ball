@@ -172,7 +172,7 @@ def describe(event: Event, clock: str | None = None) -> str | None:
         case Rebound():
             text = f"{'offensive' if event.offensive else 'defensive'} rebound, {who(event.player)}"
         case TeamRebound():
-            text = f"the miss goes out of bounds: {event.team} team rebound"
+            text = f"out of bounds: {event.team} team rebound"
         case PossessionStarted():
             text = f"{event.offense} ball"
         case DefenseSet():

@@ -161,7 +161,7 @@ class BallShot:
 
 @dataclass(frozen=True)
 class BallLoose:
-    """A missed shot coming off the rim (or a blocked one, off the shooter): it falls at
+    """A missed shot coming off the rim (or a blocked one, off the blocker): it falls at
     `end` on `arrival_tick` and lies there until someone gets to it. Or a pass nobody
     caught (`passed_by`), rolling on from where it came down.
 

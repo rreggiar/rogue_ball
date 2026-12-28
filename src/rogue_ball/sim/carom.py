@@ -9,13 +9,22 @@ sim/boxout.py). It moves on along its path after that, until someone gets it or 
 the floor out of bounds. A miss that goes out before it comes down that low has its end
 where it goes out.
 
+A blocked shot (`swatted`) is the same: a loose ball on its path off the blocker's hand
+(ball_path.off_the_block), taken the same way.
+
 Its own module because shooting and the free throws make it and rebounding reads it."""
 
 import random
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.ball_path import BALL_RADIUS, CATCH_HEIGHT, BallPath, off_the_rim
+from rogue_ball.sim.ball_path import (
+    BALL_RADIUS,
+    CATCH_HEIGHT,
+    BallPath,
+    off_the_block,
+    off_the_rim,
+)
 from rogue_ball.sim.reaction import REACT_TIME
 from rogue_ball.sim.state import BallFreeThrow, BallLoose, BallShot, GameState
 
@@ -47,3 +56,13 @@ def carom(state: GameState, shot: BallShot | BallFreeThrow, rng: random.Random,
     return BallLoose(rim, end, state.tick, state.tick + down, shot.shooter,
                      shot.start.distance_to(rim), free_throw=isinstance(shot, BallFreeThrow),
                      dunk=isinstance(shot, BallShot) and shot.dunk, path=path)
+
+
+def swatted(shooter: Point, blocker: Point, rim: Point, reach: float, jumper: float,
+            rng: random.Random, tick_hz: int) -> tuple[BallPath, int, Point]:
+    """A shot from `shooter` blocked by a man at `blocker` (`reach`, `jumper`: see
+    ball_path.off_the_block): its path, and when (ticks after the block) and where an
+    average man could first take it (`comes_down`)."""
+    path = replace(off_the_block(shooter, rim, blocker, reach, jumper, rng), hz=tick_hz)
+    down, end = comes_down(path)
+    return path, down, end
