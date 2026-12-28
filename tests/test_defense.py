@@ -15,12 +15,13 @@ from rogue_ball.sim.defense import (
     help_depth,
     help_sense,
     man_target,
+    man_targets,
     zone_2_3_targets,
 )
 from rogue_ball.sim.lowman import low_men, low_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, Help, Pressure, Scheme, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, Help, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
 
 
@@ -248,3 +249,31 @@ def test_the_weak_side_sags_deeper_and_the_strong_side_stays_home():
     assert help_depth(state, strong) == pytest.approx(HELP_DEPTH[Help.NORMAL] * help_sense(strong))
     home = replace(state, calls=state.calls.set_help(Team.AWAY, Help.STAY_HOME))
     assert help_depth(home, weak) == pytest.approx(HELP_DEPTH[Help.STAY_HOME] * help_sense(weak))
+
+
+@pytest.mark.parametrize("transition", [True, False])
+def test_a_pass_to_his_man_is_met_at_the_catch_not_past_it(transition):
+    """User log eyes.jsonl 8534: a pass in the break to away-2 sprinting for the corner.
+    home-1 read his man a second down his lane, ran past the catch toward the baseline,
+    and could not turn back: a 14 ft open three. A pass to his man is met where it is
+    caught, in the break and in the half court; where his man was running is no longer
+    his problem."""
+    state = five_out_vs_man(Team.AWAY)  # away attacks the rim at (88.75, 25)
+    man_id, d_id, passer_id = "away-2", "home-2", "away-1"
+    start, catch = Point(60.5, 14.0), Point(68.1, 9.3)
+    players = []
+    for p in state.players:
+        if p.id == man_id:
+            p = replace(p, position=Point(64.9, 10.9), velocity=Point(16.5, -8.0),
+                        target=Point(71.4, 7.7))
+        elif p.id == d_id:
+            p = replace(p, position=Point(71.2, 10.6), man_seen=Point(64.9, 10.9),
+                        unseen_ticks=0)
+        elif p.id == passer_id:
+            p = replace(p, position=Point(49.0, 19.1))
+        players.append(p)
+    ball = BallInFlight(passer_id, man_id, start, catch, state.tick - 7, state.tick + 4)
+    state = replace(state, players=tuple(players), ball=ball, transition=transition)
+    spot = man_targets(state, (state.player(d_id),))[d_id]
+    assert spot.distance_to(catch) <= GUARD_DISTANCE + 1.0
+    assert spot.distance_to(state.basket) < catch.distance_to(state.basket)  # goal side

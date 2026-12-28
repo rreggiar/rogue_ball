@@ -419,7 +419,14 @@ def read_man(state: GameState, defender: Player, man: Player) -> Point:
     handler's run while he sees him: he reads the hips and keeps pace instead of chasing.
     Off the ball in the break, LANE_READ_AHEAD along the lane he sees him run: he beats
     him to the corner instead of trailing him into it. Otherwise off the ball, where he
-    last saw him: ball-watching is what lets a back-cut beat him."""
+    last saw him: ball-watching is what lets a back-cut beat him. A pass to his man, in
+    the break or the half court, is met where it will be caught (his eyes follow it there,
+    sim/facing.py): beating him to the catch is what takes the shot away, and where he was
+    running past it is no longer the defender's problem (user log eyes.jsonl 8534: read a
+    second down the lane, he ran 14 ft past the catch and gave up an open corner three).
+    Jumping the lane instead is sim/lanes.py's read, which overrides this."""
+    if isinstance(state.ball, BallInFlight) and state.ball.receiver == man.id:
+        return state.ball.end
     on_ball = isinstance(state.ball, BallHeld) and state.ball.holder == man.id
     if defender.man_seen is None or defender.unseen_ticks > 0:
         return defender.man_seen or man.position
