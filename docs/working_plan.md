@@ -5250,3 +5250,22 @@ Measured:
   computer games.
 - Open: a helper chosen while running away from the drive is still priced as if standing
   (`help.cost` is distance / max speed, ignoring his momentum; threat03 9585, here 8127).
+
+### A helper's run is timed with his momentum (fix/help-momentum, 2026-12-27)
+
+The open item from the paint-clear fix: `help.cost`, `meet_spot` and `late_spot` timed a
+run as distance / max speed, so a defender running away from the drive was priced as if
+standing (threat03.jsonl 9585: home-4 sent back from a corner sprint arrived late;
+hudNhelp.jsonl 8127). New `help.run_time` adds what turning his momentum costs beyond a
+standstill start: max(0, |dv|^2 - v_max^2) / (2 a v_max), with dv = full speed at the spot
+minus his velocity. Standing or running at it: no change, so the calibration of help from a
+set stance is kept. A full about-face at full speed: 1.5 v_max / a more.
+
+Measured:
+- New tests `test_a_helper_running_the_other_way_pays_to_turn` and
+  `test_of_two_helpers_the_one_already_turned_the_wrong_way_is_not_sent` fail on main,
+  pass here. Suite 1325; goldens regenerated.
+- Replay, all user shots, 16 seeds, mean contest main -> fix: hudNhelp 6.39 -> 6.36,
+  hud 4.18 -> 4.08, threat03 4.12 -> 3.93, threat02 2.50 -> 2.63 ft. Small.
+- 512 games: pts/trip 1.1284 -> 1.1146 (se .0073), xP 1.1512 -> 1.1526. Shot quality is
+  flat; the points drop is within noise of the make rolls.
