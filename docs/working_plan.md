@@ -5514,3 +5514,41 @@ in place for a whole trip (pickup03 trip 6127: away-2/3/4 motionless at 24.5 ft)
 seldom produce a ball screen against the user (away ScreenSet 0-9 a game, the user's 5-14).
 The StyleCoach's par (OWN_PAR 1.25) sits above the league's xP (~1.14-1.16), so "offense
 failing" fires often; left for a calibration pass.
+
+### NBA game clock (feature/nba-game-clock, 2026-12-28)
+
+The game clock ran from the period's start whatever happened. It now follows NBA rule 5:
+- `GameClock` holds `left` (ticks) and `running`. A whistle stops it (5-V.1): any of
+  `periods.WHISTLES` this tick (shooting foul, shot-clock violation, three seconds both
+  ends, out of bounds, backcourt, five seconds). A touch in bounds starts it (5-VIII.1.b
+  on a throw-in, 5-VIII.1.a after a missed last free throw: the clock waits for a held
+  ball, so a loose rebound does not start it). A period starts stopped until the catch.
+- After a make the clock runs, except in the last `STOP_ON_MAKES_SECONDS` (2:00, 5-V.2.b)
+  of the 4th and overtime. The user's two-minute quarters (2026-12-17) are kept, so that
+  window covers the whole 4th and every overtime.
+- At the buzzer the period waits for a shot in the air and for free throws (BallAtLine,
+  BallFreeThrow) before it ends.
+- There are no timeouts in the sim; none were added.
+- HUD: `_game_left` interpolates only while the clock runs (red under 15 s, unchanged).
+  The play-by-play stamps each line with the game clock (`describe(event, clock)`).
+
+Shot clock (rule 7), checked and fixed in sim/shot_clock.py:
+- 7-II.2: it starts on the touch of a throw-in (it already did).
+- 7-II.9: it is off when the game clock is at or under what it would start with.
+- 7-IV.4.a: 14 on an offensive rebound off the rim. A pass that went loose, or a blocked
+  shot, keeps the running clock (no rim): before, the clock was turned off and restarted.
+- 7-IV.5.b: defensive three seconds now holds the clock over, max(left, 14), via
+  `shot_clock_next` (`held_over`), instead of resetting to 24.
+
+Timed whole games (scratch clock/timed.py: sampled rosters, `start_game`, computer v
+computer, 48 games each):
+
+| | main | here |
+|---|---|---|
+| wall seconds a game (480 s of clock) | 502.5 | 549.3 |
+| seconds the clock stood still a game | 18.2 | 66.8 |
+| shot clock off, seconds a game | 117.6 | 185.0 |
+| trips a game | 44.9 | 47.3 |
+
+Suite 1353 passed; goldens unchanged. 512 (clockless harness): pts/trip 1.1107 (se .0074),
+xP 1.1332 (main 1.1066 / 1.1342): no measurable change.
