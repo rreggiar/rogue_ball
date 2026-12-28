@@ -5652,3 +5652,68 @@ Not tried: memoizing `exposure.pass_time` per state (21k of 56k calls repeat on 
 ~1.5%); `tuple([...])` in `GameState.team` (~1%). The rest of the profile is flat outside
 `movement.update_movement` (~29%) and the `replace` calls from movement and facing, which
 another branch is editing.
+
+### Sideline throw-ins and timeouts (feature/timeouts, 2026-12-28)
+
+Stacked on feature/nba-game-clock (c098fc7).
+
+Throw-in spots (sim/inbound.py), from the NBA rules:
+- Out of bounds is thrown in at the nearest line, sideline or baseline (10-I).
+- A backcourt violation is thrown in at midcourt (10-IX). A shot-clock violation, or a
+  travel or a live-ball timeout, is thrown in at the nearest sideline, no nearer the
+  baseline than the FT line extended (7-III, 10-XIII, 5-VII.4). Offensive three seconds
+  is thrown in at the FT line extended (10-VI).
+- After a make it is still a baseline throw-in.
+- A frontcourt throw-in can't go to the backcourt, except in the last 2:00 (8-III.5).
+  `bounds._status` gives the throw-in frontcourt status.
+- The inbounder stands out of bounds at his spot. The players' y clamp gets a 3-ft
+  `court.SIDELINE_APRON` for this. The receiver's `meet_spot` on a sideline is 12 ft in,
+  shaded 6 ft toward the frontcourt.
+- The default sideline alignment comes from `inbound_pair`/`meet_spot`. There is no SLOB
+  play library yet.
+- The sim has no non-shooting fouls yet, so there is no foul throw-in spot to place.
+
+Timeouts (sim/timeouts.py, rule 5-VI):
+- A team has 7 in regulation and 2 in each overtime. In the 4th it has at most 4, and at
+  most 2 after the 3:00 mark (5-VI.1, .2). The two-minute quarters put the whole 4th past
+  3:00, so a team has 2 there.
+- A timeout is granted only with the ball dead, or held by the team calling it (5-VI.4).
+  One the team doesn't have is rejected; the NBA would call a technical (5-VI.11).
+- It stops the game clock (`WHISTLES`) and holds the shot clock (`shot_clock_next`).
+  A live-ball timeout throws in at the nearest sideline.
+- In the last 2:00 of the 4th or an overtime, a team in its backcourt may advance the
+  throw-in to the 28-ft hash (5-VI.7). This covers a ball out of bounds there, after a
+  make, or a ball held and not yet advanced. If the advance is asked for when it is not
+  eligible, the timeout is still granted and the ball stays where it was.
+- User lever: `t` in the calls menu, showing how many are left. When the advance is
+  eligible, a submenu offers `a` (advance to the 28) or `h` (throw it in here). The game
+  pauses on any timeout, using the app's pause. The options panel shows the timeouts left.
+- Computer lever (sim/timeout_coach.py, called from `Computer.commands`; same
+  `CallTimeout`):
+  - Stop an 8-0 run with the ball dead after the opponent's basket. Only before the 4th,
+    and only with more than 2 left.
+  - Get out of trouble once a possession: at 3.5 s of the inbound count with nobody open,
+    or trapped with a dead dribble in the backcourt or within 6 ft past half.
+  - Late, trailing or tied, with 24 s or less and the ball out of bounds in the
+    backcourt: advance it.
+
+Suite: 1399 passed. The only failure was the user-1 golden, which was regenerated.
+
+512 (clockless harness): pts/trip 1.1169 (se .0074), xP 1.1363. Main is 1.1163 / 1.1344,
+so no measurable change.
+
+Timed whole games (scratch timeouts/timed.py, 48 games):
+- 1.94 timeouts a game: 0.83 run, 0.48 inbound trouble, 0.62 advance, none for a trap.
+- 23.6 throw-ins a game: baseline 93.7%, FT line extended 2.1%, hash 2.6%, midcourt 0.5%,
+  other sideline 1.1%.
+- pts/trip 1.0104. The clock branch was 1.0563, but 48 games cannot separate them
+  (se about .02).
+
+Follow-ups:
+- SLOB plays.
+- Running the baseline after a make (8-III.3).
+- The overtime jump ball (6-I.1).
+- The excessive-timeout technical.
+- Mandatory timeouts.
+- The 8-second count.
+- Scaling the counts to 2-minute quarters.
