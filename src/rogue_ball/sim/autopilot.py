@@ -179,6 +179,7 @@ RESET_COST = 0.05  # a catch with no look has to go back to a handler (measured)
 PASS_LOSS = 0.022
 SCREEN_EDGE = 0.1  # expected points holding for a ball screen adds (fit: flat 1.21 xP a trip at 0 to 0.25)
 CLEAR_EDGE = SCREEN_EDGE  # placeholder: holding while the floor clears for his isolation
+CUT_EDGE = SCREEN_EDGE  # placeholder: holding while his cutter comes off an off-ball screen
 CLEARED = 3.0  # feet from his spot: a man in an isolation's clear-out has got there
 DRIVE_DUELS = 2.0  # on-ball duels in one drive, for its odds (measured: a third of drives beat a man)
 CLOSEOUT_GAP = 6.0  # feet: a non-handler drives only past a defender this far off him
@@ -501,6 +502,21 @@ def clearing_for(state: GameState, holder: Player) -> bool:
                for p in state.players if p.id in running.cast)
 
 
+def cutting_for(state: GameState, holder: Player) -> bool:
+    """A running off-ball play has the holder in role 1, its passer, and its cutter has not
+    yet been sent off his screen (the play's last `use_screen` step is still to fire):
+    holding it, for the man the play frees, is running the play. Without it the handler
+    acted a mean 0.9 s after the call, before the cut in 94 of 125 pin-downs, floppies and
+    staggers, and hit the cutter off it once (computer games, 24 seeds, 2026-12-28)."""
+    running = state.play
+    if running is None or running.cast[0] != holder.id or not running.play.cutter_roles:
+        return False
+    cuts = [i for i, step in enumerate(running.play.steps)
+            if any(a.do == "use_screen" and a.role in running.play.cutter_roles
+                   for a in step.actions)]
+    return running.index <= cuts[-1]
+
+
 def holder_options(state: GameState, holder: Player, rng: random.Random,
                    surveying: bool = False) -> dict[Command | None, float]:
     """What each thing the holder could do is worth, in expected points, as the user's
@@ -516,7 +532,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     - hold (a handler; anyone `surveying`, on a moment; anyone a ball screen is coming
       for): `rest_value`, plus SCREEN_EDGE while a teammate is on his way to screen for him
       (`screened_for`)
-      or CLEAR_EDGE while his isolation clears out (`clearing_for`): holding is running
+      or CLEAR_EDGE while his isolation clears out (`clearing_for`), or CUT_EDGE while
+      his cutter comes off an off-ball screen (`cutting_for`): holding is running
       the play. Surveying, he acts
       only on an advantage: a pass is worth only the receiver's look, the reset waiting
       for his next read. Driving past his man, holding is keeping the drive going: at
@@ -525,7 +542,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
       the receiver's squared-up look where he will catch it (`catch_spot`), against the
       defense closed out by the time he gets it off (`closed_out`), or the possession
       going on: `rest_value` for a handler, less RESET_COST for anyone else (he would
-      have to give it back), either if the ball gets there (`kept`). A lane a
+      have to give it back), either if the ball gets there (`kept`); to the play's
+      cutter coming off its screen (`freed_by_play`), at least what holding for the cut
+      was: `rest_value` + CUT_EDGE, if the ball gets there. A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
       for an average reader, less for a sharp one): then he sees every lane as open.
       While the outlet is on, the rebounder holds for the outlet man and throws it to
@@ -545,8 +564,10 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     values: dict[Command | None, float] = {}
     screened = screened_for(state, holder) and not handed_it(state, holder)  # a hand-off's screen is used
     clearing = clearing_for(state, holder)
-    if handling or outlet or surveying or screened or clearing:
-        values[None] = rest + (SCREEN_EDGE if screened else CLEAR_EDGE if clearing else 0.0)
+    cutting = cutting_for(state, holder)
+    if handling or outlet or surveying or screened or clearing or cutting:
+        values[None] = rest + (SCREEN_EDGE if screened else CLEAR_EDGE if clearing
+                               else CUT_EDGE if cutting else 0.0)
         if driving_at_rim(state) and beaten(state, holder):
             values[None] = max(rest, loose_drive_value(state, holder))
     if front:
@@ -595,8 +616,21 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
         if mate.posting:  # the entry: what he does with it on the block
             look = max(look, post_value(state, mate))
+        if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
+            going_on = max(going_on, rest + CUT_EDGE)
         values[Pass(holder.id, mate.id)] = kept(holder, spot) * max(look, going_on)
     return _with_post_options(state, holder, values)
+
+
+def freed_by_play(state: GameState, holder: Player, mate: Player) -> bool:
+    """`mate` is the holder's play's cutter, coming off its off-ball screen now (he has
+    read it, `came_off`, and it still stands): the ball to him is what the play was run
+    for, as the drive off a set ball screen is. Priced at his look alone, it lost to a
+    swing or a drive at par after the cut in 48 of 55 off-ball plays (computer games, 24
+    seeds, 2026-12-28): his look and the others' all sat within 0.1 of par."""
+    running = state.play
+    return (running is not None and running.cast[0] == holder.id
+            and mate.came_off is not None and mate.id in running.cast)
 
 
 def kept(passer: Player, at: Point) -> float:
