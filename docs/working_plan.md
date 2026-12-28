@@ -5344,3 +5344,14 @@ Suite: 1338 passed, goldens regenerated.
 trips fell from 93.8 to 88.5, and Crossed rose from 35.9 to 38.8.
 Steals (PassStolen per 100 trips): before meet-the-catch 6.17, main 6.60, here 6.32.
 The rise from ~4.0 dates to lead passes (mlead512 6.20), not to these changes.
+
+### A deny ends when the man has the ball (fix/deny-off-ball-only, 2026-12-27)
+
+User log pickup.jsonl: deny on away-1 (tick 1567), then pickup high on him (1576). His
+goal-side defender met him with the ball a median 53 ft out (p90 71). `man_targets`
+exempted the denied man from his pickup point even while he held the ball, and
+`defender_pressure` gave full pressure. Now the exemption holds only while he is off the
+ball (transition's `_shadow` already ended the deny at the ball). Test:
+`test_a_denied_man_with_the_ball_is_met_at_his_pickup_point` (main: 36.7 ft vs the arc's 28).
+Suite 1339; goldens unchanged. 512: identical to main (1.1112 / 1.1327): the computer
+never calls a deny.
