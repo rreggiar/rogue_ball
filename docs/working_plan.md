@@ -5829,8 +5829,9 @@ Items 5, 7 and 8 of the court and body geometry audit (above).
   spacing.LANE_WIDTH -> ACTION_LANE_HALF_WIDTH. Neither is the 16 ft lane. The arithmetic is
   unchanged: the exposure and spacing tests and the goldens were unmoved by the rename.
 
-**Measured**: suite 1353 passed, 1 failed (golden seed-2, moved by the Body defaults), then
-passing after the regeneration. 512 check (duel/games.py 512 6): 1.1231 pts/trip (se .0074),
-xP 1.1366, against main's 1.1163 / 1.1344: +0.0068, under one SE of the difference (noise).
-Per 100 trips: BeatenOnBall 86.60, Crossed 37.63, BallStripped 1.21, PickedUp 14.65,
-PassStolen 6.25, ShotTaken 97.18, PostedUp 11.11, Sealed 1.81, DropStepped 0.78, FacedUp 0.25.
+**Measured** (rebased onto main 847bba8): suite 1391 passed. The goldens did not move on this
+main (regenerated: no change), so the default Body reaches no golden game. 512 check
+(duel/games.py 512 6): 1.1405 pts/trip (se .0075), xP 1.1621, against main's 1.1401 / 1.1576:
++0.0004, noise. Per 100 trips: BeatenOnBall 99.19, Crossed 38.32, BallStripped 1.64, PickedUp
+16.78, PassStolen 4.98, ShotTaken 99.20, PostedUp 11.45, Sealed 2.05, DropStepped 0.87, FacedUp
+0.17.
