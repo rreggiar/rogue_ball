@@ -13,7 +13,8 @@ The episode (`state.helping`) lasts while the same handler is still driving past
 Help. Each off-ball defender notices the loose drive after his reaction time (REACT_TIME,
 shorter for an aware one). The one who helps is the cheapest: the reaction he has left,
 his run to his meet spot and what leaving his man costs, if run and leaving fit
-HELP_BUDGET. He goes once he has noticed; until then nobody does, so a quicker man on the
+HELP_BUDGET; every run is timed with his momentum (`run_time`: one running the other way
+pays to turn). He goes once he has noticed; until then nobody does, so a quicker man on the
 strong side does not jump in ahead of the weak-side help the call wants (sim game trace,
 2026-12-25: 83% of strong-side helps with the weak side out of reach were weak-side men
 still reacting). His meet spot is the farthest point of the driver's path he reaches HELP_LEAD before the
@@ -106,6 +107,25 @@ def path_point(holder: Player, rim: Point, depth: float) -> Point:
                  rim.y + (holder.position.y - rim.y) * depth / out)
 
 
+def run_time(p: Player, spot: Point) -> float:
+    """Seconds for `p` to run to `spot`: at full speed, plus what turning his momentum costs
+    beyond a start from a standstill. Changing his velocity to full speed at the spot
+    takes |dv| / acceleration; the time lost against a runner already at full speed is
+    |dv|^2 / (2 a v_max), and a standstill start loses v_max / (2a) of that, which the
+    straight run already leaves out. So a man standing, or running at it, costs his run;
+    one running away from it pays to stop and turn (a full about-face at full speed:
+    1.5 v_max / a more). User logs threat03.jsonl 9585 and hudNhelp.jsonl 8127: helpers
+    sent while running the other way took most of a second to turn."""
+    dist = p.position.distance_to(spot)
+    if dist == 0.0:
+        return 0.0
+    want = Point((spot.x - p.position.x) / dist * p.max_speed,
+                 (spot.y - p.position.y) / dist * p.max_speed)
+    dv2 = (want.x - p.velocity.x) ** 2 + (want.y - p.velocity.y) ** 2
+    turning = max(0.0, dv2 - p.max_speed ** 2) / (2.0 * p.acceleration * p.max_speed)
+    return dist / p.max_speed + turning
+
+
 def meet_spot(defender: Player, holder: Player, rim: Point,
               lead: float = HELP_LEAD) -> Point | None:
     """The farthest point on the driver's line to the rim that `defender` reaches `lead`
@@ -119,7 +139,7 @@ def meet_spot(defender: Player, holder: Player, rim: Point,
     while depth >= HELP_FLOOR:
         spot = path_point(holder, rim, depth)
         driver_time = (out - depth) / holder.max_speed
-        if defender.position.distance_to(spot) / defender.max_speed + lead <= driver_time:
+        if run_time(defender, spot) + lead <= driver_time:
             return spot
         depth -= STEP
     return None
@@ -144,7 +164,7 @@ def rotate_spot(state: GameState, man: Player) -> Point:
 
 
 def cost(state: GameState, defender: Player, spot: Point) -> float:
-    return defender.position.distance_to(spot) / defender.max_speed + leave_cost(state, defender)
+    return run_time(defender, spot) + leave_cost(state, defender)
 
 
 def free(state: GameState, exclude: set[str | None]) -> list[Player]:
@@ -185,7 +205,7 @@ def late_spot(defender: Player, holder: Player, rim: Point, lag: float) -> Point
         return None  # he is met where he is (meet_spot)
     spot = path_point(holder, rim, HELP_FLOOR)
     driver_time = holder.position.distance_to(spot) / holder.max_speed
-    if lag + defender.position.distance_to(spot) / defender.max_speed <= driver_time + LATE:
+    if lag + run_time(defender, spot) <= driver_time + LATE:
         return spot
     return None
 

@@ -4,7 +4,7 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetHelp
 from rogue_ball.sim.driving import drive_target
-from rogue_ball.sim.help import help_the_ball, in_lane, meet_spot, rotate_spot
+from rogue_ball.sim.help import help_the_ball, in_lane, meet_spot, rotate_spot, run_time
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Help, Team
 from rogue_ball.sim.step import step
@@ -350,3 +350,30 @@ def test_a_drive_nobody_can_get_in_front_of_still_draws_a_late_contest_at_the_ri
     (helped,) = kinds(events, "Helped")
     d = after.player(helped.defender)
     assert d.target.distance_to(state.basket) <= 4.5
+
+
+def test_a_helper_running_the_other_way_pays_to_turn():
+    """User logs threat03.jsonl 9585 and hudNhelp.jsonl 8127: a helper sent while running
+    away from the drive took most of a second to turn. Standing, or running at the spot,
+    he runs it at full speed; running away he pays to stop and turn first."""
+    d = five_out_vs_man().player("away-2")
+    d = replace(d, position=Point(18.0, 33.0))
+    spot = Point(10.0, 25.0)
+    standing = run_time(replace(d, velocity=Point(0.0, 0.0)), spot)
+    away = run_time(replace(d, velocity=Point(0.0, d.max_speed)), spot)
+    toward = run_time(replace(d, velocity=Point(-0.7 * d.max_speed, -0.7 * d.max_speed)), spot)
+    assert standing == toward == d.position.distance_to(spot) / d.max_speed
+    assert away > standing + 0.4
+
+
+def test_of_two_helpers_the_one_already_turned_the_wrong_way_is_not_sent():
+    """Mirror-image gap helpers: the one running away from the drive is passed over."""
+    state = drive(**GAPS)
+    _, events = run(state)
+    (first,) = kinds(events, "Helped")
+    other = "away-3" if first.defender == "away-2" else "away-2"
+    going = Point(0.0, 15.0) if first.defender == "away-2" else Point(0.0, -15.0)  # away from the lane
+    state = replace(state, players=tuple(replace(p, velocity=going) if p.id == first.defender else p
+                                         for p in state.players))
+    _, events = run(state)
+    assert [e.defender for e in kinds(events, "Helped")] == [other]
