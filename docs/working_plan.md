@@ -5559,7 +5559,6 @@ Rebased on main a5da285 (computer offense). Suite 1366 passed; goldens unchanged
 measurable change. Per 100 trips: BeatenOnBall 98.53, Crossed 39.30, BallStripped 1.59,
 PickedUp 17.02, PassStolen 5.21, ShotTaken 98.82, PostedUp 11.39.
 
-
 ### Endgame offense and intentional fouls (feature/endgame-offense, 2026-12-28)
 
 Stacked on feature/nba-game-clock. The computer chucked late whatever the score. It now
