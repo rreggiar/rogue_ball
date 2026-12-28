@@ -221,7 +221,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     patient = endgame.running_out(state, team, TICK_HZ)  # the clock is his: no shot now
     if numbers_up(state) and not patient:
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
-    if _hurried(state) and in_frontcourt(state, holder) and not patient:  # from behind the board, a reverse
+    # from behind the board, a reverse
+    if _hurried(state) and in_frontcourt(state, holder) and not patient:
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = (state.ball.picked_up or trap_pair(state) is not None
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
