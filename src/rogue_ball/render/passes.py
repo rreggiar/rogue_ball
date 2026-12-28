@@ -1,15 +1,16 @@
-"""How a pass is drawn: hand to hand, never to an empty spot. Pure math, no pygame.
+"""How a pass is drawn: along the line it was thrown, from hands to hands. Pure math, no
+pygame.
 
-The sim flies a pass in a straight line from where the passer stood to where the receiver
-stood at the throw (`BallInFlight.start` / `.end`), then puts it in the receiver's hands
-on `arrival_tick`, wherever he has run to by then. Drawn as is, a pass to a cutter lands
-on an empty spot and the ball jumps several feet into his hands at the catch.
-
-So the renderer draws the ball between the two players as they are on screen: it leaves
-the passer's chest and arrives at the receiver's chest, moving `pass_progress` of the way
-from one to the other, with a little loft. It follows the ball state at the visual time
-(`shown_ball`): a ball still in the passer's hands until the throw tick, and still in the
-air until the catch tick, so neither end is cut a tick short.
+The sim flies a pass in a straight line from where the passer let it go to the spot it was
+led to (`BallInFlight.start` / `.end`), and the receiver runs to meet it there
+(sim/passing.py). The renderer draws that line (`flight_point`): the ball leaves the
+passer's hands and finishes in the catcher's, the few feet between hands and line closed
+in the first and last part of the flight, so the ball never bends after a man who moves.
+(Drawn between the two men's chests as they are on screen, as it was before passes were
+led, the ball curved after a passer still running and a receiver running onto it.) It
+follows the ball state at the visual time (`shown_ball`): a ball still in the passer's
+hands until the throw tick, and still in the air until the catch tick, so neither end is
+cut a tick short.
 """
 
 from rogue_ball.court import Point
@@ -41,4 +42,17 @@ def pass_point(src: Joint, dst: Joint, f: float) -> Joint:
     x = src.at.x + (dst.at.x - src.at.x) * f
     y = src.at.y + (dst.at.y - src.at.y) * f
     loft = LOFT_PER_FOOT * src.at.distance_to(dst.at) * 4 * f * (1 - f)
+    return Joint(Point(x, y), src.z + (dst.z - src.z) * f + loft)
+
+
+def flight_point(start: Point, end: Point, src: Joint, dst: Joint, f: float) -> Joint:
+    """The ball `f` of the way along the thrown line `start`..`end`: it leaves the passer's
+    hands `src` and is in the catcher's `dst` at the catch, the gap to the line at either
+    end fading (cubed) so the middle of the flight is the line itself."""
+    lead, late = (1 - f) ** 3, f ** 3
+    x = (start.x + (end.x - start.x) * f
+         + (src.at.x - start.x) * lead + (dst.at.x - end.x) * late)
+    y = (start.y + (end.y - start.y) * f
+         + (src.at.y - start.y) * lead + (dst.at.y - end.y) * late)
+    loft = LOFT_PER_FOOT * start.distance_to(end) * 4 * f * (1 - f)
     return Joint(Point(x, y), src.z + (dst.z - src.z) * f + loft)

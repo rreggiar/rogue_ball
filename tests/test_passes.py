@@ -5,7 +5,7 @@ import pytest
 from rogue_ball.court import Point
 from rogue_ball.render.effects import Effects
 from rogue_ball.render.figure import Joint
-from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
+from rogue_ball.render.passes import flight_point, pass_point, pass_progress, shown_ball
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallInFlight
 
@@ -43,10 +43,16 @@ def test_the_ball_leaves_one_pair_of_hands_and_arrives_in_the_other():
     assert pass_point(src, dst, 1.0).z == pytest.approx(4.5)
 
 
-def test_the_ball_homes_on_the_receiver_where_he_is_now():
-    src = Joint(Point(0.0, 30.0), 4.0)
-    late = pass_point(src, Joint(Point(20.0, 40.0), 4.0), 0.9)
-    assert late.at.y == pytest.approx(39.0)  # he cut 10 ft upcourt; the ball went with him
+def test_a_pass_flies_the_line_it_was_thrown_and_finishes_in_the_hands():
+    """Spec change (was: the ball homes on the receiver where he is now). Passes are led
+    and the receiver runs to the ball, so homing on him bent the drawn ball (user report);
+    it flies the thrown line and closes on his hands only at the end."""
+    src, dst = Joint(Point(0.0, 31.0), 4.0), Joint(Point(20.0, 34.0), 4.5)
+    mid = flight_point(PASS.start, PASS.end, src, dst, 0.5)
+    assert mid.at.y < 31.0  # near the line (30); homing on him put it at 32.5
+    assert flight_point(PASS.start, PASS.end, src, dst, 0.0) == src
+    end = flight_point(PASS.start, PASS.end, src, dst, 1.0)
+    assert (end.at.x, end.at.y, end.z) == pytest.approx((20.0, 34.0, 4.5))
 
 
 def test_a_pass_is_lofted_mid_flight():

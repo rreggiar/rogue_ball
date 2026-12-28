@@ -48,7 +48,7 @@ from rogue_ball.render.figure import (
 from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
 from rogue_ball.render.iso import IsoProjection, box_faces
 from rogue_ball.render.motion import jump_pose, set_shot_pose
-from rogue_ball.render.passes import pass_point, pass_progress, shown_ball
+from rogue_ball.render.passes import flight_point, pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.render.referees import (
     REF_HEIGHT,
@@ -618,13 +618,16 @@ def _draw_pass(surface, proj, ball: Joint, now: float) -> None:
 
 def _pass_ball(ball: BallInFlight, cur: GameState, prev_tick: int, alpha: float, now: float,
                figures: Mapping[str, Figure]) -> Joint:
-    """Where a pass is on screen: from the passer's chest toward the receiver's. On the
-    tick it is caught (or stolen) it finishes in the catcher's hands as the tick ends."""
+    """Where a pass is on screen: along the line it was thrown, from the passer's hands to
+    the receiver's. On the tick it is caught (or stolen) it finishes in the catcher's hands
+    as the tick ends."""
     src = figures[ball.passer].ball
     if isinstance(cur.ball, BallHeld):  # caught or stolen at cur.tick
         f0 = pass_progress(ball, prev_tick)
-        return pass_point(src, figures[cur.ball.holder].ball, f0 + (1.0 - f0) * alpha)
-    return pass_point(src, figures[ball.receiver].ball, pass_progress(ball, now))
+        return flight_point(ball.start, ball.end, src, figures[cur.ball.holder].ball,
+                            f0 + (1.0 - f0) * alpha)
+    return flight_point(ball.start, ball.end, src, figures[ball.receiver].ball,
+                        pass_progress(ball, now))
 
 
 def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: float,
