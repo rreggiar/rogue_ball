@@ -4,6 +4,7 @@ Shot results are not given away at release: `ShotTaken` carries the rolled outco
 but the line only shows the odds; `ShotMade` / `ShotMissed` report it on arrival.
 """
 
+from rogue_ball.sim.common_fouls import foul_text
 from rogue_ball.sim.events import (
     AlignmentSet,
     Assisted,
@@ -13,6 +14,7 @@ from rogue_ball.sim.events import (
     BreakDefenseSet,
     CallMissed,
     CommandRejected,
+    CommonFoul,
     CoverageSet,
     CutStarted,
     DefenseSet,
@@ -23,6 +25,7 @@ from rogue_ball.sim.events import (
     Event,
     FakeBit,
     FiveSeconds,
+    FoulSet,
     FreeThrow,
     GameOver,
     GlassSet,
@@ -67,6 +70,7 @@ from rogue_ball.sim.events import (
     Trapped,
 )
 from rogue_ball.sim.matchups import matchups_text
+from rogue_ball.sim.state import FoulCall
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -105,6 +109,11 @@ def describe(event: Event, clock: str | None = None) -> str | None:
             text = f"defensive three seconds on {who(event.player)}: technical foul"
         case CallMissed():
             text = f"no call: {event.call} on {who(event.player)}"
+        case CommonFoul(shots=0):
+            text = f"foul on {who(event.defender)}, {who(event.fouled)}'s team inbounds"
+        case CommonFoul():
+            text = (f"foul on {who(event.defender)}, {who(event.fouled)} to the line for "
+                    f"{event.shots}")
         case ShootingFoul():
             text = f"shooting foul on {who(event.defender)}, {who(event.shooter)} to the line"
         case FreeThrow(made=True):
@@ -184,6 +193,8 @@ def describe(event: Event, clock: str | None = None) -> str | None:
         case DoubleSet():
             text = f"{event.team} defense: " + ("no double" if event.slot is None
                                                  else f"double {event.slot}")
+        case FoulSet():
+            text = f"{event.team} defense: foul {foul_text(FoulCall(event.on, event.slot))}"
         case DenySet():
             text = f"{event.team} defense: " + ("no deny" if event.slot is None
                                                  else f"deny {event.slot}")

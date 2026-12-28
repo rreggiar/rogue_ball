@@ -10,6 +10,7 @@ from rogue_ball.input import (
     CallCoverage,
     CallDefense,
     CallDeny,
+    CallFoul,
     CallDouble,
     CallGlass,
     CallHandlers,
@@ -62,7 +63,7 @@ ONE_OF_EACH = [
     RunPlay("horns", screeners=(4, 5), receivers=()), CallDefense(Scheme.ZONE_2_3),
     CallPressure(Pressure.PRESS), CallCoverage(Coverage.ICE),
     CallBreakDefense(BreakDefense.PRESS), CallGlass(Glass.BACK), TogglePace(),
-    CallInbounder(None), CallHelp(Help.LOAD), CallDouble(2), CallDeny(None),
+    CallInbounder(None), CallHelp(Help.LOAD), CallDouble(2), CallDeny(None), CallFoul(True, 4),
     CallMatchup(1, 4), CallPickup(3, Pickup.HIGH), CallHandlers(2, 1), Steering(1.0, -1.0, held=True),
 ]
 

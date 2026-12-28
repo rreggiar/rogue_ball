@@ -52,6 +52,13 @@ def apply_foul_call(state: GameState, cmd: SetFoul) -> tuple[GameState, Event]:
     return state, FoulSet(state.tick, str(cmd.team), call.on, call.slot)
 
 
+def foul_text(call: FoulCall) -> str:
+    """The call, as the menus and the play-by-play show it."""
+    if not call.on:
+        return "off"
+    return "whoever has it" if call.slot is None else f"their {call.slot}"
+
+
 def _late(state: GameState, tick_hz: int) -> bool:
     return state.game is not None and state.game.left <= LATE_SECONDS * tick_hz
 

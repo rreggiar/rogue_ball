@@ -74,6 +74,7 @@ CALLS = {
     "DefenseSet": lambda team, e: C.SetDefense(team, Scheme(e["scheme"])),
     "PaceSet": lambda team, e: C.SetPace(team, Pace(e["pace"])),
     "DenySet": lambda team, e: C.SetDeny(team, e["slot"]),
+    "FoulSet": lambda team, e: C.SetFoul(team, e["on"], e["slot"]),
     "DoubleSet": lambda team, e: C.SetDouble(team, e["slot"]),
     "PickupSet": lambda team, e: C.SetPickup(team, e["slot"], Pickup(e["pickup"])),
 }

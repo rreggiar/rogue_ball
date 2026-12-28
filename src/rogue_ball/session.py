@@ -55,6 +55,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetDeny,
     SetDouble,
+    SetFoul,
     SetGlass,
     SetHandlers,
     SetHelp,
@@ -80,7 +81,7 @@ LEVER_COMMANDS = (Pass, HandOff, Shoot, ShotFake, Drive, PullBack, PostUp, PostM
                   Relocate, ComeOff,
                   FlipScreen, CallPlay, Steer, SetDefense, SetPressure, SetCoverage,
                   SetBreakDefense, SetGlass, SetAlignment, SetPace, SetInbounder, SetHelp,
-                  SetDouble, SetDeny, SetMatchup, SetPickup, SetHandlers)
+                  SetDouble, SetDeny, SetFoul, SetMatchup, SetPickup, SetHandlers)
 
 
 @dataclass(frozen=True)

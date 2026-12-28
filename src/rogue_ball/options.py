@@ -47,6 +47,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetDeny,
     SetDouble,
+    SetFoul,
     SetGlass,
     SetHandlers,
     SetHelp,
@@ -58,6 +59,7 @@ from rogue_ball.sim.commands import (
     Shoot,
     ShotFake,
 )
+from rogue_ball.sim.common_fouls import foul_text
 from rogue_ball.sim.fake import bite_odds, fakeable
 from rogue_ball.sim.handoff import can_hand_off
 from rogue_ball.sim.inbound import COUNT_SECONDS, count
@@ -68,7 +70,7 @@ from rogue_ball.sim.onball import duel_odds, in_post
 from rogue_ball.sim.pickup import pickups_text
 from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
 from rogue_ball.sim.shooting import shot_odds
-from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player, Team
+from rogue_ball.sim.state import BallHeld, BallOut, FoulCall, GameState, Player, Team
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -219,7 +221,8 @@ def calls_options(state: GameState, keymap: dict[str, Action], user_team: Team) 
                  f"double: {'none' if double is None else double}",
                  f"deny: {'none' if deny is None else deny}",
                  f"matchups: {matchups_text(state.matchups[user_team])}",
-                 f"pick up: {pickups_text(state.pickups[user_team])}"]
+                 f"pick up: {pickups_text(state.pickups[user_team])}",
+                 f"foul: {foul_text(state.fouls[user_team])}"]
     return menu + [Option("", line) for line in lines]
 
 
@@ -277,6 +280,8 @@ def command_label(cmd: Command) -> str:
             return f"coverage: {cmd.coverage}"
         case SetDouble():
             return f"double: {'none' if cmd.slot is None else cmd.slot}"
+        case SetFoul():
+            return f"foul: {foul_text(FoulCall(cmd.on, cmd.slot))}"
         case SetDeny():
             return f"deny: {'none' if cmd.slot is None else cmd.slot}"
         case SetHelp():

@@ -29,6 +29,7 @@ from rogue_ball.input import (
     CallDefense,
     CallDeny,
     CallDouble,
+    CallFoul,
     CallGlass,
     CallHandlers,
     CallHelp,
@@ -45,6 +46,7 @@ from rogue_ball.input import (
     ToggleRatings,
 )
 from rogue_ball.options import Option
+from rogue_ball.sim.common_fouls import foul_text
 from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.pickup import pickups_text
 from rogue_ball.sim.plays import CATEGORIES, Play
@@ -52,6 +54,7 @@ from rogue_ball.sim.state import (
     BallHeld,
     BreakDefense,
     Coverage,
+    FoulCall,
     GameState,
     Glass,
     Help,
@@ -142,6 +145,15 @@ def _pickups(calls: tuple[Pickup, ...]) -> Menu:
         Entry(str(m), f"their {m} ({p})", where(m)) for m, p in zip(SLOTS, calls, strict=True)))
 
 
+def _foul(call: FoulCall) -> Menu:
+    """Foul on purpose: their player in slot 1-5 when he has it, a: whoever has it, o: off."""
+    entries = [Entry(str(s), f"their {s}", CallFoul(True, s), call == FoulCall(True, s))
+               for s in SLOTS]
+    return Menu("foul whom?", (*entries,
+                               Entry("a", "whoever has it", CallFoul(True), call == FoulCall(True)),
+                               Entry("o", "no foul", CallFoul(False), not call.on)))
+
+
 def _handlers(current: tuple[int, int]) -> Menu:
     def secondary(primary: int) -> Menu:
         return Menu(f"primary {primary}; secondary?",
@@ -195,6 +207,7 @@ def defense_menu(state: GameState, team: Team) -> Menu:
               _matchups(state.matchups[team])),
         Entry("u", f"pick up ({pickups_text(state.pickups[team])})",
               _pickups(state.pickups[team])),
+        Entry("f", f"foul ({foul_text(state.fouls[team])})", _foul(state.fouls[team])),
     ))
 
 

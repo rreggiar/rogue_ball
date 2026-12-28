@@ -115,3 +115,11 @@ def test_a_line_is_stamped_with_the_game_clock_when_there_is_one():
 
     assert describe(FiveSeconds(20 * 75, "home-3"), "Q4 1:05").startswith("Q4 1:05  five")
     assert describe(FiveSeconds(20 * 75, "home-3")).startswith("01:15  five")
+
+
+def test_common_fouls_and_the_foul_call_read():
+    from rogue_ball.sim.events import CommonFoul, FoulSet
+    assert describe(CommonFoul(20, "home-1", "away-2", 2), "1:00") \
+        .endswith("to the line for 2")
+    assert describe(CommonFoul(20, "home-1", "away-2", 0), "1:00").endswith("inbounds")
+    assert describe(FoulSet(20, "away", True, None), "1:00").endswith("foul whoever has it")

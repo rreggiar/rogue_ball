@@ -43,6 +43,7 @@ from rogue_ball.sim.commands import (
     SetDefense,
     SetDeny,
     SetDouble,
+    SetFoul,
     SetGlass,
     SetHandlers,
     SetHelp,
@@ -235,6 +236,15 @@ class CallDouble:
 
 
 @dataclass(frozen=True)
+class CallFoul:
+    """Input action: foul on purpose (`on`): their man in `slot` when he has the ball, or
+    whoever has it (None)."""
+
+    on: bool
+    slot: int | None = None
+
+
+@dataclass(frozen=True)
 class CallDeny:
     """Input action: deny the opponent in `slot` the ball (None: no one)."""
 
@@ -311,7 +321,7 @@ SimAction = (PassTo | TakeShot | FakeShot | AttackRim | PullOut | PostUpHere | M
              | SendRelocate
              | ComeOffScreen | FlipTheScreen | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
-             | CallInbounder | CallHelp | CallDouble | CallDeny | CallMatchup | CallPickup
+             | CallInbounder | CallHelp | CallDouble | CallDeny | CallFoul | CallMatchup | CallPickup
              | CallHandlers)
 AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
              | ToggleRatings | ToggleCallouts | ToggleBoxScore | Quit)
@@ -425,6 +435,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetHelp(user_team, action.help)
     if isinstance(action, CallDouble):
         return SetDouble(user_team, action.slot)
+    if isinstance(action, CallFoul):
+        return SetFoul(user_team, action.on, action.slot)
     if isinstance(action, CallDeny):
         return SetDeny(user_team, action.slot)
     if isinstance(action, CallMatchup):
