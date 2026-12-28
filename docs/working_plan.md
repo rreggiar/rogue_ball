@@ -6498,3 +6498,50 @@ regenerated. Suite on bb35410: 1448 passed, the popper case then edited (44/44 i
 help digging at a dead dribble; probing with Steer instead of standing; LAST_SHOT_SECONDS;
 the par refit (REST_PAR/OWN_PAR/GOOD_LOOK; the odds functions did not change, the pressed
 pass's placement did).
+## Misses off the rim on a physical path (feature/ball-bounce, 2026-12-28)
+
+**What**: a missed shot or free throw now comes off the rim on a 3D path (sim/ball_path.py,
+built in sim/carom.py), replacing the drawn carom (uniform 3-7 ft + 0.25 ft per foot of
+shot, gauss direction, clamped 1 ft inside the lines). The shot reaches the rim at a 45 deg
+entry angle with the speed that angle needs from an 8 ft release, off the rim's centre by an
+aiming error that grows with distance. It is stepped (2 ms) against the rim ring (18 in) and
+the backboard face (court.BACKBOARD_FROM_BASELINE), falls, bounces (floor restitution .76
+from the NBA inflation rule: from 6 ft back to 49-54 in) and rolls (1 ft/s^2). A ball that
+passes over the board, or touches the floor on or over a line, is out: the other team's
+ball and a `TeamRebound` event (not OutOfBounds, which the box score counts as a turnover).
+Over a line in the air it is still in play. Aims that drop through are re-aimed (the sim
+already rolled a miss).
+
+Recovery: a man can take the ball once it is off the rim and out of the cylinder over it,
+within his standing reach, or within his jump reach (shooting.jump_reach) once his reaction
+time (sim/reaction.py) has passed since it came off. `end` and `arrival_tick` are where and
+when an average man could first take it; box-outs hold until then, then the chasers run
+0.3 s ahead along the path (`BallLoose.chasing` keeps who is going). The weighted board
+roll (DEFENSIVE_EDGE etc.) is unchanged, among those who can reach it. Placeholders, labelled
+in the module: rim/board restitution, slide keep, floor grip, roll deceleration, entry
+angle, aiming error.
+
+**Measured** (loose-ball probe, 48 computer games, seeds 0-47; main at 982fb3b vs this branch
+rebased on 0df428d). Secured at = distance from the rim where the board was taken.
+
+| | main | branch | NBA |
+|---|---|---|---|
+| ORB, live misses | .164 | .191 | .274 (2022-23 pbp, team rebounds in) |
+| ORB, missed FT | .079 (n 38) | .227 (n 44) | .118 |
+| miss out of bounds | 0 | .062 (threes .081) | team rebounds .10 of missed FGs (upper bound) |
+| inside the arc secured 7-21 ft | .37 | .045 | ~.20 (Nylon Calculus 2020, hand-tracked) |
+| threes secured 7-21 ft | .78 | .31 | ~.41 |
+| threes secured 22+ ft | 0 | .016 | .03 |
+| inside the arc secured 0-3 ft | 0 | .81 | - |
+| nearest man at arrival gets it | .60 | .46 | - |
+
+User logs (pickup*, newest, new23rd, playing*, play; old model): 177 boards, 67% secured
+7-21 ft, 4% within 3 ft.
+
+512 check: 1.1342 pts/trip (se .0074), xP 1.1623, against main's 1.1163 / 1.1344
+(+.018, about 1.7 SE of the difference); ShotTaken 99.44 per 100 against 96.97.
+
+**Read**: threes now carom about right (short of Nylon's long share by ~10 points); shots
+inside the arc carom too short: they arrive slowly (a 2 ft shot at 4 ft/s across) and
+seldom find the glass. The ORB rise is the physics, not tuning (rebounding tuning on hold).
+The free-throw edge (1.15) was fitted to the old carom.
