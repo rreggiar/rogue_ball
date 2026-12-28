@@ -1843,7 +1843,8 @@ ALIGNMENT_VALUE = {"five out": 0.0, "mid screen": -0.002, "one four high": -0.02
                    "double stack": -0.138}
 FIT_VALUE = 0.1  # points a trip per unit of `alignment_fit` (same games: 0.09 +- 0.13 points, 0.13 +- 0.06 xP)
 ALIGNMENT_K = 20.0  # weight multiplier e**(k x value edge): a set worth 0.05 more is ~2.7x as likely
-POST_WITHIN = 14.0  # feet from the rim: inside this a spot is a post spot, not a jumper
+POST_WITHIN = 15.0  # feet from the rim: inside this a spot is a post spot, not a jumper. The
+# high post (alignments.HIGH_POST, 14.5 ft: his foot above the free-throw line) is a post spot
 PACE_K = 6.0  # push weight multiplier e**(k x (team motor - average))
 AVERAGE_SPEED = 16.0  # ft/s: the league average top speed (sim/setup.py archetypes)
 
