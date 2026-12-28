@@ -80,8 +80,10 @@ def who(player_id: str) -> str:
     return f"{team} {number}"
 
 
-def describe(event: Event) -> str | None:
-    """The play-by-play line for `event`, or None if it isn't worth a line."""
+def describe(event: Event, clock: str | None = None) -> str | None:
+    """The play-by-play line for `event`, or None if it isn't worth a line. `clock`: the
+    game clock as the arena shows it ('Q4 1:05'), stamped on the line; without one (no
+    game, drills) the line is stamped with the time played."""
     match event:
         case PassStarted():
             text = f"{who(event.passer)} passes to {who(event.receiver)}"
@@ -217,4 +219,4 @@ def describe(event: Event) -> str | None:
             text = f"rejected: {event.reason}"
         case _:
             return None
-    return f"{game_clock(event.tick)}  {text}"
+    return f"{clock or game_clock(event.tick)}  {text}"

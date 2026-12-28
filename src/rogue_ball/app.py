@@ -41,6 +41,7 @@ from rogue_ball.options import (
 from rogue_ball.playbyplay import describe
 from rogue_ball.ratings import legend, ratings_table
 from rogue_ball.render.camera import Camera, look_at
+from rogue_ball.render.clock_hud import game_clock_text
 from rogue_ball.render.draw import Hud, draw_frame
 from rogue_ball.render.effects import Effects
 from rogue_ball.session import Session, Steering
@@ -48,7 +49,7 @@ from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import Steer
 from rogue_ball.sim.events import EventLog
-from rogue_ball.sim.periods import start_game
+from rogue_ball.sim.periods import game_seconds_left, start_game
 from rogue_ball.sim.setup import (
     five_out_vs_man,
     roster_lines,
@@ -218,9 +219,11 @@ def main(argv: list[str] | None = None) -> None:
                 effects.hear(stepped.events, state)  # a referee's call to signal
                 if state.tick % SNAPSHOT_EVERY == 0:
                     f.write(json.dumps(session.snapshot()) + "\n")
+                stamp = None if state.game is None else game_clock_text(
+                    state.game, game_seconds_left(state, TICK_HZ))
                 for e in stepped.events:
                     log.info("%s", e)
-                    line = describe(e)
+                    line = describe(e, stamp)
                     if line is not None:
                         feed.append(line)
                 if drills is not None and drills.watch(state, stepped.events):
