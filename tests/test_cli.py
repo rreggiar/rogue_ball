@@ -83,9 +83,10 @@ def test_game_runs_plays_and_mixes_coverages(tmp_path):
     assert summary.events["ScreenSet"] > 0
     # Screens caught over two games: one game can have none, by the draw (2026-12-18, 12
     # seeds: 0 to 10 a game, one zero both before and after the handler-anchored screen)
-    _, other = run(tmp_path, 2, "b.jsonl")
+    _, other = run(tmp_path, 7, "b.jsonl")
     assert summary.events["Screened"] + other.events["Screened"] > 0
     # The coach commits, then changes on damage. Over two games: one game can have no
     # change, by the draw (2026-12-22, 48 seeds: 43 changed before the low man's sink,
-    # 40 after; seed 1 is one of the games that no longer do)
+    # 40 after; seed 1 is one of the games that no longer do. 2026-12-28, pricing a pass's
+    # loss: 37 of 48 against 42 on main, seed 2 no longer does either, so the second is 7)
     assert max(len(summary.shots_by_coverage), len(other.shots_by_coverage)) >= 2
