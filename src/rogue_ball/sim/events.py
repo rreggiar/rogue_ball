@@ -299,6 +299,13 @@ class CommonFoul(Event):
 
 
 @dataclass(frozen=True)
+class TimeoutCalled(Event):
+    team: str
+    advance: bool  # the throw-in moves up to the 28-ft hash (NBA rule 5-VI.7)
+    left: int  # the team's timeouts left after this one
+
+
+@dataclass(frozen=True)
 class PickupSet(Event):
     team: str
     slot: int  # the opponent's

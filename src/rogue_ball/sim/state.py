@@ -461,6 +461,21 @@ class TeamFouls:
 
 
 @dataclass(frozen=True)
+class Timeouts:
+    """Each team's charged timeouts this game, as (period, ticks left on its clock) when
+    each was called (sim/timeouts.py counts what is left from these)."""
+
+    home: tuple[tuple[int, int], ...] = ()
+    away: tuple[tuple[int, int], ...] = ()
+
+    def __getitem__(self, team: Team) -> tuple[tuple[int, int], ...]:
+        return self.home if team is Team.HOME else self.away
+
+    def charge(self, team: Team, period: int, left: int) -> "Timeouts":
+        return replace(self, **{str(team): (*self[team], (period, left))})
+
+
+@dataclass(frozen=True)
 class MatchupCalls:
     """Each team's called matchups in man (sim/matchups.py): for defender slot i, the
     opponent's slot he is called on (index i - 1), or None to leave him to the natural
@@ -677,6 +692,7 @@ class GameState:
     pickups: PickupCalls = PickupCalls()
     fouls: FoulCalls = FoulCalls()  # calls to foul on purpose (sim/common_fouls.py)
     team_fouls: TeamFouls = TeamFouls()  # this period's, for the bonus
+    timeouts: Timeouts = Timeouts()  # charged so far (sim/timeouts.py)
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)

@@ -232,6 +232,16 @@ class SetMatchup(Command):
 
 
 @dataclass(frozen=True)
+class CallTimeout(Command):
+    """A team calls a timeout (sim/timeouts.py): granted with the ball dead, or live in
+    its own hands. `advance`: in the last two minutes, throw in from the 28-ft hash in the
+    frontcourt, if the ball is still in the backcourt (NBA rule 5-VI.7)."""
+
+    team: Team
+    advance: bool = False
+
+
+@dataclass(frozen=True)
 class SetPickup(Command):
     """In man, how far from the rim a team's defenders meet the opponent in slot `man`
     (1-5): at the arc (the default), high, or at half court. Lasts until changed

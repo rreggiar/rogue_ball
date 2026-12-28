@@ -13,6 +13,7 @@ from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets, r
 from rogue_ball.sim.chase import chase_screens
 from rogue_ball.sim.commands import (
     CallPlay,
+    CallTimeout,
     ComeOff,
     Command,
     Cut,
@@ -99,6 +100,7 @@ from rogue_ball.sim.three_seconds import (
     run_defensive_three_seconds,
     run_three_seconds,
 )
+from rogue_ball.sim.timeouts import apply_timeout_call
 from rogue_ball.sim.transition import apply_break_call, get_back, press_break
 from rogue_ball.sim.trap import apply_double_call, trap_the_ball
 from rogue_ball.sim.vision import update_memory
@@ -118,8 +120,8 @@ class StepResult:
 def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> StepResult:
     """Advance one tick. Pure apart from consuming `rng`.
 
-    Order: tick advances, commands apply at the new tick (a pass may be read by a
-    defender; a shot fake may sell the man closing out), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a waiting hand-off is made (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, hand-off runners steer at the ball and free-lance givers leave their screens, free offensive players re-align to the open spots, men long in the lane step out of it,
+    Order: tick advances, commands apply at the new tick (a timeout stops play,
+    sim/timeouts.py; a pass may be read by a defender; a shot fake may sell the man closing out), a gathered shot goes up, steals, on-ball duels (contain, strip, beaten, pickup; a trap duel when trapped), passes and shots resolve, a waiting hand-off is made (a catch is shot-ready or not), free throws are shot (sim/fouls.py), a loose ball is rebounded, a dead ball is picked up or thrown in, the called play takes its next step, hand-off runners steer at the ball and free-lance givers leave their screens, free offensive players re-align to the open spots, men long in the lane step out of it,
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, a pass's receiver goes to meet it, the shooting team crashes or gets back, crashers go
@@ -200,6 +202,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_matchup_call(state, cmd)
         elif isinstance(cmd, SetPickup):
             state, event = apply_pickup_call(state, cmd)
+        elif isinstance(cmd, CallTimeout):
+            state, event = apply_timeout_call(state, cmd, TICK_HZ)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
         elif isinstance(cmd, HandOff):

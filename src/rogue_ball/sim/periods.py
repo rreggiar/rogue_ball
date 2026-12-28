@@ -11,7 +11,7 @@ The period's clock (`GameClock.left`, ticks) runs as an NBA game clock does (NBA
 - stopped, it starts again when a player touches the ball in bounds (section VIII.1): the
   catch of the throw-in, or the man who comes up with a missed last free throw. The sim
   reads a touch as a held ball (`BallHeld`).
-There are no timeouts. At the
+A timeout stops it too (sim/timeouts.py). At the
 buzzer a shot already in the air plays out and counts, and its free throws are shot; one
 still being gathered does not count. Then the period is over. Each period starts
 with a throw-in from under the rim the team with the ball defends, as after a make, the
@@ -38,6 +38,7 @@ from rogue_ball.sim.events import (
     ShotClockViolation,
     ShotMade,
     ThreeSeconds,
+    TimeoutCalled,
 )
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
@@ -64,7 +65,8 @@ NBA_PERIOD_SECONDS = 720.0  # the NBA's 12-minute quarter (rule 5-II.1)
 STOP_ON_MAKES_SECONDS = 120.0  # NBA rule 5-V.2.b: the clock stops on makes in the last 2:00
 # of the 4th and of overtime. NBA seconds: the sim's window is `late_seconds` of it.
 WHISTLES = (ShootingFoul, CommonFoul, ShotClockViolation, ThreeSeconds, DefensiveThreeSeconds,
-            OutOfBounds, Backcourt, FiveSeconds)  # the calls that stop the clock (rule 5-V.1)
+            OutOfBounds, Backcourt, FiveSeconds,
+            TimeoutCalled)  # the calls that stop the clock (rule 5-V.1)
 
 
 def period_seconds(period: int) -> float:
