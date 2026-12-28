@@ -5872,6 +5872,67 @@ measured basketball time to top speed, and full texts of Ben Abdelkrim 2007 and 
 
 Against the sim: acceleration is constant up to top speed (setup.py: 18-28 ft/s^2, 0.6-0.8
 s to the 14.5-17.5 ft/s pace). From a stand that is the drill's a0, right for a slot 3; it
-does not fall with speed, so players reach a run in a third of the real time, and they brake
-at the same rate they start (realistic). The pace itself, 14.5-17.5 ft/s, is the Ibanez
+does not fall with speed, so players reach 16 ft/s in ~0.7 s (mono-exponential, v0 28 ft/s,
+tau 1.2 s: ~1.0 s) and brake at the rate they start (realistic). The pace itself, 14.5-17.5 ft/s, is the Ibanez
 "sprint" threshold (16 ft/s): every job in the sim is run at what tracking calls a sprint.
+
+**Measurement (main 0df428d, CvC 24 games; user logs pickup03, tpe02, threat, threat02,
+threat03).** Bands as Ibanez (stand/walk/jog/run/sprint, ft/s 2.7/6.9/11.6/16).
+- The sim matches the user logs: live ball 5.71 mph sim vs 5.52 logs; half court 4.47 vs
+  4.41; transition 7.62 vs 7.56. Transition is ~39% of live time (35% in the logs).
+- Standing is not the problem: stand+walk is ~48% of live time (Ferioli ~36% live).
+  Off-ball offense within 1 ft of its target stands 90% of the time.
+- Too much running: run+sprint is 35% of live time (ACB 6% with stoppages, Ferioli high
+  8-11%). Two causes. (1) Every job, including walking back to a spot, ran at full pace,
+  and 14.5-17.5 ft/s is the tracking "sprint" threshold. (2) Transition is mostly sprinting:
+  a push, the get-back call, and `running_back` (a defender sprints until he is within AT_SPOT
+  of his spot, even ahead of the ball; off-ball defenders after a make average 10.2 mph).
+- Target churn for free off-ball men: 2.9 target changes a trip, 16 ft each, 45% given up
+  mid-run. Off-ball defenders' targets move with the ball (path 11.9 ft/s, net 7.2), not
+  jitter (flicker 0.03/s), so a settle deadband would buy little and was not built.
+
+**Change: off-ball jog (`movement.jogging`, JOG 0.6 of pace).** An offensive player off
+the ball in the half court, while a teammate holds it, with no job (`spacing._busy`, the
+play's cast) jogs to his spot (8.7-10.5 ft/s). Any job (a cut, screen, roll, post, hand-off,
+relocation, a play's part, meeting a pass, the glass) runs at his pace. Transition is left
+at pace: when wings jogged it up, the outlet's receiver caught it in the backcourt, and the
+1 who had given it up went back to the outlet spot (test_breaks). Ratings keep their
+meaning: pace (speed) still sets the jog, and awareness sets how soon he re-reads the shape.
+Tests: test_pairs SHORT 400 -> 500 ticks (seed 3/7's first trip now ends at ~21 s).
+
+Speed profile, CvC 24 games, main 847bba8 -> branch (mean mph; stand/walk/jog/run/sprint %):
+
+| | main | jog | NBA / pro |
+|---|---|---|---|
+| live, all | 5.70; 28.6/20.0/16.4/16.5/18.4 | 5.57; 29.0/20.2/18.4/14.6/17.8 | 4.2-4.5 mph (NBA SportVU, incl. stoppages); ACB 52/32/11/5/1 |
+| half court, all | 4.40; 34.8/23.3/18.9/16.0/7.0 | 4.25; 34.8/23.6/22.2/13.5/5.9 | |
+| half court, off-ball O | 4.52; 43.3/12.9/13.1/20.5/10.2 | 4.29; 42.4/13.3/20.6/15.6/8.0 | offense 4.50 mph (NBA) |
+| transition, all | 7.61; 35.3% sprint | 7.66; 36.5% sprint | |
+
+Per-trip standing of the off-ball offense (half court, live ball, player-trips of 4 s or
+more; standing <2.7 ft/s; CvC 48 games; `movement/trips.py`):
+
+| | main | jog | user logs |
+|---|---|---|---|
+| mean standing share | 58.5% | 55.8% | 63.0% |
+| player-trips standing >=95% | 17.3% | 17.5% | 16.8% |
+| trips with 3+ men still all trip | 2.5% | 3.0% | 5.2% |
+| moving while his man is >10 ft off him | 41.3% | 43.8% | 35.5% |
+
+512 (main 847bba8 -> branch): pts/trip 1.1401 -> 1.1413 (se .0075), xP 1.1576 -> 1.1533;
+trips 29532 -> 29308; per 100 trips BeatenOnBall 98.5 -> 100.2, PassStolen 5.21 -> 4.98,
+PickedUp 17.0 -> 17.0, PostedUp 11.4 -> 12.2; contest mean 6.49 -> 6.45 ft, <4 ft 41.0% ->
+41.6%, <6 ft 61.0% -> 61.9%. Scoring within noise.
+
+**Not changed, and why.**
+- Acceleration: from a stand the sim's 18-28 ft/s^2 is the drill a0 (~23). A falling a(v)
+  changes ground covered by <=2.5 ft over a 1-2 s burst. It would also break the constant-
+  acceleration race estimates in help.py, lanes.py, contact.py, onball.py and post.py. Not
+  clearly off, so not changed.
+- Transition sprinting (the larger share of the excess): a defender sprints until set
+  (`running_back`), by user decision (2026-12-16: "defenders sprint back unless called
+  otherwise"). The push is a coach call. Both stay. Lowering pace itself (the 16 ft/s
+  threshold) is a balance question for the user.
+- Dead-still spot-ups (pickup03 tick 6127: three wings still for a whole short trip) are
+  the shape's spots plus relocation decisions (`autopilot.relocation`). Those are autopilot
+  and play execution, outside this branch.
