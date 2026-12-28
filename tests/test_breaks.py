@@ -5,11 +5,12 @@ from rogue_ball import court
 from rogue_ball.sim.breaks import numbers, outlet_spot, wants_outlet
 from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import Pass
+from rogue_ball.sim.pickup import PICKUP_DEPTH
 from rogue_ball.sim.possession import change_possession, in_frontcourt, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BreakDefense, Pace, Team, ball_position
+from rogue_ball.sim.state import BallHeld, BreakDefense, Pace, Pickup, Team, ball_position
 from rogue_ball.sim.step import step
-from rogue_ball.sim.transition import DENY_GAP, PRESS_GAP, is_back
+from rogue_ball.sim.transition import AT_SPOT, DENY_GAP, PRESS_GAP, is_back
 
 
 def run(state, ticks, commands=()):
@@ -286,10 +287,14 @@ def test_break_defense_starts_normal_and_is_set_by_command():
 
 
 def _ticks_until_all_back(state, limit=400):
+    """Spec change (sim/pickup.py): a defender waiting for his man at the arc, his pickup
+    point, is back, though the ball may be nearer the rim than he is (a trailer's man)."""
     rng, carry = random.Random(0), Carry(Team.AWAY)
+    arc = PICKUP_DEPTH[Pickup.ARC] + AT_SPOT
     for tick in range(limit):
         ball = ball_position(state)
-        if all(is_back(d, ball, state.basket) for d in state.team(Team.HOME)):
+        if all(is_back(d, ball, state.basket) or d.position.distance_to(state.basket) <= arc
+               for d in state.team(Team.HOME)):
             return tick
         state = carried(state, rng, carry)
     return limit

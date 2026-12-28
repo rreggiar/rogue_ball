@@ -12,6 +12,7 @@ from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import Drive, Shoot
 from rogue_ball.sim.defense import update_defense_targets, zone_2_3_targets
 from rogue_ball.sim.inbound import autopilot_throw
+from rogue_ball.sim.pickup import PICKUP_DEPTH
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import (
@@ -20,11 +21,12 @@ from rogue_ball.sim.state import (
     BallOut,
     DefenseCalls,
     GameState,
+    Pickup,
     Scheme,
     Team,
 )
 from rogue_ball.sim.step import TICK_HZ, step
-from rogue_ball.sim.transition import PICKUP_DEPTH, get_back, protect_spot
+from rogue_ball.sim.transition import get_back, protect_spot
 
 RIM = court.RIGHT_RIM  # away attacks it after the change; home defends it
 BALL = Point(30.0, 25.0)
@@ -75,7 +77,11 @@ def test_back_in_time_everyone_takes_his_own_size():
 def test_late_getting_back_the_nearest_takes_the_ball_and_they_cross_match():
     back = {f"home-{i}": Point(85.0, 10.0 + 7 * i) for i in range(1, 5)}  # back, but deep
     back["home-5"] = Point(35.0, 25.0)  # only the big can stop the ball in time
-    state = get_back(turned_over(back))
+    # spec change: the ball is met at the arc by default (sim/pickup.py), where the deep
+    # men are in time for it; this ball is called picked up at half court, as all were
+    state = turned_over(back)
+    state = replace(state, pickups=state.pickups.set(Team.HOME, (Pickup.HALF,) * 5))
+    state = get_back(state)
     men = [state.player(f"home-{i}").assignment for i in range(1, 6)]
     assert None not in men and len(set(men)) == 5
     assert state.player("home-5").assignment == "away-1"
@@ -153,7 +159,9 @@ def test_after_a_make_the_defense_waits_for_its_men_instead_of_running_out_to_th
         d = state.player(f"home-{i}")
         assert d.assignment is not None
         if d.assignment != "away-1":
-            assert d.target.distance_to(RIM) <= PICKUP_DEPTH + 1e-9
+            # spec change: the break waits at each man's pickup point (sim/pickup.py), at
+            # the arc by default, no longer a fixed 30 ft
+            assert d.target.distance_to(RIM) <= PICKUP_DEPTH[Pickup.ARC] + 1e-9
 
 
 def test_when_the_offense_settles_a_defender_without_a_man_picks_up_the_open_one():

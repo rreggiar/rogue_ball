@@ -14,6 +14,7 @@ from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressur
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
 from rogue_ball.sim.exposure import exposure
 from rogue_ball.sim.matchups import fits_crossed
+from rogue_ball.sim.pickup import pickup_depth
 from rogue_ball.sim.profile import AVERAGE, tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.state import (
@@ -365,6 +366,8 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             help_depth(state, d))
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
+        if coverage is None and man.id != denied(state, d.team):  # his man's pickup point
+            targets[d.id] = no_deeper(targets[d.id], state.basket, pickup_depth(state, man))
     return targets
 
 

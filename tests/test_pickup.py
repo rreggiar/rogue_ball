@@ -1,0 +1,73 @@
+from dataclasses import replace
+
+import pytest
+
+from rogue_ball.court import Point
+from rogue_ball.sim.commands import SetPickup
+from rogue_ball.sim.defense import man_targets
+from rogue_ball.sim.events import CommandRejected, PickupSet
+from rogue_ball.sim.pickup import PICKUP_DEPTH, apply_pickup_call, pickups_text
+from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.state import Pickup, Team
+
+
+def _out(state, man_id, feet):
+    """`man_id` moved straight out from the rim to `feet` from it."""
+    rim = state.basket
+    sign = 1.0 if rim.x < 47.0 else -1.0
+    spot = Point(rim.x + sign * feet, rim.y)
+    return replace(state, players=tuple(replace(p, position=spot, target=spot)
+                                        if p.id == man_id else p for p in state.players))
+
+
+def _target(state, defender_id):
+    return man_targets(state, (state.player(defender_id),))[defender_id]
+
+
+@pytest.mark.parametrize("man", ["home-1", "home-2"])  # the ball, and off the ball
+def test_a_man_far_out_is_met_at_the_arc_by_default(man):
+    """User report (eyes.jsonl): the ball's defender met it 3.4 ft off wherever it was,
+    37 ft out with the ball 40-45 ft out. By default he waits a step outside the arc."""
+    state = _out(five_out_vs_man(), man, 38.0)
+    defender = f"away-{man[-1]}"
+    assert _target(state, defender).distance_to(state.basket) == pytest.approx(
+        PICKUP_DEPTH[Pickup.ARC])
+
+
+def test_a_dangerous_man_called_up_is_met_at_half_court():
+    state = _out(five_out_vs_man(), "home-1", 38.0)
+    state, event = apply_pickup_call(state, SetPickup(Team.AWAY, 1, Pickup.HALF))
+    assert event == PickupSet(state.tick, "away", 1, "half court")
+    out = _target(state, "away-1").distance_to(state.basket)
+    assert PICKUP_DEPTH[Pickup.ARC] + 4.0 < out < 38.0  # up on him, goal side
+    assert _target(state, "away-2").distance_to(state.basket) <= PICKUP_DEPTH[Pickup.ARC]
+
+
+def test_a_man_inside_his_pickup_point_is_guarded_as_before():
+    state = five_out_vs_man()
+    called, _ = apply_pickup_call(state, SetPickup(Team.AWAY, 1, Pickup.HALF))
+    assert _target(state, "away-1") == _target(called, "away-1")
+
+
+def test_a_pickup_is_called_on_one_of_their_five():
+    state = five_out_vs_man()
+    _, event = apply_pickup_call(state, SetPickup(Team.AWAY, 6, Pickup.HIGH))
+    assert isinstance(event, CommandRejected)
+
+
+def test_pickups_text_names_the_men_picked_up_off_the_arc():
+    assert pickups_text((Pickup.ARC,) * 5) == "at the arc"
+    assert pickups_text((Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC, Pickup.HALF)) \
+        == "2 high, 5 half court"
+
+
+def test_a_pickup_call_is_logged_described_and_replayed():
+    from rogue_ball.playbyplay import describe
+    from rogue_ball.replay import CALLS
+    from rogue_ball.sim.events import to_record
+
+    cmd = SetPickup(Team.AWAY, 3, Pickup.HIGH)
+    _, event = apply_pickup_call(five_out_vs_man(), cmd)
+    record = to_record(event)
+    assert describe(event).endswith("away defense: pick up 3 high")
+    assert CALLS[record["kind"]](Team(record["team"]), record) == cmd

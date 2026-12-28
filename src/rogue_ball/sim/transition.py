@@ -24,8 +24,8 @@ behind, he goes back to his man. Defenders with nobody yet take the
 unguarded men still in front of them; with none, they sprint to the rim. A matched
 defender guards his man as in the half court, reading the lane he runs
 (`defense.read_man`) so he beats him to the corner, but does not run out to meet him: he
-waits for him at most PICKUP_DEPTH from the rim (the ball's defender at BALL_PICKUP_DEPTH,
-about half court).
+waits for him at his man's pickup point (sim/pickup.py; at the arc unless the coach calls
+him picked up higher), the ball's defender too.
 
 A man the defense denies (its deny call, in man) is out of all that while he is off the
 ball: whoever guards him keeps him, back or not, and without one the cheapest matchup
@@ -81,6 +81,7 @@ from rogue_ball.sim.events import BreakDefenseSet
 from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.matchups import called_man
 from rogue_ball.sim.mismatch import mismatch
+from rogue_ball.sim.pickup import pickup_depth
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.state import (
@@ -108,8 +109,6 @@ CLOSING = 0.6  # of his top speed: he closes on the rim at least this fast. 0.6 
 STICKY = 0.25  # seconds: a defender keeps his man unless another assignment saves this much
 CALL_PULL = 1.0  # placeholder seconds: a defender takes his called man unless it costs more
 BALL_LATE = 4.0  # stop the ball first: a second late on it outweighs the worst mismatch
-PICKUP_DEPTH = 30.0  # feet from the rim: a matched defender waits here for his man
-BALL_PICKUP_DEPTH = 40.0  # feet from the rim: the ball is stopped about at half court
 PRESS_GAP = 3.0  # feet: a pressing defender picks up the ball this far in front of it
 DENY_GAP = 3.0  # feet: the outlet man's denier stands this far off him, toward the ball
 AT_SPOT = 3.0  # feet from his target: a defender this close has got back and stops sprinting
@@ -199,8 +198,7 @@ def matchup_cost(state: GameState, defender: Player, man: Player, late: float = 
     """Seconds: `late` times how much later `defender` reaches `man`'s pickup spot than
     `man` does, plus the mismatch (the inches and top speed `man` has on him)."""
     rim = state.basket
-    depth = BALL_PICKUP_DEPTH if man.id == ball_man(state) else PICKUP_DEPTH
-    spot = no_deeper(man.position, rim, depth)
+    spot = no_deeper(man.position, rim, pickup_depth(state, man))
     lateness = max(0.0, defender.position.distance_to(spot) / defender.max_speed
                    - man.position.distance_to(spot) / man.max_speed)
     return late * lateness + mismatch(defender, man)
@@ -331,9 +329,7 @@ def get_back(state: GameState) -> GameState:
     targets.update({d.id: home for d in free if not assignments.get(d.id)})  # nobody for him
     matched = tuple(state.player(d.id) for d in defenders
                     if d is not protector and assignments.get(d.id))
-    for d_id, spot in man_targets(state, matched).items():
-        depth = BALL_PICKUP_DEPTH if assignments[d_id] == first else PICKUP_DEPTH
-        targets[d_id] = no_deeper(spot, rim, depth)
+    targets.update(man_targets(state, matched))  # each no deeper than his man's pickup point
     if shadow is not None:
         targets[shadow.id] = _shadow_spot(state, state.player(shadow.id))
     return _retarget(state, targets, {})
