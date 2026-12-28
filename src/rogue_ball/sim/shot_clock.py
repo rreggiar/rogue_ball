@@ -17,9 +17,10 @@ A defensive whistle that leaves the offense the ball in its frontcourt (in the s
 defensive three seconds) holds the clock at what was left, or OREB_SECONDS if that is more
 (7-IV.5: "remain the same ... or reset to 14 seconds, whichever is greater"; `held_over`).
 
-The clock does not run when the period has no more time than it would show (7-II.9: off
-after a change of possession with 24 seconds or less in the period; on with 14 after an
-offensive rebound only with more than 14 left): the game clock is the one that counts.
+The clock is off whenever the period has under SHOT_CLOCK_SECONDS left (user, 2026-12-28):
+it does not start, and a running one goes off as the game clock passes 24. This is a
+simplification of 7-II.9, which turns it off only when the game clock is shorter than the
+shot clock would show (so the NBA can show 14 after a rebound with 20 left).
 
 On a violation the ball goes dead where it was held. The other team's man nearest it picks
 it up and takes it out under the rim the violating offense was attacking (sim/inbound.py),
@@ -54,6 +55,9 @@ def run_shot_clock(before: GameState, after: GameState,
     """Advance the clock over one step from `before` to `after`: start it, turn it off, or
     call the violation once it has run out with the ball held."""
     ball = after.ball
+    game = game_seconds_left(after, tick_hz)
+    if game is not None and game < SHOT_CLOCK_SECONDS:
+        return replace(after, shot_clock_ends=None, shot_clock_next=None), []
     if not isinstance(ball, BallHeld | BallInFlight):
         if isinstance(ball, BallShot) or _off_no_rim(ball):
             return after, []
@@ -62,9 +66,6 @@ def run_shot_clock(before: GameState, after: GameState,
         if not isinstance(ball, BallHeld):
             return after, []  # a throw-in in the air: the clock starts on the catch
         seconds = _starts_at(before, after)
-        game = game_seconds_left(after, tick_hz)
-        if game is not None and game <= seconds:
-            return after, []  # the game clock runs out first: the shot clock is off
         return replace(after, shot_clock_ends=after.tick + math.ceil(seconds * tick_hz),
                        shot_clock_next=None), []
     if isinstance(ball, BallHeld) and after.tick >= after.shot_clock_ends:
