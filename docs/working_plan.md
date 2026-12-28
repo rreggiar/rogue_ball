@@ -6110,3 +6110,62 @@ looks.
 Likely catches on the move, where the pass comes from behind his line and he has to turn to
 shoot, but this has not been measured. The pars (REST_PAR/OWN_PAR/GOOD_LOOK) were not refit; the odds
 functions did not change, only how often a shooter is squared up.
+
+## Foot-line rules (feature/foot-line-rules, 2026-12-28)
+
+Items 1, 2 and 6 of the court and body geometry audit (above).
+
+- **A three needs the whole foot behind the line** (item 1; NBA Rule 5 Sec I). court.py
+  `inside_arc_by` measures a spot's distance to the line (the 22 ft corner lines to the break,
+  then the 23.75 ft arc; checked against a brute-force sweep, max error 0.0001 ft), and
+  `is_three_point` now needs more than court.FOOT (0.5 ft) of it. Shooting's zone_at reads
+  is_three_point, so the shot and the autopilot's shot value (shot_value -> shot_odds ->
+  zone_at) price a foot on the line as a two without autopilot code changing.
+- **Spots moved behind the line.** alignments.ARC_SPOT = 24.5: SLOT (was 24), WING, FT_EXT
+  and DEEP_WING. TOP stays at 25 and CORNER at 23 (the foot clears 22). offscreens.ARC 23.5 ->
+  ARC_SPOT (a straight or fade cutter at the top stood on the line). relocate's drift goes out
+  to ARC_SPOT only where its spot would be a two; a corner man stays at 23 ft. Plays: spain's
+  pop [24,0] -> [24.5,0]; wing iso and elbow iso [24,±22/50] -> 24.5. The break's corner lane is
+  alignments.CORNER, already clear.
+- **A foot on a lane line is in the lane** (item 2; Rule 1), `court.foot_in_paint`. Chosen per
+  caller: the *offensive* three-second count and the offensive clear-out use the foot rule
+  (`three_seconds.foot_in_lane`). The *defensive* count stays on the centre test
+  (`in_lane`): under the foot rule the drop big who follows the screener up to the free-throw
+  line (19.0 ft from the baseline) no longer resets his count, clears the paint before the roll
+  reaches him, and the roller's lead against a drop went 5.7 ft where the playrunner tests
+  hold it under 3 (5 tests). Raising CLEAR_PAINT_AFTER to 1.75 or 2.0 did not fix it (4-6
+  tests still fail). **Open for the user.** autopilot._paint_taken stays on the centre test: it
+  reads crowding, not the rule.
+- **ELBOW, HIGH_POST and STACK** (item 6). ELBOW (15.5, ±24) -> (16.5, ±29): 19.7 ft from the
+  baseline, 8.0 across, the corner of the free-throw line and the lane line, his foot just
+  above the free-throw line. HIGH_POST 14 -> 14.5 (14 put a foot on the free-throw line).
+  STACK (12.5, ±62) -> (10.2, ±62): just above the block, a foot outside the lane line (it stood
+  on it). Horns' own 4 spot is [16.5,-27], the top of the lane 0.5 ft inside the elbow: on the
+  corner itself the 4's pop reached the top of the set in 3 of 16 seeds (main 16, here 14).
+  autopilot.POST_WITHIN 14 -> 15 keeps the moved high post a post spot in `spot_skill`.
+  Left alone: post entry's role 1 at [22,60], already a long two.
+
+Spec changes (tests that encoded the old lines): test_court (arc, corner, break, lane foot),
+test_shooting (zone split at the break; a 24 ft shot is now a blockable two, tested at 24.5),
+test_plays (spain pop 24.5).
+
+**Measured** (rebased onto main 847bba8): suite 1394 passed after regenerating the goldens.
+512 check (a copy of duel/games.py with shot-zone counters), main 847bba8 / this branch:
+
+| | main | foot rule |
+|---|---|---|
+| pts/trip (se .0074) | 1.1401 | 1.1314 |
+| xP/trip | 1.1576 | 1.1493 |
+| trips | 29532 | 28888 |
+| 3PA share of shots | .565 | .519 |
+| long two share (2PA >= 16 ft) | .028 | .046 |
+| two from 22 ft or more | .006 | .017 |
+| shot mix rim / short / mid / three / corner3 | .267/.127/.041/.369/.196 | .289/.134/.058/.340/.179 |
+| 3P make rate above the break / corner | .369 / .371 | .373 / .381 |
+| offensive / defensive 3 seconds a team-game | .219 / .143 | .334 / .147 |
+
+Points fall 0.009 (about 0.8 SE of the difference: noise by that test, but every rate moves
+one way). The 3PA share drops 4.6 points, and on-the-line twos triple: shooters still let fly
+with a toe on the line, and the decision now prices those as twos (no step-back: the autopilot
+never uses PullBack). Offensive three seconds are up half (.22 -> .33 a team-game, against the
+NBA's ~.16 a 48), the foot rule catching men who stood on the lane lines; they cost trips.
