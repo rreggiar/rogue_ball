@@ -5558,3 +5558,51 @@ Rebased on main a5da285 (computer offense). Suite 1366 passed; goldens unchanged
 512 (clockless harness): pts/trip 1.1401 (se .0074), xP 1.1576 (main 1.1333 / 1.1553): no
 measurable change. Per 100 trips: BeatenOnBall 98.53, Crossed 39.30, BallStripped 1.59,
 PickedUp 17.02, PassStolen 5.21, ShotTaken 98.82, PostedUp 11.39.
+
+
+### Endgame offense and intentional fouls (feature/endgame-offense, 2026-12-28)
+
+Stacked on feature/nba-game-clock. The computer chucked late whatever the score. It now
+plays the score and the clock, using only the user's levers.
+
+Fouls (sim/common_fouls.py; none existed but shooting fouls):
+- A standing defensive call, `SetFoul(team, on, slot)`: foul whoever has it, or wait for
+  one man (the user's lever: defense menu "f", 1-5 / a / o; play-by-play, replay CALLS).
+  The nearest defender chases the holder and fouls him within half his wingspan, never on
+  the gather (that would be a shooting foul).
+- Team fouls and the bonus, rule 12B-V: 4 a period without penalty (3 in OT); in the last
+  2:00 a team under its limit gets one more. In the bonus: two shots. Otherwise a throw-in
+  with the shot clock at max(left, 14) (7-IV.5.a), or 24 in the backcourt (7-IV.3).
+  Throw-ins stay on the baseline, as everywhere in the sim (sideline / 28-ft throw-ins are
+  feature/timeouts' work).
+
+Decisions (sim/endgame.py, called from the autopilot; it re-weighs the holder's options and
+sets the foul call, nothing else):
+- Run out: ahead with the game clock under the shot clock, hold and pass.
+- Milk: ahead in the final period's last 2:00, no early threes or looks under 1.3 expected
+  points until 8 s on the shot clock.
+- Last shot: tied, or down with the last trip, hold until 6 s, then play.
+- Down three, under 10 s: only a three. Hurry when the deficit needs more trips than the
+  clock allows; 2-for-1 with 28-36 s left in a period (Sasan & Swartzentruber 2024,
+  arXiv 2412.08840; kenpom "Investigating the value of two-for-ones").
+- Trailing defense in the final period fouls once the leader could run it out (game clock
+  within 2 s of the shot clock) and the deficit is one it can still get back, waiting for
+  the worst free-throw shooter with more than 12 s left. Up exactly 3 under 5 s it fouls
+  before the shot (Annis 2006, JQAS; NBA teams foul 34% of the time there). Never up 4+.
+- Most thresholds are placeholders, marked in the module.
+
+Late-game probe (scratch clock/late.py: 192 whole timed computer games, sampled rosters;
+trips that start in the 4th/OT with 24 s or less, by how they first ended):
+
+| | clock branch | here |
+|---|---|---|
+| close at 1:00 of Q4 (within 6) | 99 | 121 |
+| leader won (of those with a leader) | 75 / 90 (83%) | 87 / 110 (79%) |
+| common fouls per close game | 0 | 1.62 |
+| threes by a leader with > 8 s on the shot clock, last 2:00, per game | 2.40 | 0.00 |
+| late leading trips: three / two / turnover / clock out / fouled | 129 / 68 / 9 / 75 / 0 | 0 / 0 / 3 / 130 / 127 |
+| late trailing trips: three / two / turnover / clock out / fouled | 139 / 77 / 15 / 50 / 0 | 141 / 57 / 12 / 24 / 23 |
+
+The leader's win share does not move measurably (se about 4 points): the trailing team now
+fouls and gets trips back. Because a period is 2:00, milking covers all of the 4th, which
+is why more games are close at 1:00.
