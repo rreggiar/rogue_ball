@@ -4,7 +4,8 @@ import pytest
 
 from rogue_ball.pairs import Modifier, first_divergence, play_game, roster
 
-SHORT = 400  # ticks: long enough for possessions and shots, short enough for the inner loop
+SHORT = 500  # ticks: long enough for possessions and shots, short enough for the inner loop
+# (400 once held seed 3/7's first trip; with off-ball men jogging to spots it ends at ~21 s)
 
 
 def test_same_seeds_give_identical_records():
