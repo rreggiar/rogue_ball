@@ -5269,3 +5269,28 @@ Measured:
   hud 4.18 -> 4.08, threat03 4.12 -> 3.93, threat02 2.50 -> 2.63 ft. Small.
 - 512 games: pts/trip 1.1284 -> 1.1146 (se .0073), xP 1.1512 -> 1.1526. Shot quality is
   flat; the points drop is within noise of the make rolls.
+
+### Eyes follow a pass to where it is headed (fix/eyes-follow-pass, 2026-12-27)
+
+User log momentum.jsonl 4892: away-5 cut behind home-5, who was ball-watching, and was
+lost (unseen 11 ticks). The pass then flew past home-5 to that man; home-5 kept guarding
+the stale spot on the far side of him from the rim till after the catch, and away-5 shot a
+13-ft-open jumper. Facing watched the ball where it was, so a pass landing behind a
+defender only came into view on the last tick or two. `facing.target_heading` now watches
+a pass in the air where it is headed (`BallInFlight.end`); the vision cone does the rest:
+the man it goes to is seen if the defender turns that way in time. One facing away, or
+beaten by a lead pass to a back-cutter, still loses him.
+
+Measured:
+- New test `test_a_defender_reads_a_pass_to_where_it_is_headed_and_finds_his_man_there`
+  fails on main, passes here. Back-cut tests pass. Suite 1326; goldens regenerated.
+- Rebuilt pass at momentum.jsonl 4869: home-5 is goal side, 2.6 ft off away-5 at the catch
+  (main: heading for the stale spot, 5 ft behind him at the shot).
+- 512 games: pts/trip 1.1146 -> 1.1104 (se .0073), xP 1.1526 -> 1.1428.
+- The replay tool cannot see it (it starts from a held ball, with no pass in between).
+
+Side changes the new game paths exposed:
+- The computer sent a screen flip on the tick its handler passed (seed 1, rejected): no
+  flip on a tick the handler shoots or passes.
+- test_replay's game moved from seed 1 to seed 3: seed 1's game no longer had a home shot
+  after a held ball.
