@@ -90,7 +90,8 @@ LANE_TEXT = (240, 60, 45)  # a man's three-second count, shown from LANE_SHOWN s
 LANE_SHOWN = 1.0
 TEAM_COLOURS = {Team.HOME: (200, 60, 60), Team.AWAY: (55, 95, 190)}
 
-SPRITE_SCALE = 1.3  # floor-disc radius / body radius: an average body's disc is 1.3 ft
+SPRITE_SCALE = 1.0  # floor-disc radius / body radius: the disc is the body the sim pushes
+# apart (contact.py), so two men in contact draw touching discs (it was 1.3: they overlapped)
 OUTLINE = (30, 28, 32)  # behind every limb, so figures read on the floor and each other
 FAR_SHADE = 0.7  # the far arm and leg are this much darker
 LIMB_FT = 0.2  # limb thickness
