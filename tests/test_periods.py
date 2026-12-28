@@ -16,7 +16,7 @@ from rogue_ball.sim.step import TICK_HZ, step
 def at_buzzer(period, home=0, away=0):
     """A game in `period` whose clock runs out on the next tick."""
     state = start_game(five_out_vs_man(), TICK_HZ)
-    game = replace(state.game, period=period, ends=state.tick + 1)
+    game = replace(state.game, period=period, left=1, running=True)
     return replace(state, game=game, score=Score(home, away))
 
 
@@ -84,3 +84,68 @@ def test_the_play_by_play_calls_the_buzzer_and_the_final():
 
     assert describe(PeriodEnded(10, 2, 30, 28)).endswith("end of period 2: home 30, away 28")
     assert describe(GameOver(10, 50, 48)).endswith("final: home 50, away 48")
+
+
+def _running(state, period=2, seconds=60.0):
+    game = replace(state.game, period=period, left=int(seconds * TICK_HZ), running=True)
+    return replace(state, game=game)
+
+
+def test_a_whistle_stops_the_clock_and_a_touch_in_bounds_starts_it():
+    """NBA rule 5-V.1 (the whistle stops it) and 5-VIII.1 (a touch in bounds starts it)."""
+    from rogue_ball.sim.events import OutOfBounds
+    from rogue_ball.sim.periods import tick_clock
+    from rogue_ball.sim.state import BallOut
+
+    state = _running(start_game(five_out_vs_man(), TICK_HZ))
+    left = state.game.left
+    stopped = tick_clock(state, [OutOfBounds(state.tick, "home", "home-1")], TICK_HZ)
+    assert not stopped.running and stopped.left == left
+    out = replace(state, game=stopped, ball=BallOut("away-1", "away-2", state.basket, 0))
+    assert tick_clock(out, [], TICK_HZ) == stopped  # the throw-in is not yet touched
+    caught = tick_clock(replace(state, game=stopped), [], TICK_HZ)  # held: touched in bounds
+    assert caught.running and caught.left == left - 1
+
+
+def test_a_period_starts_with_the_clock_stopped_until_the_throw_in_is_caught():
+    state = step(at_buzzer(1), [], random.Random(0)).state
+    assert isinstance(state.ball, BallDead) and not state.game.running
+    left = state.game.left
+    state = step(state, [], random.Random(0)).state
+    assert state.game.left == left
+
+
+def test_a_make_runs_the_clock_until_the_last_two_minutes_of_the_fourth():
+    """NBA rule 5-V.2.b: the clock stops on a make in the last 2:00 of the 4th and of
+    overtime; before that it runs through the inbound."""
+    from rogue_ball.sim.events import ShotMade
+    from rogue_ball.sim.periods import tick_clock
+
+    state = start_game(five_out_vs_man(), TICK_HZ)
+    made = [ShotMade(state.tick, "home-1", 2, 2, 0)]
+    for period, runs in ((2, True), (3, True), (4, False), (5, False)):
+        game = tick_clock(_running(state, period), made, TICK_HZ)
+        assert game.running is runs, period
+
+
+def test_free_throws_stop_the_clock_and_a_missed_last_one_restarts_it_when_secured():
+    from rogue_ball.sim.events import ShootingFoul
+    from rogue_ball.sim.periods import tick_clock
+    from rogue_ball.sim.state import BallAtLine, BallLoose
+
+    state = _running(start_game(five_out_vs_man(), TICK_HZ))
+    game = tick_clock(state, [ShootingFoul(state.tick, "home-1", "away-1")], TICK_HZ)
+    at_line = replace(state, game=game, ball=BallAtLine("home-1", 2, state.tick + 60))
+    assert not tick_clock(at_line, [], TICK_HZ).running
+    loose = replace(at_line, ball=BallLoose(state.basket, state.basket, 0, 1, free_throw=True))
+    assert not tick_clock(loose, [], TICK_HZ).running  # off the rim, nobody has it yet
+    assert tick_clock(replace(at_line, ball=state.ball), [], TICK_HZ).running  # secured
+
+
+def test_free_throws_at_the_buzzer_are_shot_before_the_period_ends():
+    from rogue_ball.sim.state import BallAtLine
+
+    state = replace(at_buzzer(1), ball=BallAtLine("home-1", 2, 10**6))
+    state = replace(state, game=replace(state.game, left=0))
+    after = step(state, [], random.Random(0))
+    assert not any(isinstance(e, PeriodEnded) for e in after.events)

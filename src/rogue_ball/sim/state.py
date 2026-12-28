@@ -581,9 +581,10 @@ class GameClock:
     """The game's periods (sim/periods.py)."""
 
     period: int  # 1-4, then overtimes
-    ends: int  # tick the period's clock runs out
+    left: int  # ticks left on the period's clock
     opening: Team  # who had the ball to start the game
     final: bool = False  # the game is over
+    running: bool = False  # the clock runs: stopped by a whistle, started by a touch
 
 
 class Role(StrEnum):

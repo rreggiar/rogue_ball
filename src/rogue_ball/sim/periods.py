@@ -2,8 +2,16 @@
 someone leads at a buzzer (`GameState.game`; a state without one plays on forever, as the
 measurement harnesses run).
 
-The period's clock runs with the sim's: every tick is game time, except while free throws
-are shot (sim/fouls.py); NBA clocks also stop on other dead balls, the sim's do not. At the
+The period's clock (`GameClock.left`, ticks) runs as an NBA game clock does (NBA rule 5):
+- it stops whenever a whistle sounds (section V.1): a foul (the free throws are shot with
+  it stopped), a violation (the shot clock, three seconds, the lines, five seconds), and
+  at the start of every period;
+- after a made field goal it runs, except in the last STOP_ON_MAKES_SECONDS (two minutes)
+  of the 4th period and of every overtime (section V.2.b);
+- stopped, it starts again when a player touches the ball in bounds (section VIII.1): the
+  catch of the throw-in, or the man who comes up with a missed last free throw. The sim
+  reads a touch as a held ball (`BallHeld`).
+There are no timeouts. At the
 buzzer a shot already in the air plays out and counts, and its free throws are shot; one
 still being gathered does not count. Then the period is over. Each period starts
 with a throw-in from under the rim the team with the ball defends, as after a make, the
@@ -16,7 +24,20 @@ import logging
 import math
 
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.events import Event, GameOver, PeriodEnded, PossessionStarted
+from rogue_ball.sim.events import (
+    Backcourt,
+    DefensiveThreeSeconds,
+    Event,
+    FiveSeconds,
+    GameOver,
+    OutOfBounds,
+    PeriodEnded,
+    PossessionStarted,
+    ShootingFoul,
+    ShotClockViolation,
+    ShotMade,
+    ThreeSeconds,
+)
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
 from rogue_ball.sim.possession import change_possession
@@ -25,6 +46,7 @@ from rogue_ball.sim.state import (
     BallAtLine,
     BallDead,
     BallFreeThrow,
+    BallHeld,
     BallShot,
     GameClock,
     GameState,
@@ -34,8 +56,14 @@ from rogue_ball.sim.state import (
 log = logging.getLogger(__name__)
 
 PERIODS = 4
-PERIOD_SECONDS = 120.0  # two-minute quarters (user, 2026-12-17)
+PERIOD_SECONDS = 120.0  # two-minute quarters (user, 2026-12-17; the NBA's are 12, rule 5-II)
 OVERTIME_SECONDS = 60.0  # in proportion to the NBA's 5 minutes against its 12-minute quarters
+STOP_ON_MAKES_SECONDS = 120.0  # NBA rule 5-V.2.b: the clock stops on makes in the last 2:00
+# of the 4th and of overtime. Kept at the NBA's two minutes (the sim's other clocks, the
+# shot clock and the counts, are NBA seconds too): with two-minute quarters that is the
+# whole 4th period and every overtime.
+WHISTLES = (ShootingFoul, ShotClockViolation, ThreeSeconds, DefensiveThreeSeconds,
+            OutOfBounds, Backcourt, FiveSeconds)  # the calls that stop the clock (rule 5-V.1)
 
 
 def period_seconds(period: int) -> float:
@@ -43,16 +71,40 @@ def period_seconds(period: int) -> float:
 
 
 def start_game(state: GameState, tick_hz: int) -> GameState:
-    """`state` with the 1st period's clock running from now; whoever has the ball opened."""
-    ends = state.tick + math.ceil(PERIOD_SECONDS * tick_hz)
-    return replace(state, game=GameClock(1, ends, state.offense))
+    """`state` with the 1st period's clock set, to start at the first touch; whoever has
+    the ball opened."""
+    left = math.ceil(PERIOD_SECONDS * tick_hz)
+    return replace(state, game=GameClock(1, left, state.offense))
 
 
 def game_seconds_left(state: GameState, tick_hz: int) -> float | None:
     """Seconds left in the period, or None without a game clock."""
     if state.game is None:
         return None
-    return 0.0 if state.game.final else max(0.0, (state.game.ends - state.tick) / tick_hz)
+    return 0.0 if state.game.final else state.game.left / tick_hz
+
+
+def late_in_game(game: GameClock, tick_hz: int) -> bool:
+    """The last STOP_ON_MAKES_SECONDS of the 4th period or an overtime."""
+    return game.period >= PERIODS and game.left <= STOP_ON_MAKES_SECONDS * tick_hz
+
+
+def stops(game: GameClock, events: list[Event], tick_hz: int) -> bool:
+    """A whistle this tick, or a make late in the game: the clock stops."""
+    return any(isinstance(e, WHISTLES) for e in events) or (
+        late_in_game(game, tick_hz) and any(isinstance(e, ShotMade) for e in events))
+
+
+def tick_clock(state: GameState, events: list[Event], tick_hz: int) -> GameClock:
+    """The game clock after this tick: stopped by a whistle or a late make, started by a
+    touch in bounds, and run down a tick while it runs."""
+    game = state.game
+    if stops(game, events, tick_hz):
+        running = False
+    else:
+        running = game.running or isinstance(state.ball, BallHeld)
+    left = max(0, game.left - 1) if running else game.left
+    return replace(game, left=left, running=running)
 
 
 def starts_period(game: GameClock, period: int) -> Team:
@@ -60,13 +112,15 @@ def starts_period(game: GameClock, period: int) -> Team:
     return game.opening.opponent if period in (2, 3) else game.opening
 
 
-def run_game_clock(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
-    """End the period at its buzzer, once any shot in the air has come down; start the next
-    or end the game. The clock is stopped for free throws."""
-    game = state.game
-    if game is not None and not game.final and isinstance(state.ball, BallAtLine | BallFreeThrow):
-        return replace(state, game=replace(game, ends=game.ends + 1)), []
-    if game is None or game.final or state.tick < game.ends or isinstance(state.ball, BallShot):
+def run_game_clock(state: GameState, events: list[Event],
+                   tick_hz: int) -> tuple[GameState, list[Event]]:
+    """Run the clock a tick over this tick's `events`; end the period at its buzzer, once
+    any shot in the air has come down; start the next or end the game."""
+    if state.game is None or state.game.final:
+        return state, []
+    game = tick_clock(state, events, tick_hz)
+    state = replace(state, game=game)
+    if game.left > 0 or isinstance(state.ball, BallShot | BallAtLine | BallFreeThrow):
         return state, []
     home, away = state.score.home, state.score.away
     ended = PeriodEnded(state.tick, game.period, home, away)
@@ -76,8 +130,9 @@ def run_game_clock(state: GameState, tick_hz: int) -> tuple[GameState, list[Even
             [ended, GameOver(state.tick, home, away)]
     period = game.period + 1
     state, started = _throw_in(state, starts_period(game, period))
-    ends = state.tick + math.ceil(period_seconds(period) * tick_hz)
-    return replace(state, game=replace(game, period=period, ends=ends)), [ended, started]
+    left = math.ceil(period_seconds(period) * tick_hz)
+    return replace(state, game=replace(game, period=period, left=left, running=False)), \
+        [ended, started]
 
 
 def _throw_in(state: GameState, team: Team) -> tuple[GameState, PossessionStarted]:

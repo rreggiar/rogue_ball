@@ -117,8 +117,9 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, a pass's receiver goes to meet it, the shooting team crashes or gets back, crashers go
     for a loose ball and the defense boxes them out; at free throws everyone lines the lane), a holder headed somewhere starts his dribble (sim/dribble.py), players move, opponents in contact are pushed apart, the referees run to their spots (sim/referees.py),
-    a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), players turn, the period's clock runs (sim/periods.py), the shot clock runs (sim/shot_clock.py), and the three-second counts
-    run (sim/three_seconds.py), the offense's and then the defense's. Last, the tick's
+    a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), players turn, the shot clock runs (sim/shot_clock.py), the three-second counts
+    run (sim/three_seconds.py), the offense's and then the defense's, and the period's clock
+    runs, stopped by any whistle this tick (sim/periods.py). Last, the tick's
     events are read for assists (sim/assists.py: bookkeeping, no decisions).
     """
     if state.game is not None and state.game.final:
@@ -268,14 +269,14 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, line_events = call_the_lines(state)
     events.extend(line_events)
     state = update_facing(state, DT)
-    state, period_events = run_game_clock(state, TICK_HZ)
-    events.extend(period_events)
     state, clock_events = run_shot_clock(before, state, TICK_HZ)
     events.extend(clock_events)
     state, lane_events = run_three_seconds(state, rng, TICK_HZ)
     events.extend(lane_events)
     state, paint_events = run_defensive_three_seconds(state, rng, TICK_HZ)
     events.extend(paint_events)
+    state, period_events = run_game_clock(state, events, TICK_HZ)
+    events.extend(period_events)
     state, events = track_assists(state, events, TICK_HZ)
     for e in events:
         log.debug("%s", e)

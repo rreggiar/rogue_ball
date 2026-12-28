@@ -198,10 +198,14 @@ def _clock_left(state: GameState, now: float) -> float | None:
 
 
 def _game_left(state: GameState, now: float) -> float:
-    """Seconds left in the period at visual tick `now` (0 without a game clock)."""
-    if state.game is None or state.game.final:
+    """Seconds left in the period at visual tick `now` (0 without a game clock). Drawing
+    lags the sim by up to a tick: a running clock shows the time it had at `now`; a
+    stopped one (sim/periods.py) shows what it stopped at."""
+    game = state.game
+    if game is None or game.final:
         return 0.0
-    return max(0.0, (state.game.ends - now) / TICK_HZ)
+    behind = max(0.0, state.tick - now) if game.running else 0.0
+    return max(0.0, (game.left + behind) / TICK_HZ)
 
 
 def _arc(centre: Point, radius: float, start: float, end: float, n: int = 48) -> list[Point]:
