@@ -126,7 +126,7 @@
 {"kind": "BeatenOnBall", "tick": 1136, "holder": "home-3", "defender": "away-5"}
 {"kind": "Helped", "tick": 1146, "defender": "away-5", "holder": "home-3"}
 {"kind": "Steered", "tick": 1148, "player": "home-3", "target_x": 27.81, "target_y": 1.0}
-{"kind": "ShotTaken", "tick": 1149, "shooter": "home-3", "zone": "rim", "distance": 2.0, "contest": 14.3, "facing_off": 0.0, "probability": 0.99, "made": true, "arrival_tick": 1162, "dunk": true, "fouled": false, "expected": 1.98}
+{"kind": "ShotTaken", "tick": 1149, "shooter": "home-3", "zone": "rim", "distance": 2.0, "contest": 14.3, "facing_off": 0.0, "probability": 0.9767, "made": true, "arrival_tick": 1162, "dunk": true, "fouled": false, "expected": 1.9535}
 {"kind": "BoxedOut", "tick": 1149, "defender": "away-5", "man": "home-3", "held": true}
 {"kind": "BoxedOut", "tick": 1149, "defender": "away-2", "man": "home-4", "held": true}
 {"kind": "BoxedOut", "tick": 1157, "defender": "away-4", "man": "home-5", "held": true}
