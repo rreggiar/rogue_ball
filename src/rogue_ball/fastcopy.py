@@ -38,8 +38,8 @@ def replace(obj: Any, /, **changes: Any) -> Any:
         names = _FIELDS[cls] = _plain_fields(cls)
     if names is None:
         return dataclasses.replace(obj, **changes)
-    unknown = changes.keys() - names
-    if unknown:
+    if not names.issuperset(changes):  # cheaper than building the set of unknown names
+        unknown = changes.keys() - names
         raise TypeError(f"{cls.__name__}.__init__() got an unexpected keyword argument "
                         f"{min(unknown)!r}")
     new = object.__new__(cls)
