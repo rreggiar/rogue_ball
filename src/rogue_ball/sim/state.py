@@ -21,24 +21,26 @@ class Team(StrEnum):
         return Team.AWAY if self is Team.HOME else Team.HOME
 
 
-BASE_RADIUS = 1.0  # feet of court an average (215 lb) body takes, centre to edge
-AVERAGE_WEIGHT = 215.0  # lb
+BASE_RADIUS = 1.0  # feet of court a RADIUS_WEIGHT body takes, centre to edge
+RADIUS_WEIGHT = 215.0  # lb
 
 
 PULL_UP_INSIDE = 1.0  # feet: a pull-up stays this far inside the lines (driving.INSIDE_LINES)
 
 @dataclass(frozen=True)
 class Body:
-    """A player's size: his slot's archetype, or sampled around it (setup.sample_body)."""
+    """A player's size: his slot's archetype, or sampled around it (setup.sample_body).
+    The defaults are the roster mean, the mean of setup.ARCHETYPES (sampling is centred on
+    them): code that scales by "an average body" (Body()) is at 1.0 for a typical player."""
 
-    height_in: float = 78.0
-    weight_lb: float = AVERAGE_WEIGHT
-    wingspan_in: float = 82.0
+    height_in: float = 78.9
+    weight_lb: float = 220.8
+    wingspan_in: float = 83.2
 
     @property
     def radius(self) -> float:
         """Feet: how much floor the body occupies; grows with weight."""
-        return BASE_RADIUS * math.sqrt(self.weight_lb / AVERAGE_WEIGHT)
+        return BASE_RADIUS * math.sqrt(self.weight_lb / RADIUS_WEIGHT)
 
     @property
     def reach(self) -> float:
