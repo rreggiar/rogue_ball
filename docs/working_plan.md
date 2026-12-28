@@ -5467,3 +5467,50 @@ Crossed 37.68, BallStripped 1.29, PickedUp 14.35, PassStolen 6.33, ShotTaken 96.
 11.11, Sealed 1.81, DropStepped 0.84, FacedUp 0.26. One small behaviour change: _paint_taken
 counted a man exactly on the lane line as in (<=); court.in_paint does not (<), like
 three_seconds.in_lane.
+
+## Computer offense: pricing a pass at its chance to be lost (fix/computer-offense)
+
+User, 2026-12-28: "review computer offense -- it seems to be getting a little bogged down
+after a number of changes recently."
+
+**Measured, not tempo.** 48 computer games a commit (seeds 0-47), across the lead-pass
+commits to main: median time to a first shot 9.2 s (b59165d, before lead passes) to 9.8 s
+(main 982fb3b); passes a trip 2.96 to 3.11; late shots (under 4 s) 0.001 a trip both; all
+five standing still 5.0% to 6.3% of frontcourt ticks. What moved was the ball being lost:
+xP a trip 1.225 to 1.142, trips ending in a shot 0.93 to 0.89, PassStolen 4.2 to 5.8 a 100
+trips, plus PassMissed and loose passes the defense recovered (none before lead passes,
+1.7 a 100 after). In the user's logs (ten newest) the computer's passes over 25 ft are
+stolen 9-17% against the user's 0-3%.
+
+**Mechanism.** Before lead passes a pass the holder read as safe was never lost; after,
+placement error (passing.placement_sd) loses one in 58 (48 games on main: 5,903 such
+passes, mean sd 0.79 ft, 1.74% lost; 0.8% under 15 ft to 3.0% at 25-35 ft; 2.5% for passers
+under .5 to 0.6% from .7, without placement error 0). The pass pricing still assumed it got
+there: a pass with no look was worth the possession going on (`rest_value`), level with
+holding, so a handler swung it to the other handler on every other read. 61% of computer
+passes were priced at that floor (145 a 100 trips) and lost 4.2 a 100 trips, more than the
+passes made for a look (86 a 100, 3.2 lost); 76 a 100 were a handler swinging it when he
+could hold (2.1 lost).
+
+**Fix** (sim/autopilot.py `kept`, PASS_LOSS 0.022, fit from the numbers above): a pass is
+worth its look or the possession going on, times the chance it gets there, 1 - PASS_LOSS x
+placement sd. The passer knows his own arm, not where the error goes; a misread still sees
+every lane open. Only `holder_options` (half court and transition); the break's ball-ahead
+and the inbound are unchanged. Not touched: REST_PAR, OWN_PAR, GOOD_LOOK (calibration is not
+the cause: the regression is the unpriced loss).
+
+**Measured after** (48 games, old main as base): passes a trip 3.11 to 2.82, trips ending in
+a shot 0.893 to 0.910, PassStolen 5.8 to 4.9 a 100, median first shot 9.8 to 10.0 s, xP 1.142
+to 1.179. Rebased on 0df428d; suite 1355 passed after regenerating the goldens. Spec changes:
+two autopilot tests price passes with `kept`; a sharp reader no longer takes the read skip
+from the top in 400 seeds (the share test allows 0); the CLI coverage-change test's second
+game is seed 7 (coaches changing coverage: 37 of 48 seeds against 42 on main). 512 check:
+1.1333 pts/trip (se .0074), xP 1.1553, against main's 1.1163 / 1.1344: +0.017, 1.6 SE of the
+difference; xP +0.021. Per 100 trips: BeatenOnBall 98.13, Crossed 38.94, BallStripped 1.59,
+PickedUp 16.95, PassStolen 5.17 (main 6.33), ShotTaken 98.84 (96.97), PostedUp 11.59.
+
+**Open.** Not fixed, seen in the user's logs: the computer's off-ball shooters often stand
+in place for a whole trip (pickup03 trip 6127: away-2/3/4 motionless at 24.5 ft) and its plays
+seldom produce a ball screen against the user (away ScreenSet 0-9 a game, the user's 5-14).
+The StyleCoach's par (OWN_PAR 1.25) sits above the league's xP (~1.14-1.16), so "offense
+failing" fires often; left for a calibration pass.
