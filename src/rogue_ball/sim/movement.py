@@ -16,6 +16,16 @@ A defender far from his spot (over RECOVER_FROM: back to his man after helping, 
 closeout across the floor) sprints to it, as one getting back does; arriving at full tilt
 leaves him unset (readiness.py), so the sprint buys ground, not a good contest.
 
+A man with no job jogs (`jogging`, JOG of his pace): an offensive player off the ball
+re-aligning to a spot of the shape (sim/spacing.py) while a teammate holds the ball in the
+half court. Bringing it up (transition) he runs at his pace: the wings beat the ball up, so
+the outlet's receiver catches it past half court (sim/breaks.py `wants_outlet`). Every job
+runs at his pace: a cut, a screen, a roll, a post-up, a hand-off run, a relocation, a
+play's part, meeting a pass, crashing the glass; a push sprints. In games, players spend
+most of their time standing, walking and jogging, ~6% above 11.6 ft/s (ACB tracking,
+Ibanez et al. 2023); the sim walked every man to his spot at his full pace, 14.5-17.5 ft/s
+(user logs pickup03, tpe02, threat: 29% of the off-ball offense's half-court time above 11.6 ft/s).
+
 Everyone minds the lines (`steer`, `inside`): he heads for his target kept INSIDE_LINES
 inside them, and never runs at a line faster than he could stop INSIDE_LINES short of it
 (the arrive rule again, against the line), so he slides along it rather than over it. A
@@ -31,6 +41,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.driving import INSIDE_LINES
+from rogue_ball.sim.spacing import _busy, still_cast
 from rogue_ball.sim.state import BallDead, BallHeld, BallOut, GameState, Player
 from rogue_ball.sim.transition import getting_back, running_back
 
@@ -40,6 +51,7 @@ AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
 MISSED_BY = 3.0  # feet: this close and moving away from it, he has gone by the waypoint
 RECOVER_FROM = 10.0  # feet: a defender this far from his spot sprints to it
+JOG = 0.6  # of his pace: a man with no job jogs to his spot
 
 
 def _length(v: Point) -> float:
@@ -175,6 +187,14 @@ def recovering(state: GameState, p: Player) -> bool:
     return p.team is state.offense.opponent and p.position.distance_to(p.target) > RECOVER_FROM
 
 
+def jogging(state: GameState, p: Player, cast: set[str]) -> bool:
+    """`p` jogs: on offense in the half court, off the ball while a teammate holds it,
+    with no job (`spacing._busy`, the play's `cast`)."""
+    ball = state.ball
+    return (p.team is state.offense and not state.transition and isinstance(ball, BallHeld)
+            and ball.holder != p.id and not _busy(state, p, cast))
+
+
 def passed(p: Player) -> bool:
     """He is through his waypoint: within PASS_THROUGH, or within MISSED_BY and moving away."""
     gap = p.position.distance_to(p.target)
@@ -191,6 +211,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a contained handler gains ground
     toward the rim only as fast as his defender gives it (`hold_ground`, `onball`).
+    A man with no job jogs (`jogging`).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
@@ -198,13 +219,15 @@ def update_movement(state: GameState, dt: float) -> GameState:
     stopped = (ball.holder if isinstance(ball, BallHeld) and ball.picked_up and not ball.stride
                else None)
     taking_out = ball.inbounder if isinstance(ball, BallDead | BallOut) else None
+    cast = still_cast(state)
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.id == stopped:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
         sprints = p.team in sprint or running_back(state, p) or recovering(state, p)
-        top = p.max_speed * (sprint_multiple(p) if sprints else 1.0)
+        top = p.max_speed * (sprint_multiple(p) if sprints
+                             else JOG if jogging(state, p, cast) else 1.0)
         mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)), inside=p.id != taking_out)
         if p.contained_until > state.tick:
