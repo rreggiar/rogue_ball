@@ -77,10 +77,16 @@ def to_the_line(state: GameState, ball: BallShot, tick_hz: int) -> tuple[GameSta
     shots = 1 if ball.made else ball.points
     log.debug("tick %d %s fouled by %s: %d free throws", state.tick, ball.shooter,
               ball.fouled_by, shots)
+    return send_to_line(state, ball.shooter, shots, tick_hz), events
+
+
+def send_to_line(state: GameState, shooter: str, shots: int, tick_hz: int) -> GameState:
+    """`shooter` goes to the line for `shots` free throws with the ball dead; the defense
+    keeps its men, everything else of the play is over."""
     players = tuple(replace(fresh(p), assignment=p.assignment) for p in state.players)
     release = state.tick + math.ceil(SETUP_SECONDS * tick_hz)
-    return replace(state, players=players, ball=BallAtLine(ball.shooter, shots, release),
-                   play=None, shot_clock_ends=None), events
+    return replace(state, players=players, ball=BallAtLine(shooter, shots, release),
+                   play=None, shot_clock_ends=None)
 
 
 def resolve_free_throws(state: GameState, rng: random.Random,

@@ -150,6 +150,17 @@ class SetDeny(Command):
 
 
 @dataclass(frozen=True)
+class SetFoul(Command):
+    """Foul on purpose (`on`): the team's man nearest the ball fouls the holder, or only
+    the opponent in `slot` when he has it (None: whoever has it), as soon as he can reach
+    him off the shot. Lasts until changed (sim/common_fouls.py)."""
+
+    team: Team
+    on: bool
+    slot: int | None = None
+
+
+@dataclass(frozen=True)
 class SetHelp(Command):
     """How readily a team helps on a beaten drive; takes effect immediately, lasts until changed."""
 

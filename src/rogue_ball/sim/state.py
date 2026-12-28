@@ -416,6 +416,51 @@ class PickupCalls:
 
 
 @dataclass(frozen=True)
+class FoulCall:
+    """A team's call to foul on purpose (sim/common_fouls.py): `on`, its man nearest the
+    ball goes and fouls the holder, `slot` the opponent's man to foul (None: whoever has
+    it). Lasts until changed (`SetFoul`)."""
+
+    on: bool = False
+    slot: int | None = None
+
+
+@dataclass(frozen=True)
+class FoulCalls:
+    home: FoulCall = FoulCall()
+    away: FoulCall = FoulCall()
+
+    def __getitem__(self, team: Team) -> FoulCall:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, call: FoulCall) -> "FoulCalls":
+        return replace(self, **{str(team): call})
+
+
+@dataclass(frozen=True)
+class TeamFouls:
+    """Each team's personal fouls this period, and those in its last two minutes, for the
+    bonus (NBA rule 12B-V; sim/common_fouls.py `in_bonus`). Cleared at each period."""
+
+    home: int = 0
+    away: int = 0
+    home_late: int = 0
+    away_late: int = 0
+
+    def __getitem__(self, team: Team) -> int:
+        return self.home if team is Team.HOME else self.away
+
+    def late(self, team: Team) -> int:
+        return self.home_late if team is Team.HOME else self.away_late
+
+    def add(self, team: Team, late: bool) -> "TeamFouls":
+        changes = {str(team): self[team] + 1}
+        if late:
+            changes[f"{team}_late"] = self.late(team) + 1
+        return replace(self, **changes)
+
+
+@dataclass(frozen=True)
 class MatchupCalls:
     """Each team's called matchups in man (sim/matchups.py): for defender slot i, the
     opponent's slot he is called on (index i - 1), or None to leave him to the natural
@@ -630,6 +675,8 @@ class GameState:
     pace: PaceCalls = PaceCalls()
     matchups: MatchupCalls = MatchupCalls()
     pickups: PickupCalls = PickupCalls()
+    fouls: FoulCalls = FoulCalls()  # calls to foul on purpose (sim/common_fouls.py)
+    team_fouls: TeamFouls = TeamFouls()  # this period's, for the bonus
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)

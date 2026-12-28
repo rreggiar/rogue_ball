@@ -280,6 +280,25 @@ class MatchupSet(Event):
 
 
 @dataclass(frozen=True)
+class FoulSet(Event):
+    team: str
+    on: bool
+    slot: int | None  # the opponent's man to foul; None: whoever has the ball
+
+
+@dataclass(frozen=True)
+class CommonFoul(Event):
+    """A personal foul off the shot (sim/common_fouls.py): `shots` free throws in the
+    bonus, else none (the offense throws it in)."""
+
+    fouled: str
+    defender: str
+    shots: int
+    x: float | None = None  # feet: where it was
+    y: float | None = None
+
+
+@dataclass(frozen=True)
 class PickupSet(Event):
     team: str
     slot: int  # the opponent's
