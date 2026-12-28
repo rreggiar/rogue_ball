@@ -5605,3 +5605,7 @@ trips that start in the 4th/OT with 24 s or less, by how they first ended):
 The leader's win share does not move measurably (se about 4 points): the trailing team now
 fouls and gets trips back. Because a period is 2:00, milking covers all of the 4th, which
 is why more games are close at 1:00.
+
+Suite 1389 passed; goldens unchanged. 512: pts/trip 1.1118 (se .0074), xP 1.1368,
+identical to the clock branch line for line: the pairs harness has no game clock, so no
+endgame mode or foul call ever fires there.
