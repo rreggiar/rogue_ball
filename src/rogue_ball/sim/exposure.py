@@ -25,7 +25,7 @@ from rogue_ball.sim.state import (
 
 ONE_PASS = 0.6  # seconds of pass (21 ft): a man this near the ball is fully exposed
 PASS_TAU = 0.3  # placeholder seconds: each this much more flight cuts his exposure by 1/e
-LANE_WIDTH = 3.0  # placeholder feet: a defender this near the pass line is in the lane
+PASS_LANE_HALF_WIDTH = 3.0  # placeholder feet: a defender this near the pass line is in the lane
 LANE_CLEAR = 4.0  # feet from either end: the ball's defender and the man's are not in it
 LANE_DETOUR = 0.4  # placeholder seconds: the lob or bounce around a defender in the lane
 
@@ -54,7 +54,7 @@ def lane_blocked(state: GameState, ball: Point, man: Player) -> bool:
         if d.assignment == man.id:
             continue
         off, along = _off_line(d.position, ball, man.position)
-        if off <= LANE_WIDTH and LANE_CLEAR <= along <= span - LANE_CLEAR:
+        if off <= PASS_LANE_HALF_WIDTH and LANE_CLEAR <= along <= span - LANE_CLEAR:
             return True
     return False
 

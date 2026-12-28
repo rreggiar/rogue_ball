@@ -39,9 +39,9 @@ look:
   action, and so is late or clogs a spot a teammate is taking.
 - The others read it: together they take the open spots that make the sum of their
   squared walks least, so the outs slide one spot each rather than one man crossing the
-  floor. A spot within LANE_WIDTH of a running action's path (a job's route, a screen's
-  user's run to his screener) costs IN_THE_WAY feet more: they space around the action,
-  out of its lanes, and never touch the cast. A walk across the ball (passing in front
+  floor. A spot within ACTION_LANE_HALF_WIDTH of a running action's path (a job's route,
+  a screen's user's run to his screener) costs IN_THE_WAY feet more: they space around the
+  action, out of its lanes, and never touch the cast. A walk across the ball (passing in front
   of the handler or a man screening for him within AROUND, or anywhere within CLEAR,
   nearer than he already is) costs CROSS feet more, so a man re-aligns away from the ball,
   to a spot on his own side, even if the shape is briefly off (user, 2026-12-21: "players
@@ -84,7 +84,7 @@ REFILL_K = 0.5  # awareness: an aware man looks up sooner
 ON_SPOT = 2.0  # feet: this close to a spot is on it, to his target is there
 OUT_FROM = 20.0  # feet from the rim: a spot this far out is on the perimeter
 CLAIM_NEAR = 6.0  # feet: a man with a job ending this near a spot will stand on it
-LANE_WIDTH = 5.0  # feet either side of an action's path: a spot there is in its way
+ACTION_LANE_HALF_WIDTH = 5.0  # feet either side of an action's path: a spot there is in its way
 IN_THE_WAY = 20.0  # feet of walk a spot in the action's way is worth avoiding
 MISREAD = 0.5  # a look misreads with odds MISREAD x (1 - awareness): placeholder
 DRIBBLE_AHEAD = 12.0  # feet: how far ahead of the ball-handler his run claims and clears
@@ -180,12 +180,13 @@ def _dribble_to(p: Player) -> Point:
 
 
 def _ahead(at: Point, to: Point) -> Point:
-    """LANE_WIDTH feet from `at` toward `to` (or `to`, if nearer): a lane starts a step
-    ahead of the man running it, not on the spot he is leaving."""
+    """ACTION_LANE_HALF_WIDTH feet from `at` toward `to` (or `to`, if nearer): a lane starts a
+    step ahead of the man running it, not on the spot he is leaving."""
     d = at.distance_to(to)
-    if d <= LANE_WIDTH:
+    if d <= ACTION_LANE_HALF_WIDTH:
         return to
-    return Point(at.x + (to.x - at.x) * LANE_WIDTH / d, at.y + (to.y - at.y) * LANE_WIDTH / d)
+    return Point(at.x + (to.x - at.x) * ACTION_LANE_HALF_WIDTH / d,
+                 at.y + (to.y - at.y) * ACTION_LANE_HALF_WIDTH / d)
 
 
 def ball_zone(state: GameState, busy: list[Player]) -> list[Point]:
@@ -315,7 +316,7 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     zone = ball_zone(state, busy)
 
     def in_the_way(s: Point) -> bool:
-        return any(_off_segment(s, a, b) <= LANE_WIDTH for a, b in paths)
+        return any(_off_segment(s, a, b) <= ACTION_LANE_HALF_WIDTH for a, b in paths)
 
     readers, go = [], {}  # go: player id -> the spot he heads for
     free = sorted((p for p in team if p not in busy),  # nearest a spot, then nearest there
