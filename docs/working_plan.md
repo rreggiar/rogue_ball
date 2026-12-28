@@ -5523,9 +5523,9 @@ The game clock ran from the period's start whatever happened. It now follows NBA
   ends, out of bounds, backcourt, five seconds). A touch in bounds starts it (5-VIII.1.b
   on a throw-in, 5-VIII.1.a after a missed last free throw: the clock waits for a held
   ball, so a loose rebound does not start it). A period starts stopped until the catch.
-- After a make the clock runs, except in the last `STOP_ON_MAKES_SECONDS` (2:00, 5-V.2.b)
-  of the 4th and overtime. The user's two-minute quarters (2026-12-17) are kept, so that
-  window covers the whole 4th and every overtime.
+- After a make the clock runs, except late in the 4th and in overtime: the NBA's last 2:00
+  (5-V.2.b) scaled to the quarter's length (`periods.late_seconds`, user 2026-12-28: game
+  length is flexible). A 12-minute game gets 2:00; the current two-minute quarters, 20 s.
 - At the buzzer the period waits for a shot in the air and for free throws (BallAtLine,
   BallFreeThrow) before it ends.
 - There are no timeouts in the sim; none were added.
@@ -5534,7 +5534,8 @@ The game clock ran from the period's start whatever happened. It now follows NBA
 
 Shot clock (rule 7), checked and fixed in sim/shot_clock.py:
 - 7-II.2: it starts on the touch of a throw-in (it already did).
-- 7-II.9: it is off when the game clock is at or under what it would start with.
+- Off under 24 s on the game clock, always (user, 2026-12-28; simpler than 7-II.9, which
+  can still show 14 after a rebound): it does not start, and a running one goes off.
 - 7-IV.4.a: 14 on an offensive rebound off the rim. A pass that went loose, or a blocked
   shot, keeps the running clock (no rim): before, the clock was turned off and restarted.
 - 7-IV.5.b: defensive three seconds now holds the clock over, max(left, 14), via
@@ -5550,7 +5551,10 @@ computer, 48 games each):
 | shot clock off, seconds a game | 117.6 | 185.0 |
 | trips a game | 44.9 | 47.3 |
 
-Rebased on main 0df428d (court geometry). Suite 1364 passed; goldens unchanged.
-512 (clockless harness): pts/trip 1.1118 (se .0074), xP 1.1368 (main 1.1163 / 1.1344): no
-measurable change. Per 100 trips: BeatenOnBall 87.25, Crossed 38.15, PassStolen 6.42,
-ShotTaken 97.20, PostedUp 11.04.
+After scaling and the 24 s rule, on main a5da285 (48 games): clock stood still 54.6 s a
+game, shot clock off 204.2 s, 46.1 trips, wall 538.4 s.
+
+Rebased on main a5da285 (computer offense). Suite 1366 passed; goldens unchanged.
+512 (clockless harness): pts/trip 1.1401 (se .0074), xP 1.1576 (main 1.1333 / 1.1553): no
+measurable change. Per 100 trips: BeatenOnBall 98.53, Crossed 39.30, BallStripped 1.59,
+PickedUp 17.02, PassStolen 5.21, ShotTaken 98.82, PostedUp 11.39.
