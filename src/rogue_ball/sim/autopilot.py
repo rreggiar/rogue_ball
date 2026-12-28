@@ -78,6 +78,7 @@ from rogue_ball.sim.commands import (
     SetHelp,
     SetMatchup,
     SetPace,
+    SetPickup,
     SetPressure,
     Shoot,
     ShotFake,
@@ -140,6 +141,7 @@ from rogue_ball.sim.state import (
     Help,
     Helping,
     Pace,
+    Pickup,
     Player,
     Pressure,
     Scheme,
@@ -1011,7 +1013,7 @@ def _outlet(state: GameState, holder: str) -> Pass | None:
 ALIGNMENT, PACE, PLAY, GLASS = "alignment", "pace", "play", "glass"  # on offense
 SIDE = "screen side"  # on offense: True, a ball screen flipped before it set; False, none
 SCHEME, PRESSURE, COVERAGE, BREAK = "scheme", "pressure", "coverage", "break"  # on defense
-HELP, DOUBLE, MATCHUP = "help", "double", "matchup"  # defensive calls the scout does not record
+HELP, DOUBLE, MATCHUP, PICKUP = "help", "double", "matchup", "pickup"  # defensive calls the scout does not record
 NO_PLAY = "no play"  # the play family's option of calling none
 
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
@@ -1019,6 +1021,10 @@ MEMORY = 3  # the last this many trips of a play against one coverage
 READ_PATIENCE = 2  # good looks among them that burn the coverage for that play
 GOOD_LOOK = 1.37  # expected points: a trip at or above this hurt (OWN_PAR + 0.12)
 LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on it
+# Placeholder: a three rating at or above this is picked up high from the opening call
+# (about 1 player in 20, RATING_SD 0.15); everyone else is met at the arc.
+DANGEROUS_THREE = 0.8
+HIGHER = {Pickup.ARC: Pickup.HIGH, Pickup.HIGH: Pickup.HALF}  # a three answer's next pickup
 
 
 @dataclass(frozen=True)
@@ -1429,7 +1435,8 @@ class DefensiveCoach:
     coach's tendencies (`zone_rate`, `pressure_weights`, `coverage_weights`,
     `break_weights`, `help`: placeholders for the coach model); the break call is leaned by
     `break_lean`, and with a `scout` each but help by the points it has allowed in this
-    game (`Scout.lean`). After that he changes a call only for a reason:
+    game (`Scout.lean`); an opponent whose three rating is DANGEROUS_THREE or better is
+    picked up high (`open_pickups`). After that he changes a call only for a reason:
     - the other team changes its pace: the break call that leans best (`rebreak`);
     - the same `Damage` hurt him `patience` times in the last MEMORY trips since his last
       change: he answers it (`read_damage`, `counter`);
@@ -1486,6 +1493,17 @@ class DefensiveCoach:
             calls.append(SetBreakDefense(self.team, break_call))
         if self.help is not state.calls.help(self.team):
             calls.append(SetHelp(self.team, self.help))
+        return calls + self.open_pickups(state)
+
+    def open_pickups(self, state: GameState) -> list[Command]:
+        """Pick up high each opponent whose three rating is DANGEROUS_THREE or better; the
+        rest at the arc. A call per man that differs from the one in force."""
+        calls: list[Command] = []
+        for man in state.team(self.team.opponent):
+            slot = _slot_of(man.id)
+            pickup = Pickup.HIGH if man.profile.three >= DANGEROUS_THREE else Pickup.ARC
+            if pickup is not state.pickups[self.team][slot - 1]:
+                calls.append(SetPickup(self.team, slot, pickup))
         return calls
 
     def rebreak(self, state: GameState) -> list[Command]:
@@ -1541,8 +1559,9 @@ class DefensiveCoach:
 
         - downhill: in a zone, pack the paint, then go man. In man: off stay home, back to
           normal help first (stay home is what leaves the rim bare against shooters, and no
-          screen coverage helps a drive off the catch); then, if one man did it all,
-          put the defender who stops him best on him (`stopper_for`); stop pressing shooters
+          screen coverage helps a drive off the catch); then, if one man did it all and he
+          is picked up above the arc, meet him at the arc again (met high, he has room to
+          drive and help is further); then, if one man did it all, put the defender who stops him best on him (`stopper_for`); stop pressing shooters
           (tight on the ball is beaten off the dribble); the coverage whose record leans
           best of the others, blitz included (untried ones are even with the team's, so
           each gets a try); a zone, to pack it in; if one man did it all, double him;
@@ -1550,7 +1569,8 @@ class DefensiveCoach:
         - roller: back to drop (the big walls off the roll); load up help (a tag).
         - mismatch: off the switch, to whichever of drop and hedge leans best.
         - three: call off a double (it leaves a shooter); help one notch less from load;
-          a zone goes man; press shooters; help one notch less from normal.
+          a zone goes man; if one man did it all, pick him up a notch higher (`HIGHER`:
+          high, then half court); press shooters; help one notch less from normal.
         """
         me, calls = self.team, state.calls
         man = calls[me] is Scheme.MAN
@@ -1560,6 +1580,9 @@ class DefensiveCoach:
                 return [(PRESSURE, Pressure.PACK), (SCHEME, Scheme.MAN)]
             steps = [(HELP, Help.NORMAL)] if help_ is Help.STAY_HOME else []
             if len(shooters) == 1:
+                slot = _slot_of(next(iter(shooters)))
+                if state.pickups[me][slot - 1] is not Pickup.ARC:
+                    steps.append((PICKUP, (slot, Pickup.ARC)))
                 matchup = self._matchup_answer(state, state.player(next(iter(shooters))))
                 steps += [(MATCHUP, matchup)] if matchup is not None else []
             if calls.pressure(me) is Pressure.PRESS:
@@ -1574,9 +1597,14 @@ class DefensiveCoach:
             return ([(COVERAGE, Coverage.DROP)] if man else []) + [(HELP, Help.LOAD)]
         if kind is Damage.MISMATCH:
             return [(COVERAGE, self._best_of(Coverage.DROP, Coverage.HEDGE))]
+        higher = []
+        if len(shooters) == 1:
+            slot = _slot_of(next(iter(shooters)))
+            pickup = HIGHER.get(state.pickups[me][slot - 1])
+            higher = [(PICKUP, (slot, pickup))] if pickup is not None else []
         return [(DOUBLE, None),
                 *([(HELP, Help.NORMAL)] if help_ is Help.LOAD else []),
-                (SCHEME, Scheme.MAN), (PRESSURE, Pressure.PRESS),
+                (SCHEME, Scheme.MAN), *higher, (PRESSURE, Pressure.PRESS),
                 *([(HELP, Help.STAY_HOME)] if help_ is Help.NORMAL else [])]
 
     def _matchup_answer(self, state: GameState, man: Player) -> tuple[int, int] | None:
@@ -1591,19 +1619,21 @@ class DefensiveCoach:
         calls = state.calls
         return {SCHEME: calls[self.team], PRESSURE: calls.pressure(self.team),
                 COVERAGE: calls.coverage(self.team), HELP: calls.help(self.team),
-                DOUBLE: calls.double(self.team), MATCHUP: None}[family]
+                DOUBLE: calls.double(self.team), MATCHUP: None, PICKUP: None}[family]
 
     def _command(self, family: str, option) -> Command:
         if family == MATCHUP:
             return SetMatchup(self.team, *option)
+        if family == PICKUP:
+            return SetPickup(self.team, *option)
         make = {SCHEME: SetDefense, PRESSURE: SetPressure, COVERAGE: SetCoverage,
                 HELP: SetHelp, DOUBLE: SetDouble}[family]
         return make(self.team, option)
 
     def _no_worse(self, family: str, option, current) -> bool:
         """The option's record in this game leans him at least as well as the call in
-        force (an untried one is even with the team's). Help and the double are not
-        recorded: always."""
+        force (an untried one is even with the team's). Help, the double, matchups
+        and pickups are not recorded: always."""
         if family not in (SCHEME, PRESSURE, COVERAGE):
             return True
         leaned = self.scout.lean(family, {option: 1.0, current: 1.0})
@@ -1713,6 +1743,8 @@ def call_label(command: Command) -> str:
     """A call command as "<family> <value>", e.g. "coverage hedge" (`SetCoverage`)."""
     if isinstance(command, SetMatchup):
         return f"matchup {command.defender} on {command.man}"
+    if isinstance(command, SetPickup):
+        return f"pickup {command.man} {command.pickup}"
     value = getattr(command, fields(command)[-1].name)
     return f"{type(command).__name__.removeprefix('Set').lower()} {value}"
 

@@ -1601,3 +1601,55 @@ def test_the_pick_is_by_ratings_a_slow_stopper_does_not_get_the_quick_man():
     slow = state.player("away-3")
     slow = replace(slow, max_speed=slow.max_speed * 0.8, acceleration=slow.acceleration * 0.8)
     assert stop_odds(slow, home1) > stop_odds(state.player("away-1"), home1)
+
+
+def test_the_opening_call_picks_up_only_a_dangerous_shooter_high():
+    from rogue_ball.sim.autopilot import DANGEROUS_THREE, call_label
+    from rogue_ball.sim.commands import SetPickup
+    from rogue_ball.sim.state import Pickup
+
+    state = five_out_vs_man(Team.HOME)  # away defends; everyone average from three
+    coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
+    assert coach.call(state, random.Random(0)) == []
+    state = _rated(state, "home-2", three=DANGEROUS_THREE)
+    state = _rated(state, "home-4", three=DANGEROUS_THREE - 0.01)
+    coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
+    assert call_label(SetPickup(Team.AWAY, 2, Pickup.HIGH)) == "pickup 2 high"
+
+
+def test_one_man_threes_pick_him_up_higher_before_pressing_everyone():
+    from rogue_ball.sim.autopilot import Damage
+    from rogue_ball.sim.commands import SetPickup
+    from rogue_ball.sim.state import Pickup
+
+    hurt = [(Damage.THREE, "home-2"), (None, None), (Damage.THREE, "home-2")]
+    state, coach = _hurt(hurt)
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
+    high = (Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    state, coach = _hurt(hurt)
+    state = replace(state, pickups=state.pickups.set(Team.AWAY, high))
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HALF)]
+    state, coach = _hurt(hurt)
+    half = (Pickup.ARC, Pickup.HALF, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    state = replace(state, pickups=state.pickups.set(Team.AWAY, half))
+    assert coach.call(state, random.Random(0)) == [SetPressure(Team.AWAY, Pressure.PRESS)]
+    # the double comes off first: it is what left him open
+    state, coach = _hurt(hurt, lambda c: c.set_double(Team.AWAY, 1))
+    assert coach.call(state, random.Random(0)) == [SetDouble(Team.AWAY, None)]
+
+
+def test_one_man_downhill_meets_him_at_the_arc_again_if_he_was_picked_up_high():
+    from rogue_ball.sim.autopilot import Damage
+    from rogue_ball.sim.commands import SetPickup
+    from rogue_ball.sim.state import Pickup
+
+    high = (Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    state, coach = _hurt([(Damage.DOWNHILL, "home-2")] * 2)
+    state = replace(state, pickups=state.pickups.set(Team.AWAY, high))
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.ARC)]
+    # help off stay home still comes first
+    state, coach = _hurt([(Damage.DOWNHILL, "home-2")] * 2,
+                         lambda c: c.set_help(Team.AWAY, Help.STAY_HOME))
+    state = replace(state, pickups=state.pickups.set(Team.AWAY, high))
+    assert coach.call(state, random.Random(0)) == [SetHelp(Team.AWAY, Help.NORMAL)]
