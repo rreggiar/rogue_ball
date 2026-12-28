@@ -1,0 +1,294 @@
+"""How a loose ball moves: off the rim and the board, through the air, bouncing and rolling.
+
+Pure physics in court feet (z: height above the floor) and seconds. A path is a run of
+`Arc`s, each a flight under gravity (or, at the end, a roll slowing to rest) from a known
+start; a new arc begins at every contact (rim, board, floor). `BallPath.at` gives where
+the ball is at any time.
+
+A miss (`off_the_rim`): the shot comes down at its entry angle (ENTRY_ANGLE) at the speed
+that angle needs from the shooter's release (RELEASE_HEIGHT) over the shot's distance, so a
+three arrives about twice as fast across the floor as a five-footer. It arrives off the
+centre of the rim by an aiming error (AIM_LONG, AIM_SIDE, growing with distance). From
+there it is stepped (STEP) against the rim (a ring of RIM_RADIUS, its rod RIM_ROD) and the
+backboard: each contact reflects the ball off the contact normal, keeping E_RIM or E_BOARD
+of its speed into the surface and SLIDE_KEEP of its speed along it. An aim that drops
+through is a make, so it is aimed again: the sim has already rolled a miss. Off the rim it
+flies under gravity to the floor and bounces, each bounce keeping E_FLOOR of its speed
+up and FLOOR_GRIP along the floor, until a bounce is too low to matter (ROLL_FROM); then
+it rolls, slowing by ROLL_DECEL, to rest. So longer shots carom longer and faster, a ball
+off the back rim comes back toward the shooter, one off the front rim pops up, and a
+flat miss off the side keeps going.
+
+The ball is out of bounds when it touches the floor on or over a line (NBA rule 8: the
+lines are out), a bounce or the roll; in the air over a line it is still in play
+(`out` on the path).
+
+Sizes: the rim 18 in across inside (RIM_RADIUS 0.75 ft), the ball 9.39 in across (29.5 in
+around, BALL_RADIUS), the board 6 ft by 3.5 ft, its bottom 6 in under the rim (NBA rule 1).
+E_FLOOR is the NBA's inflation rule: dropped from 6 ft (bottom of the ball) it must come back
+to 49-54 in (top of the ball), i.e. 39.6-44.6 in of bottom height, sqrt(h / 72) = .74-.79.
+The rest (E_RIM, E_BOARD, SLIDE_KEEP, FLOOR_GRIP, ROLL_DECEL, ROLL_FROM, the entry angle and
+the aiming error) are placeholders.
+"""
+
+import math
+import random
+from dataclasses import dataclass
+
+from rogue_ball import court
+from rogue_ball.court import Point
+
+G = 32.17  # feet per second squared
+BALL_RADIUS = 0.39  # feet: 9.39 in across (NBA rule 1)
+RIM_HEIGHT = 10.0  # feet
+RIM_RADIUS = 0.75  # feet: 18 in across inside (NBA rule 1)
+RIM_ROD = 0.026  # feet: radius of the rim's 5/8 in rod
+BOARD_HALF_WIDTH = 3.0  # feet: a 6 ft board
+BOARD_BOTTOM = 9.5  # feet: 6 in below the rim
+BOARD_TOP = 13.0  # feet: 3.5 ft tall
+RELEASE_HEIGHT = 8.0  # feet: where a shot leaves the hand (render/elevation.py draws the same)
+ENTRY_ANGLE = math.radians(45.0)  # placeholder: how steeply a shot comes down at the rim
+AIM_LONG = (0.35, 0.012)  # placeholder: sd in feet along the shot (base, per foot of distance)
+AIM_SIDE = (0.25, 0.006)  # placeholder: sd in feet across it
+E_RIM = 0.55  # placeholder: speed into the rim kept, back out of it
+E_BOARD = 0.65  # placeholder: the same off the backboard
+SLIDE_KEEP = 0.85  # placeholder: speed along a contact surface kept through it
+E_FLOOR = 0.76  # NBA inflation rule (module notes)
+FLOOR_GRIP = 0.9  # placeholder: speed along the floor kept through a bounce
+ROLL_FROM = 2.0  # placeholder: ft/s up off a bounce below which it is rolling
+ROLL_DECEL = 1.0  # placeholder: ft/s^2 a rolling ball slows by
+STEP = 0.002  # seconds per physics step near the rim
+LEAD_IN = 0.2  # seconds before the rim the stepping starts, so the front rim can be hit
+MAX_STEPPED = 3.0  # seconds of stepping before the ball is let fall
+AIMS = 30  # aims tried for a miss before sending it off the back rim
+CATCH_HEIGHT = 11.0  # feet: an average man's fingertips on a jump (shooting.jump_reach)
+
+
+@dataclass(frozen=True)
+class Arc:
+    """From time `t`, the ball at (x, y, z) moving (vx, vy, vz): under gravity, or rolling
+    (z on the floor) and slowing by ROLL_DECEL to rest."""
+
+    t: float
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
+    rolling: bool = False
+
+    def at(self, t: float) -> tuple[float, float, float]:
+        dt = max(0.0, t - self.t)
+        if self.rolling:
+            speed = math.hypot(self.vx, self.vy)
+            if speed == 0.0:
+                return self.x, self.y, self.z
+            dt = min(dt, speed / ROLL_DECEL)
+            run = (speed * dt - ROLL_DECEL * dt * dt / 2) / speed
+            return self.x + self.vx * run, self.y + self.vy * run, self.z
+        return (self.x + self.vx * dt, self.y + self.vy * dt,
+                self.z + self.vz * dt - G * dt * dt / 2)
+
+
+@dataclass(frozen=True)
+class BallPath:
+    """A loose ball's whole path. `clear`: when it last touched the rim or board (it is not
+    to be touched before, NBA rule 11). `out`: when it touches the floor out of bounds
+    (None: it comes to rest inside), and it stays there."""
+
+    rim: Point
+    arcs: tuple[Arc, ...]
+    clear: float = 0.0
+    out: float | None = None
+    hz: int = 20  # ticks a second: `since` turns a tick into the path's time
+
+    def since(self, tick: int, launch_tick: int) -> float:
+        """The path's time at `tick`, the ball having come off at `launch_tick` (t = 0)."""
+        return (tick - launch_tick) / self.hz
+
+    def playable(self, t: float) -> bool:
+        """It may be touched: off the rim and board for good, and not in the cylinder over
+        the rim (NBA rule 11, basket interference)."""
+        if t < self.clear:
+            return False
+        x, y, z = self.at(t)
+        over = math.hypot(x - self.rim.x, y - self.rim.y) < RIM_RADIUS + BALL_RADIUS
+        return not (over and z > RIM_HEIGHT - BALL_RADIUS)
+
+    def arc_at(self, t: float) -> Arc:
+        arc = self.arcs[0]
+        for a in self.arcs:
+            if a.t > t:
+                break
+            arc = a
+        return arc
+
+    def at(self, t: float) -> tuple[float, float, float]:
+        """(x, y, z) at time `t`; after `out`, where it went out."""
+        if self.out is not None:
+            t = min(t, self.out)
+        return self.arc_at(t).at(t)
+
+    def point(self, t: float) -> Point:
+        x, y, _ = self.at(t)
+        return Point(x, y)
+
+    def height(self, t: float) -> float:
+        return self.at(t)[2]
+
+
+def on_the_floor(t: float, x: float, y: float, vx: float, vy: float,
+                 vz: float) -> tuple[list[Arc], float | None]:
+    """The bounces and the roll of a ball that comes down on the floor at (x, y) at time
+    `t` moving (vx, vy, vz), vz < 0; and when it touches out of bounds (None: never)."""
+    arcs: list[Arc] = []
+    while True:
+        if not court.inside_lines(Point(x, y)):
+            return arcs, t
+        up = -vz * E_FLOOR
+        vx, vy = vx * FLOOR_GRIP, vy * FLOOR_GRIP
+        if up < ROLL_FROM:
+            arcs.append(Arc(t, x, y, BALL_RADIUS, vx, vy, 0.0, rolling=True))
+            return arcs, _rolled_out(t, x, y, vx, vy)
+        arcs.append(Arc(t, x, y, BALL_RADIUS, vx, vy, up))
+        flight = 2 * up / G
+        x, y, t, vz = x + vx * flight, y + vy * flight, t + flight, -up
+
+
+def _rolled_out(t: float, x: float, y: float, vx: float, vy: float) -> float | None:
+    """When a ball rolling from (x, y) at time `t` reaches a line (None: it stops first)."""
+    speed = math.hypot(vx, vy)
+    if speed == 0.0:
+        return None
+    ux, uy = vx / speed, vy / speed
+    run = math.inf  # feet along the roll to the nearest line ahead
+    for along, at, lo, hi in ((ux, x, 0.0, court.LENGTH), (uy, y, 0.0, court.WIDTH)):
+        if along > 0:
+            run = min(run, (hi - at) / along)
+        elif along < 0:
+            run = min(run, (lo - at) / along)
+    if run > speed * speed / (2 * ROLL_DECEL):
+        return None
+    run += 1e-6  # onto the line, past rounding
+    return t + (speed - math.sqrt(max(0.0, speed * speed - 2 * ROLL_DECEL * run))) / ROLL_DECEL
+
+
+def falling(t: float, x: float, y: float, z: float, vx: float, vy: float,
+            vz: float) -> tuple[list[Arc], float | None]:
+    """A ball in free flight from (x, y, z) at `t` with nothing left to hit but the floor:
+    its flight, then `on_the_floor`."""
+    drop = z - BALL_RADIUS
+    land = (vz + math.sqrt(max(0.0, vz * vz + 2 * G * drop))) / G
+    flight = Arc(t, x, y, z, vx, vy, vz)
+    rest, out = on_the_floor(t + land, x + vx * land, y + vy * land, vx, vy, vz - G * land)
+    return [flight, *rest], out
+
+
+def _reflect(v: tuple[float, float, float], n: tuple[float, float, float],
+             keep: float) -> tuple[float, float, float]:
+    """`v` off a surface with unit normal `n`: `keep` of the speed into it comes back out,
+    SLIDE_KEEP of the speed along it carries on."""
+    into = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]
+    along = (v[0] - into * n[0], v[1] - into * n[1], v[2] - into * n[2])
+    return tuple(SLIDE_KEEP * a - keep * into * c for a, c in zip(along, n))
+
+
+def _rim_normal(p: list[float], rim: Point) -> tuple[float, float, float] | None:
+    """The unit normal from the rim's rod to the ball's centre, if they touch."""
+    dx, dy = p[0] - rim.x, p[1] - rim.y
+    rho = math.hypot(dx, dy)
+    qx, qy = (rim.x + RIM_RADIUS, rim.y) if rho == 0.0 else \
+        (rim.x + RIM_RADIUS * dx / rho, rim.y + RIM_RADIUS * dy / rho)
+    nx, ny, nz = p[0] - qx, p[1] - qy, p[2] - RIM_HEIGHT
+    gap = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if gap >= BALL_RADIUS + RIM_ROD or gap == 0.0:
+        return None
+    return nx / gap, ny / gap, nz / gap
+
+
+def board_x(rim: Point) -> float:
+    """The x of the backboard's face behind `rim`."""
+    behind = court.RIM_FROM_BASELINE - court.BACKBOARD_FROM_BASELINE
+    return rim.x - behind if rim.x < court.HALF_LENGTH else rim.x + behind
+
+
+def _on_board(p: list[float], rim: Point) -> bool:
+    """The ball touches the board's face."""
+    face = board_x(rim)
+    toward = 1.0 if rim.x > face else -1.0  # the face looks toward the rim
+    return (p[0] - face) * toward < BALL_RADIUS and (p[0] - face) * toward > -BALL_RADIUS \
+        and abs(p[1] - rim.y) <= BOARD_HALF_WIDTH and BOARD_BOTTOM <= p[2] <= BOARD_TOP
+
+
+def entry(distance: float) -> tuple[float, float]:
+    """(across the floor, down) in ft/s of a shot from `distance` feet as it reaches the rim
+    at ENTRY_ANGLE, released from RELEASE_HEIGHT."""
+    distance = max(distance, 1.0)
+    rise = RIM_HEIGHT - RELEASE_HEIGHT
+    flight = math.sqrt(2 * (rise + distance * math.tan(ENTRY_ANGLE)) / G)
+    across = distance / flight
+    return across, across * math.tan(ENTRY_ANGLE)
+
+
+def step_off(rim: Point, p: list[float], v: list[float],
+             t: float) -> tuple[list[Arc], float, bool, list[float], list[float], float]:
+    """Step the ball from `p`, `v` at `t` against the rim and board until it is free of them
+    (falling below the rim, outside it, moving away) or MAX_STEPPED. Returns the arcs (one
+    per contact, the first from the start), the last contact's time, whether it dropped
+    through the rim, and the free ball's position, velocity and time."""
+    arcs = [Arc(t, *p, *v)]
+    last = t
+    face = board_x(rim)
+    end = t + MAX_STEPPED
+    while t < end:
+        before_z = p[2]
+        p = [p[0] + v[0] * STEP, p[1] + v[1] * STEP, p[2] + v[2] * STEP - G * STEP * STEP / 2]
+        v = [v[0], v[1], v[2] - G * STEP]
+        t += STEP
+        rho = math.hypot(p[0] - rim.x, p[1] - rim.y)
+        if before_z >= RIM_HEIGHT > p[2] and rho < RIM_RADIUS:
+            return arcs, last, True, p, v, t
+        hit = None
+        n = _rim_normal(p, rim)
+        if n is not None and v[0] * n[0] + v[1] * n[1] + v[2] * n[2] < 0:
+            hit = _reflect(tuple(v), n, E_RIM)
+        elif _on_board(p, rim):
+            toward = 1.0 if rim.x > face else -1.0
+            if v[0] * toward < 0:
+                hit = _reflect(tuple(v), (toward, 0.0, 0.0), E_BOARD)
+        if hit is not None:
+            v = list(hit)
+            arcs.append(Arc(t, *p, *v))
+            last = t
+        clear_of_rim = rho > RIM_RADIUS + BALL_RADIUS + RIM_ROD + 0.5
+        if p[2] < RIM_HEIGHT - BALL_RADIUS - RIM_ROD and (v[2] < 0 or clear_of_rim):
+            break
+        if p[2] < BOARD_BOTTOM - BALL_RADIUS and v[2] < 0:
+            break
+    return arcs, last, False, p, v, t
+
+
+def off_the_rim(shot_from: Point, rim: Point, rng: random.Random) -> BallPath:
+    """A missed shot from `shot_from`: its path from the rim (t = 0 as it reaches the rim's
+    height) to rest or out of bounds. See the module notes."""
+    distance = shot_from.distance_to(rim)
+    across, down = entry(distance)
+    a = shot_from.angle_to(rim) if distance > 0 else 0.0
+    ux, uy = math.cos(a), math.sin(a)
+    for _ in range(AIMS):
+        long = rng.gauss(0.0, AIM_LONG[0] + AIM_LONG[1] * distance)
+        side = rng.gauss(0.0, AIM_SIDE[0] + AIM_SIDE[1] * distance)
+        cx, cy = rim.x + long * ux - side * uy, rim.y + long * uy + side * ux
+        p = [cx - across * ux * LEAD_IN, cy - across * uy * LEAD_IN,
+             RIM_HEIGHT + down * LEAD_IN - G * LEAD_IN * LEAD_IN / 2]
+        v = [across * ux, across * uy, -down + G * LEAD_IN]  # back up the arc
+        arcs, last, made, p, v, t = step_off(rim, p, v, -LEAD_IN)
+        if not made:
+            rest, out = falling(t, *p, *v)
+            return BallPath(rim, tuple(arcs + rest), max(last, 0.0), out)
+    # every aim dropped through (rare): it comes off the back of the rim, back at him
+    back = RIM_RADIUS + BALL_RADIUS
+    rest, out = falling(0.0, rim.x + back * ux, rim.y + back * uy, RIM_HEIGHT,
+                        -across * ux * E_RIM, -across * uy * E_RIM, down * E_RIM)
+    return BallPath(rim, tuple(rest), 0.0, out)

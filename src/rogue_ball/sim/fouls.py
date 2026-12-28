@@ -22,11 +22,11 @@ import random
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.carom import carom
 from rogue_ball.sim.events import Event, PossessionStarted, ShotMade
 from rogue_ball.sim.free_throw import free_throw, free_throw_odds
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.possession import fresh
-from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallAtLine, BallFreeThrow, BallShot, GameState, Player
 

@@ -1,7 +1,14 @@
-"""Rebounds on the floor: a miss caroms to a landing spot and players race to it.
+"""Rebounds on the floor: a miss comes off the rim on its path and players race to it.
 
-On a miss the ball comes off the rim toward a landing spot (BallLoose). Longer shots
-carom longer, and most go long: on through the rim, away from the shooter.
+On a miss the ball comes off the rim and the board on a path (sim/ball_path.py, made in
+sim/carom.py): off the rim, through the air, bouncing and rolling. Longer shots come off
+faster and carom longer; a miss from the side mostly goes on to the far side, a straight
+one mostly comes back. `end` (the landing spot below) is where an average man could first
+take it (sim/carom.py); the crashers run there, and once it is there they run after it
+along its path (CHASE_LEAD on). It can be taken when it is off the rim and within a man's
+reach (`can_reach`): his standing reach, or his reach on a jump once he has had his
+reaction time to read it. If it touches the floor out of bounds first, the other team
+has a team rebound and the ball out of bounds there (`out_of_bounds`).
 
 Who goes for it is each player's own read of the carom (`crashers`), not a radius around
 the landing spot (that sent four or five a side). A man goes if he is near where it comes
@@ -19,8 +26,8 @@ any paint board (PAINT_BOARD). Once he goes, he keeps going. The rest have other
   3 leak for their corner lanes at the other end; anyone else stays with the scheme,
   between his man and the rim.
 
-Once the ball is down and someone is within GRAB_RANGE of it, the board is rolled among
-everyone within CONTEST_RANGE. Each contender's weight halves every DIST_HALF feet of grab
+Once the ball is down and someone who can reach it is within GRAB_RANGE of where it is,
+the board is rolled among everyone within CONTEST_RANGE who can reach it. Each contender's weight halves every DIST_HALF feet of grab
 distance (a long reach counts as being closer). A defender's weight is multiplied by
 DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot beyond
 what its box-outs (sim/boxout.py) win on the floor. With it a balanced glass call gives
@@ -43,23 +50,31 @@ each team goes for it, and anyone it is rolling to (`goes_for_it`); the rest sta
 their jobs. A defender who gets it is a turnover (LooseBallRecovered).
 """
 
-import math
+import logging
 import random
 
-from rogue_ball import court
-from rogue_ball.court import Point
+from rogue_ball.court import FOOT, Point, keep_inside
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.ball_path import BALL_RADIUS
 from rogue_ball.sim.breaks import corner_lane, outlet_man, outlet_spot_at
-from rogue_ball.sim.events import Event, LooseBallRecovered, PossessionStarted, Rebound
+from rogue_ball.sim.carom import carom  # noqa: F401  (made here before sim/carom.py)
+from rogue_ball.sim.events import (
+    Event,
+    LooseBallRecovered,
+    PossessionStarted,
+    Rebound,
+    TeamRebound,
+)
 from rogue_ball.sim.glass import BIGS, back_targets, glass_roles
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import BASKETS
+from rogue_ball.sim.shooting import jump_reach
+from rogue_ball.sim.shot_clock import dead_ball_turnover
 from rogue_ball.sim.state import (
-    BallFreeThrow,
     BallHeld,
     BallLoose,
-    BallShot,
     Body,
     GameState,
     Pace,
@@ -67,15 +82,11 @@ from rogue_ball.sim.state import (
     ball_position,
 )
 
-CAROM_BASE = (3.0, 7.0)  # feet from the rim, before shot length adds to it
-CAROM_PER_FOOT = 0.25  # extra carom per foot of shot distance
-CAROM_SPREAD = 1.0  # radians: sd of the carom's direction around the long side
-CAROM_HANG = 0.4  # seconds off the rim before it comes down, on top of distance / speed
-CAROM_SPEED = 20.0  # feet per second
 DROP_FROM = 0.5  # of the carom's flight: from here on it is coming down within reach
 PATH_RANGE = 6.0  # feet from where the carom comes down (`path_distance`): an average man this close goes for it
 PAINT_BOARD = 10.0  # feet from the rim: a carom this short is the bigs' to contest
 GRAB_RANGE = 2.5  # feet: once an average-reach player is this close, the board is decided
+CHASE_LEAD = 0.3  # seconds: once it is down, the chasers run to where it will be this soon
 CONTEST_RANGE = 6.0  # feet: grab distance within which a player is in the roll
 DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight
 DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> .19 ORB
@@ -85,23 +96,10 @@ AVERAGE_REACH = Body().reach
 AVERAGE_WEIGHT = Body().weight_lb
 REBOUNDING_K = 1.0
 MOTOR_K = 0.5
-EDGE = 1.0  # feet: a carom stays this far inside the lines
 LEAKERS = (2, 3)  # slots that leak for the corner lanes on a push (breaks.CORNER_LANE)
 
 
-def carom(state: GameState, shot: BallShot | BallFreeThrow, rng: random.Random, tick_hz: int) -> BallLoose:
-    """Where a miss (a shot or a free throw) comes down, and when."""
-    rim = shot.end
-    length = rng.uniform(*CAROM_BASE) + CAROM_PER_FOOT * shot.start.distance_to(rim)
-    long_side = math.atan2(rim.y - shot.start.y, rim.x - shot.start.x)
-    angle = long_side + rng.gauss(0.0, CAROM_SPREAD)
-    end = Point(min(max(rim.x + length * math.cos(angle), EDGE), court.LENGTH - EDGE),
-                min(max(rim.y + length * math.sin(angle), EDGE), court.WIDTH - EDGE))
-    hang = CAROM_HANG + rim.distance_to(end) / CAROM_SPEED
-    return BallLoose(rim, end, state.tick, state.tick + max(1, round(hang * tick_hz)), shot.shooter,
-                     shot.start.distance_to(rim), free_throw=isinstance(shot, BallFreeThrow),
-                     dunk=isinstance(shot, BallShot) and shot.dunk)
-
+log = logging.getLogger(__name__)
 
 def grab_distance(p: Player, spot: Point) -> float:
     """How far `p` is from the ball, less what his reach gives him."""
@@ -121,7 +119,7 @@ def path_distance(p: Player, ball: BallLoose) -> float:
 def goes_for_it(state: GameState, p: Player, ball: BallLoose) -> bool:
     """`p`'s read of the carom: already after it, a big on a paint board, or near where it
     comes down (PATH_RANGE, stretched by his rebounding and motor)."""
-    if p.target == ball.end:
+    if p.id in ball.chasing or p.target == ball.end:
         return True
     if int(p.id.split("-")[1]) in BIGS and ball.end.distance_to(state.basket) <= PAINT_BOARD:
         return True
@@ -163,6 +161,26 @@ def release_targets(state: GameState, going: set[str]) -> dict[str, Point]:
     return targets
 
 
+def chase_spot(state: GameState, ball: BallLoose) -> Point:
+    """Where the men going for it run: where it comes down (`end`) until it is down, then
+    where it will be CHASE_LEAD on along its path."""
+    if ball.path is None or state.tick < ball.arrival_tick:
+        return ball.end
+    return ball.path.point(ball.path.since(state.tick, ball.launch_tick) + CHASE_LEAD)
+
+
+def can_reach(p: Player, ball: BallLoose, t: float) -> bool:
+    """`p` gets a hand on a ball on its path at time `t`: it is playable and its bottom
+    within his standing reach, or within his reach on a jump (shooting.jump_reach) once he
+    has had his reaction time (sim/reaction.py) since it came off the rim to read it and
+    time his jump."""
+    path = ball.path
+    if not path.playable(t):
+        return False
+    read = t >= path.clear + reaction_ticks(p, path.hz) / path.hz
+    return path.height(t) - BALL_RADIUS <= (jump_reach(p) / 12 if read else p.body.reach)
+
+
 def crash_boards(state: GameState) -> GameState:
     """While the ball is loose (after the scheme has set targets): send the crashers to the
     landing spot, the shooting team's other men back, and release the defending team's."""
@@ -170,13 +188,16 @@ def crash_boards(state: GameState) -> GameState:
     if not isinstance(ball, BallLoose):
         return state
     going = crashers(state)
+    chase = chase_spot(state, ball)
+    if ball.path is not None and going != ball.chasing:
+        state = replace(state, ball=replace(ball, chasing=frozenset(going)))
     if ball.passed_by is not None:
-        players = tuple(replace(p, target=ball.end, route=()) if p.id in going else p
+        players = tuple(replace(p, target=chase, route=()) if p.id in going else p
                         for p in state.players)
         return replace(state, players=players)
     back = [p for p in state.team(state.offense) if p.id not in going]
     targets = back_targets(state, back, ball.shooter) | release_targets(state, going)
-    targets |= {pid: ball.end for pid in going}
+    targets |= {pid: chase for pid in going}
     players = tuple(replace(p, target=targets[p.id], route=()) if p.id in targets else p
                     for p in state.players)
     return replace(state, players=players)
@@ -194,6 +215,15 @@ def board_weight(state: GameState, p: Player, spot: Point) -> float:
     return weight * (FREE_THROW_EDGE if free_throw else DEFENSIVE_EDGE)
 
 
+def out_of_bounds(state: GameState, at: Point) -> tuple[GameState, list[Event]]:
+    """A miss touched the floor out of bounds at `at` before anyone got it: off the
+    shooting team, so the other team's ball out of bounds (a team rebound)."""
+    log.debug("tick %d miss out of bounds at (%.1f, %.1f)", state.tick, at.x, at.y)
+    called = TeamRebound(state.tick, str(state.offense.opponent), at.x, at.y)
+    state, started = dead_ball_turnover(state, keep_inside(at, FOOT))
+    return replace(state, frontcourt=None), [called, started]
+
+
 def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     """Once the ball is down and someone is within GRAB_RANGE, roll the board among
     everyone within CONTEST_RANGE."""
@@ -201,14 +231,23 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
     if not isinstance(ball, BallLoose):
         return state, []
     loose_pass = ball.passed_by is not None
+    if ball.path is not None:
+        t = ball.path.since(state.tick, ball.launch_tick)
+        if ball.path.out is not None and t >= ball.path.out:
+            return out_of_bounds(state, ball.path.point(ball.path.out))
     if not (loose_pass or state.tick >= ball.arrival_tick):
         return state, []
-    at = ball_position(state) if loose_pass else ball.end
-    if not any(grab_distance(p, at) <= GRAB_RANGE for p in state.players):
+    at = ball_position(state) if loose_pass or ball.path is not None else ball.end
+    can = [p for p in state.players if ball.path is None or can_reach(p, ball, t)]
+    if not any(grab_distance(p, at) <= GRAB_RANGE for p in can):
         return state, []
-    contenders = [p for p in state.players if grab_distance(p, at) <= CONTEST_RANGE]
+    contenders = [p for p in can if grab_distance(p, at) <= CONTEST_RANGE]
     weights = [board_weight(state, p, at) for p in contenders]
     rebounder = rng.choices(contenders, weights=weights)[0]
+    if ball.path is not None:  # he gathers it where he is: he had been running on after it
+        rebounder = replace(rebounder, target=rebounder.position, route=())
+        state = replace(state, players=tuple(rebounder if p.id == rebounder.id else p
+                                             for p in state.players))
     offensive = rebounder.team is state.offense
     events: list[Event] = [
         LooseBallRecovered(state.tick, rebounder.id, offensive, ball.passed_by) if loose_pass

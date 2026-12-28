@@ -109,6 +109,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim import referees
+from rogue_ball.sim.carom import carom
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import (
     CallMissed,
@@ -126,7 +127,6 @@ from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, to_the_line
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, edge, tilt
 from rogue_ball.sim.readiness import readiness
-from rogue_ball.sim.rebounding import carom
 from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Player
 
 log = logging.getLogger(__name__)

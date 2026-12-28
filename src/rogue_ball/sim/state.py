@@ -8,6 +8,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import DEFAULT_ALIGNMENT
+from rogue_ball.sim.ball_path import BallPath
 from rogue_ball.sim.plays import Play
 from rogue_ball.sim.profile import Profile
 
@@ -162,7 +163,12 @@ class BallShot:
 class BallLoose:
     """A missed shot coming off the rim (or a blocked one, off the shooter): it falls at
     `end` on `arrival_tick` and lies there until someone gets to it. Or a pass nobody
-    caught (`passed_by`), rolling on from where it came down."""
+    caught (`passed_by`), rolling on from where it came down.
+
+    With a `path` (sim/ball_path.py) the ball moves along it instead, off the rim and
+    board, bouncing and rolling, from `launch_tick` (the path's time 0): `end` is then
+    where it first comes down within an average man's reach on a jump, on `arrival_tick`.
+    `chasing`: who has gone after it (sim/rebounding.py)."""
 
     start: Point  # the rim
     end: Point  # where it comes down
@@ -174,6 +180,8 @@ class BallLoose:
     free_throw: bool = False  # a missed last free throw, off a lined-up lane
     dunk: bool = False  # a missed or blocked dunk: for the renderer
     passed_by: str | None = None  # a pass nobody caught (sim/passing.py): it rolls from `start`
+    path: BallPath | None = None  # how it moves; None: straight from `start` to `end`
+    chasing: frozenset[str] = frozenset()  # who is going after it
 
 
 @dataclass(frozen=True)
@@ -721,7 +729,8 @@ class GameState:
 
 
 def ball_position(state: GameState) -> Point:
-    """Where the ball is at the current tick (straight-line flight between ticks)."""
+    """Where the ball is at the current tick: on its path if it has one, else straight-line
+    flight between ticks."""
     ball = state.ball
     if isinstance(ball, BallHeld):
         return state.player(ball.holder).position
@@ -729,6 +738,8 @@ def ball_position(state: GameState) -> Point:
         return state.player(ball.inbounder).position
     if isinstance(ball, BallAtLine):
         return state.player(ball.shooter).position
+    if isinstance(ball, BallLoose) and ball.path is not None:
+        return ball.path.point(ball.path.since(state.tick, ball.launch_tick))
     frac = (state.tick - ball.launch_tick) / (ball.arrival_tick - ball.launch_tick)
     frac = min(max(frac, 0.0), 1.0)
     return Point(ball.start.x + (ball.end.x - ball.start.x) * frac,

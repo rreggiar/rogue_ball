@@ -480,6 +480,16 @@ class Rebound(Event):
 
 
 @dataclass(frozen=True)
+class TeamRebound(Event):
+    """A miss touched the floor out of bounds at (`x`, `y`) before anyone got it: off the
+    shooting team, so `team` (the other) has a team rebound and the ball out of bounds."""
+
+    team: str
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
 class PossessionStarted(Event):
     offense: str
     possession: int

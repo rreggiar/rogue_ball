@@ -1,7 +1,8 @@
 """How high things are above the floor, for drawing only (the sim is flat). Pure math.
 
 The sim moves the ball along the floor; the renderer lifts it: a shot arcs from the
-release up over the rim and drops into it, a miss falls off the rim to where it lands,
+release up over the rim and drops into it, a miss with a path (sim/ball_path.py) is drawn at its
+height on it, off the rim and bouncing, other loose balls fall from the rim to where they land,
 a pass travels at chest height, and a stuffed dunk (blocked) is driven straight down,
 without the carom's rise. A dunk that is not blocked is thrown down from the dunker's hands
 (render/dunk.py), not arced. A free throw stays in the shooter's hands through his set
@@ -75,6 +76,8 @@ def ball_height(state: GameState) -> float:
         f = _progress(state) if isinstance(ball, BallShot) else free_throw_progress(ball, state.tick)
         arc = max(MIN_ARC, ARC_PER_FOOT * ball.start.distance_to(ball.end))
         return RELEASE_HEIGHT + (RIM_HEIGHT - RELEASE_HEIGHT) * f + 4 * arc * f * (1 - f)
+    if isinstance(ball, BallLoose) and ball.path is not None:
+        return ball.path.height(ball.path.since(state.tick, ball.launch_tick))
     if isinstance(ball, BallLoose):
         f = _progress(state)
         if ball.dunk and ball.blocked_by is not None:

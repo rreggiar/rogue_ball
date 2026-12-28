@@ -29,6 +29,7 @@ from rogue_ball.sim.events import (
     Event,
     OutOfBounds,
     ShootingFoul,
+    TeamRebound,
     ThreeSeconds,
 )
 from rogue_ball.sim.setup import BASKETS
@@ -99,6 +100,11 @@ def call_for(event: Event, state: GameState, start: float) -> Call | None:
             name = "OUT OF BOUNDS" if isinstance(event, OutOfBounds) else "BACKCOURT"
             return Call(ref.id, (Signal.WHISTLE, Signal.LEVEL), name, start,
                         Point(basket.x, ref.position.y))
+        case TeamRebound():
+            spot = Point(event.x, event.y)
+            ref = _nearest(state.crew, spot)
+            return Call(ref.id, (Signal.WHISTLE, Signal.LEVEL), "OUT OF BOUNDS", start,
+                        Point(BASKETS[Team(event.team)].x, ref.position.y))
         case _:
             return None
     ref = getattr(event, "ref", None) or _nearest(state.crew, spot).id

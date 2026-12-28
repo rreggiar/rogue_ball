@@ -1,17 +1,21 @@
+import math
 import random
 from dataclasses import replace
 from statistics import mean
 
+import pytest
+
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.ball_path import BALL_RADIUS, RIM_HEIGHT, Arc, BallPath, falling
 from rogue_ball.sim.breaks import corner_lane, outlet_spot_at
-from rogue_ball.sim.events import PossessionStarted, Rebound
+from rogue_ball.sim.events import PossessionStarted, Rebound, TeamRebound
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.rebounding import (
     CONTEST_RANGE,
-    EDGE,
     GRAB_RANGE,
     board_weight,
+    can_reach,
     carom,
     crash_boards,
     crashers,
@@ -57,22 +61,36 @@ def test_a_missed_dunk_comes_off_the_rim_marked_as_one():
 
 
 def test_caroms_go_long_and_longer_from_further_out():
+    """Spec change (sim/ball_path.py): where a miss comes down is now its path off the rim,
+    so the bounds are the physics' (a three off the wing comes down about 5 ft out, 6 in 10
+    on the far side; a 3-footer about 1.6 ft out), not the old drawn carom's."""
     state, rng = five_out_vs_man(), random.Random(0)
     wing = Point(15.0, 45.0)  # above the rim: the long side is below it
     long = [carom(state, miss_from(wing), rng, 20).end for _ in range(500)]
-    assert sum(p.y < RIM.y for p in long) / len(long) > 0.65
+    assert sum(p.y < RIM.y for p in long) / len(long) > 0.55
     near = Point(RIM.x + 3.0, RIM.y)
     short = [carom(state, miss_from(near), rng, 20).end for _ in range(500)]
     assert (mean(p.distance_to(RIM) for p in long)
-            > mean(p.distance_to(RIM) for p in short) + 3.0)
+            > mean(p.distance_to(RIM) for p in short) + 2.5)
 
 
-def test_caroms_stay_on_the_floor():
+def test_a_carom_goes_out_where_it_touches_the_floor_over_a_line():
+    """Spec change: a carom is no longer kept a foot inside the lines; it goes out where it
+    first touches the floor on or over one (NBA rule 8); over a line in the air it is in play."""
     state, rng = five_out_vs_man(), random.Random(1)
     corner = Point(RIM.x, 3.0)
-    for _ in range(500):
-        end = carom(state, miss_from(corner), rng, 20).end
-        assert EDGE <= end.x <= court.LENGTH - EDGE and EDGE <= end.y <= court.WIDTH - EDGE
+    went_out = 0
+    for _ in range(300):
+        ball = carom(state, miss_from(corner), rng, 20)
+        path = ball.path
+        if path.out is None:
+            continue
+        went_out += 1
+        assert path.height(path.out) == pytest.approx(BALL_RADIUS)
+        assert not court.inside_lines(path.point(path.out))
+        bounces = [a for a in path.arcs if a.z == BALL_RADIUS and a.t < path.out]
+        assert all(court.inside_lines(Point(a.x, a.y)) for a in bounces)  # in bounds till then
+    assert went_out
 
 
 def test_a_ball_nobody_reaches_stays_loose():
@@ -202,3 +220,29 @@ def test_rebounding_motor_and_size_raise_a_contenders_weight():
         state.player("home-5").body, wingspan_in=wing.body.wingspan_in,
         height_in=wing.body.height_in))  # heavier only: same reach
     assert w(big) > w(wing)
+
+
+def path_ball(state, path):
+    return replace(state, ball=BallLoose(RIM, path.point(0.0), 0, 1, "home-1", 20.0, path=path))
+
+
+def test_a_ball_on_its_path_is_taken_at_a_jump_only_once_he_has_read_it():
+    """sim/rebounding.py `can_reach`: right off the rim the ball is over his standing reach;
+    a jump gets him there only after his reaction time."""
+    falling_from_rim = BallPath(RIM, (Arc(0.0, RIM.x + 2.0, RIM.y, 10.0, 0.0, 0.0, 0.0),))
+    state = place(five_out_vs_man(), away_5=Point(RIM.x + 2.0, RIM.y))
+    ball = path_ball(state, falling_from_rim).ball
+    big = state.player("away-5")
+    assert not can_reach(big, ball, 0.0)
+    assert can_reach(big, ball, 1.0)
+
+
+def test_a_miss_out_of_bounds_is_the_other_teams_ball_and_a_team_rebound():
+    rng = random.Random(0)
+    arcs, out = falling(0.0, RIM.x, RIM.y, RIM_HEIGHT, -8.0, 0.0, 2.0)  # off over the baseline
+    state = path_ball(place(five_out_vs_man(), home_2=FAR), BallPath(RIM, tuple(arcs), 0.0, out))
+    state = replace(state, tick=math.ceil(out * 20))
+    after, events = resolve_rebound(state, rng)
+    assert isinstance(events[0], TeamRebound) and events[0].team == "away"
+    assert events[0].x < 0
+    assert after.offense is Team.AWAY and isinstance(events[1], PossessionStarted)
