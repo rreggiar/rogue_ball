@@ -5621,3 +5621,34 @@ of the 4th was late) they fell from 2.40 to 0.00 a game.
 Suite 1391 passed; goldens unchanged. No 512 for this branch: the pairs harness has no
 game clock, so no endgame mode or foul call fires there (the last one was identical to
 the clock branch line for line).
+
+## Exact speedups (`perf/exact-speedups`, 2026-12-28)
+
+Faster with bit-identical results: no golden regenerated, and `duel/games.py`
+`games.one(seed)` Counters are identical to main's for seeds 0-11 (rechecked after each
+rebase, last on 847bba8). Scratchpad `perf/exact/`.
+
+- `swaps.natural` prices each (defender, man) pairing once, into a dict, then takes the min over
+  the permutations summing in the same zip order. It used to call `deal_cost` (exposure,
+  pass time, fit) for every pair inside every deal: up to 120 deals x 5 pairs for 25 pairs.
+  cProfile, seed 3: deal_cost 301k -> 25k calls; `swap_back` 4.9 s -> 1.5 s of ~30 s.
+- `fastcopy.replace` checks the changed names with `frozenset.issuperset` and builds the set of
+  unknown names only to raise. About 0.5 us of its 1.9-2.4 us (microbenchmark), over ~1M calls
+  a game. Only the error path differs, and it raises the same message.
+
+Measured (machine shared, load 35-90 on 32 cores; CPU seconds per game, branch and main run
+side by side per seed so both see the same load):
+- 12 seeds on 847bba8: median 11.82 s -> 10.57 s, median per-seed ratio 0.874; every seed faster.
+- natural alone (8 seeds, on 0df428d): ratio 0.879; replace on top of it: 0.970 (noisy).
+- 512 games, pool 6, back to back on a5da285: identical output (1.1333 pts/trip, se .0074,
+  xP 1.1553, 29630 trips); wall 1568 s (main, load ~80 falling to 36) -> 1066 s (branch,
+  load 36-53). The load fell between the runs, so the wall ratio (1.47x) overstates the gain;
+  the side-by-side per-game ratio (~1.14x) is the number to trust.
+
+Tried and dropped: a per-state id/team index on GameState (kept in the instance dict, checked
+against the players tuple it was built from). Lookups got 2-4x faster, but building one for
+each of ~171k distinct players tuples a game ate the gain: in-process A/B ratio 0.99-1.01.
+Not tried: memoizing `exposure.pass_time` per state (21k of 56k calls repeat on one state,
+~1.5%); `tuple([...])` in `GameState.team` (~1%). The rest of the profile is flat outside
+`movement.update_movement` (~29%) and the `replace` calls from movement and facing, which
+another branch is editing.
