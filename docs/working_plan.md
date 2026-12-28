@@ -5685,10 +5685,11 @@ Timeouts (sim/timeouts.py, rule 5-VI):
   One the team doesn't have is rejected; the NBA would call a technical (5-VI.11).
 - It stops the game clock (`WHISTLES`) and holds the shot clock (`shot_clock_next`).
   A live-ball timeout throws in at the nearest sideline.
-- In the last 2:00 of the 4th or an overtime (scaled: 0:20 of a two-minute quarter), a team in its backcourt may advance the
-  throw-in to the 28-ft hash (5-VI.7). This covers a ball out of bounds there, after a
-  make, or a ball held and not yet advanced. If the advance is asked for when it is not
-  eligible, the timeout is still granted and the ball stays where it was.
+- In the last 2:00 of the 4th or an overtime (scaled: 0:20 of a two-minute quarter), a
+  team in its backcourt may advance the throw-in to the 28-ft hash (5-VI.7). This covers a
+  ball out of bounds there, after a make, or a ball held and not yet advanced. If the
+  advance is asked for when it is not eligible, the timeout is still granted and the ball
+  stays where it was.
 - User lever: `t` in the calls menu, showing how many are left. When the advance is
   eligible, a submenu offers `a` (advance to the 28) or `h` (throw it in here). The game
   pauses on any timeout, using the app's pause. The options panel shows the timeouts left.
