@@ -19,10 +19,12 @@ from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 
 @pytest.fixture(scope="module")
 def game_log(tmp_path_factory):
-    """Seed 1: three of its eight home shots come after a held ball (one at the rim), not
-    off a catch-and-finish, so they can be replayed."""
+    """Seed 3: two of its five home shots come after a held ball, not off a
+    catch-and-finish, so they can be replayed. (Seed 1's had none after defenders began
+    reading passes to where they are headed, sim/facing.py: the seed is only a game with
+    replayable shots in it.)"""
     path = tmp_path_factory.mktemp("replay") / "game.jsonl"
-    rng, roster_rng = random.Random(1), random.Random(1)
+    rng, roster_rng = random.Random(3), random.Random(3)
     state = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng), roster_rng)
     computers = [Computer(t) for t in Team]
     with path.open("w") as f:
