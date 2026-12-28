@@ -5377,3 +5377,84 @@ Play-by-play: "home defense: pick up 2 high".
 Suite: 1342 passed; golden seed-1 regenerated (an opening pickup and its read).
 512: pts/trip 1.1066 (se .0074), xP 1.1342 (main 1.1112 / 1.1327): no measurable change.
 PickupSet in 147 of 512 games: 168 high, 41 half court, 3 back to the arc.
+
+### Court and body geometry audit (refactor/court-geometry, 2026-12-28)
+
+Every spatial constant in the court, the bodies and the ball, against the NBA. "OK" means
+the value is right and the code uses it consistently. Real values: NBA Rule 1 (court,
+backboard, rim), NBA combine (reach), NBA/Second Spectrum tracking (speed). The NBA court
+diagram gives the lane spaces as 7 ft to the block, a 1 ft block (neutral zone), then 3 ft
+spaces (8-11, 11-14); one secondary source puts them at 7/10/13, so this row rests on the
+diagram. Measured speeds: three user logs (pickup03, tpe02, threat), 0.1 s snapshot pairs.
+
+**Court** (src/rogue_ball/court.py unless named)
+
+| quantity | where | value | real | verdict |
+|---|---|---|---|---|
+| floor | :10-11 | 94 x 50 | 94 x 50 | OK |
+| rim centre from baseline | :14 | 5.25 | 5.25 (63 in) | OK |
+| backboard face from baseline | :20 | 4.0 | 4.0 | OK. Defined again in render/markings.py:22 (4.0) and as draw.py:145 BOARD_BEHIND_RIM 1.25: same quantity three times. **Fixed**: both derived from court |
+| lane width | :15 | 16 | 16 | OK |
+| FT line from baseline | :16 | 19 (15 from the board) | 19 | OK |
+| FT / centre circle radius | :17 | 6 | 6 | OK; inner circle markings.py:15 2 ft OK |
+| restricted area | :18 | 4, straight to the board face | 4 | OK (markings draws it to the face) |
+| 3-pt arc / corner | :24-25 | 23.75 / 22 | 23.75 / 22 | OK |
+| break point along from rim | :27 | sqrt(23.75^2-22^2) = 8.95 (14.2 from baseline) | ~14 ft from baseline | OK. `is_three_point`, `shooting.zone_at` (corner3 vs three) and `spacing._is_corner` all split on it; zone is continuous at the break (probe). **Test added** |
+| on the 3-pt line | is_three_point | point centre, on-line is two | foot on the line is two | Inconsistent with FOOT (0.5) used for out of bounds. A FOOT rule would make SLOT (24 ft) a two. **Question** |
+| lane-space marks | markings.py:17 | 7, 8, 11, 14 | diagram: 7, 8 (block), 11, 14 | OK |
+| FT lane men | sim/fouls.py:41 | 8.0, 11.0 from baseline | middle of the spaces 8-11, 11-14: 9.5, 12.5 | **Fixed**: they stood on the space's low mark, the low man on the block |
+| hash marks | markings.py:20-21 | 28 ft from baseline, 3 ft in | 28 ft (coaching box / late-game throw-in line) | OK, render only: the sim has no 28-ft throw-in |
+| low-post hash (13 ft, 3 ft off lane) | - | not drawn | Rule 1 | Missing, render only; not added |
+| apron behind baseline | :19 BASELINE_APRON 3; render APRON_END 11 | movement clamps x to 3 ft out, y to the sidelines | - | OK for baseline throw-ins; no player can stand out past a sideline (movement.py:139-141), so sideline throw-ins cannot exist yet |
+| throw-in spots | inbound.py:57-58, shot_clock.dead_ball_turnover | every throw-in at the baseline, 9 ft off the rim | violation / out of bounds: nearest spot on the line (sideline mostly); late-game 28-ft line | **Gap, not fixed** (a feature: sideline inbounds, their sets and the sideline clamp) |
+| paint for three seconds | three_seconds.py:96 | centre strictly inside 16 x 19 | Rule 1: boundary lines are part of the lane; a foot on it counts | Centre-only, so a foot on the lane line is out. Two copies of the rectangle: three_seconds.in_lane (<) and autopilot._paint_taken (<=). **Unified** in court.in_paint (behaviour unchanged); the foot rule is a **question** (rates were fit to NBA calls) |
+| local names LANE_WIDTH | exposure.py:28 (3), spacing.py:87 (5) | pass-lane / action-path widths | - | Not the paint; confusing name only, left |
+
+**Alignment spots** (sim/alignments.py; feet from the rim, degrees)
+
+| spot | value | floor position | verdict |
+|---|---|---|---|
+| CORNER | (23, 90) | 1 ft behind the corner line, 2 ft off the sideline | OK |
+| break CORNER_LANE | breaks.py:45 (22, 90) | exactly on the corner line: probe `is_three_point` False | **Fixed** to the alignment's CORNER: a corner-lane runner was standing on a long two |
+| SLOT, WING, FT_EXT, DEEP_WING, TOP | 24-25 ft | behind the arc; DEEP_WING 0.2 ft above the break | OK |
+| HIGH_POST | (14, 0) | 0.25 ft above the FT line | OK |
+| ELBOW | (15.5, 24) | 0.4 ft above the FT line, 6.3 ft off the middle: in the FT circle, 1.7 ft inside the real elbow (13.75 along, 8 off) | Comment says "just outside the lane"; **question** (moving horns bigs is tuning) |
+| STACK | (12.5, 62) | 11.1 ft from baseline, 3 ft outside the lane line | Comment says "on the lane line"; **question** |
+| BLOCK | (9, 80) | 6.8 ft from baseline, 0.9 ft outside the lane | OK (just below the block) |
+
+**Bodies** (sim/state.py, sim/setup.py)
+
+| quantity | where | value | real | verdict |
+|---|---|---|---|---|
+| body radius | state.py:24, :39 | 1.0 ft at 215 lb, x sqrt(weight): 0.94-1.08 | shoulders 17-19 in (render figure: 0.12 x height each side = 18.7 in at 6'6"); stance feet ~2-2.5 ft apart | A 2 ft contact distance is a body in a stance, not shoulders: plausible. Left |
+| contact | contact.py:116, movement.py:61, screens.py:267, boxout.py:68, shooting.py:402 | sum of radii | - | OK: one definition. screens.CONTACT 2.5 is contact plus a half foot of slack, OK |
+| standing reach | state.py:44 | (0.8 h + 0.5 span) / 12 | combine: Holmgren 84.3/90 -> 114 (formula 112.4); Williamson 78/82.8 -> 104 (103.8); Young 72.8/75.3 -> 95.5 (95.8) | OK |
+| standing reach again | shooting.py:155 REACH_PER_HEIGHT 1.33 x h (dunk lift) | 1.33 h | - | **Contradiction**: dunks ignored wingspan, blocks and rebounds used Body.reach. Equal within 0.4 in at every archetype. **Fixed**: lift uses Body.reach |
+| averages | Body() 78/215/82; shooting AVERAGE_HEIGHT 79; passing AVERAGE_WINGSPAN 82 | archetype means 78.9 / 221 / 83.2 | - | Reference points off the roster mean by ~1 in: each multiplier sits a little above 1 for a typical roster. Tuning, left |
+| archetype heights | setup.py:31-35 | 74-83.5 in | NBA position means (listed, shoes) ~6'3"-6'11" | OK |
+| ARMS_LENGTH | three_seconds.py:81 | 4 ft centre to centre | half of an 82 in span is 3.4 ft | OK |
+| on-ball distance | defense.py:33 GUARD_DISTANCE 3; onball.py:101 REACH 4 | 3 ft goal side, guarding within 4 | arm's length | OK |
+
+**Movement**
+
+| quantity | where | value | real | verdict |
+|---|---|---|---|---|
+| top speed (half court) | setup.py:31-35 | 14.5-17.5 ft/s (9.9-11.9 mph) | - | the jog the half court is run at |
+| sprint | breaks.py:43 PUSH_SPRINT 1.25, x motor | up to ~1.41 x: logs p99 21-23 ft/s, max 23.1-25.1 ft/s (15.7-17.1 mph) | game max 15-20 mph, fastest ~20 | OK at the top; fastest guards a little slow |
+| mean speed | logs, all ticks | 8.1-8.7 ft/s (5.5-5.9 mph) | ~4.3-4.5 mph | **~30% high**: nobody stands still. Includes dead balls (the NBA's excludes them), so the live-ball gap is larger. Report, not fixed (behavioural, not a constant) |
+| acceleration | setup.py:31-35 | 18-28 ft/s^2 (5.5-8.5 m/s^2); 0.6-0.8 s to top speed | game peaks ~4-5 m/s^2 (wearable studies; not verified here) | Probably high; it sets every race (help, closeouts). **Question** |
+| turn rate | setup.py:31-35 | 240-300 deg/s (heading) | - | plausible; not checked |
+
+**Ball and rim** (render/draw.py; the sim's ball is a point)
+
+| quantity | where | value | real | verdict |
+|---|---|---|---|---|
+| rim | :144 RIM_RADIUS 0.75 | 18 in | 18 in | OK; dunk.py:35 GRIP_FT 0.75 is the same number |
+| rim height, board | elevation.py:30, draw.py:146-147 | 10 ft; 6 ft wide, 9.5-13 ft | 10; 72 x 42 in, bottom 6 in under the rim | OK |
+| ball | :130 BALL_RADIUS_FT 0.6 | 14.4 in across | 9.4 in (29.5 in round) | Drawn 1.5x: ball/rim 0.8 against the real 0.52. Readability choice: **question** |
+| player floor disc | :93 SPRITE_SCALE 1.3 | disc 1.3 x body radius | the docstring: "what the sim reads" | Render vs sim mismatch: two men in contact drew discs overlapping 0.6 ft. **Fixed**: disc at the body radius |
+
+**Found in code this branch does not own** (feature/ball-bounce): rebounding.carom
+(rebounding.py:98) places a miss up to ~13 ft from the rim in any direction, clamped only
+to 1 ft inside the lines. A long-side carom from the top of the key lands behind the
+backboard: through the glass.
