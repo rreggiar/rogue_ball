@@ -112,7 +112,7 @@ from rogue_ball.sim.onball import (
     in_post,
     trap_pair,
 )
-from rogue_ball.sim.passing import lead_spot, pass_speed
+from rogue_ball.sim.passing import lead_spot, pass_speed, placement_sd
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
@@ -168,6 +168,12 @@ MISS_VALUE = {  # expected points of a miss by the shooting team's glass call: t
     Glass.BACK: 0.11,
 }
 RESET_COST = 0.05  # a catch with no look has to go back to a handler (measured)
+# A pass the passer reads as safe is still lost (stolen off its line, or past the receiver
+# and recovered by the defense) this often per foot of its placement error (sd,
+# passing.placement_sd). Measured 2026-12-28, 5,903 such passes in 48 computer games on
+# main: mean sd 0.79 ft, 1.74% lost; by length 0.8% under 15 ft to 3.0% at 25-35 ft, and by
+# passing 2.5% under .5 to 0.6% from .7.
+PASS_LOSS = 0.022
 SCREEN_EDGE = 0.1  # expected points holding for a ball screen adds (fit: flat 1.21 xP a trip at 0 to 0.25)
 CLEAR_EDGE = SCREEN_EDGE  # placeholder: holding while the floor clears for his isolation
 CLEARED = 3.0  # feet from his spot: a man in an isolation's clear-out has got there
@@ -502,7 +508,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     - pass (never back over half court once the ball has crossed: `_over_half_court`):
       the receiver's squared-up look where he will catch it (`catch_spot`), against the
       defense closed out by the time he gets it off (`closed_out`), or the possession
-      going on: `rest_value` for a handler, less RESET_COST for anyone else (he would have to give it back). A lane a
+      going on: `rest_value` for a handler, less RESET_COST for anyone else (he would have to give it back),
+      either if the ball gets there (`kept`: his placement error can lose it). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
       for an average reader, less for a sharp one): then he sees every lane as open.
       While the outlet is on, the rebounder holds for the outlet man and throws it to
@@ -572,8 +579,17 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
         if mate.posting:  # the entry: what he does with it on the block
             look = max(look, post_value(state, mate))
-        values[Pass(holder.id, mate.id)] = max(look, going_on)
+        values[Pass(holder.id, mate.id)] = kept(holder, spot) * max(look, going_on)
     return _with_post_options(state, holder, values)
+
+
+def kept(passer: Player, at: Point) -> float:
+    """The chance a pass from `passer` thrown to `at` is not lost, as he knows his own
+    arm: PASS_LOSS a foot of his placement error. A ball swung to the other handler
+    with no look in it keeps the possession going only if it gets there: priced at the
+    possession going on outright, it tied holding, so a handler swung it for nothing
+    every other read (2026-12-28: 76 such swings a 100 trips, 2.1 of them lost)."""
+    return max(0.0, 1.0 - PASS_LOSS * placement_sd(passer, passer.position.distance_to(at)))
 
 
 def fake_value(state: GameState, holder: Player, going_on: float) -> float | None:

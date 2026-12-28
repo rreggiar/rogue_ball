@@ -83,9 +83,11 @@ def _read_lane_share(awareness):
 
 def test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so():
     """The corners are the best looks from the top, but their lanes are read: an average
-    reader throws there on a minority of his passes, a careless one more, a sharp one less."""
+    reader throws there on a minority of his passes, a careless one more, a sharp one less.
+    (Spec change 2026-12-28: the long skip is also priced at its chance to be lost, `kept`,
+    so even misreading, a sharp reader's cooler read no longer takes it in 400 seeds.)"""
     shares = {a: _read_lane_share(a) for a in (0.2, 0.5, 0.8)}
-    assert 0 < shares[0.8] < shares[0.5] < shares[0.2]
+    assert 0 <= shares[0.8] < shares[0.5] < shares[0.2]
     assert shares[0.5] < 2 * MISREAD_CHANCE
 
 
@@ -1167,19 +1169,37 @@ def test_off_the_catch_a_non_handler_drives_only_a_closeout():
 
 
 def test_a_reset_is_worth_more_to_a_handler():
-    """With no look anywhere, giving it back to a handler keeps the possession whole; to
-    anyone else it costs a reset."""
-    from rogue_ball.sim.autopilot import RESET_COST, holder_options, rest_value
+    """With no look anywhere, giving it back to a handler keeps the possession whole if the
+    ball gets there; to anyone else it costs a reset. (Spec change 2026-12-28: each floor
+    is discounted by the pass's chance to be lost, `kept`.)"""
+    from rogue_ball.sim.autopilot import RESET_COST, catch_spot, holder_options, kept, rest_value
 
     state = _player_profile(_with_ball(five_out_vs_man(), "home-4", 3.0), "home-4")
-    values = holder_options(state, state.player("home-4"), random.Random(0))
+    me = state.player("home-4")
+    values = holder_options(state, me, random.Random(0))
     rest = rest_value(state)
     assert None not in values  # a non-handler does not sit on it
     for mate, value in ((c.receiver, v) for c, v in values.items() if isinstance(c, Pass)):
-        assert value >= (rest if mate in ("home-1", "home-2") else rest - RESET_COST)
+        floor = rest if mate in ("home-1", "home-2") else rest - RESET_COST
+        assert value >= floor * kept(me, catch_spot(state, me, state.player(mate)))
     handler_pass = max(v for c, v in values.items() if isinstance(c, Pass)
                        and c.receiver in ("home-1", "home-2"))
-    assert handler_pass >= rest
+    assert handler_pass >= (rest - RESET_COST)
+
+
+def test_a_handler_holds_rather_than_swing_it_for_nothing():
+    """No look anywhere: holding keeps the possession; swinging it to the other handler
+    keeps it only if the pass gets there, so it is worth less, and less the worse he
+    throws it (2026-12-28: priced level with holding, 76 swings a 100 trips lost 2.1)."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import kept
+
+    me = five_out_vs_man().player("home-1")
+    at = Point(me.position.x, me.position.y + 20.0)
+    sharp = replace(me, profile=replace(me.profile, passing=0.9))
+    poor = replace(me, profile=replace(me.profile, passing=0.2))
+    assert 1.0 > kept(sharp, at) > kept(poor, at) > 0.9
+    assert kept(me, me.position) == 1.0
 
 
 def test_a_sharp_reader_takes_the_better_option_more_often():
@@ -1328,12 +1348,13 @@ def test_a_teammate_coming_open_is_a_moment():
 def test_on_a_moment_he_acts_only_on_an_advantage():
     """Surveying on the catch: open, a good shooter lets it go; covered, a pass is worth
     only the receiver's look, closed out (no reset on the spot), and keeping it is worth
-    the rest."""
+    the rest, each pass if it gets there (spec change 2026-12-28: `kept`)."""
     from rogue_ball.sim.autopilot import (
         catch_spot,
         choose,
         closed_out,
         holder_options,
+        kept,
         rest_value,
         value_at,
     )
@@ -1355,7 +1376,8 @@ def test_on_a_moment_he_acts_only_on_an_advantage():
         if isinstance(command, Pass):
             mate = state.player(command.receiver)
             spot = catch_spot(state, holder, mate)
-            assert value == value_at(closed_out(state, holder, mate, spot), mate.id, spot)
+            look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
+            assert value == kept(holder, spot) * look
 
 
 def test_a_pass_is_priced_against_the_closeout():
