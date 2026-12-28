@@ -17,6 +17,7 @@ FREE_THROW_LINE_FROM_BASELINE = 19.0
 CENTER_CIRCLE_RADIUS = 6.0
 RESTRICTED_AREA_RADIUS = 4.0
 BASELINE_APRON = 3.0  # feet of floor behind each baseline, where an inbounder stands
+SIDELINE_APRON = 3.0  # feet of floor past each sideline, where a sideline inbounder stands
 BACKBOARD_FROM_BASELINE = 4.0  # the backboard's face, 1.25 ft behind the rim centre
 FOOT = 0.5  # feet from a player's centre to the edge of his planted foot: a line this
 # close to his centre is under his foot (the lines themselves are out of bounds)

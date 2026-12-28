@@ -138,7 +138,8 @@ def steer(p: Player, dt: float, aim: Point | None = None,
     vel = Point(p.velocity.x + dvx, p.velocity.y + dvy)
     pos = Point(min(max(p.position.x + vel.x * dt, -court.BASELINE_APRON),
                     court.LENGTH + court.BASELINE_APRON),
-                min(max(p.position.y + vel.y * dt, 0.0), court.WIDTH))
+                min(max(p.position.y + vel.y * dt, -court.SIDELINE_APRON),
+                    court.WIDTH + court.SIDELINE_APRON))
     return pos, vel
 
 
@@ -164,7 +165,8 @@ def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration:
                               acceleration, dt)
     pos = Point(min(max(start.x + vel.x * dt, -court.BASELINE_APRON),
                     court.LENGTH + court.BASELINE_APRON),
-                min(max(start.y + vel.y * dt, 0.0), court.WIDTH))
+                min(max(start.y + vel.y * dt, -court.SIDELINE_APRON),
+                    court.WIDTH + court.SIDELINE_APRON))
     return pos, vel
 
 

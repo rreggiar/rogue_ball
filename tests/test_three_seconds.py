@@ -4,6 +4,9 @@ throw (sim/free_throw.py)."""
 import random
 from dataclasses import replace
 
+import pytest
+
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.autopilot import run_offense
@@ -54,6 +57,9 @@ def test_a_man_holding_it_in_the_lane_is_called_at_three_seconds():
     (called,) = [e for e in events if isinstance(e, ThreeSeconds)]
     assert (called.team, called.player) == ("home", "home-1")
     assert state.offense is Team.AWAY and state.score.home == 0
+    # rule 10-VI: away throws it in from the sideline at home's free-throw line extended
+    spot = state.ball.spot
+    assert spot.x == pytest.approx(court.FREE_THROW_LINE_FROM_BASELINE) and spot.y > court.WIDTH
 
 
 def test_no_call_on_a_man_gathering_his_shot():
@@ -163,6 +169,7 @@ def test_after_the_technical_the_offense_keeps_the_ball():
     assert state.possession == possession
     assert all(p.in_lane_since is None for p in state.players)
     assert state.shot_clock_next == 24.0  # no clock was running: a full one (rule 7-IV.5.b)
+    assert state.ball.spot.y < 0.0 or state.ball.spot.y > court.WIDTH  # where play stopped
 
 
 def test_a_defender_within_arms_length_of_a_man_is_guarding_him():

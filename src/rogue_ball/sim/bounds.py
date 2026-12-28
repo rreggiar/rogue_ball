@@ -19,9 +19,12 @@ offense; the sim does not track touches, so a loose ball always ends it.
 A loose pass (sim/passing.py) that rolls over a line is out off the passing team: the
 same turnover, charged to the passer.
 
-The sim throws in only from behind a baseline, so the other team takes either ball out
-under the rim the violating offense was attacking (the NBA: the nearest spot out of
-bounds). There is no eight-second count.
+The other team throws it in: out of bounds, from the line nearest where it went out (rule
+10-I); a backcourt violation, from the midcourt line (10-IX), and that throw-in must go
+into the frontcourt. Any throw-in from the frontcourt or the midcourt line gives the
+offense its frontcourt status at once (8-III.5: it may not be thrown into the backcourt),
+except in the last two minutes of the 4th and of overtime, when it may go anywhere
+(sim/periods.py, `late_in_game`). There is no eight-second count.
 """
 
 import logging
@@ -29,8 +32,17 @@ import logging
 from rogue_ball import court
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Backcourt, Event, OutOfBounds
+from rogue_ball.sim.inbound import midcourt_spot, nearest_line_spot
+from rogue_ball.sim.periods import late_in_game
 from rogue_ball.sim.shot_clock import dead_ball_turnover
-from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, GameState, ball_position
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallInFlight,
+    BallLoose,
+    BallOut,
+    GameState,
+    ball_position,
+)
 
 log = logging.getLogger(__name__)
 
@@ -52,10 +64,17 @@ def has_frontcourt(state: GameState) -> bool:
     return state.frontcourt == state.possession
 
 
-def _status(state: GameState) -> GameState:
-    """Frontcourt status: gained by a holder with both feet in the frontcourt, kept while
+def _status(state: GameState, tick_hz: int) -> GameState:
+    """Frontcourt status: gained by a holder with both feet in the frontcourt, or by an
+    inbounder out at a spot level with the frontcourt or the midcourt line (rule 8-III.5:
+    that throw-in may not go into the backcourt; not in the last two minutes), kept while
     the offense holds or passes the ball, lost to anything else."""
     ball = state.ball
+    if isinstance(ball, BallOut):
+        late = state.game is not None and late_in_game(state.game, tick_hz)
+        if not late and past_half(state, ball.spot.x) >= 0.0:
+            return _with_frontcourt(state, state.possession)
+        return _with_frontcourt(state, None)
     if isinstance(ball, BallHeld):
         holder = state.player(ball.holder)
         if holder.team is state.offense and past_half(state, holder.position.x) > court.FOOT:
@@ -70,7 +89,7 @@ def _with_frontcourt(state: GameState, possession: int | None) -> GameState:
     return state if state.frontcourt == possession else replace(state, frontcourt=possession)
 
 
-def call_the_lines(state: GameState) -> tuple[GameState, list[Event]]:
+def call_the_lines(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
     """Call a holder out of bounds, or back in the backcourt, or a loose pass rolled out;
     keep frontcourt status."""
     ball = state.ball
@@ -80,7 +99,8 @@ def call_the_lines(state: GameState) -> tuple[GameState, list[Event]]:
             log.debug("tick %d loose pass from %s out at (%.1f, %.1f)", state.tick,
                       ball.passed_by, at.x, at.y)
             called = OutOfBounds(state.tick, str(state.offense), ball.passed_by)
-            state, started = dead_ball_turnover(state, court.keep_inside(at, court.FOOT))
+            at = court.keep_inside(at, court.FOOT)
+            state, started = dead_ball_turnover(state, at, nearest_line_spot(at))
             return _with_frontcourt(state, None), [called, started]
     if isinstance(ball, BallHeld):
         holder = state.player(ball.holder)
@@ -92,6 +112,8 @@ def call_the_lines(state: GameState) -> tuple[GameState, list[Event]]:
         if called is not None:
             log.debug("tick %d %s on %s at (%.1f, %.1f)", state.tick, called.kind, holder.id,
                       holder.position.x, holder.position.y)
-            state, started = dead_ball_turnover(state, holder.position)
+            at = holder.position
+            spot = midcourt_spot(at) if called.kind == "Backcourt" else nearest_line_spot(at)
+            state, started = dead_ball_turnover(state, at, spot)
             return _with_frontcourt(state, None), [called, started]
-    return _status(state), []
+    return _status(state, tick_hz), []

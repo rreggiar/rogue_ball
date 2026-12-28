@@ -23,8 +23,8 @@ simplification of 7-II.9, which turns it off only when the game clock is shorter
 shot clock would show (so the NBA can show 14 after a rebound with 20 left).
 
 On a violation the ball goes dead where it was held. The other team's man nearest it picks
-it up and takes it out under the rim the violating offense was attacking (sim/inbound.py),
-as after a make.
+it up and takes it out on the sideline nearest where play stopped (7-III), no nearer the
+baseline than the free-throw line extended (sim/inbound.py, `sideline_spot`).
 """
 
 import math
@@ -33,7 +33,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, PossessionStarted, ShotClockViolation
 from rogue_ball.sim.handlers import receiver_for
-from rogue_ball.sim.inbound import inbound_spot
+from rogue_ball.sim.inbound import sideline_spot
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, BallLoose, BallShot, GameState
@@ -100,20 +100,21 @@ def violation(state: GameState) -> tuple[GameState, list[Event]]:
     """Time ran out on `state.offense` holding the ball: the other team takes it out."""
     holder = state.player(state.ball.holder)
     called = ShotClockViolation(state.tick, str(state.offense), holder.id)
-    state, started = dead_ball_turnover(state, holder.position)
+    spot = sideline_spot(holder.position, state.basket)  # rule 7-III
+    state, started = dead_ball_turnover(state, holder.position, spot)
     return state, [called, started]
 
 
-def dead_ball_turnover(state: GameState, at: Point) -> tuple[GameState, PossessionStarted]:
+def dead_ball_turnover(state: GameState, at: Point,
+                       spot: Point) -> tuple[GameState, PossessionStarted]:
     """A violation on `state.offense` with the ball at `at`: it goes dead there, and the
-    other team's man nearest it takes it out under the rim the offense was attacking,
-    the referee handing it to him there (the five-second count starts at his spot)."""
-    rim, offense = state.basket, state.offense.opponent
+    other team's man nearest it picks it up and takes it out at `spot`, the throw-in spot
+    the rule gives (sim/inbound.py), the referee handing it to him there (the five-second
+    count starts at his spot)."""
+    offense = state.offense.opponent
     inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
     to = receiver_for(state, offense, inbounder.id)
-    side = 1.0 if at.y >= rim.y else -1.0
     state = change_possession(state, offense, inbounder.id)
-    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id, to, inbound_spot(rim, side),
-                    handed=True)
+    ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id, to, spot, handed=True)
     state = replace(state, ball=ball, shot_clock_ends=None)
     return state, PossessionStarted(state.tick, str(offense), state.possession)

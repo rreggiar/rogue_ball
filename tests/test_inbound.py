@@ -16,6 +16,7 @@ from rogue_ball.sim.inbound import (
     SET_SECONDS,
     autopilot_throw,
     dead_ball,
+    hash_spot,
     inbound_targets,
     meet_spot,
     resolve_inbound,
@@ -67,7 +68,7 @@ def test_the_inbounder_takes_it_out_of_the_net_once_it_is_in_reach():
 
 def test_the_point_guard_comes_back_to_meet_the_ball():
     state = inbound_targets(made_basket())
-    assert state.player("away-1").target == meet_spot(state.ball.spot)
+    assert state.player("away-1").target == meet_spot(state.ball.spot, state.basket)
     assert state.player("away-4").target == state.ball.end
 
 
@@ -188,12 +189,12 @@ def test_once_out_the_inbounder_can_throw_it_to_anyone():
 
 def test_the_autopilot_waits_for_the_receiver_to_reach_his_spot():
     assert autopilot_throw(out_of_bounds(), TICK_HZ) is None
-    state = out_of_bounds(receiver_at=meet_spot(made_basket().ball.spot))
+    state = out_of_bounds(receiver_at=meet_spot(made_basket().ball.spot, made_basket().basket))
     assert autopilot_throw(state, TICK_HZ) == Pass("away-4", "away-1")
 
 
 def test_the_autopilot_throws_away_from_a_defender_in_the_receivers_lane():
-    meet = meet_spot(made_basket().ball.spot)
+    meet = meet_spot(made_basket().ball.spot, made_basket().basket)
     spot = made_basket().ball.spot
     in_lane = Point((spot.x + meet.x) / 2, (spot.y + meet.y) / 2)
     state = out_of_bounds(receiver_at=meet, extra={"home-1": in_lane})
@@ -208,7 +209,7 @@ def covered(after_seconds):
     receiver has a home defender standing halfway along his lane, facing the ball. The count is at
     `after_seconds`."""
     spot = made_basket().ball.spot
-    state = out_of_bounds(receiver_at=meet_spot(spot))
+    state = out_of_bounds(receiver_at=meet_spot(spot, made_basket().basket))
     mates = [p for p in state.team(Team.AWAY) if p.id != "away-4"]
     halfway = {f"home-{i}": Point((spot.x + m.position.x) / 2, (spot.y + m.position.y) / 2)
                for i, m in enumerate(mates, start=1)}
@@ -289,7 +290,8 @@ def test_a_steered_receiver_gets_open_where_pointed_and_catches_it_there():
     assert state.ball.steered
     moved = state.player(receiver).position
     assert moved.x > start.x + 3.0 and moved.y > start.y
-    assert state.player(receiver).target != meet_spot(state.ball.spot)  # not pulled back
+    meet = meet_spot(state.ball.spot, state.basket)
+    assert state.player(receiver).target != meet  # not pulled back
     run_to = state.player(receiver).target
     for _ in range(8 * TICK_HZ):
         result = step(state, [Pass(state.ball.inbounder, receiver)]
@@ -300,3 +302,25 @@ def test_a_steered_receiver_gets_open_where_pointed_and_catches_it_there():
         if any(isinstance(e, PassCaught) for e in result.events):
             break
     assert state.ball.holder == receiver
+
+
+def test_a_sideline_receiver_comes_up_the_floor_from_the_backcourt():
+    """Home attacks the left rim: a spot at x 70 is its backcourt; the receiver meets it
+    MEET_UP nearer half court, MEET_OFF in from the line."""
+    meet = meet_spot(Point(70.0, -2.0), court.LEFT_RIM)
+    assert meet.x == pytest.approx(64.0) and meet.y == pytest.approx(12.0)
+
+
+def test_a_midcourt_receiver_meets_it_in_the_frontcourt():
+    meet = meet_spot(Point(court.HALF_LENGTH, 52.0), court.LEFT_RIM)
+    assert meet.x < court.HALF_LENGTH and meet.y == pytest.approx(38.0)
+
+
+def test_a_frontcourt_receiver_comes_back_toward_half_court_but_stays_in_it():
+    assert meet_spot(Point(28.0, -2.0), court.LEFT_RIM).x == pytest.approx(34.0)
+    assert meet_spot(Point(44.0, -2.0), court.LEFT_RIM).x < court.HALF_LENGTH
+
+
+def test_the_hash_is_28_feet_from_the_baseline_the_team_attacks():
+    assert hash_spot(court.LEFT_RIM, Point(60.0, 10.0)).x == pytest.approx(28.0)
+    assert hash_spot(court.RIGHT_RIM, Point(30.0, 40.0)).x == pytest.approx(court.LENGTH - 28.0)

@@ -136,3 +136,13 @@ def test_the_shot_clock_is_off_under_twenty_four_on_the_game_clock():
     rebound = replace(oreb, game=early.game)
     assert remaining(run_shot_clock(replace(loose, game=early.game), rebound, TICK_HZ)[0],
                      TICK_HZ) == OREB_SECONDS
+
+
+def test_a_violation_is_thrown_in_from_the_sideline_nearest_where_play_stopped():
+    """Rule 7-III: the sideline nearest the spot, no nearer the baseline than the
+    free-throw line extended (sim/inbound.py, `sideline_spot`)."""
+    start = five_out_vs_man()
+    state, _ = held_by_the_1(start, int(SHOT_CLOCK_SECONDS * TICK_HZ) + 2)
+    at, spot = start.player("home-1").position, state.ball.spot
+    assert (spot.y < 0.0) == (at.y < 25.0) and (spot.y < 0.0 or spot.y > 50.0)
+    assert spot.x == pytest.approx(max(at.x, 19.0))

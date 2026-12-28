@@ -277,7 +277,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = update_movement(state, DT)
     state = separate(state)
     state = move_crew(state, TICK_HZ)
-    state, line_events = call_the_lines(state)
+    state, line_events = call_the_lines(state, TICK_HZ)
     events.extend(line_events)
     state, foul_events = commit_foul(state, TICK_HZ)
     events.extend(foul_events)

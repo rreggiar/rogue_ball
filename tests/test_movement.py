@@ -62,10 +62,12 @@ def test_reverses_without_exceeding_acceleration(player):
 
 
 def test_stays_in_bounds(player):
+    """Spec change (sideline throw-ins): the floor runs SIDELINE_APRON past each sideline,
+    where a sideline inbounder stands, as BASELINE_APRON does behind each baseline."""
     p = replace(player, target=Point(-20.0, court.WIDTH + 20.0))
     for t in walk(p, 200):
         assert -court.BASELINE_APRON <= t.position.x <= court.LENGTH + court.BASELINE_APRON
-        assert 0.0 <= t.position.y <= court.WIDTH
+        assert -court.SIDELINE_APRON <= t.position.y <= court.WIDTH + court.SIDELINE_APRON
 
 
 def walk_inside(p, ticks):
