@@ -5294,3 +5294,15 @@ Side changes the new game paths exposed:
   flip on a tick the handler shoots or passes.
 - test_replay's game moved from seed 1 to seed 3: seed 1's game no longer had a home shot
   after a held ball.
+
+### Meet a pass to your man at the catch (fix/meet-the-catch)
+
+User log eyes.jsonl 8534: a pass in the break to away-2 sprinting for the corner. home-1
+read his man LANE_READ_AHEAD (1 s) down his lane, ran 14 ft past the catch, couldn't turn
+back, and gave up a 14 ft open three. Now `defense.read_man`, while a pass is in the air to his man,
+returns the catch spot (`ball.end`), in the break and the half court. Jumping the lane is
+still sim/lanes.py's read, which overrides it. Where the man was running past the catch is
+no longer the defender's problem. Test: `test_a_pass_to_his_man_is_met_at_the_catch_not_past_it`
+(the transition case fails on main at 13.6 ft from the catch). test_replay's fixture moved
+to seed 1 (seed 3 had no replayable home shots). Suite 1328 passed.
+512: pts/trip 1.1044 (se .0074), xP 1.1276 (main 1.1104 / 1.1428).
