@@ -5809,3 +5809,28 @@ holds for his cutter and hits him off the screen.
 Open: the call-timing gate lowers the play share (a coach who wants more structure would
 call earlier). `_abandoned` counts a pass to the roller as a broken play. CUT_EDGE is a
 placeholder. In a hurry, the pass to a freed cutter keeps its uncapped worth.
+
+## Geometry cleanups (fix/geometry-cleanups, 2026-12-28)
+
+Items 5, 7 and 8 of the court and body geometry audit (above).
+
+- **Ball drawn at its true size** (item 5). render/draw.py BALL_RADIUS_FT 0.6 -> 0.39: a
+  29.5 in ball (NBA Rule 2) is 9.4 in across, so the ball against the 18 in rim reads 0.52,
+  as it does on a real court. The existing 1 px dark outline (BALL_OUTLINE) keeps it visible:
+  a dummy-driver screenshot at 1280x720 shows it about 9 px across, clear on the wood.
+  Render only. The dribble bounce and the over-the-hands offset scale with it.
+- **Body() defaults are the roster's mean body** (item 7). sim/state.py Body() was 78 in /
+  215 lb / 82 in. The generator's mean (setup.ARCHETYPES, the mean of the five archetype
+  bodies; 200k sample_body draws agree to 0.01) is 78.9 in / 220.8 lb / 83.2 in. These are
+  the references passing.AVERAGE_WINGSPAN, rebounding.AVERAGE_REACH and AVERAGE_WEIGHT read,
+  so an average man now scores as average. The body-radius reference weight keeps 215 lb
+  (renamed RADIUS_WEIGHT, so a disc's size does not move). Rebounding code is untouched.
+- **Lane-width names** (item 8). exposure.LANE_WIDTH -> PASS_LANE_HALF_WIDTH and
+  spacing.LANE_WIDTH -> ACTION_LANE_HALF_WIDTH. Neither is the 16 ft lane. The arithmetic is
+  unchanged: the exposure and spacing tests and the goldens were unmoved by the rename.
+
+**Measured**: suite 1353 passed, 1 failed (golden seed-2, moved by the Body defaults), then
+passing after the regeneration. 512 check (duel/games.py 512 6): 1.1231 pts/trip (se .0074),
+xP 1.1366, against main's 1.1163 / 1.1344: +0.0068, under one SE of the difference (noise).
+Per 100 trips: BeatenOnBall 86.60, Crossed 37.63, BallStripped 1.21, PickedUp 14.65,
+PassStolen 6.25, ShotTaken 97.18, PostedUp 11.11, Sealed 1.81, DropStepped 0.78, FacedUp 0.25.
