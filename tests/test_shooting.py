@@ -20,7 +20,14 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
-from rogue_ball.sim.shooting import MOVE_COST, contest_distance, shot_odds, vertical, zone_of
+from rogue_ball.sim.shooting import (
+    MOVE_COST,
+    contest_distance,
+    shot_odds,
+    vertical,
+    zone_at,
+    zone_of,
+)
 from rogue_ball.sim.state import BallHeld, BallOut, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -602,3 +609,20 @@ def test_a_man_on_the_shooters_hip_is_traffic():
     hip = {**one, "away-5": (5, Point(rim.x + 5.0 + 6.8 * math.cos(off), rim.y + 6.8 * math.sin(off)))}
     alone = shot_odds(_contested_at(5.0, one), "home-1").probability
     assert shot_odds(_contested_at(5.0, hip), "home-1").probability < 0.9 * alone
+
+
+@pytest.mark.parametrize("rim", [court.LEFT_RIM, court.RIGHT_RIM])
+@pytest.mark.parametrize("side", [1, -1])
+def test_zones_split_at_the_break_where_the_corner_line_meets_the_arc(rim, side):
+    """Just below the break, beyond 22 ft, is a corner three; just above it, beyond the
+    arc, an above-the-break three; just inside either line, a long two."""
+    toward_center = 1 if rim is court.LEFT_RIM else -1
+
+    def at(along: float, across: float) -> str:
+        x = rim.x + (court.CORNER_THREE_ALONG + along) * toward_center
+        return zone_at(Point(x, rim.y + side * across), rim)[0]
+
+    assert at(-0.01, 22.01) == "corner3"
+    assert at(0.01, 22.01) == "three"
+    assert at(-0.01, 21.99) == "mid"
+    assert at(0.01, 21.99) == "mid"
