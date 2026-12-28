@@ -29,9 +29,11 @@
 {"kind": "BoxedOut", "tick": 268, "defender": "away-5", "man": "home-5", "held": true}
 {"kind": "Rebound", "tick": 271, "player": "away-1", "offensive": false}
 {"kind": "PossessionStarted", "tick": 271, "offense": "away", "possession": 2}
+{"kind": "CoachRead", "tick": 271, "team": "home", "calls": ["pickup 1 high"], "reason": "three rating 0.80 or better: away-1 (0.82)"}
 {"kind": "DefenseSet", "tick": 272, "team": "home", "scheme": "2-3 zone"}
 {"kind": "CoverageSet", "tick": 272, "team": "home", "coverage": "ice"}
 {"kind": "BreakDefenseSet", "tick": 272, "team": "home", "call": "get back"}
+{"kind": "PickupSet", "tick": 272, "team": "home", "slot": 1, "pickup": "high"}
 {"kind": "HandlersSet", "tick": 272, "team": "away", "primary": 1, "secondary": 4}
 {"kind": "AlignmentSet", "tick": 272, "team": "away", "name": "one four low"}
 {"kind": "Steered", "tick": 272, "player": "away-1", "target_x": 85.75, "target_y": 24.96}

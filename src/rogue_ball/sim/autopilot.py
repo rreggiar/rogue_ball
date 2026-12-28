@@ -1499,11 +1499,18 @@ class DefensiveCoach:
         """Pick up high each opponent whose three rating is DANGEROUS_THREE or better; the
         rest at the arc. A call per man that differs from the one in force."""
         calls: list[Command] = []
+        shooters = []
         for man in state.team(self.team.opponent):
             slot = _slot_of(man.id)
-            pickup = Pickup.HIGH if man.profile.three >= DANGEROUS_THREE else Pickup.ARC
+            dangerous = man.profile.three >= DANGEROUS_THREE
+            pickup = Pickup.HIGH if dangerous else Pickup.ARC
+            shooters += [f"{man.id} ({man.profile.three:.2f})"] if dangerous else []
             if pickup is not state.pickups[self.team][slot - 1]:
                 calls.append(SetPickup(self.team, slot, pickup))
+        if calls:
+            reason = (f"three rating {DANGEROUS_THREE:.2f} or better: "
+                      f"{', '.join(shooters) or 'nobody'}")
+            self.reads.append(coach_read(state, self.team, calls, reason))
         return calls
 
     def rebreak(self, state: GameState) -> list[Command]:

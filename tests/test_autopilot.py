@@ -1653,3 +1653,13 @@ def test_one_man_downhill_meets_him_at_the_arc_again_if_he_was_picked_up_high():
                          lambda c: c.set_help(Team.AWAY, Help.STAY_HOME))
     state = replace(state, pickups=state.pickups.set(Team.AWAY, high))
     assert coach.call(state, random.Random(0)) == [SetHelp(Team.AWAY, Help.NORMAL)]
+
+
+def test_the_opening_pickup_is_logged_with_its_reason():
+    from rogue_ball.sim.autopilot import DANGEROUS_THREE
+
+    state = _rated(five_out_vs_man(Team.HOME), "home-3", three=DANGEROUS_THREE + 0.05)
+    coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
+    coach.call(state, random.Random(0))
+    (read,) = coach.reads
+    assert read.calls == ["pickup 3 high"] and "home-3 (0.85)" in read.reason
