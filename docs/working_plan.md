@@ -5835,3 +5835,43 @@ main (regenerated: no change), so the default Body reaches no golden game. 512 c
 +0.0004, noise. Per 100 trips: BeatenOnBall 99.19, Crossed 38.32, BallStripped 1.64, PickedUp
 16.78, PassStolen 4.98, ShotTaken 99.20, PostedUp 11.45, Sealed 2.05, DropStepped 0.87, FacedUp
 0.17.
+
+### Realistic movement: research, measurement and gaits (feature/realistic-movement, 2026-12-28)
+
+From the geometry audit's open rows: mean speed ~30% high, acceleration "probably high".
+User (2026-12-28): "there should be *some* standing still, but I do think players are moving
+too fast and we should make it more realistic"; acceleration: "research".
+
+**Research.** "Game" = measured in competition; "drill" = a test. 1 m/s^2 = 3.28 ft/s^2.
+IMU (trunk sensor) counts and peaks run far above optical/LPS tracking, and every study uses
+its own thresholds, so counts do not carry across studies.
+
+| quantity | value | population | kind | source |
+|---|---|---|---|---|
+| average speed | offense 4.50 mph (6.6 ft/s), defense 3.86 mph (5.7 ft/s) | NBA 2013-14, 339 players, SportVU | game | Sampaio et al. 2015, PLOS ONE 10:e0132894 |
+| average speed, distance | off 4.5, def 3.9 mph; 1.6 mi in 22.6 min; max 18.1 mph (26.5 ft/s) | NBA, one team, 3 seasons | game | Caparros et al. 2018, J Sports Sci Med 17:289 |
+| accelerations held 1 s | >2 m/s^2 (6.6 ft/s^2): 14.5 a game (0.64/min); >4 m/s^2 (13 ft/s^2): 0.7 a game. Decels >2: 6.5, >4: 0.3 | same | game | Caparros 2018 |
+| accelerations held 0.5 s | >3 m/s^2: acc 0.8-1.5/min, dec 3.2-4.5/min; max decel above max accel at every position | ACB, n=12, IMU | game | Vazquez-Guerrero et al. 2018, Kinesiology 50:228 |
+| peak over 0.5 s | acc 9.7, dec 9.7 m/s^2 (32 ft/s^2) horizontal | German pro women, IMU | game | Roell et al. 2020, Front Sports Act Living 2:33 |
+| acceleration samples | 95% of positive-acceleration samples below 1.4 m/s^2 (4.7 ft/s^2) | ACB, 68 players, UWB | game | Ibanez et al. 2023, Appl Sci 13:11936 |
+| time at speed (stoppages included) | stand <2.7 ft/s 52%, walk 2.7-6.9 32%, jog 6.9-11.6 11%, run 11.6-16.0 5%, sprint >16 1% | same | game | Ibanez 2023 |
+| live-time intensity | stand/walk ~36%, low ~44%, medium ~10%, high 8-11% (C most) | Serie A/A2, n=44, video | game | Ferioli et al. 2020, Biol Sport 37:269 |
+| sprint profile | v0 8.56 m/s (28 ft/s), a0 ~7.0 m/s^2 (23 ft/s^2), 20 m 3.54 s; tau = v0/a0 ~1.2 s | pro men | drill | Jimenez-Reyes et al. 2018, PeerJ 6:e5937 |
+| sprint profile | v0 7.4 m/s, a0 6.8 m/s^2, tau 1.10 s | elite French youth, n=22 | drill | Irid et al. 2026, Sensors 26:4845 |
+| 3/4-court sprint (75 ft) | 3.3 +- 0.1 s; PG/SG 3.2, SF/PF 3.3, C 3.4 (drafted) | NBA combine, 2000-18 | drill | Morrison et al. 2022, Sports Med 52:1491; Cui et al. 2019, Front Psychol 10:2359 |
+| 20 m by position | guards 3.00, forwards 3.05, centres 3.19 s | Serbian U17-19, n=60 | drill | Ivanovic et al. 2022, IJERPH 19:977 |
+| maximal braking | -7.3 m/s^2 (-24 ft/s^2) after a sprint | U18 national team, n=32 | drill | Meszaros et al. 2026, Sports 14:129 |
+| game sprints | most last 0.5-2.4 s | women | game | Taylor et al. 2017 (via Roell 2020) |
+
+Read together: a sprinting player's acceleration falls with his speed (the mono-exponential
+v(t) = v0 (1 - e^(-t/tau)), tau ~1.1-1.2 s: ~23 ft/s^2 from a stand, half of it at half his
+top speed), reaching 90% of top speed takes ~2.5 s, and most game efforts end before he
+gets there. Braking is at least as hard as starting (~24 ft/s^2 in a drill). Not found: a
+measured basketball time to top speed, and full texts of Ben Abdelkrim 2007 and Stojanovic
+2018 (their abstracts only).
+
+Against the sim: acceleration is constant up to top speed (setup.py: 18-28 ft/s^2, 0.6-0.8
+s to the 14.5-17.5 ft/s pace). From a stand that is the drill's a0, right for a slot 3; it
+does not fall with speed, so players reach a run in a third of the real time, and they brake
+at the same rate they start (realistic). The pace itself, 14.5-17.5 ft/s, is the Ibanez
+"sprint" threshold (16 ft/s): every job in the sim is run at what tracking calls a sprint.
