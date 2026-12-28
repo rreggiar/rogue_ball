@@ -16,9 +16,9 @@ team fouled shoots two (the bonus). In the last 2:00 of a period a team under it
 allowed one more foul without penalty, the next puts the other team in the bonus. Out of
 the bonus the offense keeps the ball and throws it in, the clock held over (NBA rule
 7-IV.5.a: the shot clock stays, or goes to 14 if lower) in the frontcourt; in the backcourt
-it takes it out under its own rim with a fresh 24 (rule 7-IV.3). The inbound comes from
-under a rim, as every inbound in the sim does, not from the sideline. Every common foul
-stops the game clock (sim/periods.py `WHISTLES`).
+it gets a fresh 24 (rule 7-IV.3). The throw-in is from the sideline nearest the foul, no
+nearer the baseline than the free-throw line extended (rule 12B, penalty; sim/inbound.py
+`sideline_spot`). Every common foul stops the game clock (sim/periods.py `WHISTLES`).
 """
 
 import logging
@@ -31,7 +31,7 @@ from rogue_ball.sim.commands import SetFoul
 from rogue_ball.sim.events import CommandRejected, CommonFoul, Event, FoulSet, ShootingFoul
 from rogue_ball.sim.fouls import send_to_line
 from rogue_ball.sim.handlers import receiver_for
-from rogue_ball.sim.inbound import inbound_spot
+from rogue_ball.sim.inbound import sideline_spot
 from rogue_ball.sim.periods import PERIODS, late_seconds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, held_over
 from rogue_ball.sim.state import BallDead, BallHeld, FoulCall, GameState, Player
@@ -142,16 +142,15 @@ def _defended_rim(state: GameState) -> Point:
 
 
 def _offense_keeps(state: GameState, at: Point, tick_hz: int) -> GameState:
-    """Out of the bonus the offense throws it in by its man nearest the foul: under the rim
-    it attacks, the shot clock held over, or, fouled in the backcourt, under its own rim
-    with a fresh clock."""
+    """Out of the bonus the offense throws it in by its man nearest the foul, from the
+    sideline nearest it, no nearer the baseline than the free-throw line extended (rule
+    12B): the shot clock held over, or, fouled in the backcourt, a fresh clock."""
     backcourt = in_backcourt(state, at.x)
     rim = _defended_rim(state) if backcourt else state.basket
     offense = state.offense
     inbounder = min(state.team(offense), key=lambda p: p.position.distance_to(at))
-    side = 1.0 if at.y >= rim.y else -1.0
     ball = BallDead(at, at, state.tick, state.tick + 1, inbounder.id,
-                    receiver_for(state, offense, inbounder.id), inbound_spot(rim, side),
+                    receiver_for(state, offense, inbounder.id), sideline_spot(at, rim),
                     handed=True)
     clock = SHOT_CLOCK_SECONDS if backcourt else held_over(state, tick_hz)
     return replace(state, ball=ball, play=None, shot_clock_ends=None, shot_clock_next=clock)

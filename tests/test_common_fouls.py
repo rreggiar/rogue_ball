@@ -1,11 +1,14 @@
 import random
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetFoul
 from rogue_ball.sim.common_fouls import in_bonus, reach
 from rogue_ball.sim.events import CommandRejected, CommonFoul, FoulSet
+from rogue_ball.sim.inbound import on_sideline
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shot_clock import OREB_SECONDS
@@ -76,10 +79,16 @@ def test_the_nearest_defender_runs_down_the_holder_and_fouls_him_in_reach():
 
 
 def test_out_of_the_bonus_the_offense_inbounds_with_its_clock_held_over():
+    """From the sideline nearest the foul, no nearer the baseline than the free-throw line
+    extended (rule 12B). Spec change: it was under the rim."""
     s = _held()
-    after, _ = _run(s, 3 * TICK_HZ)
+    after, events = _run(s, 3 * TICK_HZ)
     assert isinstance(after.ball, BallDead) and after.offense is Team.HOME
     assert after.shot_clock_next == max(OREB_SECONDS, 10.0)
+    (foul,) = [e for e in events if isinstance(e, CommonFoul)]
+    spot = after.ball.spot
+    assert on_sideline(spot) and (spot.y < 0.0) == (foul.y < court.WIDTH / 2)
+    assert spot.x == pytest.approx(min(max(foul.x, 19.0), court.LENGTH - 19.0), abs=0.1)
 
 
 def test_a_foul_in_the_backcourt_gives_a_fresh_clock():
