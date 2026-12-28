@@ -1,7 +1,7 @@
 """Offensive three seconds (NBA rule 10, section VII): no offensive player may stay in the
 lane more than THREE_SECONDS while his team controls the ball in its frontcourt.
 
-His count runs while he stands in the lane (`in_lane`) and his team has the ball held or
+His count runs while he has a foot in the lane (`foot_in_lane`) and his team has the ball held or
 passed in its frontcourt (`Player.in_lane_since`). It starts over when he steps out, and
 for everyone when a shot goes up or the ball goes loose, dead or over. A man gathering his
 shot when the count runs out is in the act of shooting: no call. Otherwise it is a
@@ -95,8 +95,20 @@ ARRIVING = 0.5  # seconds: a defender holds his ground for a man running into ar
 
 
 def in_lane(state: GameState, at: Point) -> bool:
-    """Inside the lane at the offense's end: 16 ft wide, baseline to the free-throw line."""
+    """Inside the lane at the offense's end: 16 ft wide, baseline to the free-throw line,
+    by the man's centre. The defensive count still reads the lane this way: under the foot
+    rule (`foot_in_lane`) a drop big who follows the screener up to the free-throw line no
+    longer steps out of it, his count runs on from before the screen and he clears the paint
+    before the roll reaches him (roller's lead 5.7 ft against a drop where it was under 3,
+    tests/test_playrunner.py, 2026-12-28). Open: the user's call."""
     return court.in_paint(at, state.basket)
+
+
+def foot_in_lane(state: GameState, at: Point) -> bool:
+    """A man at `at` has a foot in the lane at the offense's end: the lane lines are part
+    of the lane (NBA Rule 1), so a foot on one counts (`court.foot_in_paint`). The
+    offensive count reads the lane this way."""
+    return court.foot_in_paint(at, state.basket)
 
 
 def _controlled(state: GameState) -> bool:
@@ -155,7 +167,8 @@ def run_three_seconds(state: GameState, rng: random.Random,
     """Run every offensive man's count one tick, and call the violation if the referees
     see it (`_whistle`)."""
     control = _controlled(state)
-    state = _count(state, state.offense, lambda p: control and in_lane(state, p.position))
+    state = _count(state, state.offense,
+                   lambda p: control and foot_in_lane(state, p.position))
     missed: list[Event] = []
     for p in state.team(state.offense):
         if _ran_out(state, p, tick_hz) and p.id != _shooting(state):
@@ -245,7 +258,8 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     players = []
     for p in state.players:
         if (p.team is state.offense and p.in_lane_since is not None and p.id != holder
-                and in_lane(state, p.target) and lane_seconds(state, p, tick_hz) >= clear_after(p)):
+                and foot_in_lane(state, p.target)
+                and lane_seconds(state, p, tick_hz) >= clear_after(p)):
             out = _step_out(state, p.position)
             log.debug("tick %d %s clears the lane to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
             p = replace(p, target=out, route=(), rolling=False, screen_for=None, screen_set=False)
