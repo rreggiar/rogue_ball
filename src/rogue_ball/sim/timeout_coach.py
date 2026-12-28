@@ -10,9 +10,11 @@ He calls one for three reasons, the ones coaches give:
   inbound.FORCE_SECONDS: a five-second call is a turnover), or his handler has picked up
   his dribble in a trap in the backcourt or within TRAP_NEAR_HALF feet of half court
   (where the trap is meant to force a backcourt violation or a turnover);
-- late, to advance the ball: in the last LATE_SECONDS of a period in which the rules
-  allow it (rule 5-VI.7), trailing or tied, with the ball out of bounds in his backcourt,
-  he calls one and throws in from the 28-ft hash, saving the time it takes to bring it up.
+- late, to advance the ball: whenever the rules allow it (rule 5-VI.7: the last 2:00 of the
+  4th and overtime, scaled to the quarter, `periods.late_in_game`), trailing or tied, with
+  the ball out of bounds in his backcourt, he calls one and throws in from the 28-ft hash,
+  saving the time it takes to bring it up. He had a 24-s trigger of his own; with the
+  window scaled (0:20 of a two-minute quarter) it is the rules' window that binds.
 
 The coach uses the user's lever (`CallTimeout`), and only when the referees would grant
 it (`can_call`). The endgame offense, when there is one, can call the same lever through
@@ -26,7 +28,7 @@ from rogue_ball import court
 from rogue_ball.sim.commands import CallTimeout
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.inbound import autopilot_throw, count
-from rogue_ball.sim.periods import PERIODS, game_seconds_left
+from rogue_ball.sim.periods import PERIODS
 from rogue_ball.sim.state import BallDead, BallHeld, BallOut, GameState, Team
 from rogue_ball.sim.timeouts import can_advance, can_call, timeouts_left
 
@@ -36,7 +38,6 @@ RUN_POINTS = 8  # an 8-0 run: the usual trigger for a timeout to stop one
 RESERVE = 2  # timeouts kept back for the end
 TROUBLE_COUNT = 3.5  # seconds on the five-second count with nobody open
 TRAP_NEAR_HALF = 6.0  # feet past half court a trap still pins him against the line
-LATE_SECONDS = 24.0  # a shot clock or less left: every second counts
 
 
 @dataclass
@@ -90,9 +91,7 @@ def advance_now(state: GameState, team: Team, tick_hz: int) -> bool:
     """Late, trailing or tied, the ball out of bounds in `team`'s backcourt: advance it."""
     if not isinstance(state.ball, BallDead | BallOut) or not can_advance(state, team, tick_hz):
         return False
-    left = game_seconds_left(state, tick_hz)
-    behind = state.score[team] <= state.score[team.opponent]
-    return behind and left is not None and left <= LATE_SECONDS
+    return state.score[team] <= state.score[team.opponent]
 
 
 def _trouble(state: GameState, tick_hz: int) -> str | None:

@@ -255,7 +255,7 @@ def test_late_from_the_backcourt_the_timeout_offers_the_advance():
     """Rule 5-VI.7 (sim/timeouts.py): a timeout late in the game with the ball in the
     backcourt may move the throw-in up to the 28-ft hash."""
     state = start_game(five_out_vs_man(), TICK_HZ)
-    state = replace(state, game=replace(state.game, period=4, left=30 * TICK_HZ))
+    state = replace(state, game=replace(state.game, period=4, left=15 * TICK_HZ))
     holder = state.ball.holder
     state = replace(state, frontcourt=None, players=tuple(
         replace(p, position=Point(70.0, 10.0)) if p.id == holder else p for p in state.players))

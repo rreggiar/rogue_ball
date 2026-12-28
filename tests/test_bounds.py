@@ -166,8 +166,10 @@ def test_a_backcourt_violation_is_thrown_in_at_midcourt_and_must_go_forward():
 
 
 def test_in_the_last_two_minutes_a_midcourt_throw_in_may_go_anywhere():
+    """The NBA's last 2:00, scaled to the quarter (`periods.late_seconds`): 0:20 of two
+    minutes. Spec change: was 60 s left."""
     state = _brought_up(five_out_vs_man())
-    state = replace(state, game=GameClock(4, 60 * TICK_HZ, Team.HOME))
+    state = replace(state, game=GameClock(4, 15 * TICK_HZ, Team.HOME))
     state = _at(state, "home-1", Point(court.HALF_LENGTH + 3.0, 40.0))
     state, _ = call_the_lines(state, TICK_HZ)
     ball = state.ball

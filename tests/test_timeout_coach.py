@@ -64,15 +64,16 @@ def test_trapped_with_his_dribble_dead_he_calls_one_once_a_possession():
 
 
 def test_late_and_behind_he_advances_the_ball_after_their_make():
-    assert TimeoutCoach(Team.AWAY).call(after_their_make(4, 20.0, home=2), TICK_HZ) \
+    assert TimeoutCoach(Team.AWAY).call(after_their_make(4, 15.0, home=2), TICK_HZ) \
         == CallTimeout(Team.AWAY, advance=True)
-    assert TimeoutCoach(Team.AWAY).call(after_their_make(4, 20.0, away=2), TICK_HZ) is None
-    assert TimeoutCoach(Team.AWAY).call(after_their_make(4, 60.0, home=2), TICK_HZ) is None
+    assert TimeoutCoach(Team.AWAY).call(after_their_make(4, 15.0, away=2), TICK_HZ) is None
+    assert TimeoutCoach(Team.AWAY).call(after_their_make(4, 25.0, home=2), TICK_HZ) is None
+    # the rules' window: the NBA's last 2:00, 0:20 of a two-minute quarter
 
 
 def test_the_computer_calls_it_with_the_user_s_lever_and_logs_why():
     computer = Computer(Team.AWAY)
-    commands = computer.commands(after_their_make(4, 20.0, home=2), random.Random(0))
+    commands = computer.commands(after_their_make(4, 15.0, home=2), random.Random(0))
     assert commands[-1] == CallTimeout(Team.AWAY, advance=True)
     assert [r.reason for r in computer.take_reads() if r.calls == ["timeout advance"]] \
         == ["advance"]

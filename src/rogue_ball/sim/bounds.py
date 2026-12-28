@@ -23,8 +23,8 @@ The other team throws it in: out of bounds, from the line nearest where it went 
 10-I); a backcourt violation, from the midcourt line (10-IX), and that throw-in must go
 into the frontcourt. Any throw-in from the frontcourt or the midcourt line gives the
 offense its frontcourt status at once (8-III.5: it may not be thrown into the backcourt),
-except in the last two minutes of the 4th and of overtime, when it may go anywhere
-(sim/periods.py, `late_in_game`). There is no eight-second count.
+except in the last two minutes of the 4th and of overtime (scaled to the quarter), when
+it may go anywhere (sim/periods.py, `late_in_game`). There is no eight-second count.
 """
 
 import logging

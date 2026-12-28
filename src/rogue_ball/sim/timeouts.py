@@ -4,8 +4,9 @@ How many: TIMEOUTS charged timeouts a team in regulation, no more than FOURTH_PE
 4th period and no more than LATE of them after the 3:00 mark of the 4th (VI.1; the NBA
 says after the later of that mark and the second mandatory timeout: the sim has no
 mandatory, television, timeouts); OVERTIME in each overtime, unused ones not carried over
-(VI.2). The sim keeps the NBA's 3:00 mark with its two-minute quarters (sim/periods.py),
-so the 4th period is all past it: two timeouts in the 4th. `timeouts_left`.
+(VI.2). The counts are the NBA's; the 3:00 mark scales with the quarter's length, as
+every late-game window does (`periods.late_seconds`; user, 2026-12-28): 0:30 of a
+two-minute quarter. `timeouts_left`.
 
 When: a request is granted with the ball dead, by either team, or with the ball live in
 control of a player of the team asking (VI.4): in the sim, held by one of its men and
@@ -17,9 +18,9 @@ Where it is thrown in: a timeout called with the ball live puts it out on the si
 nearest where play stopped (section VII.4), the shot clock held at what was left (VI.7:
 the game and shot clocks stay as they were); one called with the ball dead keeps the
 spot, and the five-second count starts over when the ball is handed to the inbounder.
-In the last two minutes of the 4th and of overtime, a team charged a timeout with the
-ball out of bounds in its backcourt, or holding it there not yet advanced (a rebound, a
-steal), may instead throw it in from the 28-ft hash in its frontcourt (VI.7, `advance`;
+In the last two minutes of the 4th and of overtime (scaled: `periods.late_in_game`), a
+team charged a timeout with the ball out of bounds in its backcourt, or holding it there
+not yet advanced (a rebound, a steal), may instead throw it in from the 28-ft hash in its frontcourt (VI.7, `advance`;
 `can_advance`); from there it may go anywhere (rule 8-III.5, sim/bounds.py). The sim
 reads "not yet advanced" as no frontcourt status this possession.
 
@@ -36,7 +37,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import CallTimeout
 from rogue_ball.sim.events import CommandRejected, Event, TimeoutCalled
 from rogue_ball.sim.inbound import hash_spot, inbound_pair, sideline_spot
-from rogue_ball.sim.periods import PERIODS, late_in_game
+from rogue_ball.sim.periods import PERIODS, late_in_game, late_seconds
 from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.state import (
     BallAtLine,
@@ -54,7 +55,7 @@ log = logging.getLogger(__name__)
 TIMEOUTS = 7  # a team's charged timeouts in regulation (rule 5-VI.1)
 FOURTH_PERIOD = 4  # no more than this many in the 4th period
 LATE = 2  # and no more than this many after LATE_SECONDS left in the 4th
-LATE_SECONDS = 180.0  # the 3:00 mark
+LATE_SECONDS = 180.0  # the NBA's 3:00 mark, scaled by `late_seconds`
 OVERTIME = 2  # a team's timeouts in each overtime (rule 5-VI.2)
 DEAD = (BallDead, BallOut, BallAtLine, BallFreeThrow)
 
@@ -71,7 +72,7 @@ def timeouts_left(state: GameState, team: Team, tick_hz: int) -> int:
     if game.period == PERIODS:
         fourth = [at for period, at in taken if period == PERIODS]
         left = min(left, FOURTH_PERIOD - len(fourth))
-        mark = LATE_SECONDS * tick_hz
+        mark = late_seconds(LATE_SECONDS) * tick_hz
         if game.left <= mark:
             left = min(left, LATE - sum(1 for at in fourth if at <= mark))
     return max(0, left)

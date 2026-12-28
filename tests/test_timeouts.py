@@ -46,11 +46,15 @@ def test_seven_in_regulation():
     assert isinstance(event, CommandRejected)
 
 
-def test_no_more_than_two_after_the_three_minute_mark_of_the_fourth():
-    """Two-minute quarters: the whole 4th is past the 3:00 mark (rule 5-VI.1)."""
-    state = game(4)
-    assert timeouts_left(state, Team.HOME, TICK_HZ) == 2
-    assert timeouts_left(charge(state, Team.HOME, 1), Team.HOME, TICK_HZ) == 1
+def test_four_in_the_fourth_and_no_more_than_two_after_the_three_minute_mark():
+    """Rule 5-VI.1, the 3:00 mark scaled to the quarter (`periods.late_seconds`): 0:30 of
+    a two-minute quarter. Spec change: the whole 4th was past an unscaled 3:00."""
+    state = game(4, 100.0)
+    assert timeouts_left(state, Team.HOME, TICK_HZ) == 4
+    state = charge(state, Team.HOME, 1)
+    late = replace(state, game=replace(state.game, left=25 * TICK_HZ))
+    assert timeouts_left(late, Team.HOME, TICK_HZ) == 2  # one used before the mark
+    assert timeouts_left(charge(late, Team.HOME, 1), Team.HOME, TICK_HZ) == 1
 
 
 def test_fewer_left_from_the_first_three_quarters_is_fewer_in_the_fourth():
@@ -122,7 +126,7 @@ def backcourt(period, seconds=100.0):
 
 
 def test_late_in_the_game_a_team_in_its_backcourt_may_advance_to_the_hash():
-    state = backcourt(4, 30.0)
+    state = backcourt(4, 15.0)
     assert can_advance(state, Team.HOME, TICK_HZ) and not can_advance(state, Team.AWAY, TICK_HZ)
     state, event = apply_timeout_call(state, CallTimeout(Team.HOME, advance=True), TICK_HZ)
     assert event.advance
@@ -131,8 +135,9 @@ def test_late_in_the_game_a_team_in_its_backcourt_may_advance_to_the_hash():
 
 def test_no_advance_before_the_last_two_minutes_or_once_it_is_advanced():
     assert not can_advance(backcourt(3), Team.HOME, TICK_HZ)
-    assert not can_advance(_at(game(4), "home-1", Point(30.0, 10.0)), Team.HOME, TICK_HZ)
-    brought_back = replace(backcourt(4), frontcourt=game(4).possession)
+    assert not can_advance(backcourt(4, 25.0), Team.HOME, TICK_HZ)  # 0:20 of a 2:00 quarter
+    assert not can_advance(_at(game(4, 15.0), "home-1", Point(30.0, 10.0)), Team.HOME, TICK_HZ)
+    brought_back = replace(backcourt(4, 15.0), frontcourt=game(4).possession)
     assert not can_advance(brought_back, Team.HOME, TICK_HZ)
 
 
@@ -144,7 +149,7 @@ def test_asked_for_out_of_its_window_the_advance_is_not_given_but_the_timeout_is
 
 
 def test_after_a_make_late_the_team_may_advance_the_baseline_throw_in():
-    state = dead_ball(game(4, 20.0), TICK_HZ)  # away to throw it in under the left rim
+    state = dead_ball(game(4, 15.0), TICK_HZ)  # away to throw it in under the left rim
     assert state.offense is Team.AWAY and can_advance(state, Team.AWAY, TICK_HZ)
     state, _ = apply_timeout_call(state, CallTimeout(Team.AWAY, advance=True), TICK_HZ)
     assert state.ball.spot.x == pytest.approx(court.LENGTH - 28.0)
@@ -152,7 +157,7 @@ def test_after_a_make_late_the_team_may_advance_the_baseline_throw_in():
 
 def test_from_the_hash_the_throw_in_may_go_anywhere():
     """Rule 8-III.5: in the last two minutes the throw-in has no frontcourt restriction."""
-    state = backcourt(4, 30.0)
+    state = backcourt(4, 15.0)
     state = step(state, [CallTimeout(Team.HOME, advance=True)], random.Random(0)).state
     state = _throw_it_in(state, random.Random(0), BallOut)
     state = step(state, [], random.Random(0)).state
