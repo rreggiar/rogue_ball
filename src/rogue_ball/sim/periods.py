@@ -6,8 +6,8 @@ The period's clock (`GameClock.left`, ticks) runs as an NBA game clock does (NBA
 - it stops whenever a whistle sounds (section V.1): a foul (the free throws are shot with
   it stopped), a violation (the shot clock, three seconds, the lines, five seconds), and
   at the start of every period;
-- after a made field goal it runs, except in the last STOP_ON_MAKES_SECONDS (two minutes)
-  of the 4th period and of every overtime (section V.2.b);
+- after a made field goal it runs, except late in the 4th period and in every overtime:
+  the NBA's last 2:00 (section V.2.b), scaled to the quarter's length (`late_seconds`);
 - stopped, it starts again when a player touches the ball in bounds (section VIII.1): the
   catch of the throw-in, or the man who comes up with a missed last free throw. The sim
   reads a touch as a held ball (`BallHeld`).
@@ -58,10 +58,9 @@ log = logging.getLogger(__name__)
 PERIODS = 4
 PERIOD_SECONDS = 120.0  # two-minute quarters (user, 2026-12-17; the NBA's are 12, rule 5-II)
 OVERTIME_SECONDS = 60.0  # in proportion to the NBA's 5 minutes against its 12-minute quarters
+NBA_PERIOD_SECONDS = 720.0  # the NBA's 12-minute quarter (rule 5-II.1)
 STOP_ON_MAKES_SECONDS = 120.0  # NBA rule 5-V.2.b: the clock stops on makes in the last 2:00
-# of the 4th and of overtime. Kept at the NBA's two minutes (the sim's other clocks, the
-# shot clock and the counts, are NBA seconds too): with two-minute quarters that is the
-# whole 4th period and every overtime.
+# of the 4th and of overtime. NBA seconds: the sim's window is `late_seconds` of it.
 WHISTLES = (ShootingFoul, ShotClockViolation, ThreeSeconds, DefensiveThreeSeconds,
             OutOfBounds, Backcourt, FiveSeconds)  # the calls that stop the clock (rule 5-V.1)
 
@@ -84,9 +83,20 @@ def game_seconds_left(state: GameState, tick_hz: int) -> float | None:
     return 0.0 if state.game.final else state.game.left / tick_hz
 
 
+def late_seconds(nba_seconds: float) -> float:
+    """A late-game window the NBA states in seconds of its 12-minute quarter, scaled to this
+    game's quarter: the same share of the period (user, 2026-12-28: game length is
+    flexible). A 12-minute game gets the NBA's value; two-minute quarters get a sixth of
+    it. Overtime uses the same window as regulation, as the NBA's last 2:00 does. Only
+    windows that say how late it is scale; the shot clock and the time it takes to get a
+    shot up are real seconds and do not."""
+    return nba_seconds * PERIOD_SECONDS / NBA_PERIOD_SECONDS
+
+
 def late_in_game(game: GameClock, tick_hz: int) -> bool:
-    """The last STOP_ON_MAKES_SECONDS of the 4th period or an overtime."""
-    return game.period >= PERIODS and game.left <= STOP_ON_MAKES_SECONDS * tick_hz
+    """The last STOP_ON_MAKES_SECONDS (scaled) of the 4th period or an overtime."""
+    return game.period >= PERIODS and \
+        game.left <= late_seconds(STOP_ON_MAKES_SECONDS) * tick_hz
 
 
 def stops(game: GameClock, events: list[Event], tick_hz: int) -> bool:

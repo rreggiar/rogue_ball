@@ -1,6 +1,8 @@
 import random
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball.sim.events import GameOver, PeriodEnded, PossessionStarted
 from rogue_ball.sim.periods import (
     OVERTIME_SECONDS,
@@ -115,17 +117,27 @@ def test_a_period_starts_with_the_clock_stopped_until_the_throw_in_is_caught():
     assert state.game.left == left
 
 
-def test_a_make_runs_the_clock_until_the_last_two_minutes_of_the_fourth():
+def test_a_make_runs_the_clock_until_late_in_the_fourth():
     """NBA rule 5-V.2.b: the clock stops on a make in the last 2:00 of the 4th and of
-    overtime; before that it runs through the inbound."""
+    overtime; before that it runs through the inbound. Spec change (2026-12-28): the 2:00
+    scales to the quarter's length, so two-minute quarters stop it in the last 20 s."""
     from rogue_ball.sim.events import ShotMade
-    from rogue_ball.sim.periods import tick_clock
+    from rogue_ball.sim.periods import late_seconds, tick_clock
 
+    assert late_seconds(120.0) == pytest.approx(20.0)
     state = start_game(five_out_vs_man(), TICK_HZ)
     made = [ShotMade(state.tick, "home-1", 2, 2, 0)]
-    for period, runs in ((2, True), (3, True), (4, False), (5, False)):
-        game = tick_clock(_running(state, period), made, TICK_HZ)
-        assert game.running is runs, period
+    for period, seconds, runs in ((2, 10.0, True), (3, 10.0, True), (4, 30.0, True),
+                                  (4, 20.0, False), (5, 10.0, False)):
+        game = tick_clock(_running(state, period, seconds), made, TICK_HZ)
+        assert game.running is runs, (period, seconds)
+
+
+def test_the_late_window_is_the_nbas_in_a_twelve_minute_game(monkeypatch):
+    from rogue_ball.sim import periods
+
+    monkeypatch.setattr(periods, "PERIOD_SECONDS", 720.0)
+    assert periods.late_seconds(120.0) == 120.0
 
 
 def test_free_throws_stop_the_clock_and_a_missed_last_one_restarts_it_when_secured():
