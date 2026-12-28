@@ -95,9 +95,7 @@ ARRIVING = 0.5  # seconds: a defender holds his ground for a man running into ar
 
 def in_lane(state: GameState, at: Point) -> bool:
     """Inside the lane at the offense's end: 16 ft wide, baseline to the free-throw line."""
-    baseline = 0.0 if state.basket.x < court.HALF_LENGTH else court.LENGTH
-    return (abs(at.x - baseline) < court.FREE_THROW_LINE_FROM_BASELINE
-            and abs(at.y - state.basket.y) < court.LANE_WIDTH / 2)
+    return court.in_paint(at, state.basket)
 
 
 def _controlled(state: GameState) -> bool:

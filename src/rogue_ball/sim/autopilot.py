@@ -432,11 +432,7 @@ def _in_the_way(a: Point, b: Point, body: Point) -> bool:
 def _paint_taken(state: GameState, team: Team) -> bool:
     """A teammate is in the paint, or on his way to the rim (cutting, rolling): a cut
     there would only bring another defender into the crowd."""
-    base = state.basket.x + (-court.RIM_FROM_BASELINE if state.basket.x < court.HALF_LENGTH
-                             else court.RIM_FROM_BASELINE)
-    return any((abs(p.position.x - base) <= court.FREE_THROW_LINE_FROM_BASELINE
-                and abs(p.position.y - state.basket.y) <= court.LANE_WIDTH / 2)
-               or p.rolling or p.target.distance_to(state.basket) <= CUT_STOP + 0.5
+    return any(court.in_paint(p.position, state.basket) or p.rolling or p.target.distance_to(state.basket) <= CUT_STOP + 0.5
                for p in state.team(team))
 
 

@@ -55,3 +55,17 @@ def test_behind_the_backboard_plane(rim):
     assert court.behind_backboard(Point(board - 0.1 * toward_center, 10.0), rim)
     assert not court.behind_backboard(Point(board + 0.1 * toward_center, 25.0), rim)
     assert court.from_baseline(Point(rim.x, 25.0), rim) == pytest.approx(court.RIM_FROM_BASELINE)
+
+
+@pytest.mark.parametrize("rim", [LEFT_RIM, RIGHT_RIM])
+def test_the_paint_runs_from_the_baseline_to_the_free_throw_line(rim):
+    toward_center = 1 if rim is LEFT_RIM else -1
+    baseline = rim.x - court.RIM_FROM_BASELINE * toward_center
+
+    def at(along: float, across: float) -> Point:
+        return Point(baseline + along * toward_center, rim.y + across)
+
+    assert court.in_paint(at(18.9, 7.9), rim)
+    assert not court.in_paint(at(19.1, 0.0), rim)  # past the free-throw line
+    assert not court.in_paint(at(10.0, -8.1), rim)  # outside the lane line
+    assert not court.in_paint(at(10.0, 0.0), LEFT_RIM if rim is RIGHT_RIM else RIGHT_RIM)

@@ -73,6 +73,14 @@ def behind_backboard(at: Point, rim: Point) -> bool:
     return from_baseline(at, rim) < BACKBOARD_FROM_BASELINE
 
 
+def in_paint(at: Point, rim: Point) -> bool:
+    """Inside `rim`'s lane: LANE_WIDTH across, from the baseline to the free-throw line. By
+    the player's centre: Rule 1 makes the lines part of the lane, so a foot on one is in,
+    which this does not model (see docs/working_plan.md, the geometry audit)."""
+    return (from_baseline(at, rim) < FREE_THROW_LINE_FROM_BASELINE
+            and abs(at.y - rim.y) < LANE_WIDTH / 2)
+
+
 def is_three_point(spot: Point, rim: Point) -> bool:
     """True if a shot from `spot` at `rim` is worth three (on-the-line counts as two)."""
     toward_center = 1.0 if rim.x < HALF_LENGTH else -1.0
