@@ -5306,3 +5306,41 @@ no longer the defender's problem. Test: `test_a_pass_to_his_man_is_met_at_the_ca
 (the transition case fails on main at 13.6 ft from the catch). test_replay's fixture moved
 to seed 1 (seed 3 had no replayable home shots). Suite 1328 passed.
 512: pts/trip 1.1044 (se .0074), xP 1.1276 (main 1.1104 / 1.1428).
+
+### A pass is drawn along the line it was thrown (fix/straight-pass-flight)
+
+The user saw passes "bend" to their receiver. render/passes.py homed the drawn ball on the
+receiver's hands as he moved. `flight_point` now draws it along start -> end (where it
+was thrown), easing only out of the passer's hands and into the catcher's. Render only:
+the merged 512 matched the branch (pts/trip 1.1044, xP 1.1276).
+
+### Pickup point is a per-man call (feature/pickup-point, 2026-12-27)
+
+User: pickup at half court and beyond was for *everyone*; that should be for dangerous
+shooters only, a call per opponent, while pressure stays the team-level call.
+Measured (eyes.jsonl): the ball's defender met the ball ~3.4 ft off at any depth (36.7 ft
+target with the ball 40-45 ft out); in the break the caps were 40 ft for the ball and 30 ft
+off it.
+
+Now `GameState.pickups` holds one `Pickup` per opponent slot: at the arc (28 ft, the
+default), high (34 ft) or half court (40 ft) (sim/pickup.py). A man defender's target is no
+deeper than his man's pickup point (`defense.man_targets`), unless a coverage, deny, trap
+or press has him. The break uses the same point for matching up and getting back
+(transition.py's PICKUP_DEPTH / BALL_PICKUP_DEPTH removed). Menu: calls -> defense ->
+`u` pick up -> their man -> a/h/f. Shown in the calls panel, logged as PickupSet,
+described in the play-by-play, and replayed by the replay tool.
+The computer coach does not call pickups yet (it plays at the arc): a parity follow-up.
+
+Spec changes in tests (commented):
+- The break's after-a-make depth is now <= the arc's pickup.
+- The cross-match test calls half-court pickup so its late-getting-back premise holds.
+- test_breaks' all-back clock counts a defender waiting at the arc as back. Before that
+  change, hustle measured slower than average (114 vs 97 ticks): average defenders stood
+  at the arc while the ball was still deeper than them. With the change, motor is
+  monotone again (lazy 88, average 80, hustle 69).
+
+Suite: 1338 passed, goldens regenerated.
+512: pts/trip 1.1112 (se .0074), xP 1.1327 (main 1.1044 / 1.1276). BeatenOnBall per 100
+trips fell from 93.8 to 88.5, and Crossed rose from 35.9 to 38.8.
+Steals (PassStolen per 100 trips): before meet-the-catch 6.17, main 6.60, here 6.32.
+The rise from ~4.0 dates to lead passes (mlead512 6.20), not to these changes.
