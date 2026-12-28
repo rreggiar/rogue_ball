@@ -15,17 +15,24 @@ see sim/playrunner.py).
 """
 
 # Court locations. "R" is the attacker's right (+90), "L" his left (-90).
+# Perimeter spots stand behind the arc (23.75 ft; 22 ft in the corner) with the shooter's
+# foot (court.FOOT, 0.5 ft from his centre) clear of the line: a foot on it is a two (NBA
+# Rule 5). NBA shooters set up about a foot behind it: ARC_SPOT, a quarter foot to spare.
+ARC_SPOT = 24.5
 TOP = (25.0, 0.0)
-SLOT_R, SLOT_L = (24.0, 22.0), (24.0, -22.0)  # guard spots either side of the top
-WING_R, WING_L = (24.5, 45.0), (24.5, -45.0)
-# Perimeter spots stand behind the arc (23.75 ft; 22 ft in the corner), at 24-25 ft:
-FT_EXT_R, FT_EXT_L = (24.5, 53.0), (24.5, -53.0)  # wing at the free-throw line extended
-DEEP_WING_R, DEEP_WING_L = (24.5, 68.0), (24.5, -68.0)  # wing dropped toward the corner
-CORNER_R, CORNER_L = (23.0, 90.0), (23.0, -90.0)
-HIGH_POST = (14.0, 0.0)  # middle of the free-throw line
-ELBOW_R, ELBOW_L = (15.5, 24.0), (15.5, -24.0)  # just outside the lane (three seconds)
-BLOCK_R, BLOCK_L = (9.0, 80.0), (9.0, -80.0)
-STACK_R, STACK_L = (12.5, 62.0), (12.5, -62.0)  # on the lane line, just above the block
+SLOT_R, SLOT_L = (ARC_SPOT, 22.0), (ARC_SPOT, -22.0)  # guard spots either side of the top
+WING_R, WING_L = (ARC_SPOT, 45.0), (ARC_SPOT, -45.0)
+FT_EXT_R, FT_EXT_L = (ARC_SPOT, 53.0), (ARC_SPOT, -53.0)  # wing at the free-throw line extended
+DEEP_WING_R, DEEP_WING_L = (ARC_SPOT, 68.0), (ARC_SPOT, -68.0)  # wing dropped toward the corner
+CORNER_R, CORNER_L = (23.0, 90.0), (23.0, -90.0)  # 23 ft off the rim's line: foot clear of 22
+# Inside spots keep the man's foot off the lane lines (court.foot_in_paint, three seconds):
+HIGH_POST = (14.5, 0.0)  # middle of the free-throw line, his foot just above it
+ELBOW_R, ELBOW_L = (16.5, 29.0), (16.5, -29.0)  # the elbow, where the free-throw line meets
+# the lane line (19 ft from the baseline, 8 ft off the middle): on the lane line extended,
+# his foot just above the free-throw line
+BLOCK_R, BLOCK_L = (9.0, 80.0), (9.0, -80.0)  # just below the block, a foot outside the lane
+STACK_R, STACK_L = (10.2, 62.0), (10.2, -62.0)  # stacked just above the block: in the first
+# lane space (10 ft from the baseline), his foot just outside the lane line (9 ft off the middle)
 
 DEFAULT_ALIGNMENT = "five out"
 

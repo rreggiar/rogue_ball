@@ -21,4 +21,4 @@ actions = [
 
 [[steps]]
 trigger = { screen_used = 2 }
-actions = [{ do = "pop", role = 2, to = [24.0, 0.0] }]
+actions = [{ do = "pop", role = 2, to = [24.5, 0.0] }]

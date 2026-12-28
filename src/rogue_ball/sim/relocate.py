@@ -4,8 +4,9 @@ driver can still find him (`Relocate`; the user's shift + the cut key, the autop
 read a reaction time after the help).
 
     drift  a man out on the floor (OUT_FROM feet or more from the rim) slides DRIFT feet
-           along the arc, away from the driver: a wing drifts to the corner behind a drive
-           down the middle; a man on the side of a baseline drive (BASELINE_DRIVE off the
+           along the arc, away from the driver, and ends behind it (out to ARC_SPOT if
+           his foot would be on the line; a drift is for the kick-out three): a wing
+           drifts to the corner behind a drive down the middle; a man on the side of a baseline drive (BASELINE_DRIVE off the
            line out of the rim, or more) lifts toward the wing behind it. No farther than
            the corner (the line through the rim along the baseline): a corner man behind
            any other drive is where he wants to be.
@@ -22,6 +23,7 @@ import math
 from rogue_ball import court
 from rogue_ball.court import Point, keep_inside
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.alignments import ARC_SPOT
 from rogue_ball.sim.commands import Relocate
 from rogue_ball.sim.events import CommandRejected, Event, Relocated
 from rogue_ball.sim.spacing import OUT_FROM
@@ -74,7 +76,10 @@ def relocation_spot(state: GameState, player: Player, driver: Player) -> Point |
         if mine * his > 0.0 and abs(his) >= BASELINE_DRIVE:
             away = -math.copysign(1.0, mine)  # a baseline drive on his side: he lifts
         turned = max(-math.pi / 2, min(math.pi / 2, mine + away * DRIFT / r))
-        spot = keep_inside(_at(rim, turned, r), INSIDE)
+        spot = _at(rim, turned, r)
+        if not court.is_three_point(spot, rim):  # on or inside the line: back behind the arc
+            spot = _at(rim, turned, max(r, ARC_SPOT))
+        spot = keep_inside(spot, INSIDE)
     return None if spot.distance_to(player.position) < SETTLED else spot
 
 

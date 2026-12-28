@@ -23,6 +23,7 @@ import math
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.alignments import ARC_SPOT
 from rogue_ball.sim.commands import ComeOff
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import CameOff, CommandRejected, Event
@@ -32,7 +33,8 @@ from rogue_ball.sim.state import GameState, Player
 log = logging.getLogger(__name__)
 
 READS = ("curl", "straight", "fade", "back")
-ARC = 23.5  # feet from the rim: straight and fade end behind the three-point line
+ARC = ARC_SPOT  # feet from the rim: straight and fade end behind the three-point line, his
+# foot clear of it (23.5 ft put him on the line at the top: a two)
 CURL_IN = 4.0  # feet a curl comes in from the screener, toward the rim...
 CURL_TURN = 40.0  # ... and degrees toward the middle
 FADE_TURN = 25.0  # degrees a fade drifts away from the middle (to the corner)

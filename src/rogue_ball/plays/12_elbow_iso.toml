@@ -10,7 +10,7 @@ category = "iso"
 trigger = "start"
 actions = [
     { do = "move", role = 1, to = [17.0, 40.0] },
-    { do = "move", role = 2, to = [24.0, -22.0] },
+    { do = "move", role = 2, to = [24.5, -22.0] },
     { do = "move", role = 3, to = [24.5, -60.0] },
     { do = "move", role = 4, to = [23.0, 90.0] },
     { do = "move", role = 5, to = [9.5, -70.0] },
