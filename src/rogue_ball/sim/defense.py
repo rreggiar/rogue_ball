@@ -366,7 +366,8 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             help_depth(state, d))
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
-        if coverage is None and man.id != denied(state, d.team):  # his man's pickup point
+        # his man's pickup point; a deny plays him out only while he is off the ball
+        if coverage is None and (man.id != denied(state, d.team) or _holds(state, man)):
             targets[d.id] = no_deeper(targets[d.id], state.basket, pickup_depth(state, man))
     return targets
 
@@ -522,6 +523,10 @@ SCHEMES: dict[Scheme, SchemeTargets] = {Scheme.MAN: man_targets, Scheme.ZONE_2_3
 def apply_defense_call(state: GameState, cmd: SetDefense) -> tuple[GameState, Event]:
     state = replace(state, calls=state.calls.set(cmd.team, cmd.scheme))
     return state, DefenseSet(state.tick, str(cmd.team), str(cmd.scheme))
+
+
+def _holds(state: GameState, man: Player) -> bool:
+    return isinstance(state.ball, BallHeld) and state.ball.holder == man.id
 
 
 def denied(state: GameState, team: Team) -> str | None:

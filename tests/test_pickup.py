@@ -8,7 +8,7 @@ from rogue_ball.sim.defense import man_targets
 from rogue_ball.sim.events import CommandRejected, PickupSet
 from rogue_ball.sim.pickup import PICKUP_DEPTH, apply_pickup_call, pickups_text
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Pickup, Team
+from rogue_ball.sim.state import BallHeld, Pickup, Team
 
 
 def _out(state, man_id, feet):
@@ -41,6 +41,19 @@ def test_a_dangerous_man_called_up_is_met_at_half_court():
     out = _target(state, "away-1").distance_to(state.basket)
     assert PICKUP_DEPTH[Pickup.ARC] + 4.0 < out < 38.0  # up on him, goal side
     assert _target(state, "away-2").distance_to(state.basket) <= PICKUP_DEPTH[Pickup.ARC]
+
+
+def test_a_denied_man_with_the_ball_is_met_at_his_pickup_point():
+    """User log pickup.jsonl: a deny on away-1 had his defender meet him with the ball a
+    median 53 ft out. A deny keeps him from getting the ball; once he has it his defender
+    waits at his pickup point like anyone's. Off the ball the deny still plays him out."""
+    state = _out(five_out_vs_man(), "home-1", 38.0)
+    denied = replace(state, calls=state.calls.set_deny(Team.AWAY, 1))
+    assert isinstance(state.ball, BallHeld) and state.ball.holder == "home-1"
+    assert _target(denied, "away-1").distance_to(state.basket) <= PICKUP_DEPTH[Pickup.ARC] + 1e-9
+    off = _out(state, "home-2", 38.0)
+    off_denied = replace(off, calls=off.calls.set_deny(Team.AWAY, 2))
+    assert _target(off_denied, "away-2").distance_to(off.basket) > PICKUP_DEPTH[Pickup.ARC] + 4.0
 
 
 def test_a_man_inside_his_pickup_point_is_guarded_as_before():
