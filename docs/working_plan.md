@@ -5355,3 +5355,25 @@ ball (transition's `_shadow` already ended the deny at the ball). Test:
 `test_a_denied_man_with_the_ball_is_met_at_his_pickup_point` (main: 36.7 ft vs the arc's 28).
 Suite 1339; goldens unchanged. 512: identical to main (1.1112 / 1.1327): the computer
 never calls a deny.
+
+### The computer coach calls pickups (feature/coach-pickup, 2026-12-27)
+
+Parity follow-up to per-man pickups: the defensive coach now issues `SetPickup`, the
+user's lever, through his existing hooks (sim/autopilot.py `DefensiveCoach`).
+- Opening (`open_pickups`): an opponent with a three rating >= DANGEROUS_THREE (0.80, a
+  placeholder: ~1 player in 20 at RATING_SD .15) is picked up high; the rest at the arc.
+  Logged as a CoachRead ("three rating 0.80 or better: away-2 (0.91)").
+- Three damage by one man: after calling off a double, help off load and going man, he is
+  picked up a notch higher (arc -> high -> half court), before press and stay home.
+- Downhill damage by one man picked up above the arc: after help off stay home, he is met
+  at the arc again (a high pickup gives up the drive), before the matchup answer.
+- Pickups are not recorded by the scout (like matchups): `_no_worse` is always true.
+- `call_label`: "pickup 2 high".
+
+Seen in real logs (rogue-ball-sim, sampled rosters, 20 seeds): opening reads in 4 games;
+in 2 of them the shooter then hurt them twice from three and was picked up at half court.
+Play-by-play: "home defense: pick up 2 high".
+
+Suite: 1342 passed; golden seed-1 regenerated (an opening pickup and its read).
+512: pts/trip 1.1066 (se .0074), xP 1.1342 (main 1.1112 / 1.1327): no measurable change.
+PickupSet in 147 of 512 games: 168 high, 41 half court, 3 back to the arc.
