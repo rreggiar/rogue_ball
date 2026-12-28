@@ -152,7 +152,6 @@ POSTER_INCHES = 6.0  # every this many inches of jump reach over the defender: c
 POSTER_K = 1.5  # finishing: x0.47 worst .. x2.1 best
 POSTER_MAX = 0.3
 DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a dunk
-REACH_PER_HEIGHT = 1.33  # standing reach as a multiple of height
 AVERAGE_VERTICAL = 28.0  # inches, standing: a player of AVERAGE_HEIGHT and the usual burst for it
 AVERAGE_HEIGHT = 79.0  # inches: the middle archetype (setup.py)
 AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype (setup.py)
@@ -462,9 +461,12 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
                     poster_make, foul, nearest.id)
 
 
-def jump_reach(player: Player) -> float:
-    """Inches: his standing reach plus his vertical."""
-    return 12.0 * player.body.reach + vertical(player)
+def jump_reach(player: Player, running: bool = False) -> float:
+    """Inches: his standing reach (Body.reach: height and wingspan, as at the combine) plus
+    his vertical; `running`: on the break, with a run-up. The one reach a dunk, a block and a
+    poster all read; the dunk once used 1.33 x height, which left out his wingspan and sat
+    within 0.4 in of Body.reach at every archetype (so DUNK_CLEARS keeps its fit)."""
+    return 12.0 * player.body.reach + vertical(player) * (RUN_UP if running else 1.0)
 
 
 def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
@@ -517,8 +519,7 @@ def open_two(distance: float) -> float:
 def lift_over_rim(player: Player, running: bool = False) -> float:
     """Inches his reach at the top of his jump clears DUNK_CLEARS by (negative: short);
     `running`: on the break, with a run-up."""
-    jump = vertical(player) * (RUN_UP if running else 1.0)
-    return REACH_PER_HEIGHT * player.body.height_in + jump - DUNK_CLEARS
+    return jump_reach(player, running) - DUNK_CLEARS
 
 
 def vertical(player: Player) -> float:

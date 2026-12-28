@@ -23,6 +23,7 @@ from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.shooting import (
     MOVE_COST,
     contest_distance,
+    lift_over_rim,
     shot_odds,
     vertical,
     zone_at,
@@ -626,3 +627,11 @@ def test_zones_split_at_the_break_where_the_corner_line_meets_the_arc(rim, side)
     assert at(0.01, 22.01) == "three"
     assert at(-0.01, 21.99) == "mid"
     assert at(0.01, 21.99) == "mid"
+
+
+def test_a_longer_wingspan_reaches_higher_over_the_rim():
+    """The dunk reads the same standing reach as a block (Body.reach): two more inches of
+    wingspan at the same height are an inch more over the rim."""
+    big = five_out_vs_man().player("home-5")
+    long = replace(big, body=replace(big.body, wingspan_in=big.body.wingspan_in + 2.0))
+    assert lift_over_rim(long) - lift_over_rim(big) == pytest.approx(1.0)
