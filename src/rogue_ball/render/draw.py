@@ -128,7 +128,8 @@ RINGS = 3  # an and-1's rings from the rim ...
 RING_FT = 6.0  # ... the widest grows to this radius
 FACING_LENGTH_FT = 3.6
 FACING_HALF_WIDTH = 0.55  # radians either side of heading at the wedge base
-BALL_RADIUS_FT = 0.6
+BALL_RADIUS_FT = 0.39  # a 29.5 in ball (NBA Rule 2): 9.4 in across, true size against the 18 in
+# rim; its dark outline (BALL_OUTLINE) keeps it visible on the wood at full-window scale
 SHADOW = (150, 118, 82)  # the solid spot under each rim
 SHADOW_ALPHA = 110  # the middle of a soft shadow on the floor, at height 0
 SHADOW_SPREAD = 0.08  # a shadow widens by this share per foot its caster is off the floor
