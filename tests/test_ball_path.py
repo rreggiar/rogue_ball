@@ -94,7 +94,8 @@ def test_longer_misses_carom_further_and_faster():
     def caroms(d):
         return [first_down(off_the_rim(Point(RIM.x + d, RIM.y), RIM, rng)) for _ in range(300)]
     short, long = caroms(4.0), caroms(24.0)
-    assert mean(p.distance_to(RIM) for p, _ in long) > mean(p.distance_to(RIM) for p, _ in short) + 2
+    far = lambda rows: mean(p.distance_to(RIM) for p, _ in rows)  # noqa: E731
+    assert far(long) > far(short) + 2
     speed = lambda rows: mean(p.distance_to(RIM) / max(t, 0.05) for p, t in rows)  # noqa: E731
     assert speed(long) > speed(short)
 
