@@ -5,10 +5,17 @@ Pure physics in court feet (z: height above the floor) and seconds. A path is a 
 start; a new arc begins at every contact (rim, board, floor). `BallPath.at` gives where
 the ball is at any time.
 
-A miss (`off_the_rim`): the shot comes down at its entry angle (ENTRY_ANGLE) at the speed
-that angle needs from the shooter's release (RELEASE_HEIGHT) over the shot's distance, so a
-three arrives about twice as fast across the floor as a five-footer. It arrives off the
-centre of the rim by an aiming error (AIM_LONG, AIM_SIDE, growing with distance). From
+A miss (`off_the_rim`): the shot comes down at its entry angle at the speed that angle needs
+from the shooter's release over the shot's distance, so a three arrives about twice as fast
+across the floor as a five-footer. Each kind of shot has its own release and angle
+(ARRIVALS, by how much of it is a jumper, shooting.jumper_share): a finish is laid up from
+over his head and comes in flat and soft near the top of its arc, a floater or push shot is
+lofted high over the hands and drops in steeply, a jumper comes in at 45 degrees. A finish,
+and some short shots, from the bank zone (BANK_ANGLES off the board's face, where the glass
+is the natural target) are banked: aimed at the spot on the board that sends the ball, off
+the glass, down through the rim (`bank_spot`), the softer the higher it kisses the glass.
+It arrives off the centre of the rim (or that spot) by an aiming error (AIM_LONG,
+AIM_SIDE, growing with distance). From
 there it is stepped (STEP) against the rim (a ring of RIM_RADIUS, its rod RIM_ROD) and the
 backboard: each contact reflects the ball off the contact normal, keeping E_RIM or E_BOARD
 of its speed into the surface and SLIDE_KEEP of its speed along it. An aim that drops
@@ -29,8 +36,8 @@ Sizes: the rim 18 in across inside (RIM_RADIUS 0.75 ft), the ball 9.39 in across
 around, BALL_RADIUS), the board 6 ft by 3.5 ft, its bottom 6 in under the rim (NBA rule 1).
 E_FLOOR is the NBA's inflation rule: dropped from 6 ft (bottom of the ball) it must come back
 to 49-54 in (top of the ball), i.e. 39.6-44.6 in of bottom height, sqrt(h / 72) = .74-.79.
-The rest (E_RIM, E_BOARD, SLIDE_KEEP, FLOOR_GRIP, ROLL_DECEL, ROLL_FROM, the entry angle and
-the aiming error) are placeholders.
+The rest (E_RIM, E_BOARD, SLIDE_KEEP, FLOOR_GRIP, ROLL_DECEL, ROLL_FROM, ARRIVALS,
+BANK_ANGLES and the aiming error) are placeholders.
 """
 
 import math
@@ -48,13 +55,21 @@ RIM_ROD = 0.026  # feet: radius of the rim's 5/8 in rod
 BOARD_HALF_WIDTH = 3.0  # feet: a 6 ft board
 BOARD_BOTTOM = 9.5  # feet: 6 in below the rim
 BOARD_TOP = 13.0  # feet: 3.5 ft tall
-RELEASE_HEIGHT = 8.0  # feet: where a shot leaves the hand (render/elevation.py draws the same)
-ENTRY_ANGLE = math.radians(45.0)  # placeholder: how steeply a shot comes down at the rim
+RELEASE_HEIGHT = 8.0  # feet: where a jumper leaves the hand (render/elevation.py draws the same)
+# placeholder: how each kind of shot comes to the rim, by how much of it is a jumper
+# (shooting.jumper_share): (share, release height in feet, entry angle in degrees), joined by
+# straight lines
+ARRIVALS = ((0.0, RIM_HEIGHT, 35.0),  # a finish: from over his head, flat near its top
+            (0.5, 9.0, 55.0),  # a floater or push shot: lofted over the hands
+            (1.0, RELEASE_HEIGHT, 45.0))  # a jumper
+BANK_ANGLES = (math.radians(30.0), math.radians(60.0))  # placeholder: the bank zone, off the
+# normal to the board's face
 AIM_LONG = (0.35, 0.012)  # placeholder: sd in feet along the shot (base, per foot of distance)
 AIM_SIDE = (0.25, 0.006)  # placeholder: sd in feet across it
 E_RIM = 0.55  # placeholder: speed into the rim kept, back out of it
 E_BOARD = 0.65  # placeholder: the same off the backboard
 SLIDE_KEEP = 0.85  # placeholder: speed along a contact surface kept through it
+ROLLING_CONTACT = 0.5  # placeholder: ft/s into the rim or board under which it is rolling on it
 E_FLOOR = 0.76  # NBA inflation rule (module notes)
 FLOOR_GRIP = 0.9  # placeholder: speed along the floor kept through a bounce
 ROLL_FROM = 2.0  # placeholder: ft/s up off a bounce below which it is rolling
@@ -190,9 +205,14 @@ def falling(t: float, x: float, y: float, z: float, vx: float, vy: float,
 def _reflect(v: tuple[float, float, float], n: tuple[float, float, float],
              keep: float) -> tuple[float, float, float]:
     """`v` off a surface with unit normal `n`: `keep` of the speed into it comes back out,
-    SLIDE_KEEP of the speed along it carries on."""
+    SLIDE_KEEP of the speed along it carries on. Under ROLLING_CONTACT into it, it is not a
+    bounce but the ball rolling on the surface: it stays on it and keeps its speed along it,
+    so a ball settling on the rim rolls off it (or in) as gravity takes it, rather than
+    losing its roll to a run of tiny bounces and coming to rest on the rod."""
     into = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]
     along = (v[0] - into * n[0], v[1] - into * n[1], v[2] - into * n[2])
+    if -into < ROLLING_CONTACT:
+        return along
     return tuple(SLIDE_KEEP * a - keep * into * c for a, c in zip(along, n))
 
 
@@ -232,14 +252,61 @@ def past_the_board(p: list[float], v: list[float], rim: Point) -> bool:
         or abs(p[1] - rim.y) > BOARD_HALF_WIDTH + BALL_RADIUS
 
 
-def entry(distance: float) -> tuple[float, float]:
-    """(across the floor, down) in ft/s of a shot from `distance` feet as it reaches the rim
-    at ENTRY_ANGLE, released from RELEASE_HEIGHT."""
+def arrival(jumper: float) -> tuple[float, float]:
+    """(release height in feet, entry angle in radians) of a shot `jumper` of the way from a
+    finish (0) to a jumper (1): ARRIVALS, joined by straight lines."""
+    for (j0, h0, a0), (j1, h1, a1) in zip(ARRIVALS, ARRIVALS[1:]):
+        if jumper <= j1:
+            f = min(1.0, max(0.0, (jumper - j0) / (j1 - j0)))
+            return h0 + (h1 - h0) * f, math.radians(a0 + (a1 - a0) * f)
+    return ARRIVALS[-1][1], math.radians(ARRIVALS[-1][2])
+
+
+def entry(distance: float, rise: float = RIM_HEIGHT - RELEASE_HEIGHT,
+          angle: float = math.radians(45.0)) -> tuple[float, float]:
+    """(across the floor, down) in ft/s of a shot from `distance` feet as it comes down at
+    `angle` onto a target `rise` feet above its release (a jumper's, at the rim, by default)."""
     distance = max(distance, 1.0)
-    rise = RIM_HEIGHT - RELEASE_HEIGHT
-    flight = math.sqrt(2 * (rise + distance * math.tan(ENTRY_ANGLE)) / G)
+    flight = math.sqrt(2 * max(0.1, rise + distance * math.tan(angle)) / G)
     across = distance / flight
-    return across, across * math.tan(ENTRY_ANGLE)
+    return across, across * math.tan(angle)
+
+
+def banked(shot_from: Point, rim: Point, jumper: float, rng: random.Random) -> bool:
+    """He uses the glass: from the bank zone, a finish always, a jumper never, a short shot
+    in between (by its jumper share)."""
+    off_normal = math.atan2(abs(shot_from.y - rim.y), abs(shot_from.x - rim.x))
+    if not BANK_ANGLES[0] <= off_normal <= BANK_ANGLES[1] or jumper >= 1.0:
+        return False
+    return rng.random() >= jumper
+
+
+def bank_spot(shot_from: Point, rim: Point,
+              jumper: float) -> tuple[float, float, float, float, float, float]:
+    """Where a bank shot from `shot_from` meets the glass so that, off it, it drops through
+    the centre of the rim: (y, z) of the ball's centre then (x is a radius off the face),
+    its speed (across, down) coming in, and, from there, its speed across the floor and
+    down at the rim (to turn an aiming error at the rim into one on the glass).
+
+    Off the glass the ball keeps E_BOARD of its speed into the board and SLIDE_KEEP along
+    it, so the spot is where the shot's line and the line back out to the rim meet those
+    shares (a closed form across the board), and its height is what the ball drops on the
+    way back out to the rim. The incoming speed depends on that height (its rise), so the
+    two are solved together, a few rounds."""
+    release, angle = arrival(jumper)
+    toward = 1.0 if rim.x > board_x(rim) else -1.0
+    face = board_x(rim) + toward * BALL_RADIUS  # the ball's centre on the glass
+    w, run = abs(rim.x - face), max(abs(shot_from.x - face), 0.1)
+    k = w * SLIDE_KEEP / (E_BOARD * run)
+    y = (rim.y + k * shot_from.y) / (1.0 + k)
+    distance = math.hypot(run, y - shot_from.y)
+    z = RIM_HEIGHT + 1.0
+    for _ in range(8):
+        across, down = entry(distance, z - release, angle)
+        out_across = across * math.hypot(E_BOARD * run, SLIDE_KEEP * (y - shot_from.y)) / distance
+        t = math.hypot(w, rim.y - y) / out_across
+        z = RIM_HEIGHT + SLIDE_KEEP * down * t + G * t * t / 2
+    return y, z, across, down, out_across, SLIDE_KEEP * down + G * t
 
 
 def step_off(rim: Point, p: list[float], v: list[float],
@@ -282,19 +349,32 @@ def step_off(rim: Point, p: list[float], v: list[float],
     return arcs, last, "free", p, v, t
 
 
-def off_the_rim(shot_from: Point, rim: Point, rng: random.Random) -> BallPath:
-    """A missed shot from `shot_from`: its path from the rim (t = 0 as it reaches the rim's
-    height) to rest or out of bounds. See the module notes."""
+def off_the_rim(shot_from: Point, rim: Point, rng: random.Random,
+                jumper: float = 1.0) -> BallPath:
+    """A missed shot from `shot_from`, `jumper` of the way from a finish to a jumper
+    (shooting.jumper_share; a free throw is a jumper): its path from the rim (t = 0 as it
+    reaches the rim's height, or the glass on a bank) to rest or out of bounds. See the
+    module notes."""
     distance = shot_from.distance_to(rim)
-    across, down = entry(distance)
+    release, angle = arrival(jumper)
+    across, down = entry(distance, RIM_HEIGHT - release, angle)
     a = shot_from.angle_to(rim) if distance > 0 else 0.0
     ux, uy = math.cos(a), math.sin(a)
+    bank = banked(shot_from, rim, jumper, rng)
+    if bank:
+        by, bz, across, down, out_across, out_down = bank_spot(shot_from, rim, jumper)
+        face = board_x(rim) + (1.0 if rim.x > board_x(rim) else -1.0) * BALL_RADIUS
+        a = shot_from.angle_to(Point(face, by))
+        ux, uy = math.cos(a), math.sin(a)
     for _ in range(AIMS):
         long = rng.gauss(0.0, AIM_LONG[0] + AIM_LONG[1] * distance)
         side = rng.gauss(0.0, AIM_SIDE[0] + AIM_SIDE[1] * distance)
-        cx, cy = rim.x + long * ux - side * uy, rim.y + long * uy + side * ux
+        if bank:  # off the glass: long at the rim is high on the glass, side is across it
+            cx, cy, cz = face, by + side, bz + long * out_down / out_across
+        else:
+            cx, cy, cz = rim.x + long * ux - side * uy, rim.y + long * uy + side * ux, RIM_HEIGHT
         p = [cx - across * ux * LEAD_IN, cy - across * uy * LEAD_IN,
-             RIM_HEIGHT + down * LEAD_IN - G * LEAD_IN * LEAD_IN / 2]
+             cz + down * LEAD_IN - G * LEAD_IN * LEAD_IN / 2]
         v = [across * ux, across * uy, -down + G * LEAD_IN]  # back up the arc
         arcs, last, ended, p, v, t = step_off(rim, p, v, -LEAD_IN)
         if ended == "over":

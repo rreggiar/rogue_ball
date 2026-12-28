@@ -624,4 +624,6 @@ def resolve_shot(state: GameState, rng: random.Random,
         made = ShotMade(state.tick, ball.shooter, ball.points, score.home, score.away)
         state = dead_ball(replace(state, score=score), tick_hz)
         return state, [made, PossessionStarted(state.tick, str(state.offense), state.possession)]
-    return replace(state, ball=carom(state, ball, rng, tick_hz)), [ShotMissed(state.tick, ball.shooter)]
+    zone, distance, _ = zone_at(ball.start, ball.end)
+    off = carom(state, ball, rng, tick_hz, jumper_share(zone, distance))
+    return replace(state, ball=off), [ShotMissed(state.tick, ball.shooter)]

@@ -14,11 +14,16 @@ from rogue_ball.sim.ball_path import (
     BOARD_BOTTOM,
     BOARD_HALF_WIDTH,
     BOARD_TOP,
+    LEAD_IN,
     RIM_HEIGHT,
     RIM_RADIUS,
+    G,
+    arrival,
+    bank_spot,
     board_x,
     falling,
     off_the_rim,
+    step_off,
 )
 
 RIM = court.LEFT_RIM
@@ -62,11 +67,12 @@ def test_a_ball_landing_over_a_line_is_out_where_it_lands():
     assert landed[0] < 0 and len(arcs) == 1  # no bounce: the first touch is out
 
 
-def test_a_miss_never_drops_through_the_rim():
+@pytest.mark.parametrize("jumper", [0.0, 0.5, 1.0])  # a finish, a floater, a jumper
+def test_a_miss_never_drops_through_the_rim(jumper):
     rng = random.Random(0)
     for d in (2.0, 8.0, 15.0, 24.0):
         for _ in range(60):
-            path = off_the_rim(Point(RIM.x + d, RIM.y + 3.0), RIM, rng)
+            path = off_the_rim(Point(RIM.x + d, RIM.y + 3.0), RIM, rng, jumper)
             before = path.at(0.0)
             for k in range(1, 800):
                 now = path.at(k * 0.002)
@@ -104,16 +110,75 @@ def test_a_straight_on_miss_mostly_comes_back_toward_the_shooter():
     assert back / 300 > 0.6
 
 
-def test_a_miss_never_goes_through_the_backboard():
+@pytest.mark.parametrize("jumper", [0.0, 0.5, 1.0])  # banks too: a finish, a floater, a jumper
+def test_a_miss_never_goes_through_the_backboard(jumper):
     """The board's face (court.BACKBOARD_FROM_BASELINE) stops the ball: a miss is only
-    behind it under the board or wide of it, never through it; over it, it is out."""
+    behind it under the board or wide of it, never through it; over it, it is out.
+
+    Spec change (short misses, banks): it never crosses the face's plane within the board,
+    either way. Behind the board it may bounce back up to the board's height, under it or
+    beside it (a ball that went under it and off the floor), which the old check, nothing
+    behind the face at the board's height, did not allow."""
     rng = random.Random(7)
     face = board_x(RIM)
-    for d, side in ((2.0, 0.5), (6.0, 4.0), (15.0, 8.0), (24.0, 0.0), (24.0, 15.0)):
+    for d, side in ((2.0, 0.5), (2.0, 2.0), (6.0, 4.0), (15.0, 8.0), (24.0, 0.0), (24.0, 15.0)):
         for _ in range(60):
-            path = off_the_rim(Point(RIM.x + d, RIM.y + side), RIM, rng)
+            path = off_the_rim(Point(RIM.x + d, RIM.y + side), RIM, rng, jumper)
             last = min(path.out or 3.0, 3.0)  # after 3 s it is far below the board
-            for k in range(0, int(last / 0.002)):
-                x, y, z = path.at(k * 0.002)
-                if abs(y - RIM.y) <= BOARD_HALF_WIDTH and BOARD_BOTTOM <= z <= BOARD_TOP:
-                    assert x > face
+            before = path.at(0.0)
+            for k in range(1, int(last / 0.002)):
+                now = path.at(k * 0.002)
+                crossed = (before[0] - face) * (now[0] - face) <= 0 and before[0] != now[0]
+                on_board = abs(now[1] - RIM.y) <= BOARD_HALF_WIDTH \
+                    and BOARD_BOTTOM <= now[2] <= BOARD_TOP
+                assert not (crossed and on_board)
+                before = now
+
+
+def test_a_floater_drops_in_steeper_than_a_finish_or_a_jumper():
+    finish, floater, jumper = (arrival(j)[1] for j in (0.0, 0.5, 1.0))
+    assert floater > jumper > finish
+    assert arrival(0.0)[0] > arrival(1.0)[0]  # a finish leaves the hand higher
+
+
+def bank_from(d, degrees):
+    a = math.radians(degrees)
+    return Point(RIM.x + d * math.cos(a), RIM.y + d * math.sin(a))
+
+
+@pytest.mark.parametrize("d,degrees,jumper", [(3.0, 45.0, 0.0), (6.0, 35.0, 0.2),
+                                              (9.0, 50.0, 0.5), (12.0, 45.0, 0.8)])
+def test_a_bank_aimed_true_goes_off_the_glass_and_down_through_the_rim(d, degrees, jumper):
+    shooter = bank_from(d, degrees)
+    y, z, across, down, _, _ = bank_spot(shooter, RIM, jumper)
+    face = board_x(RIM) + BALL_RADIUS
+    a = shooter.angle_to(Point(face, y))
+    ux, uy = math.cos(a), math.sin(a)
+    p = [face - across * ux * LEAD_IN, y - across * uy * LEAD_IN,
+         z + down * LEAD_IN - G * LEAD_IN * LEAD_IN / 2]
+    v = [across * ux, across * uy, -down + G * LEAD_IN]
+    arcs, _, ended, _, _, _ = step_off(RIM, p, v, -LEAD_IN)
+    assert ended == "made"
+    assert len(arcs) == 2 and arcs[1].x == pytest.approx(face, abs=0.02)  # the glass, only
+    assert BOARD_BOTTOM < z < BOARD_TOP  # on the glass, above the rim
+    assert abs(y - RIM.y) < BOARD_HALF_WIDTH
+
+
+def test_a_finish_from_the_bank_zone_goes_off_the_glass_and_a_jumper_does_not():
+    face = board_x(RIM) + BALL_RADIUS
+    def glass_first(jumper):
+        rng = random.Random(11)
+        paths = [off_the_rim(bank_from(4.0, 45.0), RIM, rng, jumper) for _ in range(100)]
+        return mean(len(p.arcs) > 1 and abs(p.arcs[1].x - face) < 0.02 for p in paths)
+    assert glass_first(0.0) > 0.8  # the rest clip the rim on the way in
+    assert glass_first(1.0) < 0.1
+
+
+@pytest.mark.parametrize("jumper", [0.0, 0.5, 1.0])
+def test_a_soft_miss_rolls_off_the_rim_and_does_not_sit_on_it(jumper):
+    """A ball settling on the back of the rim against the glass rolls off it (or in): it
+    does not come to rest on the rod through a run of tiny bounces."""
+    rng = random.Random(2)
+    for d, degrees in ((1.0, 0.0), (2.0, 100.0), (2.5, 45.0), (3.5, 160.0)):
+        clears = [off_the_rim(bank_from(d, degrees), RIM, rng, jumper).clear for _ in range(100)]
+        assert max(clears) < 2.0

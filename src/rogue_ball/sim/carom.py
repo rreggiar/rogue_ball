@@ -37,10 +37,12 @@ def comes_down(path: BallPath) -> tuple[int, Point]:
 
 
 def carom(state: GameState, shot: BallShot | BallFreeThrow, rng: random.Random,
-          tick_hz: int) -> BallLoose:
-    """The loose ball off a missed shot or free throw, coming off the rim this tick."""
+          tick_hz: int, jumper: float = 1.0) -> BallLoose:
+    """The loose ball off a missed shot or free throw, coming off the rim this tick. `jumper`:
+    how much of the shot was a jumper rather than a finish (shooting.jumper_share), which
+    sets how it came to the rim (ball_path.ARRIVALS); a free throw is a jumper."""
     rim = shot.end
-    path = replace(off_the_rim(shot.start, rim, rng), hz=tick_hz)
+    path = replace(off_the_rim(shot.start, rim, rng, jumper), hz=tick_hz)
     down, end = comes_down(path)
     return BallLoose(rim, end, state.tick, state.tick + down, shot.shooter,
                      shot.start.distance_to(rim), free_throw=isinstance(shot, BallFreeThrow),
