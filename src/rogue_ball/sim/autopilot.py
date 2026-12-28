@@ -508,8 +508,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
     - pass (never back over half court once the ball has crossed: `_over_half_court`):
       the receiver's squared-up look where he will catch it (`catch_spot`), against the
       defense closed out by the time he gets it off (`closed_out`), or the possession
-      going on: `rest_value` for a handler, less RESET_COST for anyone else (he would have to give it back),
-      either if the ball gets there (`kept`: his placement error can lose it). A lane a
+      going on: `rest_value` for a handler, less RESET_COST for anyone else (he would
+      have to give it back), either if the ball gets there (`kept`). A lane a
       defender would read is left out, unless the holder misreads this time (MISREAD_CHANCE
       for an average reader, less for a sharp one): then he sees every lane as open.
       While the outlet is on, the rebounder holds for the outlet man and throws it to
