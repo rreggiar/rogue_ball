@@ -5726,3 +5726,86 @@ Follow-ups:
 - The excessive-timeout technical.
 - Mandatory timeouts.
 - The 8-second count.
+
+## Computer play structure (fix/computer-play-structure)
+
+The computer called plays, but its ball screens were spent before they were set, and its
+handler ignored off-ball plays (user logs compoffense02 / compoffense / pickup03). Its
+players now know a play is running and execute it, still taking a better look when one
+comes (the user's direction). Autopilot only; the user's plays and the pars are unchanged.
+
+What was wrong (48 computer games on a5da285):
+- The coach called at the first settled tick, often mid-drive or mid-carry: 194 of 528
+  ball-screen calls came mid-drive, and 123 of those ended within a second. The runner
+  counts a ball screen as refused when the handler's target is the rim and the screen is
+  not set yet (`playrunner._screen_used`); the carry's own steer to the drive stop did the
+  same (49 of 526).
+- In off-ball plays (pin down, floppy, stagger) the handler acted a mean 0.9 s after the
+  call, before the cut in 94 of 125, and hit the cutter off the screen once.
+
+What changed (sim/autopilot.py):
+- `OffensiveCoach.call` waits until the holder is not on a drive (`on_a_drive`: driving at
+  the rim, or a drive leg to the shoulder or hip with the stop on his route), and
+  `Computer.commands` calls only on a tick the handler is not carried, passing, shooting,
+  driving or handing off. The call waits; the possession stays the coach's to call.
+- `cutting_for`: while an off-ball play's cut is still to come, the handler holds at
+  rest + CUT_EDGE, as he does for a ball screen (SCREEN_EDGE) or an iso clear-out.
+- `freed_by_play`: once his cutter has come off the screen (`came_off`), the pass to him is
+  worth at least rest + CUT_EDGE, times the lane (`kept`). A better shot, drive or pass
+  still wins.
+- CUT_EDGE is a placeholder, set to SCREEN_EDGE.
+
+The endgame comes later: `endgame.adjust` re-weighs these options. Run out, and last shot
+over 6 s, keep only passes and holding at HOLD 10. Hurry caps holding at HURRY_REST. So
+none of the play pricing overrides a late decision. Milking keeps the higher hold.
+
+Structure probe (scratch structure/sim.py: 48 computer games, pairs openings, like for
+like with main 847bba8; "quick" is ended or broken within 1 s; "scr" is screens set per
+play):
+
+| | main 847bba8 | here |
+|---|---|---|
+| pts / trip, xP / trip | 1.102 / 1.125 | 1.106 / 1.142 |
+| settled trips with a play | 0.50 | 0.43 |
+| screens set a team a game; used | 6.1; 1.8 | 5.7; 1.6 |
+| play trips: n, xP, shots, screens | 1350, 1.154, 0.98, 0.44 | 1153, 1.175, 1.01, 0.48 |
+| freelance trips: n, xP | 1363, 1.183 | 1501, 1.178 |
+| high PnR: quick, scr | 0.57, 0.32 | 0.05, 0.63 |
+| horns: quick, scr | 0.53, 0.29 | 0.05, 0.55 |
+| pick and pop: quick, scr | 0.54, 0.31 | 0.09, 0.62 |
+| short roll: quick, scr | 0.59, 0.21 | 0.10, 0.52 |
+| spain PnR: quick, scr | 0.04, 0.66 | 0.05, 0.80 |
+
+Post entry ends on the entry (quick 1.00 on both), and isos end when the handler goes
+(quick 0.3-0.46 on both). By design, neither counts.
+
+Off-ball probe (scratch structure/offball2.py: 24 games, the handler's first act after an
+off-ball call):
+
+| | main 847bba8 | here |
+|---|---|---|
+| calls | 122 | 129 |
+| acted before the cut | 83 | 45 |
+| acted after the cut | 25 | 51 |
+| passes to the cutter after the cut | 10 | 20 |
+
+The play share fell to 0.43, because calls now wait out the carry and the early drive, and
+early-offense trips go freelance. The gap between play xP and freelance xP narrowed from
+-0.029 to -0.003. Screens set per game fell with the play share, while screens per play
+rose. The cutter's looks run about 1.1-1.4, so whether the pass is made is set by ratings
+and geometry. I did not tune it.
+
+Late no-plays in compoffense02 (from tick 7359) are chance, not the "failing" read: those
+trips either never settled or had a reconstructed P(play) of about 0.58-0.86. Four-quarter
+computer games (24 seeds) call plays at 0.50 / 0.49 / 0.46 / 0.54 / 0.50 (OT) by period.
+No CallPlay was rejected (623 sent, 623 called).
+
+512 (games.py, PYTHONHASHSEED=0): 1.1452 pts/trip (se 0.0074), xP 1.1583, against main's
+1.1401 / 1.1576: within noise. Suite 1393 passed. Goldens regenerated. The test_replay
+fixture moved from seed 1 to seed 4, because seed 1 has no replayable home shot under the
+new timing (spec change). New specs: the coach waits for a driving handler; the handler
+holds for his cutter and hits him off the screen.
+
+Open: the call-timing gate lowers the play share (a coach who wants more structure would
+call earlier). `_abandoned` counts a pass to the roller as a broken play. CUT_EDGE is a
+placeholder. In a hurry, the pass to a freed cutter keeps its uncapped worth.
