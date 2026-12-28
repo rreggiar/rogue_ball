@@ -1685,3 +1685,58 @@ def test_the_opening_pickup_is_logged_with_its_reason():
     coach.call(state, random.Random(0))
     (read,) = coach.reads
     assert read.calls == ["pickup 3 high"] and "home-3 (0.85)" in read.reason
+
+
+def test_the_coach_waits_for_a_handler_on_his_way_to_the_rim():
+    """Spec (play structure, 2026-12-28): a play called on a drive is spent before its
+    screen sets (compoffense02.jsonl tick 5106), so the coach calls it once the drive is
+    over; the possession is still his to call."""
+    from rogue_ball.sim.driving import drive_target
+
+    coach = OffensiveCoach(Team.HOME, play_rate=1.0, glass_weights=STAY_BALANCED)
+    state = five_out_vs_man(Team.HOME)
+    stop = drive_target(state.player("home-1").position, state.basket)
+    driving = replace(state, players=tuple(replace(p, target=stop) if p.id == "home-1" else p
+                                           for p in state.players))
+    assert coach.call(driving, random.Random(0)) == []
+    (call,) = coach.call(state, random.Random(0))
+    assert isinstance(call, CallPlay)
+
+
+def test_the_handler_holds_for_his_cutter_and_hits_him_off_the_screen():
+    """Spec (play structure, 2026-12-28): in an off-ball play the handler holds (CUT_EDGE)
+    until the cut is sent, then the pass to the cutter coming off it (his own read,
+    `off_screen_reads`) is worth at least what holding for him was, if the ball gets there."""
+    from rogue_ball.sim.autopilot import (
+        CUT_EDGE,
+        catch_spot,
+        cutting_for,
+        freed_by_play,
+        holder_options,
+        kept,
+        off_screen_reads,
+        rest_value,
+    )
+    from rogue_ball.sim.step import step
+
+    state, rng = five_out_vs_man(), random.Random(0)
+    state = step(state, [CallPlay(Team.HOME, load_playbook()["pin down"])], rng).state
+    handler = state.player("home-1")
+    assert cutting_for(state, handler)
+    assert holder_options(state, handler, random.Random(0))[None] == pytest.approx(
+        rest_value(state) + CUT_EDGE)
+    cutter = state.player(state.play.cast[1])
+    assert not freed_by_play(state, handler, cutter)  # not yet off his screen
+    for _ in range(8 * TICK_HZ):
+        state = step(state, off_screen_reads(state, Team.HOME, rng), rng).state
+        cutter = state.player(cutter.id)
+        if cutter.came_off is not None:
+            break
+    assert cutter.came_off is not None
+    handler = state.player("home-1")
+    assert not cutting_for(state, handler) and freed_by_play(state, handler, cutter)
+    assert not freed_by_play(state, state.player("home-3"), cutter)  # not his play
+    spot = catch_spot(state, handler, cutter)
+    # Random(139) draws a misread first: every lane looks open, so the pass is priced
+    assert holder_options(state, handler, random.Random(139))[Pass("home-1", cutter.id)] \
+        >= kept(handler, spot) * (rest_value(state) + CUT_EDGE) - 1e-9
