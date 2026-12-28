@@ -151,6 +151,7 @@ from rogue_ball.sim.state import (
 )
 from rogue_ball.sim.step import TICK_HZ
 from rogue_ball.sim.three_seconds import clear_after, lane_seconds
+from rogue_ball.sim.timeout_coach import TimeoutCoach
 from rogue_ball.sim.transition import ball_man, driving_at_rim
 from rogue_ball.sim.vision import plays_man
 
@@ -2033,8 +2034,10 @@ class Computer:
     reader: Reader = field(default_factory=Reader)
     carry: Carry | None = None
     ice: IceRead | None = None
+    timeouts: TimeoutCoach | None = None
 
     def __post_init__(self) -> None:
+        self.timeouts = self.timeouts or TimeoutCoach(self.team)
         self.carry = self.carry or Carry(self.team)
         self.ice = self.ice or IceRead(self.team)
         self.scout = self.scout or Scout(self.team)
@@ -2046,6 +2049,9 @@ class Computer:
         self.scout.watch(state)
         calls = (self.defense.call(state, rng) + self.style.call(state, rng)
                  + self.offense.call(state, rng) + self.foul_call(state))
+        timeout = self.timeouts.call(state, TICK_HZ)  # sim/timeout_coach.py
+        if timeout is not None:
+            return [*calls, timeout]  # play stops: the rest waits for the throw-in
         on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
@@ -2075,7 +2081,8 @@ class Computer:
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
-        reads = sorted(self.defense.reads + self.style.reads + self.offense.reads,
-                       key=lambda r: r.tick)
+        reads = sorted(self.defense.reads + self.style.reads + self.offense.reads
+                       + self.timeouts.reads, key=lambda r: r.tick)
         self.defense.reads, self.style.reads, self.offense.reads = [], [], []
+        self.timeouts.reads = []
         return reads
