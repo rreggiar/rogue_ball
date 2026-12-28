@@ -5550,5 +5550,7 @@ computer, 48 games each):
 | shot clock off, seconds a game | 117.6 | 185.0 |
 | trips a game | 44.9 | 47.3 |
 
-Suite 1353 passed; goldens unchanged. 512 (clockless harness): pts/trip 1.1107 (se .0074),
-xP 1.1332 (main 1.1066 / 1.1342): no measurable change.
+Rebased on main 0df428d (court geometry). Suite 1364 passed; goldens unchanged.
+512 (clockless harness): pts/trip 1.1118 (se .0074), xP 1.1368 (main 1.1163 / 1.1344): no
+measurable change. Per 100 trips: BeatenOnBall 87.25, Crossed 38.15, PassStolen 6.42,
+ShotTaken 97.20, PostedUp 11.04.
