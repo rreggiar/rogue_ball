@@ -19,7 +19,6 @@ BLOCK_FT = 1.0  # the first mark (the "block") is this wide along the lane line
 MARK_FT = 0.5  # marks stick out this far from the lane line
 SIDELINE_HASH_FROM_BASELINE = 28.0
 SIDELINE_HASH_FT = 3.0  # into the court from each sideline
-BOARD_FROM_BASELINE = 4.0  # the backboard's face; the restricted area runs back to it
 PLANK_FT = 2.0  # stripe width of the hardwood (boards run baseline to baseline)
 
 Polyline = list[Point]
@@ -96,7 +95,7 @@ def court_end_lines(rim: Point) -> list[Polyline]:
             lines.append([Point(x, lane_y), Point(x, out_y)])
         x0, x1 = baseline + LANE_MARKS[0] * t, baseline + (LANE_MARKS[0] + BLOCK_FT) * t
         lines.append([Point(x0, out_y), Point(x1, out_y)])  # closes the block into a box
-    board_x = baseline + BOARD_FROM_BASELINE * t
+    board_x = baseline + court.BACKBOARD_FROM_BASELINE * t  # the arc runs back to it
     ring = arc(rim, court.RESTRICTED_AREA_RADIUS, face - math.pi / 2, face + math.pi / 2)
     lines.append([Point(board_x, ring[0].y)] + ring + [Point(board_x, ring[-1].y)])
     corner_x = rim.x + court.CORNER_THREE_ALONG * t

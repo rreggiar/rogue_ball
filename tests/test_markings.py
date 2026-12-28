@@ -45,7 +45,7 @@ def test_every_marking_at_an_end_is_on_the_court_and_in_its_half(rim):
 
 def test_the_restricted_area_closes_on_the_backboard_face():
     rim = court.LEFT_RIM
-    board_x = markings.BOARD_FROM_BASELINE
+    board_x = court.BACKBOARD_FROM_BASELINE
     ra = [line for line in markings.court_end_lines(rim)
           if any(p.distance_to(rim) == pytest.approx(court.RESTRICTED_AREA_RADIUS) for p in line[1:-1])
           and len(line) > 10]

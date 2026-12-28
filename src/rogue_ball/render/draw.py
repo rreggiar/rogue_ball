@@ -142,7 +142,7 @@ BOARD_GLASS = (235, 240, 245, 90)  # translucent: you can see play behind it
 
 # hoop geometry, feet (heights from the floor)
 RIM_RADIUS = 0.75
-BOARD_BEHIND_RIM = 1.25  # backboard plane behind the rim centre
+BOARD_BEHIND_RIM = court.RIM_FROM_BASELINE - court.BACKBOARD_FROM_BASELINE  # 1.25 ft
 BOARD_HALF_WIDTH = 3.0
 BOARD_BOTTOM, BOARD_TOP = 9.5, 13.0
 STANCHION_BEHIND = 6.0  # the post behind the baseline, on the apron
