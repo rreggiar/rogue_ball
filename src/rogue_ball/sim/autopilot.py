@@ -52,6 +52,7 @@ from itertools import pairwise
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim import endgame
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
 from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
@@ -73,6 +74,7 @@ from rogue_ball.sim.commands import (
     SetCoverage,
     SetDefense,
     SetDouble,
+    SetFoul,
     SetGlass,
     SetHandlers,
     SetHelp,
@@ -216,9 +218,10 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     outlet = _outlet(state, holder.id)
     if outlet is not None:
         return [outlet]
-    if numbers_up(state):
+    patient = endgame.running_out(state, team, TICK_HZ)  # the clock is his: no shot now
+    if numbers_up(state) and not patient:
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
-    if _hurried(state) and in_frontcourt(state, holder):  # from behind the board, a reverse
+    if _hurried(state) and in_frontcourt(state, holder) and not patient:  # from behind the board, a reverse
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = (state.ball.picked_up or trap_pair(state) is not None
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
@@ -227,7 +230,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     held = state.tick - (since or 0)
     if not moment and (state.tick % NUMBERS_EVERY if pressed else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
-    options = holder_options(state, holder, rng, surveying=moment and not pressed)
+    options = endgame.adjust(state, holder, holder_options(
+        state, holder, rng, surveying=moment and not pressed), TICK_HZ)
     if pressed:  # he has to move it (dead dribble, trap, his three seconds): shoot or pass
         options = {o: v for o, v in options.items() if isinstance(o, Shoot | Pass)}
         if not options:  # every lane read: he throws it somewhere (not back over half court)
@@ -2040,7 +2044,7 @@ class Computer:
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
         self.scout.watch(state)
         calls = (self.defense.call(state, rng) + self.style.call(state, rng)
-                 + self.offense.call(state, rng))
+                 + self.offense.call(state, rng) + self.foul_call(state))
         on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
@@ -2057,6 +2061,16 @@ class Computer:
                 + ([] if releasing else self.ice.command(
                     state, early=self.offense.flip_in == state.possession
                     and state.play is not None)))  # the play's screen
+
+    def foul_call(self, state: GameState) -> list[Command]:
+        """On defense, the call to foul on purpose, when the score and clock want it
+        changed (sim/endgame.py)."""
+        if state.offense is self.team:
+            return []
+        call = endgame.foul_call(state, self.team, TICK_HZ)
+        if call == state.fouls[self.team]:
+            return []
+        return [SetFoul(self.team, call.on, call.slot)]
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
