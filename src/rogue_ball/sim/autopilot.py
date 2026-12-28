@@ -466,6 +466,16 @@ def rest_value(state: GameState) -> float:
     return CLOCK_PAR + (REST_PAR - CLOCK_PAR) * min(1.0, left / LATE_CLOCK)
 
 
+def on_a_drive(state: GameState, holder: Player) -> bool:
+    """The holder is on his way to the rim (`driving_at_rim`), or on a drive's first leg:
+    by his man's shoulder or off a screener's hip, the drive's stop next on his route
+    (sim/driving.py `launch_drive`; computer games seed 2, tick 2302: a pick and pop called
+    on that leg was spent as a reject within a second)."""
+    rim = state.basket
+    return driving_at_rim(state) or any(p.distance_to(rim) <= DRIVE_STOP + 0.5
+                                        for p in holder.route)
+
+
 def screened_for(state: GameState, holder: Player) -> bool:
     """A teammate is on his way to screen for the holder (not yet set): holding it, for
     the screen to get to him, is running the play."""
@@ -1322,7 +1332,11 @@ GLASS_WEIGHTS = {Glass.CRASH: 0.25, Glass.BALANCE: 0.5, Glass.BACK: 0.25}  # pla
 @dataclass
 class OffensiveCoach:
     """Calls a half-court play (not a transition one) from `playbook`, or none, once per
-    `team` possession, when the ball has been brought up; who comes for a hand-off in it is
+    `team` possession, when the ball has been brought up and its holder is not on his way to
+    the rim: a ball screen sent to a man already driving is spent before it is set (user log
+    compoffense02.jsonl, tick 5106: a high pick and roll called on away-2's drive ended the
+    next tick; computer games: 194 of 528 ball-screen plays were called mid-drive, and 123
+    of them ended within a second); who comes for a hand-off in it is
     picked by his look off it (`pick_receivers`), as the user picks him. The tendency is a `play_rate`
     share of possessions with a play, spread evenly over the plays; with a `scout` it is
     leaned by what each choice has yielded in this game (`Scout.lean`). With the play he
@@ -1349,7 +1363,7 @@ class OffensiveCoach:
     def call(self, state: GameState, rng: random.Random) -> list[Command]:
         if state.offense is not self.team or state.possession == self.last_possession:
             return []
-        if not settled(state):
+        if not settled(state) or on_a_drive(state, state.player(state.ball.holder)):
             return []
         self.last_possession = state.possession
         calls: list[Command] = []
@@ -2048,7 +2062,7 @@ class Computer:
     def commands(self, state: GameState, rng: random.Random) -> list[Command]:
         self.scout.watch(state)
         calls = (self.defense.call(state, rng) + self.style.call(state, rng)
-                 + self.offense.call(state, rng) + self.foul_call(state))
+                 + self.foul_call(state))
         timeout = self.timeouts.call(state, TICK_HZ)  # sim/timeout_coach.py
         if timeout is not None:
             return [*calls, timeout]  # play stops: the rest waits for the throw-in
@@ -2059,6 +2073,14 @@ class Computer:
         # the pass, rejected)
         releasing = shooting or any(isinstance(c, Pass) for c in on_ball)
         steer = self.carry.command(state, on_ball)  # he brings it up with the user's lever
+        # the coach calls the play to a handler who has brought it up, not with the ball
+        # leaving him, his drive starting or his carry still running him at the rim
+        # (compoffense02.jsonl, tick 4869: a high pick and roll called as its handler passed
+        # broke on the catch; computer games: called mid-carry, 49 of 526 ball screens were
+        # spent as rejects within a second): he calls it on a later tick
+        if steer is None and not (releasing or any(isinstance(c, (Drive, HandOff))
+                                                   for c in on_ball)):
+            calls += self.offense.call(state, rng)
         on_ball = on_ball if steer is None else [*on_ball, steer]
         reads = off_ball(state, self.team)
         moves = [c for c in reads if isinstance(c, Relocate)]  # he moves as the ball does
