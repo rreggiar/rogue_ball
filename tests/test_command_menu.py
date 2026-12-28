@@ -11,6 +11,7 @@ from rogue_ball.command_menu import (
     plays_menu,
     press,
 )
+from rogue_ball.court import Point
 from rogue_ball.input import (
     DEFAULT_KEYMAP,
     DEFAULT_PLAYBOOK,
@@ -34,6 +35,7 @@ from rogue_ball.input import (
     PullOut,
     RunPlay,
     SearchAlignments,
+    TakeTimeout,
     ToggleBoxScore,
     ToggleCallouts,
     TogglePace,
@@ -41,6 +43,7 @@ from rogue_ball.input import (
     action_to_command,
 )
 from rogue_ball.sim.commands import SetHandlers, SetInbounder
+from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import (
     BallHeld,
@@ -53,6 +56,7 @@ from rogue_ball.sim.state import (
     Scheme,
     Team,
 )
+from rogue_ball.sim.step import TICK_HZ
 from rogue_ball.steering import STEER_KEYS
 
 SLOTS = range(1, 6)
@@ -107,7 +111,7 @@ def test_every_standing_call_is_in_the_calls_menu():
               | {CallFoul(True, s) for s in (None, *SLOTS)} | {CallFoul(False)}
               | {CallHandlers(a, b) for a in SLOTS for b in SLOTS if a != b}
               | {TogglePace(), SearchAlignments(), ToggleRatings(), ToggleCallouts(),
-                 ToggleBoxScore()})
+                 ToggleBoxScore(), TakeTimeout()})
     assert wanted <= found
 
 
@@ -140,6 +144,7 @@ def test_keys_are_unique_at_every_level():
     ("oh31", CallHandlers(3, 1)),
     ("oid", CallInbounder(None)),
     ("vb", ToggleBoxScore()),
+    ("t", TakeTimeout()),
 ])
 def test_a_key_path_makes_the_call_and_closes(typed, call):
     pressed = keys(OpenMenu("calls"), calls_menu(five_out_vs_man(), Team.HOME), typed)
@@ -166,10 +171,13 @@ def test_the_secondary_handler_cannot_be_the_primary():
 
 
 def test_the_panel_lists_this_level_and_marks_the_current_call():
+    """Spec change (timeouts): the top level lists the timeout, with how many are left
+    (none without a game clock)."""
     root = calls_menu(five_out_vs_man(), Team.HOME)
     title, rows = panel(OpenMenu("calls"), root)
     assert title == "calls"
     assert [(r.key, r.label) for r in rows] == [("o", "offense"), ("d", "defense"),
+                                                ("t", "timeout (0 left; not now)"),
                                                 ("v", "view"), ("esc", "close")]
     title, rows = panel(OpenMenu("calls", ("d", "s")), root)
     assert title == "calls > defense > scheme"
@@ -241,3 +249,16 @@ def test_handler_slot_is_the_user_s_holder_only():
     state = five_out_vs_man()
     assert handler_slot(state, Team.HOME) == 1
     assert handler_slot(replace(state, ball=BallHeld("away-2")), Team.HOME) is None
+
+
+def test_late_from_the_backcourt_the_timeout_offers_the_advance():
+    """Rule 5-VI.7 (sim/timeouts.py): a timeout late in the game with the ball in the
+    backcourt may move the throw-in up to the 28-ft hash."""
+    state = start_game(five_out_vs_man(), TICK_HZ)
+    state = replace(state, game=replace(state.game, period=4, left=30 * TICK_HZ))
+    holder = state.ball.holder
+    state = replace(state, frontcourt=None, players=tuple(
+        replace(p, position=Point(70.0, 10.0)) if p.id == holder else p for p in state.players))
+    root = calls_menu(state, Team.HOME)
+    assert keys(OpenMenu("calls"), root, "ta").action == TakeTimeout(advance=True)
+    assert keys(OpenMenu("calls"), root, "th").action == TakeTimeout()

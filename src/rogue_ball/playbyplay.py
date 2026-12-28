@@ -67,6 +67,7 @@ from rogue_ball.sim.events import (
     Switched,
     Tagged,
     ThreeSeconds,
+    TimeoutCalled,
     Trapped,
 )
 from rogue_ball.sim.matchups import matchups_text
@@ -202,6 +203,9 @@ def describe(event: Event, clock: str | None = None) -> str | None:
             text = f"{event.team} defense: matchups {matchups_text(event.calls)}"
         case PickupSet():
             text = f"{event.team} defense: pick up {event.slot} {event.pickup}"
+        case TimeoutCalled():
+            text = (f"timeout {event.team}" + (", to the 28" if event.advance else "")
+                    + f" ({event.left} left)")
         case HelpSet():
             text = f"{event.team} defense: {event.help}"
         case Helped():

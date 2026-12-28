@@ -19,6 +19,7 @@ from rogue_ball.options import (
 )
 from rogue_ball.sim.commands import (
     CallPlay,
+    CallTimeout,
     Cut,
     Drive,
     Pass,
@@ -29,9 +30,10 @@ from rogue_ball.sim.commands import (
     SetPressure,
     Shoot,
 )
+from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallOut, Coverage, Help, Pressure, Scheme, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 
 def test_start_of_possession_lists_shoot_drive_and_four_passes():
@@ -81,22 +83,28 @@ def test_command_labels():
 
 
 def test_the_calls_line_then_the_standing_calls_for_this_end():
+    """Spec change (timeouts): the calls line lists t timeout, and the timeouts left end
+    the list at both ends (none without a game clock)."""
     state = five_out_vs_man(Team.AWAY)  # home on defense
     labels = [(o.key, o.label) for o in calls_options(state, DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == [("/", "calls: o offense, d defense, v view"), ("", "scheme: man"),
+    assert labels == [("/", "calls: o offense, d defense, t timeout, v view"),
+                      ("", "scheme: man"),
                       ("", "pressure: normal pressure"), ("", "screens: drop"),
                       ("", "help: normal help"), ("", "transition: normal transition"),
                       ("", "double: none"), ("", "deny: none"), ("", "matchups: natural"),
-                      ("", "pick up: at the arc"), ("", "foul: off")]
+                      ("", "pick up: at the arc"), ("", "foul: off"), ("", "timeouts: 0 left")]
     calls = [SetDefense(Team.HOME, Scheme.ZONE_2_3), SetPressure(Team.HOME, Pressure.PRESS),
              SetCoverage(Team.HOME, Coverage.SWITCH)]
     zoned = step(state, calls, random.Random(0)).state
     labels = [o.label for o in calls_options(zoned, DEFAULT_KEYMAP, Team.HOME)]
     assert labels[1:4] == ["scheme: 2-3 zone", "pressure: press shooters", "screens: switch"]
     labels = [o.label for o in calls_options(five_out_vs_man(Team.HOME), DEFAULT_KEYMAP, Team.HOME)]
-    assert labels == ["calls: o offense, d defense, v view", "alignment: five out",
+    assert labels == ["calls: o offense, d defense, t timeout, v view", "alignment: five out",
                       "pace: pull", "glass: balance the floor", "handlers: 1, 2",
-                      "inbounder: default"]
+                      "inbounder: default", "timeouts: 0 left"]
+    timed = start_game(five_out_vs_man(Team.HOME), TICK_HZ)
+    assert calls_options(timed, DEFAULT_KEYMAP, Team.HOME)[-1].label == "timeouts: 7 left"
+    assert command_label(CallTimeout(Team.HOME, advance=True)) == "timeout, advance to the 28"
     assert command_label(SetPressure(Team.HOME, Pressure.PACK)) == "pressure: pack the paint"
     assert command_label(SetDefense(Team.HOME, Scheme.ZONE_2_3)) == "defense: 2-3 zone"
 

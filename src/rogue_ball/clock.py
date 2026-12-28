@@ -1,6 +1,9 @@
 """Fixed-timestep clock: turns variable frame time into a whole number of sim steps."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+
+from rogue_ball.sim.events import Event, TimeoutCalled
 
 _EPS = 1e-9  # absorbs float drift so 60 frames of 1/60 s give exactly 1 s of steps
 
@@ -47,3 +50,12 @@ class MenuPause:
             self._was_paused, self.clock.paused = self.clock.paused, True
         elif not is_open and self._was_paused is not None:
             self.clock.paused, self._was_paused = self._was_paused, None
+
+
+def pause_on_timeout(clock: FixedStepClock, events: Iterable[Event]) -> bool:
+    """A timeout, either team's, pauses the game, so the user can make his calls in it (the
+    calls menu); he resumes it with the pause key. True if it did."""
+    if any(isinstance(e, TimeoutCalled) for e in events):
+        clock.paused = True
+        return True
+    return False

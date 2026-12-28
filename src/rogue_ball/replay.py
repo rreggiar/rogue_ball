@@ -77,6 +77,7 @@ CALLS = {
     "FoulSet": lambda team, e: C.SetFoul(team, e["on"], e["slot"]),
     "DoubleSet": lambda team, e: C.SetDouble(team, e["slot"]),
     "PickupSet": lambda team, e: C.SetPickup(team, e["slot"], Pickup(e["pickup"])),
+    "TimeoutCalled": lambda team, e: C.CallTimeout(team, e["advance"]),
 }
 
 

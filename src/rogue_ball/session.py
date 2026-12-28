@@ -38,6 +38,7 @@ from rogue_ball.input import SimAction, action_to_command, for_the_catch
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import (
     CallPlay,
+    CallTimeout,
     ComeOff,
     Command,
     Cut,
@@ -81,7 +82,7 @@ LEVER_COMMANDS = (Pass, HandOff, Shoot, ShotFake, Drive, PullBack, PostUp, PostM
                   Relocate, ComeOff,
                   FlipScreen, CallPlay, Steer, SetDefense, SetPressure, SetCoverage,
                   SetBreakDefense, SetGlass, SetAlignment, SetPace, SetInbounder, SetHelp,
-                  SetDouble, SetDeny, SetFoul, SetMatchup, SetPickup, SetHandlers)
+                  SetDouble, SetDeny, SetFoul, SetMatchup, SetPickup, SetHandlers, CallTimeout)
 
 
 @dataclass(frozen=True)

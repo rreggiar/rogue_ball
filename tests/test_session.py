@@ -10,8 +10,8 @@ from rogue_ball.input import (
     CallCoverage,
     CallDefense,
     CallDeny,
-    CallFoul,
     CallDouble,
+    CallFoul,
     CallGlass,
     CallHandlers,
     CallHelp,
@@ -31,6 +31,7 @@ from rogue_ball.input import (
     SendCut,
     SendRelocate,
     TakeShot,
+    TakeTimeout,
     TogglePace,
 )
 from rogue_ball.session import (
@@ -43,7 +44,8 @@ from rogue_ball.session import (
     stepped_to_json,
 )
 from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.commands import CallPlay, Pass
+from rogue_ball.sim.commands import CallPlay, CallTimeout, Pass
+from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import (
     BreakDefense,
@@ -55,6 +57,7 @@ from rogue_ball.sim.state import (
     Scheme,
     Team,
 )
+from rogue_ball.sim.step import TICK_HZ
 
 ONE_OF_EACH = [
     PassTo(2), TakeShot(), FakeShot(), AttackRim(), PullOut(), PostUpHere(), MakePostMove("drop step"),
@@ -64,7 +67,8 @@ ONE_OF_EACH = [
     CallPressure(Pressure.PRESS), CallCoverage(Coverage.ICE),
     CallBreakDefense(BreakDefense.PRESS), CallGlass(Glass.BACK), TogglePace(),
     CallInbounder(None), CallHelp(Help.LOAD), CallDouble(2), CallDeny(None), CallFoul(True, 4),
-    CallMatchup(1, 4), CallPickup(3, Pickup.HIGH), CallHandlers(2, 1), Steering(1.0, -1.0, held=True),
+    CallMatchup(1, 4), CallPickup(3, Pickup.HIGH), CallHandlers(2, 1), TakeTimeout(advance=True),
+    Steering(1.0, -1.0, held=True),
 ]
 
 
@@ -179,3 +183,16 @@ def test_the_computer_plays_only_through_the_users_levers():
             assert isinstance(cmd, LEVER_COMMANDS), cmd
             assert getattr(cmd, "team", team) is team, cmd
             assert all(pid.startswith(f"{team}-") for pid in _player_ids(cmd)), cmd
+
+
+def test_the_user_calls_a_timeout_and_the_game_clock_stops():
+    """The user's lever end to end (input action, command, step): a timeout in his own
+    hands stops the clock and charges him one."""
+    state = start_game(five_out_vs_man(), TICK_HZ)
+    session = Session(state, random.Random(0), [Computer(Team.AWAY)], Team.HOME)
+    session.advance()
+    assert session.state.game.running
+    assert session.act(TakeTimeout()) == CallTimeout(Team.HOME)
+    stepped = session.advance()
+    assert [e for e in stepped.events if e.kind == "TimeoutCalled"]
+    assert not session.state.game.running and len(session.state.timeouts[Team.HOME]) == 1

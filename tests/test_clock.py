@@ -1,6 +1,7 @@
 import pytest
 
-from rogue_ball.clock import FixedStepClock, MenuPause
+from rogue_ball.clock import FixedStepClock, MenuPause, pause_on_timeout
+from rogue_ball.sim.events import PassCaught, TimeoutCalled
 
 
 def test_steps_match_elapsed_time():
@@ -39,3 +40,10 @@ def test_a_menu_holds_the_clock_and_closing_it_restores_the_pause(paused_before)
     assert clock.paused and clock.advance(1.0) == 0
     pause.menu(False)
     assert clock.paused is paused_before
+
+
+def test_a_timeout_pauses_the_game_for_the_user_s_calls():
+    clock = FixedStepClock(0.05)
+    assert not pause_on_timeout(clock, [PassCaught(3, "home-1", "home-2")]) and not clock.paused
+    assert pause_on_timeout(clock, [TimeoutCalled(3, "away", False, 6)]) and clock.paused
+    assert clock.advance(1.0) == 0

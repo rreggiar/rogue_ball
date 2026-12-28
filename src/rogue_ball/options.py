@@ -35,6 +35,7 @@ from rogue_ball.input import (
 from rogue_ball.sim.breaks import numbers, outlet_man, wants_outlet
 from rogue_ball.sim.commands import (
     CallPlay,
+    CallTimeout,
     ComeOff,
     Command,
     Cut,
@@ -72,6 +73,7 @@ from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import BallHeld, BallOut, FoulCall, GameState, Player, Team
 from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.timeouts import timeouts_left
 
 
 @dataclass(frozen=True)
@@ -202,7 +204,7 @@ def calls_options(state: GameState, keymap: dict[str, Action], user_team: Team) 
     """The calls-menu key, then the standing calls on now (each set from that menu): the
     offensive ones on offense, the defensive ones on defense."""
     key = key_for(keymap, OpenCalls())
-    menu = [Option(key, "calls: o offense, d defense, v view")] if key is not None else []
+    menu = [Option(key, "calls: o offense, d defense, t timeout, v view")] if key is not None else []
     if state.offense is user_team:
         slot = state.inbound[user_team]
         lines = [f"alignment: {state.alignment[user_team]}",
@@ -223,6 +225,7 @@ def calls_options(state: GameState, keymap: dict[str, Action], user_team: Team) 
                  f"matchups: {matchups_text(state.matchups[user_team])}",
                  f"pick up: {pickups_text(state.pickups[user_team])}",
                  f"foul: {foul_text(state.fouls[user_team])}"]
+    lines.append(f"timeouts: {timeouts_left(state, user_team, TICK_HZ)} left")
     return menu + [Option("", line) for line in lines]
 
 
@@ -294,6 +297,8 @@ def command_label(cmd: Command) -> str:
             return f"handlers: {cmd.primary}, {cmd.secondary}"
         case SetInbounder():
             return f"inbounder: {'default' if cmd.slot is None else cmd.slot}"
+        case CallTimeout():
+            return "timeout, advance to the 28" if cmd.advance else "timeout"
         case CallPlay():
             screens = ", ".join(s.split("-")[1] for s in cmd.screeners)
             return f"play: {cmd.play.name}" + (f" (screens: {screens})" if screens else "")

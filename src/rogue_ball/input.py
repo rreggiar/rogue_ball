@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from rogue_ball.sim.commands import (
     CallPlay,
+    CallTimeout,
     ComeOff,
     Command,
     Cut,
@@ -260,6 +261,14 @@ class CallPickup:
 
 
 @dataclass(frozen=True)
+class TakeTimeout:
+    """Input action: call a timeout; `advance`: throw in from the 28-ft hash (late in the
+    game, from the backcourt; sim/timeouts.py)."""
+
+    advance: bool = False
+
+
+@dataclass(frozen=True)
 class CallMatchup:
     """Input action: in man, our defender in slot `defender` guards their `man` (None: no
     call, the natural matchup)."""
@@ -322,7 +331,7 @@ SimAction = (PassTo | TakeShot | FakeShot | AttackRim | PullOut | PostUpHere | M
              | ComeOffScreen | FlipTheScreen | RunPlay | CallDefense
              | CallPressure | CallCoverage | CallBreakDefense | CallGlass | CallAlignment | TogglePace
              | CallInbounder | CallHelp | CallDouble | CallDeny | CallFoul | CallMatchup | CallPickup
-             | CallHandlers)
+             | CallHandlers | TakeTimeout)
 AppAction = (OpenCalls | OpenPlays | SearchAlignments | TogglePause
              | ToggleRatings | ToggleCallouts | ToggleBoxScore | Quit)
 Action = SimAction | AppAction
@@ -445,6 +454,8 @@ def action_to_command(state: GameState, action: SimAction, user_team: Team,
         return SetPickup(user_team, action.man, action.pickup)
     if isinstance(action, CallHandlers):
         return SetHandlers(user_team, action.primary, action.secondary)
+    if isinstance(action, TakeTimeout):
+        return CallTimeout(user_team, action.advance)
     if isinstance(action, CallInbounder):
         return SetInbounder(user_team, action.slot)
     if isinstance(action, SendCut):

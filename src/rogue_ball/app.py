@@ -12,7 +12,7 @@ import pygame
 from rogue_ball import alignment_search, command_menu
 from rogue_ball.alignment_search import AlignmentSearch
 from rogue_ball.box_score import BoxScore, box_table
-from rogue_ball.clock import FixedStepClock, MenuPause
+from rogue_ball.clock import FixedStepClock, MenuPause, pause_on_timeout
 from rogue_ball.command_menu import OpenMenu
 from rogue_ball.drills import Drills, drill_computer, drill_state, drills_for
 from rogue_ball.input import (
@@ -226,6 +226,9 @@ def main(argv: list[str] | None = None) -> None:
                     line = describe(e, stamp)
                     if line is not None:
                         feed.append(line)
+                if pause_on_timeout(sim_clock, stepped.events):
+                    log.info("timeout at tick %d: paused", state.tick)
+                    break
                 if drills is not None and drills.watch(state, stepped.events):
                     f.write(json.dumps(drills.end_record(state)) + "\n")
                     drills.advance()

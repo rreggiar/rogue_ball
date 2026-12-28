@@ -5,6 +5,7 @@
                d defense   s scheme, p pressure, c screens, h help, t transition,
                            d double, n deny, m matchups (our 1-5, then their 1-5
                            or n: natural)
+               t timeout   (late, from the backcourt: a advance to the 28, h here)
                v view      r ratings, c callouts, b box score
     P  plays   p pnr, o off ball, i iso; then the play (1-9); then who comes for its
                hand-offs or off its off-ball screens (1-5, or d: as the play has it);
@@ -40,6 +41,7 @@ from rogue_ball.input import (
     PostUpMate,
     RunPlay,
     SearchAlignments,
+    TakeTimeout,
     ToggleBoxScore,
     ToggleCallouts,
     TogglePace,
@@ -63,6 +65,8 @@ from rogue_ball.sim.state import (
     Scheme,
     Team,
 )
+from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.timeouts import can_advance, can_call, timeouts_left
 
 SLOTS = range(1, 6)
 BACK_KEYS = ("backspace", "escape")
@@ -217,9 +221,22 @@ def view_menu() -> Menu:
                          Entry("b", "box score (toggle)", ToggleBoxScore())))
 
 
+def timeout_entry(state: GameState, team: Team) -> Entry:
+    """Call a timeout (sim/timeouts.py); when it could move the throw-in up to the 28-ft
+    hash (late, from the backcourt), a choice: advance, or take it out here."""
+    left = timeouts_left(state, team, TICK_HZ)
+    label = f"timeout ({left} left)" if can_call(state, team, TICK_HZ) \
+        else f"timeout ({left} left; not now)"
+    if not can_advance(state, team, TICK_HZ):
+        return Entry("t", label, TakeTimeout())
+    return Entry("t", label, Menu("timeout", (Entry("a", "advance to the 28", TakeTimeout(True)),
+                                              Entry("h", "throw it in here", TakeTimeout()))))
+
+
 def calls_menu(state: GameState, team: Team) -> Menu:
     return Menu("calls", (Entry("o", "offense", offense_menu(state, team)),
                           Entry("d", "defense", defense_menu(state, team)),
+                          timeout_entry(state, team),
                           Entry("v", "view", view_menu())))
 
 
