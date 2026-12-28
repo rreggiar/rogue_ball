@@ -5458,3 +5458,12 @@ diagram. Measured speeds: three user logs (pickup03, tpe02, threat), 0.1 s snaps
 (rebounding.py:98) places a miss up to ~13 ft from the rim in any direction, clamped only
 to 1 ft inside the lines. A long-side carom from the top of the key lands behind the
 backboard: through the glass.
+
+**Measured** (refactor/court-geometry, after all fixes): suite 1354 passed; the only failures
+before regenerating were the 4 goldens (sim changed), and they pass after the regeneration.
+512 check (duel/games.py 512 6): 1.1163 pts/trip (se .0074), xP 1.1344, against main's
+1.1066 / 1.1342. The difference is +0.0097, about 0.9 SE of the difference: noise. Per 100 trips: BeatenOnBall 86.41,
+Crossed 37.68, BallStripped 1.29, PickedUp 14.35, PassStolen 6.33, ShotTaken 96.97, PostedUp
+11.11, Sealed 1.81, DropStepped 0.84, FacedUp 0.26. One small behaviour change: _paint_taken
+counted a man exactly on the lane line as in (<=); court.in_paint does not (<), like
+three_seconds.in_lane.
