@@ -38,7 +38,10 @@ BETWEEN_SECONDS = 2.0  # from one free throw to the next
 FLIGHT_SECONDS = 0.9  # line to rim
 AT_LINE = 1.5  # feet: the shooter is at the line, a lane man on his spot
 LINE_BACK = 0.5  # feet behind the free-throw line he stands
-LANE_SPACES = (8.0, 11.0)  # feet from the baseline: the low and the second lane spaces
+LANE_SPACES = (9.5, 12.5)  # feet from the baseline: the middle of the low and the second
+#   lane spaces. The NBA diagram: the block (neutral zone) 7-8 ft, then 3 ft spaces 8-11 and
+#   11-14 (render/markings.py LANE_MARKS). At 8 and 11 the men stood on each space's low
+#   mark, the defender's body over the block
 LANE_OUT = 1.0  # feet outside the lane line the lane men stand
 CHECK = (25.5, 0.0)  # feet from the rim, degrees: the man checking the shooter, behind the arc
 WINGS = ((25.0, 50.0), (25.0, -50.0))  # the defense's other men

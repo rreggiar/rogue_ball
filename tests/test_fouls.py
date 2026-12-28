@@ -181,6 +181,8 @@ def test_the_lane_lines_up_defense_inside_offense_next_shooter_checked():
     assert set(low[:2]) == {"away-4", "away-5"} and set(low[2:]) == {"home-4", "home-5"}
     lane = court.LANE_WIDTH / 2
     assert all(abs(spots[pid].y - rim.y) > lane for pid in low)
+    along = sorted(court.from_baseline(spots[pid], rim) for pid in low)
+    assert along == pytest.approx([9.5, 9.5, 12.5, 12.5])  # in the spaces 8-11 and 11-14
     assert spots["away-1"].distance_to(rim) > court.THREE_POINT_RADIUS
     assert spots["away-1"].distance_to(spots["home-1"]) < spots["away-2"].distance_to(spots["home-1"])
 
