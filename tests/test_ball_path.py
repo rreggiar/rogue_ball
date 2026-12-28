@@ -238,3 +238,14 @@ def test_a_strip_knocks_the_ball_away_from_the_stripper_along_the_floor():
     assert mean(p.point(1.0).x > holder.x for p in paths) > 0.8
     assert all(p.height(t / 10) <= 3.0 for p in paths for t in range(30))
     assert all(not p.playable(0.2) and p.playable(0.3) for p in paths)
+
+
+@pytest.mark.parametrize("jumper", [0.0, 1.0])
+def test_a_shot_from_under_or_behind_the_board_stays_a_real_ball(jumper):
+    """A reverse from under the board comes up on the court side (`in_front`): started
+    behind the face it was trapped against the glass and flew 44,000 ft up (scout seed 30)."""
+    rng = random.Random(0)
+    for dx, dy in ((-1.24, 1.29), (-1.0, 0.0), (-0.5, -2.0), (0.0, 1.5)):
+        path = off_the_rim(Point(RIM.x + dx, RIM.y + dy), RIM, rng, jumper)
+        assert max(path.height(t / 20) for t in range(120)) < 16.0
+        assert path.out is not None or path.arcs[-1].rolling

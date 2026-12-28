@@ -371,12 +371,23 @@ def step_off(rim: Point, p: list[float], v: list[float],
     return arcs, last, "free", p, v, t
 
 
+def in_front(shot_from: Point, rim: Point) -> Point:
+    """Where a shot from `shot_from` comes at `rim` from: from behind the rim's line (under
+    the board, a reverse) the board is in the way, so it comes up on the court side, as from
+    his spot mirrored across that line."""
+    toward = 1.0 if rim.x > board_x(rim) else -1.0
+    if (shot_from.x - rim.x) * toward >= 0.0:
+        return shot_from
+    return Point(2.0 * rim.x - shot_from.x, shot_from.y)
+
+
 def off_the_rim(shot_from: Point, rim: Point, rng: random.Random,
                 jumper: float = 1.0) -> BallPath:
     """A missed shot from `shot_from`, `jumper` of the way from a finish to a jumper
     (shooting.jumper_share; a free throw is a jumper): its path from the rim (t = 0 as it
     reaches the rim's height, or the glass on a bank) to rest or out of bounds. See the
     module notes."""
+    shot_from = in_front(shot_from, rim)
     distance = shot_from.distance_to(rim)
     release, angle = arrival(jumper)
     across, down = entry(distance, RIM_HEIGHT - release, angle)
@@ -416,6 +427,7 @@ def off_the_block(shot_from: Point, rim: Point, blocker: Point, reach: float, ju
     """A shot from `shot_from` at `rim` (`jumper` of the way from a finish to a jumper)
     blocked by a man at `blocker` who can reach `reach` feet off the shooter: its path off
     his hand (t = 0) to rest or out of bounds. See the module notes."""
+    shot_from = in_front(shot_from, rim)
     distance = shot_from.distance_to(rim)
     release, angle = arrival(jumper)
     across, down = entry(distance, RIM_HEIGHT - release, angle)
