@@ -97,7 +97,11 @@ def test_in_the_bonus_he_goes_to_the_line_for_two():
 
 
 def test_the_bonus_follows_rule_12b_v():
-    late = _held(left_seconds=100.0)
+    """Spec change (2026-12-28): the last 2:00 scales to the quarter, the last 20 s of a
+    two-minute one."""
+    late = _held(left_seconds=15.0)
+    assert not in_bonus(replace(late, game=replace(late.game, left=int(30 * TICK_HZ)),
+                                team_fouls=TeamFouls(away_late=1, away=1)), Team.AWAY, TICK_HZ)
     assert not in_bonus(late, Team.AWAY, TICK_HZ)
     assert in_bonus(replace(late, team_fouls=TeamFouls(away_late=1, away=1)), Team.AWAY, TICK_HZ)
     early = replace(late, game=replace(late.game, left=int(300 * TICK_HZ)))

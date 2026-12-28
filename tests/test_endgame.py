@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim import endgame
+from rogue_ball.sim import endgame, periods
 from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.commands import Drive, Pass, SetFoul, Shoot
 from rogue_ball.sim.periods import start_game
@@ -44,7 +44,12 @@ def test_ahead_with_the_game_clock_under_the_shot_clock_he_runs_it_out():
     assert endgame.running_out(s, Team.HOME, TICK_HZ)
 
 
-def test_ahead_late_he_milks_the_clock_no_early_three():
+def test_ahead_late_he_milks_the_clock_no_early_three(monkeypatch):
+    """In a 12-minute game the NBA's last 2:00. Spec change (2026-12-28): the window scales
+    to the quarter, so in two-minute quarters 90 s left is not yet late (and the last 20 s
+    are all under the 24 s shot-clock cutoff, where he runs it out instead)."""
+    assert endgame.mode(_late(home=4, game=90.0, shot=20.0), Team.HOME, TICK_HZ) is None
+    monkeypatch.setattr(periods, "PERIOD_SECONDS", 720.0)
     s = _late(home=4, game=90.0, shot=20.0)
     assert endgame.mode(s, Team.HOME, TICK_HZ) == "milk"
     early = endgame.adjust(s, s.player("home-1"), OPTIONS, TICK_HZ)

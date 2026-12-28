@@ -32,7 +32,7 @@ from rogue_ball.sim.events import CommandRejected, CommonFoul, Event, FoulSet, S
 from rogue_ball.sim.fouls import send_to_line
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import inbound_spot
-from rogue_ball.sim.periods import PERIODS
+from rogue_ball.sim.periods import PERIODS, late_seconds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, held_over
 from rogue_ball.sim.state import BallDead, BallHeld, FoulCall, GameState, Player
 
@@ -40,7 +40,8 @@ log = logging.getLogger(__name__)
 
 PERIOD_LIMIT = 4  # team fouls a regulation period allows without penalty (rule 12B-V.a)
 OVERTIME_LIMIT = 3  # in an overtime period
-LATE_SECONDS = 120.0  # the last 2:00 of a period: one foul more without penalty (12B-V.b)
+LATE_SECONDS = 120.0  # NBA: the last 2:00 of a period, one foul more without penalty
+# (12B-V.b); scaled to the quarter's length (periods.late_seconds)
 BONUS_SHOTS = 2
 
 
@@ -60,7 +61,8 @@ def foul_text(call: FoulCall) -> str:
 
 
 def _late(state: GameState, tick_hz: int) -> bool:
-    return state.game is not None and state.game.left <= LATE_SECONDS * tick_hz
+    return state.game is not None and \
+        state.game.left <= late_seconds(LATE_SECONDS) * tick_hz
 
 
 def in_bonus(state: GameState, fouling, tick_hz: int) -> bool:

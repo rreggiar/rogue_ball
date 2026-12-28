@@ -5,9 +5,10 @@ the holder's options and makes the defense's foul call (`SetFoul`), the user's l
 Offense (`adjust`, on the holder's options in expected points; None is holding):
 
 - Run it out: ahead in the 4th or overtime with the game clock under the shot clock (or the
-  shot clock off, NBA rule 7-II.9), the game ends before his team has to shoot: he holds
-  and moves it only by passing. Points cannot help; a miss gives the ball back.
-- Milk it: ahead late (the last MILK_SECONDS of the 4th or overtime), every second used is
+  shot clock off: under 24 s on the game clock), the game ends before his team has to
+  shoot: he holds and moves it only by passing. Points cannot help; a miss gives the ball back.
+- Milk it: ahead late (the NBA's last 2:00 of the 4th or overtime, scaled to the quarter's
+  length like the clock's own late window), every second used is
   one the other team does not get. Until the shot clock is down to MILK_SHOT_SECONDS he
   takes no three and no shot under GOOD_SHOT (a layup, an open look), holding for one;
   then he plays it as any late clock, for the best look he can get.
@@ -31,6 +32,10 @@ holding it with FOUL_PICK_SECONDS to spare. Not when the deficit is past catchin
 UP_THREE_SECONDS, foul before the shot: two free throws cannot tie (Annis 2006, Journal of
 Quantitative Analysis in Sports, finds fouling the better choice; a later NBA study
 finds little difference either way). Up four or more, never.
+
+Only the milking window scales with the quarter. The rest are real seconds: the time a
+trip, a shot or a foul-and-free-throws exchange takes, set against the 24 s shot clock
+(which the user keeps unscaled and off under 24 s on the game clock).
 """
 
 import math
@@ -38,11 +43,11 @@ import math
 from rogue_ball import court
 from rogue_ball.sim.commands import Command, Drive, Pass, PostMove, Shoot, ShotFake
 from rogue_ball.sim.free_throw import free_throw_odds
-from rogue_ball.sim.periods import PERIODS, game_seconds_left
+from rogue_ball.sim.periods import PERIODS, game_seconds_left, late_seconds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.state import BallHeld, FoulCall, GameState, Player, Team
 
-MILK_SECONDS = 120.0  # the last two minutes (also the NBA's make-stop window, sim/periods.py)
+MILK_SECONDS = 120.0  # NBA seconds: the last 2:00, scaled to the quarter (periods.late_seconds)
 MILK_SHOT_SECONDS = 8.0  # placeholder: shot-clock seconds from which a leader shoots freely
 GOOD_SHOT = 1.3  # placeholder expected points: a look worth taking early while milking
 HOLD = 10.0  # holding, when only holding wins: above any option
@@ -96,7 +101,7 @@ def mode(state: GameState, team: Team, tick_hz: int) -> str | None:
     if final and margin > 0:
         if runs_out(state, tick_hz):
             return "run out"
-        return "milk" if seconds <= MILK_SECONDS else None
+        return "milk" if seconds <= late_seconds(MILK_SECONDS) else None
     if runs_out(state, tick_hz) and (not final or margin >= -CATCH_UP):
         return "last shot"
     if final and margin < 0 and seconds <= math.ceil(-margin / CATCH_UP) * TRIP_SECONDS:
