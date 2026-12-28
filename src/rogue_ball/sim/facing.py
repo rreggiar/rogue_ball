@@ -7,6 +7,7 @@ from rogue_ball.sim.state import (
     BallAtLine,
     BallFreeThrow,
     BallHeld,
+    BallInFlight,
     BallOut,
     GameState,
     Player,
@@ -35,10 +36,13 @@ def target_heading(state: GameState, player: Player) -> float:
     ball he keeps ball and remembered man both in view ("pistols") if he can, else watches
     the man if he remembers him nearer the rim than himself (a wing ahead of him on the
     break, a cutter already past), else the ball. A defender who has lost his man for `glance_after` ticks turns to find him.
-    Everyone else watches the ball."""
+    Everyone else watches the ball. A pass in the air is watched where it is headed: eyes
+    read the flight, so a defender sees the man it is thrown to if he turns that way in
+    time (user log momentum.jsonl 4892: a pass flew past home-5 to the man behind him he
+    had lost, and he guarded the stale spot till the catch)."""
     if isinstance(state.ball, BallAtLine | BallFreeThrow):
         return player.position.angle_to(state.basket)
-    ball = ball_position(state)
+    ball = state.ball.end if isinstance(state.ball, BallInFlight) else ball_position(state)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     if holder == player.id and player.posting:
         return state.basket.angle_to(player.position)  # back to the basket (sim/post.py)

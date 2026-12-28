@@ -8,7 +8,8 @@ from rogue_ball import court
 from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.fouls import line
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallAtLine, BallHeld
+from rogue_ball.court import Point
+from rogue_ball.sim.state import BallAtLine, BallHeld, BallInFlight
 from rogue_ball.sim.step import DT, step
 
 
@@ -65,3 +66,30 @@ def test_at_free_throws_everyone_turns_to_the_rim_the_shooter_included(rim):
         state = step(state, [], rng).state
     for p in state.players:
         assert abs(wrap_angle(p.heading - p.position.angle_to(rim))) < 0.05, p.id
+
+
+def test_a_defender_reads_a_pass_to_where_it_is_headed_and_finds_his_man_there():
+    """User log momentum.jsonl 4892: a pass thrown from in front of home-5 to the man he had
+    lost behind him. His eyes follow the pass to where it is headed, so he sees his man
+    before the catch instead of guarding where he last saw him."""
+    state = five_out_vs_man()
+    d = next(p for p in state.team(state.offense.opponent) if p.assignment is not None)
+    man_id = d.assignment
+    passer = next(p for p in state.team(state.offense) if p.id != man_id)
+    at, behind, ahead = Point(30.0, 25.0), Point(33.0, 29.0), Point(30.0, 5.0)
+    players = []
+    for p in state.players:
+        if p.id == d.id:
+            p = replace(p, position=at, heading=at.angle_to(ahead), man_seen=Point(30.0, 40.0),
+                        unseen_ticks=0)
+        elif p.id == man_id:
+            p = replace(p, position=behind, target=behind)
+        elif p.id == passer.id:
+            p = replace(p, position=ahead, target=ahead)
+        players.append(p)
+    ball = BallInFlight(passer.id, man_id, ahead, behind, state.tick, state.tick + 20)
+    state = replace(state, players=tuple(players), ball=ball)
+    rng = random.Random(0)
+    for _ in range(8):  # quicker than any defender's glance (vision.glance_after >= 9)
+        state = step(state, [], rng).state
+    assert state.player(d.id).unseen_ticks == 0
