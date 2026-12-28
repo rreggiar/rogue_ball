@@ -1991,6 +1991,9 @@ class Computer:
         on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
                               since=self.reader.caught)
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
+        # a screen for the handler is no screen once he lets it go (seed 1: a flip sent with
+        # the pass, rejected)
+        releasing = shooting or any(isinstance(c, Pass) for c in on_ball)
         steer = self.carry.command(state, on_ball)  # he brings it up with the user's lever
         on_ball = on_ball if steer is None else [*on_ball, steer]
         reads = off_ball(state, self.team)
@@ -1998,8 +2001,9 @@ class Computer:
         return (calls + moves + on_ball + [c for c in reads if c not in moves]
                 + ([] if shooting else post_read(state, self.team))
                 + off_screen_reads(state, self.team, rng)
-                + self.ice.command(state, early=self.offense.flip_in == state.possession
-                                  and state.play is not None))  # the play's screen
+                + ([] if releasing else self.ice.command(
+                    state, early=self.offense.flip_in == state.possession
+                    and state.play is not None)))  # the play's screen
 
     def take_reads(self) -> list[CoachRead]:
         """Why its coaches changed calls since the last take, in tick order; for the log."""
