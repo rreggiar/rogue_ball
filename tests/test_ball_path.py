@@ -11,8 +11,12 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.ball_path import (
     BALL_RADIUS,
+    BOARD_BOTTOM,
+    BOARD_HALF_WIDTH,
+    BOARD_TOP,
     RIM_HEIGHT,
     RIM_RADIUS,
+    board_x,
     falling,
     off_the_rim,
 )
@@ -73,8 +77,8 @@ def test_a_miss_never_drops_through_the_rim():
 
 def first_down(path, height=9.0):
     """Where it first comes below `height` after it is off the rim for good."""
-    t = path.clear
-    while path.height(t) > height:
+    t, last = path.clear, path.out if path.out is not None else math.inf
+    while path.height(t) > height and t < last:  # over the board it is out up there
         t += 0.01
     return path.point(t), t
 
@@ -98,3 +102,18 @@ def test_a_straight_on_miss_mostly_comes_back_toward_the_shooter():
         spot, _ = first_down(path)
         back += spot.x > RIM.x
     assert back / 300 > 0.6
+
+
+def test_a_miss_never_goes_through_the_backboard():
+    """The board's face (court.BACKBOARD_FROM_BASELINE) stops the ball: a miss is only
+    behind it under the board or wide of it, never through it; over it, it is out."""
+    rng = random.Random(7)
+    face = board_x(RIM)
+    for d, side in ((2.0, 0.5), (6.0, 4.0), (15.0, 8.0), (24.0, 0.0), (24.0, 15.0)):
+        for _ in range(60):
+            path = off_the_rim(Point(RIM.x + d, RIM.y + side), RIM, rng)
+            last = min(path.out or 3.0, 3.0)  # after 3 s it is far below the board
+            for k in range(0, int(last / 0.002)):
+                x, y, z = path.at(k * 0.002)
+                if abs(y - RIM.y) <= BOARD_HALF_WIDTH and BOARD_BOTTOM <= z <= BOARD_TOP:
+                    assert x > face

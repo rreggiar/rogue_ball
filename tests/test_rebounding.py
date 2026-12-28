@@ -7,7 +7,15 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
-from rogue_ball.sim.ball_path import BALL_RADIUS, RIM_HEIGHT, Arc, BallPath, falling
+from rogue_ball.sim.ball_path import (
+    BALL_RADIUS,
+    BOARD_TOP,
+    RIM_HEIGHT,
+    Arc,
+    BallPath,
+    board_x,
+    falling,
+)
 from rogue_ball.sim.breaks import corner_lane, outlet_spot_at
 from rogue_ball.sim.events import PossessionStarted, Rebound, TeamRebound
 from rogue_ball.sim.possession import spot_for
@@ -76,7 +84,8 @@ def test_caroms_go_long_and_longer_from_further_out():
 
 def test_a_carom_goes_out_where_it_touches_the_floor_over_a_line():
     """Spec change: a carom is no longer kept a foot inside the lines; it goes out where it
-    first touches the floor on or over one (NBA rule 8); over a line in the air it is in play."""
+    first touches the floor on or over one, or passes over the backboard (NBA rule 8); over a
+    line in the air it is in play."""
     state, rng = five_out_vs_man(), random.Random(1)
     corner = Point(RIM.x, 3.0)
     went_out = 0
@@ -86,6 +95,9 @@ def test_a_carom_goes_out_where_it_touches_the_floor_over_a_line():
         if path.out is None:
             continue
         went_out += 1
+        if path.height(path.out) > BOARD_TOP:  # over the backboard: out up there
+            assert path.point(path.out).x < board_x(RIM)
+            continue
         assert path.height(path.out) == pytest.approx(BALL_RADIUS)
         assert not court.inside_lines(path.point(path.out))
         bounces = [a for a in path.arcs if a.z == BALL_RADIUS and a.t < path.out]

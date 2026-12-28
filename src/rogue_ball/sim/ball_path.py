@@ -20,8 +20,10 @@ off the back rim comes back toward the shooter, one off the front rim pops up, a
 flat miss off the side keeps going.
 
 The ball is out of bounds when it touches the floor on or over a line (NBA rule 8: the
-lines are out), a bounce or the roll; in the air over a line it is still in play
-(`out` on the path).
+lines are out), a bounce or the roll, or when it passes over the backboard; in the air
+over a line it is still in play (`out` on the path). It cannot pass through the board:
+the board's face (court.BACKBOARD_FROM_BASELINE) turns it back, and it is only behind
+the board's plane under the board or wide of it.
 
 Sizes: the rim 18 in across inside (RIM_RADIUS 0.75 ft), the ball 9.39 in across (29.5 in
 around, BALL_RADIUS), the board 6 ft by 3.5 ft, its bottom 6 in under the rim (NBA rule 1).
@@ -217,8 +219,17 @@ def _on_board(p: list[float], rim: Point) -> bool:
     """The ball touches the board's face."""
     face = board_x(rim)
     toward = 1.0 if rim.x > face else -1.0  # the face looks toward the rim
-    return (p[0] - face) * toward < BALL_RADIUS and (p[0] - face) * toward > -BALL_RADIUS \
-        and abs(p[1] - rim.y) <= BOARD_HALF_WIDTH and BOARD_BOTTOM <= p[2] <= BOARD_TOP
+    return -BALL_RADIUS < (p[0] - face) * toward < BALL_RADIUS \
+        and abs(p[1] - rim.y) <= BOARD_HALF_WIDTH + BALL_RADIUS \
+        and BOARD_BOTTOM - BALL_RADIUS <= p[2] <= BOARD_TOP + BALL_RADIUS
+
+
+def past_the_board(p: list[float], v: list[float], rim: Point) -> bool:
+    """Falling on from `p` at `v`, it can no longer meet the board: moving away from it,
+    already under it, or wide of it."""
+    toward = 1.0 if rim.x > board_x(rim) else -1.0
+    return v[0] * toward >= 0 or p[2] + BALL_RADIUS < BOARD_BOTTOM \
+        or abs(p[1] - rim.y) > BOARD_HALF_WIDTH + BALL_RADIUS
 
 
 def entry(distance: float) -> tuple[float, float]:
@@ -232,11 +243,12 @@ def entry(distance: float) -> tuple[float, float]:
 
 
 def step_off(rim: Point, p: list[float], v: list[float],
-             t: float) -> tuple[list[Arc], float, bool, list[float], list[float], float]:
+             t: float) -> tuple[list[Arc], float, str, list[float], list[float], float]:
     """Step the ball from `p`, `v` at `t` against the rim and board until it is free of them
-    (falling below the rim, outside it, moving away) or MAX_STEPPED. Returns the arcs (one
-    per contact, the first from the start), the last contact's time, whether it dropped
-    through the rim, and the free ball's position, velocity and time."""
+    (falling below the rim, and away from or under the board) or MAX_STEPPED. Returns the
+    arcs (one per contact, the first from the start), the last contact's time, how it
+    ended ("made": it dropped through the rim; "over": it passed over the board, out of
+    bounds, NBA rule 8; "free"), and the ball's position, velocity and time then."""
     arcs = [Arc(t, *p, *v)]
     last = t
     face = board_x(rim)
@@ -248,25 +260,26 @@ def step_off(rim: Point, p: list[float], v: list[float],
         t += STEP
         rho = math.hypot(p[0] - rim.x, p[1] - rim.y)
         if before_z >= RIM_HEIGHT > p[2] and rho < RIM_RADIUS:
-            return arcs, last, True, p, v, t
+            return arcs, last, "made", p, v, t
+        toward = 1.0 if rim.x > face else -1.0
+        if (p[0] - face) * toward < 0 <= (p[0] - v[0] * STEP - face) * toward \
+                and abs(p[1] - rim.y) <= BOARD_HALF_WIDTH and p[2] > BOARD_TOP:
+            return arcs, last, "over", p, v, t
         hit = None
         n = _rim_normal(p, rim)
         if n is not None and v[0] * n[0] + v[1] * n[1] + v[2] * n[2] < 0:
             hit = _reflect(tuple(v), n, E_RIM)
         elif _on_board(p, rim):
-            toward = 1.0 if rim.x > face else -1.0
             if v[0] * toward < 0:
                 hit = _reflect(tuple(v), (toward, 0.0, 0.0), E_BOARD)
         if hit is not None:
             v = list(hit)
             arcs.append(Arc(t, *p, *v))
             last = t
-        clear_of_rim = rho > RIM_RADIUS + BALL_RADIUS + RIM_ROD + 0.5
-        if p[2] < RIM_HEIGHT - BALL_RADIUS - RIM_ROD and (v[2] < 0 or clear_of_rim):
+        falling_past_rim = p[2] < RIM_HEIGHT - BALL_RADIUS - RIM_ROD and v[2] < 0
+        if falling_past_rim and past_the_board(p, v, rim):
             break
-        if p[2] < BOARD_BOTTOM - BALL_RADIUS and v[2] < 0:
-            break
-    return arcs, last, False, p, v, t
+    return arcs, last, "free", p, v, t
 
 
 def off_the_rim(shot_from: Point, rim: Point, rng: random.Random) -> BallPath:
@@ -283,8 +296,10 @@ def off_the_rim(shot_from: Point, rim: Point, rng: random.Random) -> BallPath:
         p = [cx - across * ux * LEAD_IN, cy - across * uy * LEAD_IN,
              RIM_HEIGHT + down * LEAD_IN - G * LEAD_IN * LEAD_IN / 2]
         v = [across * ux, across * uy, -down + G * LEAD_IN]  # back up the arc
-        arcs, last, made, p, v, t = step_off(rim, p, v, -LEAD_IN)
-        if not made:
+        arcs, last, ended, p, v, t = step_off(rim, p, v, -LEAD_IN)
+        if ended == "over":
+            return BallPath(rim, tuple(arcs), max(last, 0.0), t)
+        if ended == "free":
             rest, out = falling(t, *p, *v)
             return BallPath(rim, tuple(arcs + rest), max(last, 0.0), out)
     # every aim dropped through (rare): it comes off the back of the rim, back at him
