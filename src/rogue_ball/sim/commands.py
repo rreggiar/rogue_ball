@@ -3,7 +3,17 @@
 from dataclasses import dataclass
 
 from rogue_ball.sim.plays import Play
-from rogue_ball.sim.state import BreakDefense, Coverage, Glass, Help, Pace, Pressure, Scheme, Team
+from rogue_ball.sim.state import (
+    BreakDefense,
+    Coverage,
+    Glass,
+    Help,
+    Pace,
+    Pickup,
+    Pressure,
+    Scheme,
+    Team,
+)
 
 
 @dataclass(frozen=True)
@@ -208,6 +218,17 @@ class SetMatchup(Command):
     team: Team
     defender: int
     man: int | None
+
+
+@dataclass(frozen=True)
+class SetPickup(Command):
+    """In man, how far from the rim a team's defenders meet the opponent in slot `man`
+    (1-5): at the arc (the default), high, or at half court. Lasts until changed
+    (sim/pickup.py)."""
+
+    team: Team
+    man: int
+    pickup: Pickup
 
 
 @dataclass(frozen=True)

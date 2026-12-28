@@ -389,6 +389,32 @@ class AlignmentCalls:
 NO_MATCHUPS: tuple[int | None, ...] = (None,) * 5
 
 
+class Pickup(StrEnum):
+    """How far from the rim a team's defenders meet one of the opponents (sim/pickup.py)."""
+
+    ARC = "at the arc"
+    HIGH = "high"
+    HALF = "half court"
+
+
+ALL_AT_THE_ARC: tuple[Pickup, ...] = (Pickup.ARC,) * 5
+
+
+@dataclass(frozen=True)
+class PickupCalls:
+    """Each team's pickup point for each opponent: for the opponent's slot i, index i - 1.
+    Lasts until changed (`SetPickup`)."""
+
+    home: tuple[Pickup, ...] = ALL_AT_THE_ARC
+    away: tuple[Pickup, ...] = ALL_AT_THE_ARC
+
+    def __getitem__(self, team: Team) -> tuple[Pickup, ...]:
+        return self.home if team is Team.HOME else self.away
+
+    def set(self, team: Team, calls: tuple[Pickup, ...]) -> "PickupCalls":
+        return replace(self, **{str(team): calls})
+
+
 @dataclass(frozen=True)
 class MatchupCalls:
     """Each team's called matchups in man (sim/matchups.py): for defender slot i, the
@@ -602,6 +628,7 @@ class GameState:
     alignment: AlignmentCalls = AlignmentCalls()
     pace: PaceCalls = PaceCalls()
     matchups: MatchupCalls = MatchupCalls()
+    pickups: PickupCalls = PickupCalls()
     play: RunningPlay | None = None
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)

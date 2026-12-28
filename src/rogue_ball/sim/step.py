@@ -36,6 +36,7 @@ from rogue_ball.sim.commands import (
     SetInbounder,
     SetMatchup,
     SetPace,
+    SetPickup,
     SetPressure,
     Shoot,
     ShotFake,
@@ -72,6 +73,7 @@ from rogue_ball.sim.offscreens import launch_come_off
 from rogue_ball.sim.onball import duel
 from rogue_ball.sim.passing import launch_pass, meet_the_ball, resolve_flight
 from rogue_ball.sim.periods import run_game_clock
+from rogue_ball.sim.pickup import apply_pickup_call
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
 from rogue_ball.sim.post import apply_post_move, apply_post_up, post_duel, seal, update_posts
@@ -185,6 +187,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             state, event = apply_handlers_call(state, cmd)
         elif isinstance(cmd, SetMatchup):
             state, event = apply_matchup_call(state, cmd)
+        elif isinstance(cmd, SetPickup):
+            state, event = apply_pickup_call(state, cmd)
         elif isinstance(cmd, CallPlay):
             state, event = apply_play_call(state, cmd)
         elif isinstance(cmd, HandOff):

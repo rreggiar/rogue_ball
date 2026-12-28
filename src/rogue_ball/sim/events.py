@@ -280,6 +280,13 @@ class MatchupSet(Event):
 
 
 @dataclass(frozen=True)
+class PickupSet(Event):
+    team: str
+    slot: int  # the opponent's
+    pickup: str
+
+
+@dataclass(frozen=True)
 class Helped(Event):
     defender: str  # left his man to stop the drive
     holder: str
