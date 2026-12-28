@@ -146,10 +146,11 @@ def deal_cost(state: GameState, defender: Player, man: Player) -> float:
 
 def natural(state: GameState, defenders: list[Player]) -> dict[str, str]:
     """Defender id -> man id: the deal of `defenders`' men that costs them least
-    (`deal_cost`)."""
+    (`deal_cost`). Each pairing is priced once: up to 5! deals reuse the same 25 pairs."""
     men = [state.player(d.assignment) for d in defenders]
+    cost = {(d.id, m.id): deal_cost(state, d, m) for d in defenders for m in men}
     best = min(permutations(men), key=lambda deal: sum(
-        deal_cost(state, d, m) for d, m in zip(defenders, deal, strict=True)))
+        cost[d.id, m.id] for d, m in zip(defenders, deal, strict=True)))
     return {d.id: m.id for d, m in zip(defenders, best, strict=True)}
 
 
