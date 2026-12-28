@@ -34,6 +34,11 @@ SWAT_DOWN, sprayed by SWAT_SPRAY (a hand meets the ball at a glance as often as 
 It falls from there as any loose ball does, so a swat from the baseline side or a big
 one goes out of bounds.
 
+A strip (`off_the_strip`): the defender's hand knocks the ball from the handler's, at his
+hip (STRIP_HEIGHT), away from the defender at STRIP_SPEED and a little down, sprayed by
+STRIP_SPRAY; then it bounces and rolls like any loose ball. Nobody has it in hand until he
+has read where it went (`clear`, the caller's reaction time).
+
 The ball is out of bounds when it touches the floor on or over a line (NBA rule 8: the
 lines are out), a bounce or the roll, or when it passes over the backboard; in the air
 over a line it is still in play (`out` on the path). It cannot pass through the board:
@@ -45,8 +50,8 @@ around, BALL_RADIUS), the board 6 ft by 3.5 ft, its bottom 6 in under the rim (N
 E_FLOOR is the NBA's inflation rule: dropped from 6 ft (bottom of the ball) it must come back
 to 49-54 in (top of the ball), i.e. 39.6-44.6 in of bottom height, sqrt(h / 72) = .74-.79.
 The rest (E_RIM, E_BOARD, SLIDE_KEEP, FLOOR_GRIP, ROLL_DECEL, ROLL_FROM, ARRIVALS,
-BANK_ANGLES, the aiming error and the block's E_HAND, HAND_SPEED, SWAT_DOWN and
-SWAT_SPRAY) are placeholders.
+BANK_ANGLES, the aiming error, the block's E_HAND, HAND_SPEED, SWAT_DOWN and SWAT_SPRAY and the
+strip's STRIP_HEIGHT, STRIP_SPEED, STRIP_DOWN and STRIP_SPRAY) are placeholders.
 """
 
 import math
@@ -87,6 +92,10 @@ E_HAND = 0.5  # placeholder: speed into a blocker's hand kept, back out of it
 HAND_SPEED = 12.0  # placeholder: ft/s of the blocker's swing
 SWAT_DOWN = math.radians(20.0)  # placeholder: how far down he swings at it
 SWAT_SPRAY = math.radians(35.0)  # placeholder: sd of the swat's direction off square
+STRIP_HEIGHT = 3.0  # placeholder: feet, the ball at his hip, dribbled or held
+STRIP_SPEED = 10.0  # placeholder: ft/s a strip knocks it away at
+STRIP_DOWN = math.radians(15.0)  # placeholder: how far down it is knocked
+STRIP_SPRAY = math.radians(50.0)  # placeholder: sd of its direction off straight away
 STEP = 0.002  # seconds per physics step near the rim
 LEAD_IN = 0.2  # seconds before the rim the stepping starts, so the front rim can be hit
 MAX_STEPPED = 3.0  # seconds of stepping before the ball is let fall
@@ -439,3 +448,17 @@ def off_the_block(shot_from: Point, rim: Point, blocker: Point, reach: float, ju
     # every swat dropped it through the rim (rare): it is knocked straight down
     arcs, gone = falling(0.0, x, y, z, 0.0, 0.0, -HAND_SPEED)
     return BallPath(rim, tuple(arcs), 0.0, gone)
+
+
+def off_the_strip(holder: Point, stripper: Point, rim: Point, clear: float,
+                  rng: random.Random) -> BallPath:
+    """The ball knocked from the hands of a man at `holder` by one at `stripper`: its path
+    (t = 0 at the strip) to rest or out of bounds, not to be had before `clear`. See the
+    module notes."""
+    away = math.atan2(holder.y - stripper.y, holder.x - stripper.x) \
+        if holder.distance_to(stripper) > 0.1 else rng.uniform(-math.pi, math.pi)
+    away += rng.gauss(0.0, STRIP_SPRAY)
+    flat = STRIP_SPEED * math.cos(STRIP_DOWN)
+    arcs, gone = falling(0.0, holder.x, holder.y, STRIP_HEIGHT, flat * math.cos(away),
+                         flat * math.sin(away), -STRIP_SPEED * math.sin(STRIP_DOWN))
+    return BallPath(rim, tuple(arcs), clear, gone)

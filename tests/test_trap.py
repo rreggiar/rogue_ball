@@ -134,7 +134,7 @@ def outcomes(state, seeds=400):
     seen = Counter()
     for seed in range(seeds):
         after, events = duel(state, random.Random(seed))
-        if any(e.kind == "BallStripped" for e in events):
+        if any(e.kind == "KnockedLoose" for e in events):  # spec: a strip knocks it loose
             seen["strip"] += 1
         elif any(e.kind == "BeatenOnBall" for e in events):
             seen["split"] += 1

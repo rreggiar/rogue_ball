@@ -21,10 +21,10 @@ from rogue_ball.drills import DrillCoach, DrillDefense, _at_spots
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach
 from rogue_ball.sim.commands import CallPlay, SetDouble
 from rogue_ball.sim.events import (
-    BallStripped,
     BeatenOnBall,
     FreeThrow,
     Helped,
+    KnockedLoose,
     PassStolen,
     PickedUp,
     ShotMade,
@@ -111,7 +111,7 @@ def trip(job):
                 c["pts"] += 1
             elif isinstance(e, BeatenOnBall):
                 c["beaten"] += 1
-            elif isinstance(e, BallStripped):
+            elif isinstance(e, KnockedLoose):
                 c["strip"] += 1
             elif isinstance(e, PassStolen):
                 c["stolen"] += 1

@@ -148,3 +148,18 @@ def test_a_violation_is_thrown_in_from_the_sideline_nearest_where_play_stopped()
     at, spot = start.player("home-1").position, state.ball.spot
     assert (spot.y < 0.0) == (at.y < 25.0) and (spot.y < 0.0 or spot.y > 50.0)
     assert spot.x == pytest.approx(max(at.x, 19.0), abs=0.25)  # bodied a few inches
+
+
+def test_a_strip_the_offense_gets_back_keeps_what_was_left_on_the_clock():
+    """Knocked loose by the defense, it is not a new possession (NBA rule 7): the clock
+    runs on through the scramble and after the offense gets it back."""
+    state = five_out_vs_man()
+    loose = BallLoose(state.basket, state.basket, 495, 496, stripped_by="away-1",
+                      stripped_from="home-1")
+    before = replace(state, tick=499, ball=BallHeld("home-1"), shot_clock_ends=700)
+    during = replace(before, tick=500, ball=loose)
+    clocked, _ = run_shot_clock(before, during, TICK_HZ)
+    assert clocked.shot_clock_ends == 700
+    got_back = replace(clocked, tick=510, ball=BallHeld("home-3"))
+    clocked, _ = run_shot_clock(clocked, got_back, TICK_HZ)
+    assert clocked.shot_clock_ends == 700

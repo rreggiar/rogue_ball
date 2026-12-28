@@ -50,6 +50,11 @@ floor, so whoever comes within GRAB_RANGE of the ball as it rolls is in the roll
 holds inside position on it (no DEFENSIVE_EDGE), and nobody boxes out. The nearest man on
 each team goes for it, and anyone it is rolling to (`goes_for_it`); the rest stay with
 their jobs. A defender who gets it is a turnover (LooseBallRecovered).
+
+A strip (BallLoose `stripped_by`, sim/carom.py) is the same race, on its path off the
+stripper's hand. The defense getting it is the steal (BallStripped, credited to the
+stripper whoever picks it up); the offense getting it keeps the ball and the shot clock
+running (sim/shot_clock.py); out of bounds it is off the stripper, the offense's ball.
 """
 
 import logging
@@ -61,7 +66,9 @@ from rogue_ball.sim.ball_path import BALL_RADIUS
 from rogue_ball.sim.breaks import corner_lane, outlet_man, outlet_spot_at
 from rogue_ball.sim.carom import carom  # noqa: F401  (made here before sim/carom.py)
 from rogue_ball.sim.events import (
+    BallStripped,
     Event,
+    KnockedOut,
     LooseBallRecovered,
     PossessionStarted,
     Rebound,
@@ -136,7 +143,7 @@ def crashers(state: GameState) -> set[str]:
     ball = state.ball
     if not isinstance(ball, BallLoose):
         return set()
-    if ball.passed_by is not None:
+    if ball.race:
         return {p.id for p in state.players if goes_for_it(state, p, ball)} | {
             min(state.team(t), key=lambda p: p.position.distance_to(ball.end)).id
             for t in (state.offense, state.offense.opponent)}
@@ -194,7 +201,7 @@ def crash_boards(state: GameState) -> GameState:
     chase = chase_spot(state, ball)
     if ball.path is not None and going != ball.chasing:
         state = replace(state, ball=replace(ball, chasing=frozenset(going)))
-    if ball.passed_by is not None:
+    if ball.race:
         players = tuple(replace(p, target=chase, route=()) if p.id in going else p
                         for p in state.players)
         return replace(state, players=players)
@@ -211,8 +218,7 @@ def board_weight(state: GameState, p: Player, spot: Point) -> float:
     weight = 0.5 ** (grab_distance(p, spot) / DIST_HALF)
     weight *= (p.body.weight_lb / AVERAGE_WEIGHT) * tilt(p.profile.rebounding, REBOUNDING_K) \
         * tilt(p.profile.motor, MOTOR_K)
-    if p.team is state.offense or (isinstance(state.ball, BallLoose)
-                                   and state.ball.passed_by is not None):
+    if p.team is state.offense or (isinstance(state.ball, BallLoose) and state.ball.race):
         return weight
     free_throw = isinstance(state.ball, BallLoose) and state.ball.free_throw
     return weight * (FREE_THROW_EDGE if free_throw else DEFENSIVE_EDGE)
@@ -222,19 +228,40 @@ def out_of_bounds(state: GameState, at: Point) -> tuple[GameState, list[Event]]:
     """A loose ball touched the floor out of bounds at `at` before anyone got it: out off
     whoever touched it last (NBA rule 8). A miss is off the shooting team, so it is the
     other team's ball (a team rebound); a block is off the blocker, so the shooting team
-    keeps it (its team rebound). A block never touched the rim, so the shot clock ran on
-    while it was loose (sim/shot_clock.py) and the throw-in keeps what was left: a ball
-    out of bounds off the defense does not reset it. Either way the throw-in is from the
-    line nearest where it went out (rule 10-I, sim/inbound.py `nearest_line_spot`)."""
+    keeps it (its team rebound). A strip is off the stripper too: the offense keeps it, no
+    rebound. Neither touched the rim, so the shot clock ran on while it was loose
+    (sim/shot_clock.py) and the throw-in keeps what was left: a ball out of bounds off the
+    defense does not reset it. Every throw-in is from the line nearest where it went out
+    (rule 10-I, sim/inbound.py `nearest_line_spot`)."""
     log.debug("tick %d loose ball out of bounds at (%.1f, %.1f)", state.tick, at.x, at.y)
     dead, spot = keep_inside(at, FOOT), nearest_line_spot(at)
+    if state.ball.stripped_by is not None:
+        called = KnockedOut(state.tick, str(state.offense), state.ball.stripped_by)
+        return replace(_kept(state, dead, spot), frontcourt=None), [called]
     if state.ball.blocked_by is not None:
         called = TeamRebound(state.tick, str(state.offense), at.x, at.y)
-        kept = dead_ball_kept(state, dead, spot, remaining(state, state.ball.path.hz))
-        return replace(kept, frontcourt=None), [called]
+        return replace(_kept(state, dead, spot), frontcourt=None), [called]
     called = TeamRebound(state.tick, str(state.offense.opponent), at.x, at.y)
     state, started = dead_ball_turnover(state, dead, spot)
     return replace(state, frontcourt=None), [called, started]
+
+
+def _recovered(state: GameState, player: str, offensive: bool) -> Event:
+    """What getting the loose ball was: a rebound off a miss, a loose pass picked up, or a
+    strip, the defense's steal (BallStripped) or the offense keeping it."""
+    ball = state.ball
+    if ball.stripped_by is not None:
+        if offensive:
+            return LooseBallRecovered(state.tick, player, True, ball.stripped_from)
+        return BallStripped(state.tick, ball.stripped_by, ball.stripped_from)
+    if ball.passed_by is not None:
+        return LooseBallRecovered(state.tick, player, offensive, ball.passed_by)
+    return Rebound(state.tick, player, offensive)
+
+
+def _kept(state: GameState, dead: Point, spot: Point) -> GameState:
+    """The offense keeps a ball out off the defense, with what was left on the clock."""
+    return dead_ball_kept(state, dead, spot, remaining(state, state.ball.path.hz))
 
 
 def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
@@ -243,14 +270,14 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
     ball = state.ball
     if not isinstance(ball, BallLoose):
         return state, []
-    loose_pass = ball.passed_by is not None
+    race = ball.race
     if ball.path is not None:
         t = ball.path.since(state.tick, ball.launch_tick)
         if ball.path.out is not None and t >= ball.path.out:
             return out_of_bounds(state, ball.path.point(ball.path.out))
-    if not (loose_pass or state.tick >= ball.arrival_tick):
+    if not (race or state.tick >= ball.arrival_tick):
         return state, []
-    at = ball_position(state) if loose_pass or ball.path is not None else ball.end
+    at = ball_position(state) if race or ball.path is not None else ball.end
     can = [p for p in state.players if ball.path is None or can_reach(p, ball, t)]
     if not any(grab_distance(p, at) <= GRAB_RANGE for p in can):
         return state, []
@@ -262,9 +289,7 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
         state = replace(state, players=tuple(rebounder if p.id == rebounder.id else p
                                              for p in state.players))
     offensive = rebounder.team is state.offense
-    events: list[Event] = [
-        LooseBallRecovered(state.tick, rebounder.id, offensive, ball.passed_by) if loose_pass
-        else Rebound(state.tick, rebounder.id, offensive)]
+    events: list[Event] = [_recovered(state, rebounder.id, offensive)]
     if offensive:
         players = tuple(replace(p, target=spot_for(state, p)) if p.team is state.offense
                         and p.id != rebounder.id else p for p in state.players)

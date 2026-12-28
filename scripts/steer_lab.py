@@ -26,10 +26,10 @@ from dataclasses import dataclass, field
 from rogue_ball.pairs import GAME_TICKS, _Game, roster
 from rogue_ball.sim.commands import CallPlay, Command, Steer
 from rogue_ball.sim.events import (
-    BallStripped,
     BeatenOnBall,
     Crossed,
     FreeThrow,
+    KnockedLoose,
     PickedUp,
     PossessionStarted,
     ShotMade,
@@ -159,7 +159,7 @@ class Lab:
             self.beaten = True
         elif live and isinstance(e, PickedUp) and e.holder == w.handler:
             w.pickup = True
-        elif live and isinstance(e, BallStripped) and e.holder == w.handler:
+        elif live and isinstance(e, KnockedLoose) and e.holder == w.handler:
             w.strip = True
         elif isinstance(e, ShotTaken):
             w.xp += e.expected

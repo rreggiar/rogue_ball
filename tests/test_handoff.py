@@ -127,8 +127,9 @@ def test_a_crowded_bobble_can_be_stolen():
     for _ in range(200):
         _, events = exchange(state, rng)
         kinds.extend(e.kind for e in events)
-    assert kinds.count("BallStripped") > 10
-    assert kinds.count("HandoffBobbled") > kinds.count("BallStripped")
+    # spec: the crowd knocks it loose (sim/carom.py); the race for it decides the steal
+    assert kinds.count("KnockedLoose") > 10
+    assert kinds.count("HandoffBobbled") > kinds.count("KnockedLoose")
 
 
 @pytest.mark.parametrize("data, message", [

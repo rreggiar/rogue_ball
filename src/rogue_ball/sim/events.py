@@ -184,7 +184,27 @@ class StealMissed(Event):
 
 
 @dataclass(frozen=True)
+class KnockedLoose(Event):
+    """`defender` knocked the ball from `holder`'s hands: it is loose (sim/carom.py
+    `stripped`). Whoever gets it decides what it was: a steal (BallStripped) or not."""
+
+    defender: str
+    holder: str
+
+
+@dataclass(frozen=True)
+class KnockedOut(Event):
+    """A ball `player` knocked loose went out of bounds off him: `team`, the other side,
+    keeps it (no turnover; sim/rebounding.py)."""
+
+    team: str
+    player: str
+
+
+@dataclass(frozen=True)
 class BallStripped(Event):
+    """`defender` stripped `holder`: his team has the ball (a steal and a turnover)."""
+
     defender: str
     holder: str
 
@@ -417,7 +437,8 @@ class PassMissed(Event):
 
 @dataclass(frozen=True)
 class LooseBallRecovered(Event):
-    """`player` picked up a loose pass from `passer`; not `offensive`: a turnover."""
+    """`player` picked up a loose pass from `passer`; not `offensive`: a turnover. Also
+    the offense getting back a ball knocked from `passer`'s hands (a strip it kept)."""
 
     player: str
     offensive: bool

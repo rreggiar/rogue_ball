@@ -163,7 +163,8 @@ class BallShot:
 class BallLoose:
     """A missed shot coming off the rim (or a blocked one, off the blocker): it falls at
     `end` on `arrival_tick` and lies there until someone gets to it. Or a pass nobody
-    caught (`passed_by`), rolling on from where it came down.
+    caught (`passed_by`), rolling on from where it came down, or one knocked from the
+    handler's hands (`stripped_by`).
 
     With a `path` (sim/ball_path.py) the ball moves along it instead, off the rim and
     board, bouncing and rolling, from `launch_tick` (the path's time 0): `end` is then
@@ -180,8 +181,16 @@ class BallLoose:
     free_throw: bool = False  # a missed last free throw, off a lined-up lane
     dunk: bool = False  # a missed or blocked dunk: for the renderer
     passed_by: str | None = None  # a pass nobody caught (sim/passing.py): it rolls from `start`
+    stripped_by: str | None = None  # knocked from `stripped_from`'s hands (sim/carom.py)
+    stripped_from: str | None = None
     path: BallPath | None = None  # how it moves; None: straight from `start` to `end`
     chasing: frozenset[str] = frozenset()  # who is going after it
+
+    @property
+    def race(self) -> bool:
+        """On the floor, not off the rim: a loose pass or a strip, a race for it rather
+        than a board (sim/rebounding.py)."""
+        return self.passed_by is not None or self.stripped_by is not None
 
 
 @dataclass(frozen=True)

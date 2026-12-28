@@ -5,7 +5,8 @@ goal side of him within REACH, that defender duels him every so often. One roll,
 outcomes, the risk / reward / miss of guarding the ball, and a fourth that comes of staying
 in front:
 
-- strip (reward): the defender takes the ball; the possession changes.
+- strip (reward): the defender knocks the ball loose (sim/carom.py `knocked_loose`); the
+  race for it decides whose it is (sim/rebounding.py), a steal if the defense gets it.
 - beaten (miss): the defender is frozen for a moment and the handler goes by, free of any
   containment he was under.
 - picked up: a drive stopped within PICKUP_WITHIN of the rim, where he has committed to
@@ -84,16 +85,15 @@ from dataclasses import dataclass
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.carom import knocked_loose
 from rogue_ball.sim.defense import showing
 from rogue_ball.sim.events import (
-    BallStripped,
     BeatenOnBall,
     Crossed,
     Event,
     PickedUp,
-    PossessionStarted,
 )
-from rogue_ball.sim.possession import change_possession, in_frontcourt
+from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.shooting import SHORT_WITHIN
@@ -301,10 +301,7 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
     odds = trap_odds(other, trapper, holder)
     roll = rng.random()
     if roll < odds.strip:
-        stripped = BallStripped(state.tick, trapper.id, holder.id)  # credited to the trapper
-        state = change_possession(state, trapper.team, trapper.id)
-        return state, [stripped, PossessionStarted(state.tick, str(state.offense),
-                                                   state.possession)]
+        return knocked_loose(state, holder.id, trapper.id, rng)  # off the trapper's hand
     if state.ball.picked_up:
         return state, []
     if roll < odds.strip + odds.beaten:
@@ -354,10 +351,8 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if roll >= odds.strip and retreating(state, holder):
         return state, []
     if roll < odds.strip:
-        stripped = BallStripped(state.tick, defender.id, holder.id)
-        state = change_possession(state, defender.team, defender.id)
-        return state, [*moves, stripped, PossessionStarted(state.tick, str(state.offense),
-                                                           state.possession)]
+        state, knocked = knocked_loose(state, holder.id, defender.id, rng)
+        return state, [*moves, *knocked]
     if roll < odds.strip + odds.beaten:
         frozen = replace(defender, held_until=state.tick + beaten_ticks(defender))
         beaten = [*moves, BeatenOnBall(state.tick, holder.id, defender.id)]

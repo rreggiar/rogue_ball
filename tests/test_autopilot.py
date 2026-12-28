@@ -573,7 +573,7 @@ def test_the_scout_credits_the_glass_with_both_ends_of_a_miss():
             expected += expected_points(shot_odds(replace(state, tick=new.tick), shot[0]),
                                         state.player(shot[0]))
         if (isinstance(new.ball, BallLoose) and not isinstance(state.ball, BallLoose)
-                and new.ball.passed_by is None):
+                and not new.ball.race):  # spec: a strip, like a loose pass, is no miss
             glass = glass or new.glass[new.offense]
         if new.possession != state.possession:
             rows.append((state.offense, glass, expected))

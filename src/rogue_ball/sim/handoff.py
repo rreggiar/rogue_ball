@@ -16,8 +16,8 @@ calling it is the fake: the receiver runs on by as a decoy and the giver keeps i
 The exchange is a pass with its own risk. It is bobbled with probability BOBBLE, made
 smaller by the giver's passing and the receiver's hands and bigger by a defender within
 CROWD of the exchange (his hands against the receiver's composure). A crowded bobble is
-taken by that defender (a strip, TAKE); otherwise the receiver gathers it standing still,
-no catch-and-go, and the giver has no screen. A clean exchange is a catch (his gather
+knocked loose by that defender (a strip, TAKE: sim/carom.py); otherwise the receiver
+gathers it standing still, no catch-and-go, and the giver has no screen. A clean exchange is a catch (his gather
 runs from it, sim/gather.py) on the move, and the giver plants as a set ball screen for
 him, behind (sim/screens.py): his screening holds the receiver's trailing defender, and
 the screen coverage the defense has called plays it (drop, hedge, switch, blitz;
@@ -33,16 +33,14 @@ import random
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.carom import knocked_loose
 from rogue_ball.sim.commands import Command, Drive, HandOff, PullBack, Shoot, Steer
 from rogue_ball.sim.events import (
-    BallStripped,
     CommandRejected,
     Event,
     HandedOff,
     HandoffBobbled,
-    PossessionStarted,
 )
-from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.screens import end_screen, facing, guarding
 from rogue_ball.sim.spacing import still_cast
@@ -204,9 +202,8 @@ def exchange(state: GameState, rng: random.Random) -> tuple[GameState, list[Even
         bobbled = HandoffBobbled(state.tick, giver.id, receiver.id, who)
         log.debug("tick %d: %s bobbles %s's hand-off (crowd %s)", state.tick, receiver.id, giver.id, who)
         if crowd is not None and rng.random() < take_chance(crowd, receiver):
-            state = change_possession(state, crowd.team, crowd.id)
-            return state, [bobbled, BallStripped(state.tick, crowd.id, receiver.id),
-                           PossessionStarted(state.tick, str(state.offense), state.possession)]
+            state, knocked = knocked_loose(state, receiver.id, crowd.id, rng)
+            return state, [bobbled, *knocked]
         state = replace(state, ball=BallHeld(receiver.id))
         state = _set(state, receiver.id, target=receiver.position, route=(), velocity=Point(0.0, 0.0))
         return state, [bobbled]

@@ -162,7 +162,7 @@ def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     assert [e.kind for e in events] == ["BeatenOnBall"]
     scheduled = replace(state, tick=DUEL_TICKS * 3, players=players)
     _, events = duel(scheduled, _Lowest())
-    assert events[0].kind == "BallStripped"
+    assert events[0].kind == "KnockedLoose"  # spec: a strip knocks it loose (sim/carom.py)
 
 
 def test_a_beat_frees_a_contained_handler(pair):
@@ -212,7 +212,7 @@ def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):
         after, events = duel(state, random.Random(seed))
         kinds |= {e.kind for e in events}
         assert after.player(holder.id).contained_until == 0
-    assert kinds == {"BallStripped", "PossessionStarted"}
+    assert kinds == {"KnockedLoose"}  # spec: a strip knocks it loose; the race decides
 
 
 def test_a_stopper_forces_more_pickups_and_a_composed_handler_keeps_his_dribble(pair):

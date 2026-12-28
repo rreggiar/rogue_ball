@@ -9,9 +9,9 @@ possession (7-IV.3.a), OREB_SECONDS when the offense keeps its own miss off the 
 offense the ball. It runs through passes and drives, keeps running while a shot is in the
 air (a shot up before it runs out is good), and goes off when the ball comes off the rim,
 goes through the net or goes dead. A ball that goes loose without touching the rim (a
-pass nobody caught, a blocked shot) does not touch it: the clock runs on, and the offense
-coming up with it has only what is left (7-IV.4.a resets only off the rim), a violation if
-nothing is.
+pass nobody caught, a blocked shot, a ball stripped loose) does not touch it: the clock
+runs on, and the offense coming up with it has only what is left (7-IV.4.a resets only off
+the rim), a violation if nothing is; the defense coming up with it starts a new one.
 
 A defensive whistle that leaves the offense the ball in its frontcourt (in the sim,
 defensive three seconds) holds the clock at what was left, or OREB_SECONDS if that is more
@@ -77,9 +77,9 @@ def run_shot_clock(before: GameState, after: GameState,
 
 
 def _off_no_rim(ball) -> bool:
-    """A ball loose without having touched the rim: a pass nobody caught, a blocked shot."""
-    return isinstance(ball, BallLoose) and (ball.passed_by is not None
-                                            or ball.blocked_by is not None)
+    """A ball loose without having touched the rim: a pass nobody caught, a blocked shot,
+    a strip."""
+    return isinstance(ball, BallLoose) and (ball.race or ball.blocked_by is not None)
 
 
 def _starts_at(before: GameState, after: GameState) -> float:

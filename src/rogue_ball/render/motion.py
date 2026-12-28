@@ -132,8 +132,8 @@ def contester(state: GameState) -> str | None:
 def rebounders(state: GameState) -> list[str]:
     """Who goes up for a miss coming down: the REBOUNDERS nearest where it lands, if near."""
     ball = state.ball
-    if not isinstance(ball, BallLoose) or ball.blocked_by is not None:
-        return []
+    if not isinstance(ball, BallLoose) or ball.blocked_by is not None or ball.stripped_by:
+        return []  # a strip is on the floor: nobody goes up for it
     near = sorted(state.players, key=lambda p: p.position.distance_to(ball.end))[:REBOUNDERS]
     return [p.id for p in near if p.position.distance_to(ball.end) <= REBOUND_FT]
 

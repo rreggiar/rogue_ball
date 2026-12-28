@@ -12,6 +12,11 @@ where it goes out.
 A blocked shot (`swatted`) is the same: a loose ball on its path off the blocker's hand
 (ball_path.off_the_block), taken the same way.
 
+A strip (`knocked_loose`) too: the ball knocked from the handler's hands
+(ball_path.off_the_strip), loose on its path until somebody gets it. It is a race for a
+ball on the floor (BallLoose.race), and who gets it decides what it was (sim/rebounding.py):
+the defense, a steal; the offense, it kept it.
+
 Its own module because shooting and the free throws make it and rebounding reads it."""
 
 import random
@@ -24,7 +29,9 @@ from rogue_ball.sim.ball_path import (
     BallPath,
     off_the_block,
     off_the_rim,
+    off_the_strip,
 )
+from rogue_ball.sim.events import Event, KnockedLoose
 from rogue_ball.sim.reaction import REACT_TIME
 from rogue_ball.sim.state import BallFreeThrow, BallLoose, BallShot, GameState
 
@@ -66,3 +73,18 @@ def swatted(shooter: Point, blocker: Point, rim: Point, reach: float, jumper: fl
     path = replace(off_the_block(shooter, rim, blocker, reach, jumper, rng), hz=tick_hz)
     down, end = comes_down(path)
     return path, down, end
+
+
+def knocked_loose(state: GameState, holder: str, stripper: str,
+                  rng: random.Random) -> tuple[GameState, list[Event]]:
+    """`stripper` knocks the ball from `holder`'s hands: it is loose on its path from his
+    hip, nobody's until he has seen where it went (REACT_TIME). The holder's run stops
+    where he lost it; the race for it is sim/rebounding.py's."""
+    at = state.player(holder).position
+    path = off_the_strip(at, state.player(stripper).position, state.basket, REACT_TIME, rng)
+    down, end = comes_down(path)
+    ball = BallLoose(at, end, state.tick, state.tick + down, path=path, stripped_by=stripper,
+                     stripped_from=holder)
+    players = tuple(replace(p, target=p.position, route=()) if p.id == holder else p
+                    for p in state.players)
+    return replace(state, ball=ball, players=players), [KnockedLoose(state.tick, stripper, holder)]

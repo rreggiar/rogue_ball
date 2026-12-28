@@ -24,6 +24,7 @@ from rogue_ball.sim.ball_path import (
     falling,
     off_the_block,
     off_the_rim,
+    off_the_strip,
     step_off,
 )
 
@@ -226,3 +227,14 @@ def test_a_block_at_the_rim_never_goes_through_the_backboard():
                     and BOARD_BOTTOM <= now[2] <= BOARD_TOP
                 assert not (crossed and on_board)
                 before = now
+
+
+def test_a_strip_knocks_the_ball_away_from_the_stripper_along_the_floor():
+    """The defender's hand drives it on through the handler: it goes away from him, low,
+    and nobody has it before he has seen it go (`clear`)."""
+    rng = random.Random(0)
+    holder, stripper = Point(40.0, 25.0), Point(38.0, 25.0)
+    paths = [off_the_strip(holder, stripper, RIM, 0.3, rng) for _ in range(200)]
+    assert mean(p.point(1.0).x > holder.x for p in paths) > 0.8
+    assert all(p.height(t / 10) <= 3.0 for p in paths for t in range(30))
+    assert all(not p.playable(0.2) and p.playable(0.3) for p in paths)

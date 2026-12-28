@@ -46,23 +46,22 @@ import random
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.carom import knocked_loose
 from rogue_ball.sim.commands import PostMove, PostUp
 from rogue_ball.sim.driving import drive_target
 from rogue_ball.sim.events import (
-    BallStripped,
     BeatenOnBall,
     CommandRejected,
     DropStepped,
     Event,
     FacedUp,
     PickedUp,
-    PossessionStarted,
     PostedUp,
     Sealed,
 )
 from rogue_ball.sim.gait import run_speed
 from rogue_ball.sim.onball import REACH, SKILL_K, beaten_ticks, duel_every, duel_odds, trap_pair
-from rogue_ball.sim.possession import change_possession, in_frontcourt
+from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import edge
 from rogue_ball.sim.screens import end_screen
 from rogue_ball.sim.setup import spot_from_rim
@@ -246,9 +245,7 @@ def post_duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Eve
     strip = duel_odds(defender, holder, post=True).strip
     roll = rng.random()
     if roll < strip:
-        stripped = BallStripped(state.tick, defender.id, holder.id)
-        state = change_possession(state, defender.team, defender.id)
-        return state, [stripped, PossessionStarted(state.tick, str(state.offense), state.possession)]
+        return knocked_loose(state, holder.id, defender.id, rng)
     gained = roll < strip + gain_odds(holder, defender)
     log.debug("tick %d %s %s on %s", state.tick, holder.id,
               "gains a step" if gained else "is held", defender.id)

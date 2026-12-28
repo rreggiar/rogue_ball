@@ -17,7 +17,14 @@ from rogue_ball.sim.ball_path import (
     falling,
 )
 from rogue_ball.sim.breaks import corner_lane, outlet_spot_at
-from rogue_ball.sim.events import PossessionStarted, Rebound, TeamRebound
+from rogue_ball.sim.events import (
+    BallStripped,
+    KnockedOut,
+    LooseBallRecovered,
+    PossessionStarted,
+    Rebound,
+    TeamRebound,
+)
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.rebounding import (
     CONTEST_RANGE,
@@ -284,3 +291,40 @@ def test_a_block_out_of_bounds_keeps_what_was_left_on_the_shot_clock():
                     ball=replace(state.ball, blocked_by="away-5"))
     after, _ = resolve_rebound(state, random.Random(0))
     assert after.shot_clock_ends is None and after.shot_clock_next == 9.0
+
+
+def stripped_ball(state, at, out=None, **ball):
+    """home-1 stripped by away-1 at `at`: the ball lying there (or gone out at `out`)."""
+    path = BallPath(RIM, (Arc(0.0, at.x, at.y, 0.0, 0.0, 0.0, 0.0),), 0.0, out)
+    loose = BallLoose(at, at, 0, 1, path=path, stripped_by="away-1", stripped_from="home-1")
+    return replace(state, tick=5, ball=replace(loose, **ball), shot_clock_ends=200)
+
+
+def test_a_strip_the_defense_gets_is_the_strippers_steal():
+    """Whoever on the defense picks it up, the steal is the stripper's (box_score STL)."""
+    spot = Point(30.0, 25.0)
+    state = stripped_ball(place(five_out_vs_man(), away_2=spot), spot)
+    after, events = resolve_rebound(state, random.Random(0))
+    assert events[0] == BallStripped(5, "away-1", "home-1")
+    assert isinstance(events[1], PossessionStarted) and after.offense is Team.AWAY
+
+
+def test_a_strip_the_offense_gets_back_is_still_its_ball():
+    """No turnover; the shot clock is not reset (sim/shot_clock.py)."""
+    spot = Point(30.0, 25.0)
+    state = stripped_ball(place(five_out_vs_man(), home_3=spot), spot)
+    after, events = resolve_rebound(state, random.Random(0))
+    assert events == [LooseBallRecovered(5, "home-3", True, "home-1")]
+    assert after.offense is Team.HOME and after.possession == state.possession
+    assert after.ball == BallHeld("home-3") and after.shot_clock_ends == 200
+
+
+def test_a_strip_out_of_bounds_is_off_the_stripper():
+    """Out off the stripper, who touched it last (NBA rule 8): the offense keeps it, with
+    what was left on the shot clock."""
+    spot = Point(30.0, -0.5)
+    state = stripped_ball(place(five_out_vs_man()), spot, out=0.0)
+    after, events = resolve_rebound(state, random.Random(0))
+    assert events == [KnockedOut(5, "home", "away-1")]
+    assert after.offense is Team.HOME and isinstance(after.ball, BallDead)
+    assert after.shot_clock_next == (200 - 5) / 20

@@ -34,6 +34,8 @@ from rogue_ball.sim.events import (
     HelpSet,
     Inbounded,
     InbounderSet,
+    KnockedLoose,
+    KnockedOut,
     LaneJumped,
     Loaded,
     MatchupSet,
@@ -101,6 +103,10 @@ def describe(event: Event, clock: str | None = None) -> str | None:
             text = f"shot clock violation on {event.team}: turnover"
         case ThreeSeconds():
             text = f"three seconds on {who(event.player)}: turnover"
+        case KnockedLoose():
+            text = f"{who(event.defender)} knocks it loose from {who(event.holder)}"
+        case KnockedOut():
+            text = f"knocked out of bounds off {who(event.player)}: {event.team} ball"
         case OutOfBounds():
             text = f"out of bounds off {who(event.player)}: turnover"  # a foot out, or his pass rolled out
         case PassMissed():

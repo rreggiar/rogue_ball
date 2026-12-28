@@ -1324,7 +1324,7 @@ class Scout:
             if state.offense is not self.team and look >= GOOD_LOOK and self.damage is None:
                 self.damage = (self._damage(before, shooter, points), shooter)
         if (isinstance(ball, BallLoose) and not isinstance(before.ball, BallLoose)
-                and ball.passed_by is None and state.offense is self.team and self.missed_with is None):
+                and not ball.race and state.offense is self.team and self.missed_with is None):
             self.missed_with = state.glass[self.team]
         if state.possession != before.possession:
             self._close(before)

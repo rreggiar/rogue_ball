@@ -40,8 +40,8 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import CallPlay, Drive, Pass, Shoot, Steer
 from rogue_ball.sim.defense import guard_back
 from rogue_ball.sim.events import (
-    BallStripped,
     BeatenOnBall,
+    KnockedLoose,
     PassCaught,
     PassStolen,
     PickedUp,
@@ -172,7 +172,7 @@ def _duel_outcome(events, defender: str) -> str | None:
             name, by = "beaten", e.defender
         elif isinstance(e, PickedUp):
             name, by = "pickup", e.defender
-        elif isinstance(e, BallStripped):
+        elif isinstance(e, KnockedLoose):  # the strip; whoever gets it after
             name, by = "strip", e.defender
         else:
             continue
