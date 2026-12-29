@@ -41,6 +41,7 @@ from rogue_ball.sim.setup import BASKETS, spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Pace, Player, Team
 
 OUTLET_FROM_SIDELINE = 4.0  # feet in from the sideline
+OUTLET_TOP = court.RIM_FROM_BASELINE + court.THREE_POINT_RADIUS  # 29 ft: the top of the key
 PUSH_SPRINT = 1.25  # speed multiple of an average player in a sprint (push, get back)
 SPRINT_MOTOR_K = 1.0  # the extra over a jog: 0.15 for no motor, 0.41 for the most
 CORNER_LANE = CORNER_R  # (feet from the rim, degrees), mirrored to the runner's side: a
@@ -76,12 +77,21 @@ def outlet_spot_at(rim: Point, side_y: float) -> Point:
 
 
 def wants_outlet(state: GameState) -> bool:
-    """A teammate of the outlet man holds the ball in the backcourt, in transition."""
+    """A teammate of the outlet man holds the ball in the backcourt, in transition, not yet
+    up the floor past the top of the key at the end it comes from (the arc's top,
+    OUTLET_TOP feet off the baseline). Past it, the outlet spot, at the free throw line
+    extended, is well behind him: a pass back to it gives up ground the ball has already
+    made (user log cnswing.jsonl, ticks 3851 and 5265: a guard who had brought it to 40 ft
+    threw 27 ft back to the 1 at the outlet spot, near the baseline with nobody on him;
+    9633, a rebounder from 36 ft)."""
     ball = state.ball
     if not (state.transition and isinstance(ball, BallHeld)):
         return False
     holder = state.player(ball.holder)
-    return holder.id != outlet_man(state, state.offense) and not in_frontcourt(state, holder)
+    if holder.id == outlet_man(state, state.offense) or in_frontcourt(state, holder):
+        return False
+    end = BASKETS[state.offense.opponent]  # the end the ball comes from
+    return court.from_baseline(holder.position, end) <= OUTLET_TOP
 
 
 def outlet_targets(state: GameState) -> GameState:
