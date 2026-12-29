@@ -7118,3 +7118,66 @@ version, with the second miss chance, had 1.1280 and PassStolen 5.66 on ba23476.
   for the spot before placement error.
 - exposure.py still prices the next pass at a flat PASS_SPEED.
 - The pars (REST_PAR/OWN_PAR/GOOD_LOOK) were not refit.
+
+#### Rework: touch by skill, no misread bailout (2026-12-28)
+
+The user's spec: "real pass types should be selected based on player skill and ability to
+evaluate the situation ... Strength should influence, but not too much ... football style
+tosses -- a rare skill". This rework closes two of the open items above.
+
+- **Skill gates.** A `Style` now has `skill`, the passing a passer needs to throw that type
+  around a read, and `touch`. BOUNCE needs skill 0.35 and LOB needs 0.45. Chest, overhead and
+  toss need none, and toss keeps its TOSS_SKILL gate. `throwable` refuses a type below its
+  skill, so a weak passer has no alternative and throws his usual chest or overhead pass. Both
+  numbers are placeholders. 0.35 is about the 15th percentile of sampled passing and 0.45 is
+  about the 35th.
+- **Touch.** The placement sd is multiplied by `style.placement / tilt(passing, style.touch)`,
+  with touch 1.5 for bounce and lob, so placement scales with the rating. A 0.4 passer misses
+  a touch pass by about 1.35 times what a 0.6 passer does, on top of the aim spread that every
+  pass already has.
+- **No misread bailout.** `Pass` carries `misread`, which the autopilot sets from the read it
+  made when deciding (`holder_options`). When `misread` is set, `lanes.throw` skips `around`,
+  so the ball goes out as his usual pass into the lane he did not see. The panic, attack and
+  inbound passes, and every user pass, carry `misread=False`. The user's pass picks a type by
+  the passer's skill only, as before. One test changed because of this spec change: the
+  cutter test in test_autopilot keys its Pass with `misread=True`.
+- **Exposure.** `pass_time` prices the next pass at an average passer's usual pass: chest
+  inside its reach at PASS_SPEED, overhead beyond it, through `flight_seconds`. It does not
+  price the actual passer's type. The ball can be in flight or loose when the price is taken,
+  so "the passer" is not always defined, and the average-passer route keeps defense.py,
+  swaps.py and leaving.py passer-free.
+- The replay fixture moved to seed 5, which has four replayable shots among seeds 1-12; seed 7
+  had none. The goldens were regenerated.
+
+**CvC, 48 games, on c53b338 (branch vs main).** The rates are per 100 passes.
+
+| | passes | PassStolen | LaneJumped |
+|---|---|---|---|
+| main c53b338 | 8101 | 1.49 | 6.60 |
+| branch | 8423 | 2.11 | 7.98 |
+| branch, exposure at flat PASS_SPEED | 8403 | 1.93 | 7.65 |
+| branch, misread still bailed out | 8539 | 1.79 | 7.21 |
+
+| passer passing | passes | chest | overhead | bounce | lob | toss |
+|---|---|---|---|---|---|---|
+| low < 0.4 | 1901 | 86.1 | 13.0 | 0.8 | 0.0 | 0.0 |
+| average 0.4-0.6 | 3949 | 80.8 | 14.6 | 1.5 | 2.2 | 0.8 |
+| high > 0.6 | 2573 | 78.4 | 16.7 | 1.8 | 2.9 | 0.2 |
+
+The type mix columns are percentages. The two ablations are one-line reverts of the rework
+on the same 48 seeds. Throwing a misread into the lane is the larger part of the steal rise
+(+0.32 per 100 passes), and the exposure price adds +0.18. A weak passer has no lob at all,
+and his rare bounce is a pass of 0.35-0.4.
+
+**512 on c53b338.** Main had 1.1609 pts/trip (se .0075), xP 1.1791 and PassStolen 4.68. The
+branch had 1.1363 (se .0075) and xP 1.1596 over 28851 trips. Per 100 trips: PassStolen 5.54,
+ShotTaken 97.99, PickedUp 15.38, BeatenOnBall 98.32. Scoring is down 0.025, about 2.3 se of
+the difference, so the drop is real. Most of it should be the misreads now thrown into the
+lane: PassStolen rose 0.86 per 100 trips, about 1.7 points per 100 trips at a turnover, and
+the CvC ablation puts the misread-throw ahead of the exposure price. The decision still
+prices a pass as if it had the old bailout, and the pars were not refit. Both belong to a
+par refit, not to this branch.
+
+**Still open.** All the skill, touch and Style numbers are placeholders. MISREAD_CHANCE
+(0.15 at average awareness) was tuned while misreads were bailed out, so it may now cost
+too much. The pars need a refit with the next odds pass.
