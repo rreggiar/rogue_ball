@@ -6391,3 +6391,11 @@ and FREE_THROW_EDGE are not refit.
 - `wants_outlet` calls the outlet man back whenever a teammate holds the ball in the
   backcourt in transition, even after he has given it up and run.
 - Transition and run+sprint share are still well above tracking.
+
+### 512 on main 6096fae (off-ball sink + pace-and-sprint merged, 2026-12-28)
+
+`games.py 512 6`, PYTHONHASHSEED=0: 28613 trips, 1.1609 pts/trip (se .0075), xP/trip 1.1791,
+against bb35410's 1.1518 (se .0074), xP 1.1830: +0.009 pts/trip (about 0.9 se of the
+difference), xP -0.004. Per 100 trips: BeatenOnBall 102.41, Crossed 39.15, BallStripped 1.55,
+PickedUp 16.06, PassStolen 4.68, ShotTaken 99.86, PostedUp 13.71. Branches still to land on it
+(catch-and-swing, endgame holding, pass types) are rebased and re-measured against this.
