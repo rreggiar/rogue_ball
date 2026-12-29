@@ -129,8 +129,12 @@ def protect_spot(rim: Point, ball: Point) -> Point:
     return Point(rim.x + PROTECT_DEPTH * math.cos(a), rim.y + PROTECT_DEPTH * math.sin(a))
 
 
+LEVEL = 1e-6  # feet: a defender level with the ball is back. Float rounding decided it (on the
+# mirrored slot spot at 25.5 ft, 25.500000000000004 against the ball's 25.5: not back).
+
+
 def is_back(defender: Player, ball: Point, rim: Point) -> bool:
-    return defender.position.distance_to(rim) <= ball.distance_to(rim)
+    return defender.position.distance_to(rim) <= ball.distance_to(rim) + LEVEL
 
 
 def gives_up(state: GameState, defender: Player) -> bool:
