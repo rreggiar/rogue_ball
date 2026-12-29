@@ -630,10 +630,8 @@ def _pass_ball(ball: BallInFlight, cur: GameState, prev_tick: int, alpha: float,
     src = figures[ball.passer].ball
     if isinstance(cur.ball, BallHeld):  # caught or stolen at cur.tick
         f0 = pass_progress(ball, prev_tick)
-        return flight_point(ball.start, ball.end, src, figures[cur.ball.holder].ball,
-                            f0 + (1.0 - f0) * alpha)
-    return flight_point(ball.start, ball.end, src, figures[ball.receiver].ball,
-                        pass_progress(ball, now))
+        return flight_point(ball, src, figures[cur.ball.holder].ball, f0 + (1.0 - f0) * alpha)
+    return flight_point(ball, src, figures[ball.receiver].ball, pass_progress(ball, now))
 
 
 def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: float,

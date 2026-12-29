@@ -138,7 +138,7 @@ from rogue_ball.sim.passing import (
     catch_reach,
     flight_ticks,
     lead_spot,
-    pass_speed,
+    pass_seconds,
     placement_sd,
     run_spot,
 )
@@ -409,7 +409,7 @@ def chased_to(state: GameState, cutter: Player, route: list[Point],
     spot = route[-1]
     run = sum(a.distance_to(b) for a, b in pairwise(route))
     holder = state.player(state.ball.holder)
-    time = run / cutter.max_speed + holder.position.distance_to(spot) / pass_speed(holder)
+    time = run / cutter.max_speed + pass_seconds(holder, holder.position.distance_to(spot))
     man = next((d for d in state.team(cutter.team.opponent) if d.assignment == cutter.id),
                None)
     moved = replace(cutter, position=spot)
@@ -717,7 +717,7 @@ def miss_odds(state: GameState, passer: Player, mate: Player, at: Point,
     sd = placement_sd(passer, passer.position.distance_to(at)) * harry
 
     def missed(to: Point) -> tuple[bool, float]:
-        flight = flight_ticks(passer.position.distance_to(to), TICK_HZ, pass_speed(passer))
+        flight = flight_ticks(pass_seconds(passer, passer.position.distance_to(to)), TICK_HZ)
         there, spare = meet_run(state, mate, to, flight)
         return there.distance_to(to) > reach, spare
 
@@ -982,7 +982,7 @@ def _stepping_back(state: GameState, holder: Player) -> bool:
 
 def _catch_and_shoot(state: GameState, holder: Player, receiver: str) -> float:
     """Seconds from his pass to `receiver`'s release: the flight, then his gather."""
-    flight = holder.position.distance_to(state.player(receiver).position) / pass_speed(holder)
+    flight = pass_seconds(holder, holder.position.distance_to(state.player(receiver).position))
     return flight + expected_gather(state, receiver)
 
 
@@ -1046,7 +1046,7 @@ def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> Gam
     of a kick-out on the catch); everyone converging priced a kick-out at 0.65 against
     0.96 on the catch, so a collapsed paint was never kicked out of. One who arrived is
     set there; one still running is caught closing at full tilt (unset, sim/readiness.py)."""
-    flight = passer.position.distance_to(at) / pass_speed(passer)
+    flight = pass_seconds(passer, passer.position.distance_to(at))
     there = replace(mate, position=at)
     caught = replace(state, players=tuple(there if p.id == mate.id else p for p in state.players))
     return close_one(state, mate, at, flight + expected_gather(caught, mate.id))

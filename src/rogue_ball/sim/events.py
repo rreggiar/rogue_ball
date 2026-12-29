@@ -21,6 +21,7 @@ class PassStarted(Event):
     receiver: str
     distance: float
     arrival_tick: int
+    pass_type: str = "chest"  # how it was thrown (sim/pass_types.py PassType)
 
 
 @dataclass(frozen=True)

@@ -53,9 +53,13 @@ def test_a_miss_falls_off_the_rim_to_the_floor_and_stays_there():
     assert ball_height(at(loose, 30)) == pytest.approx(0.0)
 
 
-def test_a_pass_travels_at_chest_height():
+def test_a_chest_pass_leaves_and_arrives_at_chest_height_and_rises_under_gravity_between():
+    """Spec change (was: a pass travels at chest height throughout). A pass flies its
+    type's arc (sim/pass_types.py): half a second in the air, it rises g t^2 / 8 ft."""
     pass_ = BallInFlight("home-1", "home-2", THREE, Point(20.0, 40.0), 0, 10)
-    assert ball_height(at(pass_, 5)) == PASS_HEIGHT
+    assert ball_height(at(pass_, 0)) == pytest.approx(PASS_HEIGHT)
+    assert ball_height(at(pass_, 10)) == pytest.approx(PASS_HEIGHT)
+    assert ball_height(at(pass_, 5)) == pytest.approx(PASS_HEIGHT + 32.2 * 0.5 ** 2 / 8)
 
 
 DROPPED = BallDead(court.LEFT_RIM, court.LEFT_RIM, 0, 16, "away-4", "away-1", Point(-2.0, 34.0))

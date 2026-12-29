@@ -14,7 +14,10 @@ he is led in stride on a run at the rim. On arrival the receiver catches it if i
 wingspan and hands). A ball behind a running man is caught reaching back: his run stops
 and he is not shot-ready. Beyond his reach it is loose (BallLoose `passed_by`), rolling on
 ROLL_FEET along its line; whoever gets to it first has it (sim/rebounding.py), and if it
-rolls over a line it is out off the passing team (sim/bounds.py)."""
+rolls over a line it is out off the passing team (sim/bounds.py).
+
+How it is thrown (sim/pass_types.py) sets how long it flies and how high: a chest pass
+inside its reach (`thrown_as`), an overhead pass beyond it."""
 
 import math
 import random
@@ -24,6 +27,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassMissed, PassStarted
+from rogue_ball.sim.pass_types import STYLES, PassType, flight_seconds, reach
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, Body, GameState, Player
@@ -49,11 +53,27 @@ AVERAGE_WINGSPAN = Body().wingspan_in
 
 
 def pass_speed(passer: Player) -> float:
+    """Feet per second he releases a chest pass at."""
     return PASS_SPEED * tilt(passer.profile.passing, PASSING_K)
 
 
-def flight_ticks(distance: float, tick_hz: int, speed: float = PASS_SPEED) -> int:
-    return max(1, math.ceil(distance / speed * tick_hz))
+def thrown_as(passer: Player, distance: float) -> PassType:
+    """The pass he throws over `distance` unless he reads a reason not to: a chest pass
+    inside its reach, overhead beyond it."""
+    if distance <= reach(PassType.CHEST, pass_speed(passer)):
+        return PassType.CHEST
+    return PassType.OVERHEAD
+
+
+def pass_seconds(passer: Player, distance: float, kind: PassType | None = None) -> float:
+    """Seconds his pass over `distance` is in the air (`kind` by default `thrown_as`)."""
+    kind = kind or thrown_as(passer, distance)
+    return flight_seconds(kind, distance, pass_speed(passer))
+
+
+def flight_ticks(seconds: float, tick_hz: int) -> int:
+    """Whole ticks for a flight of `seconds`: at least one."""
+    return max(1, math.ceil(seconds * tick_hz))
 
 
 def _reject(state: GameState, cmd: Pass) -> str | None:
@@ -76,7 +96,8 @@ def read_share(passer: Player) -> float:
     return min(1.0, tilt(passer.profile.awareness, LEAD_K))
 
 
-def lead_spot(state: GameState, passer: Player, mate: Player) -> Point:
+def lead_spot(state: GameState, passer: Player, mate: Player,
+              kind: PassType | None = None) -> Point:
     """Where the passer throws to `mate`: along his run toward his target, at his current
     speed, for the ball's flight, as much of it as the passer reads (`read_share`). A man
     standing catches it where he stands. A man running at a spot nearer than he can stop
@@ -84,7 +105,9 @@ def lead_spot(state: GameState, passer: Player, mate: Player) -> Point:
     rest, as much of the way as the passer reads (not a man running at the rim, who
     finishes on the run, `at_the_rim`): thrown at the spot, it lands behind a man
     who slides past it (user log leadPasses.jsonl, tick 7573: led 1.4 ft, he ran on 5 ft,
-    the ball rolled over the sideline)."""
+    the ball rolled over the sideline). Led for the flight of a `kind` pass (by default
+    `thrown_as` for the distance to him)."""
+    kind = kind or thrown_as(passer, passer.position.distance_to(mate.position))
     share = read_share(passer)
     speed = math.hypot(mate.velocity.x, mate.velocity.y) * share
     if not speed:
@@ -96,7 +119,7 @@ def lead_spot(state: GameState, passer: Player, mate: Player) -> Point:
                      mate.position.y + (rest.y - mate.position.y) * share)
     at = mate.position
     for _ in range(LEAD_PASSES):
-        flight = passer.position.distance_to(at) / pass_speed(passer)
+        flight = pass_seconds(passer, passer.position.distance_to(at), kind)
         at = short_of(mate.position, mate.target, max(left - speed * flight, 0.0))
     return at
 
@@ -119,24 +142,30 @@ def catch_reach(receiver: Player) -> float:
     return CATCH_REACH * length * tilt(receiver.profile.hands, HANDS_K)
 
 
-def launch_pass(state: GameState, cmd: Pass, tick_hz: int,
-                rng: random.Random | None = None) -> tuple[GameState, Event]:
-    """Put the ball in flight at state.tick, or reject the command. Thrown at the lead
-    (`lead_spot`), off it by the placement error when `rng` is given; without one, where
-    the passer means to throw it (what a defense or a decision reads ahead of the throw)."""
+def launch_pass(state: GameState, cmd: Pass, tick_hz: int, rng: random.Random | None = None,
+                kind: PassType | None = None) -> tuple[GameState, Event]:
+    """Put the ball in flight at state.tick, or reject the command. Thrown as `kind` (by
+    default `thrown_as` for the distance to him) at the lead (`lead_spot`), off it by the
+    placement error when `rng` is given; without one, where the passer means to throw it
+    (what a defense or a decision reads ahead of the throw)."""
     reason = _reject(state, cmd)
     if reason is not None:
         return state, CommandRejected(state.tick, repr(cmd), reason)
     passer = state.player(cmd.passer)
+    receiver = state.player(cmd.receiver)
     start = passer.position
-    end = lead_spot(state, passer, state.player(cmd.receiver))
+    kind = kind or thrown_as(passer, start.distance_to(receiver.position))
+    end = lead_spot(state, passer, receiver, kind)
     if rng is not None:
-        sd = placement_sd(passer, start.distance_to(end)) * harried(state, passer, tick_hz)
+        sd = placement_sd(passer, start.distance_to(end)) * STYLES[kind].placement \
+            * harried(state, passer, tick_hz)
         end = Point(end.x + rng.gauss(0.0, sd), end.y + rng.gauss(0.0, sd))
     distance = start.distance_to(end)
-    arrival = state.tick + flight_ticks(distance, tick_hz, pass_speed(passer))
-    ball = BallInFlight(cmd.passer, cmd.receiver, start, end, state.tick, arrival)
-    event = PassStarted(state.tick, cmd.passer, cmd.receiver, round(distance, 2), arrival)
+    arrival = state.tick + flight_ticks(pass_seconds(passer, distance, kind), tick_hz)
+    ball = BallInFlight(cmd.passer, cmd.receiver, start, end, state.tick, arrival,
+                        pass_type=kind)
+    event = PassStarted(state.tick, cmd.passer, cmd.receiver, round(distance, 2), arrival,
+                        kind.value)
     return replace(state, ball=ball), event
 
 

@@ -6,7 +6,7 @@ import pytest
 
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, PassCaught, PassStarted
-from rogue_ball.sim.passing import flight_ticks, launch_pass
+from rogue_ball.sim.passing import flight_ticks, launch_pass, pass_seconds
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallInFlight
 from rogue_ball.sim.step import TICK_HZ, step
@@ -30,7 +30,8 @@ def test_pass_completes_at_expected_tick():
     assert isinstance(started, PassStarted)
     assert isinstance(result.state.ball, BallInFlight)
     # the flight of the pass as thrown at the launch tick (the men have moved since tick 0)
-    expected = flight_ticks(started.distance, TICK_HZ)
+    passer = result.state.player("home-1")
+    expected = flight_ticks(pass_seconds(passer, started.distance), TICK_HZ)
     assert started.arrival_tick == started.tick + expected
 
     state, events = run_until_caught(result.state, rng)
@@ -70,7 +71,7 @@ def test_a_better_passer_throws_a_crisper_ball():
     assert pass_speed(passer) == PASS_SPEED
     sharp = replace(passer, profile=replace(passer.profile, passing=1.0))
     assert pass_speed(sharp) > PASS_SPEED
-    assert flight_ticks(30.0, TICK_HZ, pass_speed(sharp)) < flight_ticks(30.0, TICK_HZ)
+    assert pass_seconds(sharp, 30.0) < pass_seconds(passer, 30.0)
 
 
 def _running(state, pid, to, speed=15.0):

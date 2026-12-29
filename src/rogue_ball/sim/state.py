@@ -9,6 +9,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import DEFAULT_ALIGNMENT
 from rogue_ball.sim.ball_path import BallPath
+from rogue_ball.sim.pass_types import PassType
 from rogue_ball.sim.plays import Play
 from rogue_ball.sim.profile import Profile
 
@@ -144,6 +145,7 @@ class BallInFlight:
     launch_tick: int
     arrival_tick: int
     read: LaneRead | None = None
+    pass_type: PassType = PassType.CHEST  # how it was thrown, so how it flies (sim/pass_types.py)
 
 
 @dataclass(frozen=True)

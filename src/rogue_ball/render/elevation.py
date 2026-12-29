@@ -3,7 +3,8 @@
 The sim moves the ball along the floor; the renderer lifts it: a shot arcs from the
 release up over the rim and drops into it, a miss with a path (sim/ball_path.py) is drawn at its
 height on it, off the rim and bouncing, other loose balls fall from the rim to where they land,
-a pass travels at chest height, and a stuffed dunk (blocked) is driven straight down,
+a pass flies its pass type's arc (sim/pass_types.py), and a stuffed dunk (blocked) is driven
+straight down,
 without the carom's rise. A dunk that is not blocked is thrown down from the dunker's hands
 (render/dunk.py), not arced. A free throw stays in the shooter's hands through his set
 shot (render/motion.py) and flies the rest of its time to the rim. A make drops through the net, stretching it, and bounces
@@ -16,6 +17,7 @@ import math
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.render.motion import SET_SECONDS
+from rogue_ball.sim.pass_types import height as pass_height
 from rogue_ball.sim.state import (
     BallDead,
     BallFreeThrow,
@@ -83,7 +85,10 @@ def ball_height(state: GameState) -> float:
         if ball.dunk and ball.blocked_by is not None:
             return RIM_HEIGHT * (1 - f)
         return RIM_HEIGHT * (1 - f) + 4 * CAROM_BOUNCE * f * (1 - f)
-    if isinstance(ball, BallInFlight | BallOut):
+    if isinstance(ball, BallInFlight):
+        seconds = (ball.arrival_tick - ball.launch_tick) / TICK_HZ
+        return pass_height(ball.pass_type, _progress(state), seconds)
+    if isinstance(ball, BallOut):
         return PASS_HEIGHT
     if isinstance(ball, BallDead):
         return _dropped_height(state, ball) if ball.start in RIMS else 0.0

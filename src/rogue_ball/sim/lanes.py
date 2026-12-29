@@ -11,6 +11,10 @@ Profiles (sim/profile.py): the defender's awareness sets his reaction time (REAC
 for an average one); the steal odds are STEAL_CHANCE scaled by his hands against the
 passer's passing, and by his wingspan against the passer's.
 
+He can only get a hand to the ball where it is within his reach off the floor
+(`in_his_reach`): above LOW_HANDS and below his standing reach plus LANE_JUMP. How high
+the ball is along the lane is its pass type's flight (sim/pass_types.py).
+
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
 defender jumps each pass, a missed steal never deflects the ball.
 """
@@ -29,6 +33,7 @@ from rogue_ball.sim.events import (
     PossessionStarted,
     StealMissed,
 )
+from rogue_ball.sim.pass_types import height
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.profile import edge, tilt
@@ -40,6 +45,8 @@ REACH = 3.0  # feet: arm plus lunge
 STEAL_CHANCE = 0.3  # an average defender in reach of an average passer's pass
 AWARENESS_K = 1.0  # reaction: 0.6x to 1.6x REACTION_TICKS across the rating range
 SKILL_K = 2.0  # hands vs passing
+LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
+LANE_JUMP = 1.5  # placeholder feet he gets above his standing reach, leaping into a lane
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +73,11 @@ def steal_chance(defender: Player, passer: Player) -> float:
                                         SKILL_K) * length)
 
 
+def in_his_reach(defender: Player, ball_height: float) -> bool:
+    """Whether a ball this high off the floor is one he can get a hand to."""
+    return LOW_HANDS <= ball_height <= defender.body.reach + LANE_JUMP
+
+
 def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | None:
     """The earliest point on the pass any defender who sees the passer can get a hand to."""
     passer = state.player(ball.passer)
@@ -75,11 +87,15 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
         return None
     flight = ball.arrival_tick - ball.launch_tick
     react = {d.id: reaction_ticks(d) for d in watchers}
+    seconds = flight / tick_hz
     for tick in range(ball.launch_tick + min(react.values()), ball.arrival_tick):
         frac = (tick - ball.launch_tick) / flight
         point = Point(ball.start.x + (ball.end.x - ball.start.x) * frac,
                       ball.start.y + (ball.end.y - ball.start.y) * frac)
+        up = height(ball.pass_type, frac, seconds)
         for d in watchers:
+            if not in_his_reach(d, up):
+                continue
             gap = max(d.position.distance_to(point) - REACH, 0.0)
             if react[d.id] + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
                 return LaneRead(d.id, point, tick)
