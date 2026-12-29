@@ -6057,3 +6057,12 @@ the intended effect of less time in the air.
   read on the catch would move the ball faster, but it is a decision change with a
   par refit.
 - Pass speed from strength as well as the passing rating.
+
+**Follow-up, logged on merge (user, 2026-12-28).** The test_cutting seed 6 is a stopgap,
+not a fix: the finish-at-the-rim test passes on only 2-3 of 20 seeds at any pass speed
+from 35 to 45 ft/s, so it was already seed luck on main at seed 0. Open: find why most
+placements leave the ball behind the cutter (the lead-pass solver's aim against the
+cutter's route, or the test's setup), fix that, and run the test across seeds instead of
+one hand-picked seed. Decided for the open items above: pass types chosen by the passer's
+skill and read (feature/pass-types), catch-and-swing at human reaction speed
+(fix/catch-and-swing), strength a small factor in pass speed.
