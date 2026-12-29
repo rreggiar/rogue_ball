@@ -202,8 +202,8 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
                 every: int = DECISION_EVERY, moment: bool = False,
                 since: int | None = None) -> list[Command]:
     """The on-ball play for `team`. The holder decides on the cadence (`every` ticks; given
-    `since`, the tick he caught it, counted from the catch and never on it), or at once on
-    a `moment` (`Reader`), when he may also hold to survey."""
+    `since`, the tick he has read his catch, counted from that read and never before it),
+    or at once on a `moment` (`Reader`), when he may also hold to survey."""
     if state.offense is not team:
         return []
     if isinstance(state.ball, BallOut):
@@ -229,9 +229,9 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = (state.ball.picked_up or trap_pair(state) is not None
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
-    if not moment and state.tick == since:
-        return []  # nobody acts on the catch itself: the Reader fires after his reaction
     held = state.tick - (since or 0)
+    if not moment and held < 0:
+        return []  # nobody acts before he has read the catch (`Reader.read_at`)
     if not moment and (state.tick % NUMBERS_EVERY if pressed else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     options = endgame.adjust(state, holder, holder_options(
@@ -1974,7 +1974,12 @@ STYLE_FAMILIES = (ALIGNMENT, PACE)
 class Reader:
     """What the holder's eyes catch between decisions: a change worth acting on at once
     rather than on the cadence. It remembers what it saw on the last tick, as the user
-    sees the screen. A moment: the ball has a new holder (the catch, the board), the
+    sees the screen. The catch (or the board) sets the cadence: `read_at`, his reaction
+    time plus DECIDE_TIME after it, he makes his first full read, the user's catch-and-
+    shoot, catch-and-swing or catch-and-drive (`run_offense`), and holding, reads again
+    every DECISION_EVERY. (Read as a survey instead, the catch let a covered man hold for
+    the cadence: 18% of catches moved at 1.5 s and 11% at 3.0 s, 48 computer games on
+    bfffabb, 2026-12-28; the user swings it when he sees it.) A moment: the
     holder has beaten his man (help is needed), a teammate has come open, his nearest
     defender now over CLOSEOUT_GAP off (help left him, his man trailed a cut), or a
     teammate has started running at him for a hand-off (sim/handoff.py), or a ball screen
@@ -1990,7 +1995,7 @@ class Reader:
     coming: frozenset[str] = frozenset()  # teammates running at the holder for a hand-off
     screens: frozenset[str] = frozenset()  # teammates with a ball screen set for the holder
     seen: int | None = None  # tick of the change not yet acted on
-    caught: int | None = None  # tick the holder caught it
+    read_at: int | None = None  # tick the holder has read his catch: the cadence counts from it
 
     def moment(self, state: GameState) -> bool:
         holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
@@ -2011,25 +2016,32 @@ class Reader:
         screened = not caught and bool(screens - self.screens)
         self.holder, self.helping, self.open_men, self.coming = holder, helping, open_men, coming
         self.screens = screens
-        if caught or beaten or opened or handing or screened:
-            log.debug("tick %d change: caught=%s beaten=%s opened=%s handing=%s screened=%s",
-                      state.tick, caught, beaten, opened, handing, screened)
-            self.seen = state.tick if caught or self.seen is None else self.seen
+        if beaten or opened or handing or screened:
+            log.debug("tick %d change: beaten=%s opened=%s handing=%s screened=%s",
+                      state.tick, beaten, opened, handing, screened)
+            self.seen = state.tick if self.seen is None else self.seen
         if caught:
-            self.caught = state.tick
+            self.seen = None  # a new holder: what the last one saw is not his
+            self.read_at = state.tick + self.read_ticks(state.player(holder))
             if state.ball.ready:  # shot-ready: he read the floor while the ball was in the air
-                self.seen = None
                 return True
         if faked:  # the end of his own fake: he read the bite while the ball was up
             self.seen = None
             return True
         if holder is None:
             self.seen = None
-        if self.seen is None or state.tick - self.seen < reaction_ticks(
-                state.player(holder), TICK_HZ) + round(DECIDE_TIME * TICK_HZ):
+        if self.seen is None or state.tick - self.seen < self.read_ticks(state.player(holder)):
             return False
         self.seen = None
         return True
+
+    @staticmethod
+    def read_ticks(holder: Player) -> int:
+        """Noticing (`help.reaction_ticks`) plus deciding: 0.46 s for the most aware holder,
+        0.6 s average, 0.85 s for the least. A person's: ~0.2 s simple visual reaction,
+        plus ~0.15 s each time the options double (Hick 1952, "On the rate of gain of
+        information"), so ~0.5 s to pick among shoot, swing, drive or hold."""
+        return reaction_ticks(holder, TICK_HZ) + round(DECIDE_TIME * TICK_HZ)
 
 
 @dataclass
@@ -2103,7 +2115,7 @@ class Computer:
         if timeout is not None:
             return [*calls, timeout]  # play stops: the rest waits for the throw-in
         on_ball = run_offense(state, rng, self.team, moment=self.reader.moment(state),
-                              since=self.reader.caught)
+                              since=self.reader.read_at)
         shooting = any(isinstance(c, Shoot) for c in on_ball)  # the ball is not live after it
         # a screen for the handler is no screen once he lets it go (seed 1: a flip sent with
         # the pass, rejected)

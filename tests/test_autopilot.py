@@ -1225,14 +1225,15 @@ def test_many_receivers_are_one_choice_to_pass_not_votes_against_holding():
 
 
 def test_even_the_sharpest_computer_reader_is_no_quicker_than_a_human():
-    """Noticing plus deciding: the most aware holder acts on the catch no sooner than
-    0.4 s, about a person's choice reaction."""
+    """Noticing plus deciding: the most aware holder reads the catch no sooner than
+    0.4 s, about a person's choice reaction (spec change 2026-12-28: the catch sets the
+    cadence's first read, `read_at`, rather than firing a survey moment)."""
     from rogue_ball.sim.autopilot import Reader
 
     state = _player_profile(five_out_vs_man(), "home-1", awareness=1.0)
     reader = Reader()
-    fired = next(t for t in range(40) if reader.moment(replace(state, tick=t)))
-    assert fired >= 0.4 * TICK_HZ
+    reader.moment(state)
+    assert reader.read_at - state.tick >= 0.4 * TICK_HZ
 
 
 def test_a_shot_ready_catch_is_read_at_once():
@@ -1309,24 +1310,26 @@ def test_a_closing_defender_is_priced_goal_side_of_the_shooter():
     assert abs(there.distance_to(at) - GUARD_DISTANCE) < 0.6
 
 
-def test_the_reader_acts_on_the_catch_after_his_reaction_time():
-    """The catch is a moment, acted on once his reaction time has passed: sooner for an
-    aware holder."""
-    from rogue_ball.sim.autopilot import Reader
+def test_the_holder_reads_the_catch_after_his_reaction_time():
+    """Spec change 2026-12-28: the catch is no survey moment; his first full read (the
+    user's catch-and-shoot, swing or drive) comes once his reaction time has passed,
+    sooner for an aware holder, and holding, he reads again on the cadence from there."""
+    from rogue_ball.sim.autopilot import DECISION_EVERY, Reader
 
-    def fires_at(awareness):
+    def reads_at(awareness):
         state = _player_profile(five_out_vs_man(), "home-1", awareness=awareness)
         reader = Reader()
-        for tick in range(40):
-            if reader.moment(replace(state, tick=tick)):
-                return tick
-        return None
+        assert not any(reader.moment(replace(state, tick=t)) for t in range(40))
+        return reader.read_at
 
-    sharp, careless = fires_at(0.9), fires_at(0.1)
-    assert sharp is not None and careless is not None and 0 < sharp < careless
-    reader = Reader()
-    fired = [reader.moment(replace(five_out_vs_man(), tick=t)) for t in range(40)]
-    assert fired.count(True) == 1  # nothing else changed: one moment
+    sharp, careless = reads_at(0.9), reads_at(0.1)
+    assert 0 < sharp < careless
+    state = _player_profile(five_out_vs_man(), "home-1", awareness=0.9)
+    assert not any(run_offense(replace(state, tick=t), random.Random(t), Team.HOME,
+                               since=sharp) for t in range(sharp))  # nothing before his read
+    acted = [t for t in range(sharp, sharp + 2 * DECISION_EVERY) for s in range(20)
+             if run_offense(replace(state, tick=t), random.Random(s), Team.HOME, since=sharp)]
+    assert set(acted) <= {sharp, sharp + DECISION_EVERY} and acted
 
 
 def test_a_teammate_coming_open_is_a_moment():
@@ -1346,7 +1349,7 @@ def test_a_teammate_coming_open_is_a_moment():
 
 
 def test_on_a_moment_he_acts_only_on_an_advantage():
-    """Surveying on the catch: open, a good shooter lets it go; covered, a pass is worth
+    """Surveying on a moment: open, a good shooter lets it go; covered, a pass is worth
     only the receiver's look, closed out (no reset on the spot), and keeping it is worth
     the rest, each pass if it gets there (spec change 2026-12-28: `kept`)."""
     from rogue_ball.sim.autopilot import (
