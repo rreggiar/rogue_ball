@@ -53,8 +53,17 @@ def test_defenders_who_cannot_see_the_passer_never_read():
     assert read_lane(state, state.ball, TICK_HZ) is None
 
 
+def lazy_skip(state):
+    """home-1 a weak passer (passing 0.2): his skip flies about 36 ft/s, slow enough for
+    away-2 to jump it from every placement. An average passer's 40 ft/s skip gets by
+    untouched on one seed in 20 (PASS_SPEED, 2026-12-28)."""
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, passing=0.2)) if p.id == "home-1" else p
+        for p in state.players))
+
+
 def play_out_skip(seed):
-    state, rng = five_out_vs_man(), random.Random(seed)
+    state, rng = lazy_skip(five_out_vs_man()), random.Random(seed)
     kinds = []
     result = step(state, [Pass("home-1", "home-4")], rng)
     for _ in range(40):
@@ -104,7 +113,8 @@ def test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier():
     assert reaction_ticks(sharp) < REACTION_TICKS < reaction_ticks(asleep)
     reads = []
     for awareness in (0.0, 1.0):
-        state = launched(_rated(five_out_vs_man(), Team.AWAY, awareness=awareness), "home-4")
+        rated = _rated(lazy_skip(five_out_vs_man()), Team.AWAY, awareness=awareness)
+        state = launched(rated, "home-4")
         reads.append(read_lane(state, state.ball, TICK_HZ).tick)
     assert reads[1] < reads[0]
 

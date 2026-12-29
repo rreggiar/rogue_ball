@@ -34,7 +34,9 @@ def test_cutter_reaches_the_rim_then_returns_to_his_spot():
 
 
 def test_a_cutter_who_catches_it_finishes_at_the_rim_instead_of_heading_back_out():
-    state, rng = five_out_vs_man(), random.Random(0)
+    """Seed 6: a catch in stride. Seed 0's draw of placement error put a 40 ft/s ball a
+    foot behind him (PASS_SPEED, 2026-12-28): reached back for, his run is over."""
+    state, rng = five_out_vs_man(), random.Random(6)
     state = step(state, [Cut("home-4")], rng).state
     for _ in range(10):
         state = step(state, [], rng).state

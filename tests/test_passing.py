@@ -25,13 +25,13 @@ def run_until_caught(state, rng, limit=100):
 
 def test_pass_completes_at_expected_tick():
     state, rng = five_out_vs_man(), random.Random(0)
-    passer, receiver = state.player("home-1"), state.player("home-2")
     result = step(state, [Pass("home-1", "home-2")], rng)
     (started,) = result.events
     assert isinstance(started, PassStarted)
     assert isinstance(result.state.ball, BallInFlight)
-    expected = flight_ticks(passer.position.distance_to(receiver.position), TICK_HZ)
-    assert started.arrival_tick == result.state.tick + expected
+    # the flight of the pass as thrown at the launch tick (the men have moved since tick 0)
+    expected = flight_ticks(started.distance, TICK_HZ)
+    assert started.arrival_tick == started.tick + expected
 
     state, events = run_until_caught(result.state, rng)
     assert state.ball.holder == "home-2"

@@ -26,8 +26,12 @@ from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassMissed
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, Body, GameState, Player
 
-PASS_SPEED = 35.0  # feet per second, for an average passer
-PASSING_K = 0.3  # 30 ft/s for the worst passer, 41 for the best
+# An average passer's ball speed. Radar on elite U19 players' push passes (Li, Knjaz &
+# Rupcic 2021, Int J Environ Res Public Health 18:700) measured 42.4 +- 4.3 km/h fresh,
+# 38.6 ft/s, as the ball reached the target; 35 flew a measured median 33.5 ft/s after
+# the whole-tick rounding (24 computer games, 2026-12-28), a 20-ft pass 0.08 s late.
+PASS_SPEED = 40.0  # feet per second, for an average passer
+PASSING_K = 0.3  # 34 ft/s for the worst passer, 47 for the best
 AT_THE_RIM = 2.0  # feet: a run that gains at least this on the rim is a run at it
 LEAD_K = 1.0  # awareness: an average passer reads all of the run, the least aware 0.61 of it
 LEAD_PASSES = 3  # refinements of the lead: the flight depends on how far ahead it is thrown
