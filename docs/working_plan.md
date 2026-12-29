@@ -6750,3 +6750,5 @@ main / fix), BeatenOnBall 97.2 / 90.1 / 96.4, PostedUp 12.9 / 9.2 / 13.3.
 steals run 2.00 per 100 against main's 1.64: BASE_STRIP (0.0165) was fit while the computer
 under-drove, so it is now ~20% high. Not refit here (user-approved fit; the user's call);
 scaling by 1.64 / 2.00 would put it near 0.0135.
+
+Rebased onto main c547f3f (help sag) on 2026-12-29: 512 at 1.1794 (se .0075), xP 1.1905, 28443 trips, against main's 1.1718. Per 100 trips: BeatenOnBall 99.94, Crossed 40.09, PostedUp 13.56, PickedUp 15.75, BallStripped 1.84, PassStolen 5.03, ShotTaken 100.72. The coverage-mix check in tests/test_cli.py moved to seed 2: 40 of 48 seeds mix against 41 on main.
