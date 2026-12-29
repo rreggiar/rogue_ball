@@ -7288,3 +7288,64 @@ FacedUp 0.17. The gap to main is -0.009 pts/trip (0.8 se of the difference), dow
 lost (-0.012) is possessions that end without a shot: 1.0 fewer shots a 100 trips,
 +0.39 of them steals. The rest are lost misses, mostly long overheads and around lobs
 and bounces. Not tuned.
+## Deeper arc spots (fix/deeper-arc-spots, 2026-12-28)
+
+User log latest.jsonl (build 6096fae): home-3's catch-and-shoots at tick 5331 (15.0, 46.9;
+23.95 ft) and tick 9961 (27.7, 33.7; 24.12 ft) were twos. Both caught on a 24.5 ft spot
+(ARC_SPOT) and stepped about half a foot up to meet the pass (passing.py `lead_spot`): from
+24.47 to 23.97 ft, and from 24.67 to 23.98. A three needs more than FOOT (0.5 ft) of
+clearance from the 23.75 arc, so the step put his foot on the line.
+
+Change: ARC_SPOT 24.5 -> 25.5 (SLOT, WING, FT_EXT, DEEP_WING, offscreens.ARC, relocate's
+floor), TOP 25.0 -> 26.0, corners 23.0 -> 23.5 ft (the middle of the strip between the 22 ft
+corner line and the 25 ft sideline, his foot a foot clear of each; breaks.CORNER_LANE
+follows). Play literals move with them: spain pop [24.5,0] -> [25.5,0]; the iso plays' arc
+spots 24.5 -> 25.5, corners [23.0,+-90] -> [23.5,+-90], [25.0,5.0] -> [26.0,5.0]. Left alone:
+top_iso [26.0,0] (already deep) and post_entry [22,60] (a two on purpose).
+
+Measured over 192 computer games (seeds 0-191, PYTHONHASHSEED=0, scratchpad
+deepspots/cs.py). C&S means a jumper within 30 ticks of a catch, at 20-30 ft:
+
+| area | main two% | 25.5 two% | 26.0 two% | main near-line two% | 25.5 near-line two% |
+|---|---|---|---|---|---|
+| corner | 5.6 | 2.2 | 3.3 | 4.1 | 1.9 |
+| break | 11.7 | 4.3 | 1.7 | 6.6 | 3.5 |
+| wing | 4.3 | 0.9 | 0.6 | 3.5 | 0.5 |
+| top | 1.9 | 0.9 | 0.5 | 1.6 | 0.5 |
+| all | 4.4 | 1.5 | 1.6 | | |
+
+(The 26.0 column was an earlier candidate run, without the float fixes below.) I chose 25.5.
+Overall 26.0 takes no more off. What stays at 25.5 is more than half a foot inside the line,
+which is a man moving, not standing on his spot. 26.0 makes the passes longer and adds
+more 3PA.
+
+Knock-ons over the same 192 games, main -> branch: jumpers that were twos within 1 ft of the
+line 3.29% -> 1.14%; 3PA/FGA 0.527 -> 0.587 (this roughly undoes the foot-line branch's
+.574 -> .532); passes per 100 trips 305.4 -> 294.9, mean length 19.30 -> 19.63 ft; drives per
+100 trips 127.3 -> 122.3; rim FGA per 100 trips 28.6 -> 25.6; steals per 100 trips 4.75 -> 4.45;
+pts/trip 1.1683 -> 1.1685; xP 1.1777 -> 1.1785.
+
+Float ties the move exposed, fixed in code: spacing.LANE_EDGE, because the spot a man leaves
+was 4.999999999999997 ft from his lane start and counted as in his way; and
+transition.LEVEL, because a defender on the mirrored 25.5 ft slot was 25.500000000000004 ft
+from the rim against the ball's 25.5 and counted as not back.
+
+Spec/fixture changes (a note in each test): test_plays spain pop at 25.5; test_post's
+off-ball run gets 70 ticks, not 60 (he leaves the lane on tick 60, main 59); test_breaks'
+throw-ahead stop gets 2 ticks (he was moving at the catch and settles on his pull-up a tick
+later); test_vision's "man behind" point moves to y + 2 (at y + 1 he was 0.03 ft nearer the
+rim than the defender); test_vision's glance test uses 0.75 for its middle awareness step
+(an average defender's glance now comes a tick after the cut ends: 10.9 ft, the same as
+0.0); test_replay uses seed 5 (seed 7 has no replayable shots). Goldens regenerated.
+
+Still failing: behaviour changes, not fixed here.
+- test_help rotates_goal_side / drive_ends: from the 25.5 slot, the wing's X-out to the corner
+  costs run 1.024 s + leave 0.5 s = 1.524 s against HELP_BUDGET 1.5 (main: 0.985 + 0.5 =
+  1.485, already a knife edge). With default 5-out spacing, nobody rotates.
+- test_playrunner spain vs drop (2 tests): over 16 seeds, main had the back screen in 2/16
+  (plain 1.49 / spain 2.05 roller lead); the branch has it in 0/16 (plain 1.72 / spain 1.64).
+  Against hedge it still pays (6.11 -> 6.69, 2/16 back screens).
+- test_pressure back_cut_separation press > pack: averaged over 24 runs (2 cutters x settle
+  30/40/50 x 4 seeds), main was press 6.29 / pack 2.98 ft and the branch is press 5.61 / pack
+  5.44. The packed defender's line to the rim moved 0.7 ft, so the cutter now passes behind
+  him (unseen 20 ticks), where on main he ran into him.
