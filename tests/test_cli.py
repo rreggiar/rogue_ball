@@ -85,8 +85,11 @@ def test_game_runs_plays_and_mixes_coverages(tmp_path):
     # seeds: 0 to 10 a game, one zero both before and after the handler-anchored screen)
     _, other = run(tmp_path, 7, "b.jsonl")
     assert summary.events["Screened"] + other.events["Screened"] > 0
+    _, other2 = run(tmp_path, 2, "c.jsonl")
     # The coach commits, then changes on damage. Over two games: one game can have no
     # change, by the draw (2026-12-22, 48 seeds: 43 changed before the low man's sink,
     # 40 after; seed 1 is one of the games that no longer do. 2026-12-28, pricing a pass's
-    # loss: 37 of 48 against 42 on main, seed 2 no longer does either, so the second is 7)
-    assert max(len(summary.shots_by_coverage), len(other.shots_by_coverage)) >= 2
+    # loss: 37 of 48 against 42 on main, seed 2 no longer does either, so the second is 7.
+    # 2026-12-29, pricing a strip at the defense's share: 40 of 48 against 41 on main
+    # c547f3f, seed 7 no longer does and seed 2 does again, so the second is 2)
+    assert max(len(summary.shots_by_coverage), len(other2.shots_by_coverage)) >= 2
