@@ -1,11 +1,12 @@
 """Constructed late-game scenarios: home has the ball, away defends."""
+import random
 from dataclasses import replace
 
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim import endgame, periods
-from rogue_ball.sim.autopilot import Computer
-from rogue_ball.sim.commands import Drive, Pass, SetFoul, Shoot
+from rogue_ball.sim.autopilot import NUMBERS_EVERY, Computer, run_offense
+from rogue_ball.sim.commands import Drive, Pass, PostUp, PullBack, SetFoul, Shoot
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, FoulCall, GameClock, Score, Team
@@ -77,6 +78,39 @@ def test_down_three_at_the_end_only_a_three_will_do():
     outside = _late(away=3, game=5.0, shot=None, feet=26.0)
     assert Shoot("home-1") in endgame.adjust(outside, outside.player("home-1"), OPTIONS,
                                              TICK_HZ)
+
+
+def test_down_three_no_post_up_and_a_pass_inside_only_keeps_it_going():
+    s = _move(_late(away=3, game=5.0, shot=None, feet=10.0), "home-5",
+              Point(_late().basket.x + 8.0, 25.0))
+    wing = Pass("home-1", "home-2")
+    options = {**OPTIONS, PostUp("home-1"): 1.1, Pass("home-1", "home-5"): 1.3}
+    adjusted = endgame.adjust(s, s.player("home-1"), options, TICK_HZ)
+    assert PostUp("home-1") not in adjusted
+    assert adjusted[Pass("home-1", "home-5")] == endgame.HURRY_REST  # his look is a two
+    assert adjusted[wing] == OPTIONS[wing]
+
+
+def _heave(state, seeds=20):
+    """What the computer's holder does on his next quick read, over `seeds` rngs."""
+    state = replace(state, tick=state.tick + (-state.tick) % NUMBERS_EVERY)
+    return {type(c) for seed in range(seeds)
+            for c in run_offense(state, random.Random(seed), Team.HOME)}
+
+
+def test_down_three_at_the_horn_he_hunts_a_three_instead_of_heaving_a_two():
+    """User log (passing.jsonl, 2026-12-28, Q4): down three with 3.2 s left the
+    end-of-clock heave went up from 13 ft, a two, and the game was lost by one. Inside the
+    arc he passes to a three or steps back to one; behind it he still lets it fly."""
+    inside = _late(away=3, game=2.5, shot=None, feet=14.0)
+    assert Shoot not in _heave(inside) and _heave(inside) & {Pass, PullBack}
+    assert _heave(_late(away=3, game=2.5, shot=None, feet=26.0)) == {Shoot}
+    assert _heave(_late(away=2, game=2.5, shot=None, feet=14.0)) == {Shoot}  # a two ties
+
+
+def test_down_three_with_no_three_left_he_takes_the_two_at_the_buzzer():
+    """No pass can be caught and got off, nor a step-back made, in half a second."""
+    assert _heave(_late(away=3, game=0.5, shot=None, feet=14.0)) == {Shoot}
 
 
 def test_down_two_scores_late_he_hurries():

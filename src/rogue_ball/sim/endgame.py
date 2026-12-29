@@ -41,7 +41,7 @@ trip, a shot or a foul-and-free-throws exchange takes, set against the 24 s shot
 import math
 
 from rogue_ball import court
-from rogue_ball.sim.commands import Command, Drive, Pass, PostMove, Shoot, ShotFake
+from rogue_ball.sim.commands import Command, Drive, Pass, PostMove, PostUp, Shoot, ShotFake
 from rogue_ball.sim.free_throw import free_throw_odds
 from rogue_ball.sim.periods import PERIODS, game_seconds_left, late_seconds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
@@ -144,20 +144,40 @@ def adjust(state: GameState, holder: Player, values: dict[Command | None, float]
     if how == "last shot":
         if seconds > LAST_SHOT_SECONDS:
             return _no_attack(values)
-        return _down_three(state, holder, values, seconds)
+        return _down_three(state, holder, values, tick_hz)
     values = dict(values)  # hurry, two for one: the first good look
     if None in values:
         values[None] = min(values[None], HURRY_REST)
-    return _down_three(state, holder, values, seconds)
+    return _down_three(state, holder, values, tick_hz)
 
 
-def _down_three(state: GameState, holder: Player, values: dict, seconds: float) -> dict:
-    """Down three with THREE_ONLY_SECONDS or less, a two does not tie: no two, no drive."""
-    if _margin(state, holder.team) != -3 or seconds > THREE_ONLY_SECONDS or not _final(state):
+def needs_three(state: GameState, team: Team, tick_hz: int) -> bool:
+    """`team` is down three in the 4th or overtime with THREE_ONLY_SECONDS or less: only
+    a three ties it (sim/autopilot.py then skips its end-of-clock heave from inside the
+    arc and hunts a three instead)."""
+    if state.game is None or state.game.final or not _final(state):
+        return False
+    return (_margin(state, team) == -3
+            and game_seconds_left(state, tick_hz) <= THREE_ONLY_SECONDS)
+
+
+def _down_three(state: GameState, holder: Player, values: dict, tick_hz: int) -> dict:
+    """Down three with THREE_ONLY_SECONDS or less, a two does not tie: no two, no drive,
+    no post-up, and a pass to a man inside the arc is only the possession going on (at
+    most HURRY_REST): his look is a two (user log 2026-12-28, Q4 tick 10655: down three,
+    the ball went inside to a 13-ft two that was made and lost by one)."""
+    if not needs_three(state, holder.team, tick_hz):
         return values
-    twos = (Drive, PostMove)
-    return {o: v for o, v in values.items() if not isinstance(o, twos)
-            and not (isinstance(o, Shoot) and not _three(state, holder))}
+    twos = (Drive, PostMove, PostUp)
+    kept = {}
+    for o, v in values.items():
+        if isinstance(o, twos) or (isinstance(o, Shoot) and not _three(state, holder)):
+            continue
+        if isinstance(o, Pass) and not court.is_three_point(state.player(o.receiver).position,
+                                                           state.basket):
+            v = min(v, HURRY_REST)
+        kept[o] = v
+    return kept
 
 
 def running_out(state: GameState, team: Team, tick_hz: int) -> bool:

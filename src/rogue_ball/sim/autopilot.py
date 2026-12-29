@@ -68,6 +68,7 @@ from rogue_ball.sim.commands import (
     Pass,
     PostMove,
     PostUp,
+    PullBack,
     Relocate,
     SetAlignment,
     SetBreakDefense,
@@ -86,7 +87,15 @@ from rogue_ball.sim.commands import (
     ShotFake,
 )
 from rogue_ball.sim.defense import GUARD_DISTANCE
-from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target, open_shoulder, short_of
+from rogue_ball.sim.driving import (
+    CUT_STOP,
+    DRIVE_STOP,
+    PULL_BACK,
+    drive_target,
+    open_shoulder,
+    pull_back_target,
+    short_of,
+)
 from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
@@ -133,6 +142,7 @@ from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
+from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
@@ -224,18 +234,26 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
     patient = endgame.running_out(state, team, TICK_HZ)  # the clock is his: no shot now
     if numbers_up(state) and not patient:
         return attack(state, rng, holder) if state.tick % NUMBERS_EVERY == 0 else []
+    # down three inside the arc, his heave would be a two: he hunts a three instead
+    hunting = (endgame.needs_three(state, team, TICK_HZ)
+               and not court.is_three_point(holder.position, state.basket))
     # from behind the board, a reverse
-    if _hurried(state) and in_frontcourt(state, holder) and not patient:
+    if _hurried(state) and in_frontcourt(state, holder) and not patient and not hunting:
         return [Shoot(holder.id)] if state.tick % NUMBERS_EVERY == 0 else []
     pressed = (state.ball.picked_up or trap_pair(state) is not None
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
     if not moment and state.tick == since:
         return []  # nobody acts on the catch itself: the Reader fires after his reaction
     held = state.tick - (since or 0)
-    if not moment and (state.tick % NUMBERS_EVERY if pressed else held % every):
+    quick = pressed or (hunting and _hurried(state))
+    if not moment and (state.tick % NUMBERS_EVERY if quick else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     options = endgame.adjust(state, holder, holder_options(
         state, holder, rng, surveying=moment and not pressed), TICK_HZ)
+    if hunting:
+        if _stepping_back(state, holder):
+            return []  # his step-back to the arc: committed
+        options = _hunt_three(state, holder, options)
     if pressed:  # he has to move it (dead dribble, trap, his three seconds): shoot or pass
         options = {o: v for o, v in options.items() if isinstance(o, Shoot | Pass)}
         if not options:  # every lane read: he throws it somewhere (not back over half court)
@@ -600,6 +618,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         if fake is not None:
             values[ShotFake(holder.id)] = fake
     misread = rng.random() < MISREAD_CHANCE / tilt(holder.profile.awareness, READ_K)
+    harry = harried(state, holder, TICK_HZ)
     for mate in state.team(holder.team):
         if mate.id == holder.id:
             continue
@@ -619,7 +638,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             look = max(look, post_value(state, mate))
         if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
             going_on = max(going_on, rest + CUT_EDGE)
-        values[Pass(holder.id, mate.id)] = kept(holder, spot) * max(look, going_on)
+        values[Pass(holder.id, mate.id)] = kept(holder, spot, harry) * max(look, going_on)
     return _with_post_options(state, holder, values)
 
 
@@ -634,13 +653,15 @@ def freed_by_play(state: GameState, holder: Player, mate: Player) -> bool:
             and mate.came_off is not None and mate.id in running.cast)
 
 
-def kept(passer: Player, at: Point) -> float:
+def kept(passer: Player, at: Point, harry: float = 1.0) -> float:
     """The chance a pass from `passer` thrown to `at` is not lost, as he knows his own
-    arm: PASS_LOSS a foot of his placement error. A ball swung to the other handler
+    arm: PASS_LOSS a foot of his placement error, x `harry` if he is throwing it out of a
+    stand under pressure (sim/stall.py `harried`). A ball swung to the other handler
     with no look in it keeps the possession going only if it gets there: priced at the
     possession going on outright, it tied holding, so a handler swung it for nothing
     every other read (2026-12-28: 76 such swings a 100 trips, 2.1 of them lost)."""
-    return max(0.0, 1.0 - PASS_LOSS * placement_sd(passer, passer.position.distance_to(at)))
+    sd = placement_sd(passer, passer.position.distance_to(at)) * harry
+    return max(0.0, 1.0 - PASS_LOSS * sd)
 
 
 def fake_value(state: GameState, holder: Player, going_on: float) -> float | None:
@@ -785,6 +806,54 @@ def loose_drive_value(state: GameState, holder: Player) -> float:
     time = holder.position.distance_to(stop) / holder.max_speed
     end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
     return LOOSE_BASE + LOOSE_SLOPE * end
+
+
+BUZZER = 1.0  # placeholder seconds: with this little left and no three to be had, any look
+
+
+def _hunt_three(state: GameState, holder: Player,
+                values: dict[Command | None, float]) -> dict[Command | None, float]:
+    """Down three, inside the arc (endgame.needs_three): his options, two-free
+    (endgame.adjust), less his shot fake (it pays through a drive, a two) and any pass
+    that cannot be caught and got off in the time left (flight and `expected_gather`),
+    plus the step-back to the arc (`PullBack`, the user's lever), if his dribble is
+    alive, PULL_BACK feet out is a three, and he can get there and up in the time left;
+    worth his look from there. With nothing but holding left in the last BUZZER seconds,
+    the two: it can still be an and-one. Off the ball nobody posts up (`post_read`). In
+    the user's log (2026-12-28, Q4, tick
+    10632-10655, down three at 4.3 s) the end-of-clock heave fired inside the arc, a
+    13-ft two that went in, a loss by one."""
+    left = clock_left(state)
+    values = {o: v for o, v in values.items() if not isinstance(o, ShotFake)
+              and not (isinstance(o, Pass) and left is not None
+                       and left < _catch_and_shoot(state, holder, o.receiver))}
+    target = pull_back_target(holder.position, state.basket)
+    time = PULL_BACK / holder.max_speed + expected_gather(state, holder.id)
+    if (not state.ball.picked_up and not holder.posting
+            and court.is_three_point(target, state.basket)
+            and (left is None or left > time)):
+        values[PullBack(holder.id)] = value_at(state, holder.id, target)
+    if (left is not None and left < BUZZER and in_frontcourt(state, holder)
+            and all(o is None for o in values)):
+        return {Shoot(holder.id): 0.0}
+    return values
+
+
+def _stepping_back(state: GameState, holder: Player) -> bool:
+    """He is on his way out to a three (a `PullBack` past the arc), with time to get there
+    and up: more than BUZZER left."""
+    left = clock_left(state)
+    return (court.is_three_point(holder.target, state.basket)
+            and holder.position.distance_to(holder.target) > 1.0
+            and holder.target.distance_to(state.basket)
+            > holder.position.distance_to(state.basket)
+            and (left is None or left > BUZZER))
+
+
+def _catch_and_shoot(state: GameState, holder: Player, receiver: str) -> float:
+    """Seconds from his pass to `receiver`'s release: the flight, then his gather."""
+    flight = holder.position.distance_to(state.player(receiver).position) / pass_speed(holder)
+    return flight + expected_gather(state, receiver)
 
 
 def _hurried(state: GameState) -> bool:
@@ -1023,10 +1092,11 @@ def post_read(state: GameState, team: Team) -> list[Command]:
     holder, nor a running play's cast, a screener, roller or cutter) whose post-up on the
     ball-side block (`post_value`, his man GOAL-side there) beats the possession going on
     (`rest_value`) by POST_CLOG, shaded (POST_SHADE), posts up, the best of them. On the
-    decision cadence."""
+    decision cadence. Not when only a three will do (endgame.needs_three)."""
     if (state.offense is not team or not isinstance(state.ball, BallHeld) or state.transition
             or state.tick % DECISION_EVERY or not in_frontcourt(state, state.player(state.ball.holder))
-            or any(p.posting for p in state.team(team))):
+            or any(p.posting for p in state.team(team))
+            or endgame.needs_three(state, team, TICK_HZ)):  # a post-up is a two
         return []
     cast = state.play.cast if state.play is not None else ()
     rest = rest_value(state)
