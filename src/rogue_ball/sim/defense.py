@@ -65,6 +65,11 @@ ICE_FORCE = 6.0  # ice: feet to the side away from the screen the big plays the 
 NO_SHIFT = Point(0.0, 0.0)
 CLOSING_FROM = 6.0  # feet off his man with the ball: farther, he is closing out
 CLOSEOUT_ANGLE = math.radians(30.0)  # placeholder: how far off the line to the rim he comes
+# Off the ball, a man behind his pickup point is played as if he stood SINK of the ground
+# his defender could cover while he runs to it inside it, but no deeper than SINK_FLOOR
+# feet out (`waiting_point`). Placeholders.
+SINK = 0.5
+SINK_FLOOR = 20.0
 
 
 def no_deeper(target: Point, rim: Point, depth: float) -> Point:
@@ -343,6 +348,17 @@ def contain_roll(defender: Player, roller: Point, rim: Point) -> Point:
 
 
 def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
+    """Each man defender's spot: screen coverage, the roll, ice, over and chase, else his
+    man guarded by pressure and help (`man_target`), closing out on the ball.
+
+    No spot is deeper than his man's pickup point (sim/pickup.py). Only the ball's
+    defender meets his man there; off the ball a defender plays his man from inside it
+    (`waiting_point`), so he sits in his help spot, sagged off the ball line, instead of
+    on the pickup arc. Clamping the spot alone stood all five on the 28-ft arc, shoulder
+    to shoulder, waiting for men still 60-73 ft out (user log move.jsonl tick 6754: away
+    at x 31.9-33.1 with the ball at 44 ft), to be beaten in one line. The man the team
+    denies is played out while he is off the ball.
+    """
     ball = ball_position(state)
     targets = {}
     for d in defenders:
@@ -361,15 +377,35 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if coverage is None and chasing(state, d, man):
             targets[d.id] = read_man(state, d, man)
             continue
+        seen = read_man(state, d, man)
+        if not _holds(state, man) and man.id != denied(state, d.team):
+            seen = waiting_point(state, d, man, seen)
         targets[d.id] = coverage or man_target(
-            read_man(state, d, man), ball, state.basket, defender_pressure(state, d),
-            help_depth(state, d))
+            seen, ball, state.basket, defender_pressure(state, d), help_depth(state, d))
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
         # his man's pickup point; a deny plays him out only while he is off the ball
         if coverage is None and (man.id != denied(state, d.team) or _holds(state, man)):
             targets[d.id] = no_deeper(targets[d.id], state.basket, pickup_depth(state, man))
     return targets
+
+
+def waiting_point(state: GameState, defender: Player, man: Player, seen: Point) -> Point:
+    """Where an off-ball defender plays `man`, seen at `seen`, from: there, if it is inside
+    his pickup point; else pulled in past it by SINK of the ground the defender covers in
+    the time `man` takes to run to it, to no deeper than SINK_FLOOR feet. He waits as deep
+    as he can and still meet him at the pickup point, stepping up as he comes, so a man
+    trailing far behind the ball leaves his defender in the lane, and the shell is staggered
+    by how far each man has to come (user log move.jsonl tick 6754: with the ball at 44 ft
+    and the other four 60-73 ft out, playing them at their pickup points put all five on
+    one 25-28 ft line at the top of the key)."""
+    rim = state.basket
+    pickup = pickup_depth(state, man)
+    beyond = seen.distance_to(rim) - pickup
+    if beyond <= 0.0:
+        return seen
+    give = SINK * defender.max_speed * beyond / man.max_speed
+    return no_deeper(seen, rim, max(pickup - give, min(SINK_FLOOR, pickup)))
 
 
 def closing_out(state: GameState, defender: Player, man: Player) -> bool:
