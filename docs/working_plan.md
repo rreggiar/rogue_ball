@@ -6151,23 +6151,48 @@ Spec changes (tests that encoded the old lines): test_court (arc, corner, break,
 test_shooting (zone split at the break; a 24 ft shot is now a blockable two, tested at 24.5),
 test_plays (spain pop 24.5).
 
-**Measured** (rebased onto main 847bba8): suite 1394 passed after regenerating the goldens.
-512 check (a copy of duel/games.py with shot-zone counters), main 847bba8 / this branch:
+**Offensive three-second clear-out** (user, 2026-12-28: refit the clear-out timing to the
+NBA). The reference in the code is NBA 2019-22 offensive calls, 0.06-0.09 a team per 48
+(rating_map.md, Kaggle play-by-play), about per 100 trips; the sim's game is 12 minutes
+(pairs.GAME_TICKS), so ~.015-.023 a team-game, scaled per 48 -> per 12 min as the
+CLEAR_PAINT_AFTER comment does. (The ~.16 a 48 is the *defensive* reference, ~.04 a 12 min;
+this section's first draft quoted it for the offense by mistake.) With the off-ball jog
+(feature/realistic-movement) main calls .34 a team-game. Probe, 192 computer games
+(footline/refit/probe3s.py): 190 of 197 off-ball calls were on men whose target was *outside*
+the lane, crossing it to a far spot or held up in traffic; `clear_the_lane` only moved men
+whose target was in it, so CLEAR_AFTER could not reach them.
+- CLEAR_AFTER is a timing, but below 1.0 the roll and the cut through lose the lane: 0.75
+  fails 3 playrunner/cutting tests, 0.5 fails 9 (rolls, Spain, cuts, a seal, a cutter read).
+  It stays 1.0.
+- The paired fix: a man with no part to run (no route, roll or screen) whose count reaches
+  `clear_after` leaves by the nearest line even when his spot is outside the lane, unless his
+  line to it gets him out in time at his pace (`_out_in_time`). Dropping the target test for
+  everyone broke the stagger and floppy screens (2 offscreens tests); exempting only men on a
+  part broke the cut through (its exit leg has no route left), hence the pace test.
+- Calls a team-game, 192 games: .53 -> .14. The rest are men on a part (44 of 52 off-ball
+  calls): screeners and route runners crossing the lane, which the plays own. Still ~7x the
+  NBA. Pars, DEFENSIVE_EDGE and FREE_THROW_EDGE untouched. autopilot.py reads `clear_after`
+  for the holder (unchanged).
+
+**Measured** (rebased onto main ba23476): suite 1437 passed after regenerating the goldens;
+test_replay's game moved from seed 2 to seed 5 (seed 2 has no replayable shot on this
+branch). 512 check (a copy of duel/games.py with shot-zone counters, footline/games_zones.py),
+main ba23476 / this branch:
 
 | | main | foot rule |
 |---|---|---|
-| pts/trip (se .0074) | 1.1401 | 1.1314 |
-| xP/trip | 1.1576 | 1.1493 |
-| trips | 29532 | 28888 |
-| 3PA share of shots | .565 | .519 |
-| long two share (2PA >= 16 ft) | .028 | .046 |
-| two from 22 ft or more | .006 | .017 |
-| shot mix rim / short / mid / three / corner3 | .267/.127/.041/.369/.196 | .289/.134/.058/.340/.179 |
-| 3P make rate above the break / corner | .369 / .371 | .373 / .381 |
-| offensive / defensive 3 seconds a team-game | .219 / .143 | .334 / .147 |
+| pts/trip (se .0074) | 1.1632 | 1.1518 |
+| xP/trip | 1.1814 | 1.1830 |
+| trips | 29960 | 29212 |
+| 3PA share of shots | .574 | .532 |
+| long two share (2PA >= 16 ft) | .030 | .048 |
+| two from 22 ft or more | .007 | .019 |
+| shot mix rim / short / mid / three / corner3 | .264/.120/.042/.365/.209 | .274/.135/.059/.345/.187 |
+| 3P make rate above the break / corner | .383 / .389 | .377 / .372 |
+| offensive / defensive 3 seconds a team-game | .340 / .119 | .147 / .144 |
 
-Points fall 0.009 (about 0.8 SE of the difference: noise by that test, but every rate moves
-one way). The 3PA share drops 4.6 points, and on-the-line twos triple: shooters still let fly
-with a toe on the line, and the decision now prices those as twos (no step-back: the autopilot
-never uses PullBack). Offensive three seconds are up half (.22 -> .33 a team-game, against the
-NBA's ~.16 a 48), the foot rule catching men who stood on the lane lines; they cost trips.
+Points fall 0.011 (about 1.1 SE of the difference: noise by that test), xP rises 0.002: the
+fall is in the makes (corner threes .389 -> .372 on the same prices), not the shots taken.
+The 3PA share drops 4.2 points and on-the-line twos nearly triple: shooters still let fly
+with a toe on the line, priced as twos (no step-back: the autopilot never uses PullBack).
+Offensive three seconds fall .34 -> .15 a team-game (the clear-out above); trips fall 2.5%.
