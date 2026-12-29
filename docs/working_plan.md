@@ -6399,3 +6399,162 @@ against bb35410's 1.1518 (se .0074), xP 1.1830: +0.009 pts/trip (about 0.9 se of
 difference), xP -0.004. Per 100 trips: BeatenOnBall 102.41, Crossed 39.15, BallStripped 1.55,
 PickedUp 16.06, PassStolen 4.68, ShotTaken 99.86, PostedUp 13.71. Branches still to land on it
 (catch-and-swing, endgame holding, pass types) are rebased and re-measured against this.
+## Catch-and-swing at human reaction speed (fix/catch-and-swing, 2026-12-28)
+
+**Problem.** From a catch to the same man's next action, 17.7% of catches moved at
+1.45-1.60 s and 10.9% at 2.95-3.10 s (48 computer games on main b4bdcc6). The Reader
+fired on the catch after his reaction plus DECIDE_TIME, but read it as a survey: a pass
+was worth only the receiver's look, and anyone could hold. A covered man with no look
+held, then moved the ball on the 1.5 s cadence counted from the catch. The user swings
+it as soon as he sees it.
+
+**Change 1** (autopilot.py `Reader`, `run_offense`). The catch is no longer a survey
+moment. It sets the cadence: `Reader.read_at` = catch + `read_ticks` (reaction_ticks +
+DECIDE_TIME: 0.46 s for the most aware, 0.6 s average, 0.85 s for the least). At that
+tick the holder makes the cadence's full read, the same valuation as before: shoot,
+drive, swing (reset priced at rest - RESET_COST) or, for a handler, hold. Holding, he
+reads again every DECISION_EVERY from there. Nobody acts before read_at, pressed or not.
+Shot-ready catches still act at once. Human reference: ~0.2 s simple visual reaction plus
+~0.15 s each time the options double (Hick 1952), so ~0.5 s for a 3-4-way read. 0.6 s
+sits in that range.
+
+**Change 2** (breaks.py `wants_outlet`). The user played the branch (cnswing.jsonl): it
+felt natural, except for the computer's backward passes in the backcourt. At ticks 3851
+and 5265, a guard who had brought the ball to 40 ft threw 27 ft back to the 1, who was
+near the baseline with nobody on him. At 9633, a rebounder threw back from 36 ft. These
+were the outlet, not the valuation. The outlet was on whenever anyone but the primary
+held the ball in the backcourt in transition. The 1 ran back to the outlet spot (free
+throw line extended at the far end), and `_outlet` threw it to him once he got there. The
+outlet now turns off once the holder is past the top of the key at the end the ball
+comes from (OUTLET_TOP, 29 ft off the baseline). The 1 then goes on to his spot
+(`outlet_targets`). A strict cut at the outlet spot itself (19 ft) also turned off
+lateral outlets from long boards at 20-27 ft, which the breaks and handlers tests
+specify.
+
+**Measured** (48 computer games, probes in scratchpad swing/holds.py and backpass.py; main
+b4bdcc6 -> branch):
+- Hold share at 1.45-1.60 s: 17.7% -> 0.6%; at 2.95-3.10 s: 10.9% -> 0.4%. The new modes
+  are 0.50-1.00 s (18.0% -> 36.5%) and 2.00-2.50 s (2.1% -> 10.9%, a handler who held at
+  his read and read again 1.5 s later). Median 0.80 -> 0.70 s, mean 1.50 -> 1.36 s.
+- First action a pass: 35.0% -> 38.7%; a pass within 1.0 s of the catch: 11.8% -> 24.5%.
+- Seconds per touch: 2.23 -> 2.03 (touches 9,503 -> 10,327). That is now just below the
+  NBA 2.2-2.9 s range.
+- Backcourt passes thrown 15+ ft backward, per 100 trips: 3.31 on main, 4.41 with change
+  1 alone, 1.40 with both. All 40 left go to a handler.
+
+Tests (spec changes, noted in each docstring): test_autopilot's two Reader-on-the-catch
+tests now test `read_at` and that run_offense does nothing before it. test_replay moved
+to seed 5: seeds 1-4 no longer have a shot with a clean 3 s start. Suite 1430 passed, plus
+the goldens, which were regenerated (suite on bb35410: 1434 passed).
+
+512 (main bb35410 -> branch): pts/trip 1.1518 -> 1.1498 (se .0074), xP 1.1830 -> 1.1716;
+PassStolen per 100 trips 5.03; BeatenOnBall 97.35, PickedUp 15.76, PostedUp 12.01,
+ShotTaken 99.07. -0.002 pts/trip is about 0.2 se of the difference: no measurable change.
+xP is down 0.011 (quicker swings take a little less shot quality; not broken down). On
+b4bdcc6 it was 1.1632 -> 1.1577. Change 1 alone, measured on 609ac97, was -0.028. The
+outlet back-passes account for part of that, and main moved in between. The hold and
+back-pass figures above were measured on b4bdcc6, not re-run on bb35410. REST_PAR,
+OWN_PAR and GOOD_LOOK are due a refit after this batch; not refit here. Not merged.
+
+**Open.** The remaining backcourt back-passes are near-ties: a swing to the other handler
+is priced at kept x REST_PAR against holding at REST_PAR. Early in the clock, the ground
+given back costs nothing in rest_value. Seconds per touch is 2.03 s.
+## Endgame holding: the press on a standing holder (fix/endgame-holding, 2026-12-28)
+
+User report (passing.jsonl, home = user, away = computer): the computer's endgame
+offense stood on the ball until about 5 s were left (Q1, Q2 down 5, Q4); down three on its
+last shot it took a 13.4-ft two (Q4 tick 10655, made, lost by one). The user wanted the
+hold discouraged by the sim, not ruled away: a stationary handler gets pressed and
+challenged repeatedly.
+
+**Q4 clock, reconstructed.** The possession starts at tick 10286 with 21.6 s left; catch at
+10306 (20.6 s); stand from 10416 (15.1 s) to the pass at 10607 (5.6 s); the two goes up at
+10655 (3.15 s).
+
+**C. Down three, no two.** Cause: the
+`_hurried` blind Shoot (clock under HURRY_SECONDS 3) ran before `endgame.adjust`, so
+`_down_three` never saw it. Now `endgame.needs_three` (4th or OT, down 3, game seconds <=
+THREE_ONLY_SECONDS) skips that heave; `_hunt_three` drops the shot fake and passes that
+cannot be caught and shot in time, and adds PullBack to a three when the dribble is alive
+(the autopilot's first use of PullBack, a user lever). With no three left inside BUZZER
+(placeholder 1.0 s) he takes what he has. `post_read` gives no entry when a three is needed.
+Replay from Q4 tick 10632 (4.3 s), 40 seeds: main 9 short + 1 mid of 10 seeds; branch 37/40
+threes (31 three + 6 corner3), 1 mid, 2 turnovers.
+
+**A. The press (sim/stall.py, onball.press_standing).** `GameState.stand` counts the ticks
+the holder has stood (speed < STILL_SPEED 2 ft/s, not shooting, not posting, no play run
+through him and no screen coming for him). From STALL_FROM (placeholder 2 s) to STALL_FULL
+(5 s) the stall ramps 0..1: his man's pressure and pickup depth close on him
+(defense.man_targets), he reaches in every `duel_every`/stall ticks at the duel's strip
+odds (a used, live dribble also risks a pickup), and a pass out of the stand under a man
+within 4 ft has its placement error x (1 + HARRIED x stall) (HARRIED placeholder 1.0).
+FIBA's 5-s closely-guarded count (Art. 27) and the NCAA's held-ball count end the same
+stand by rule; the NBA has none, so here it ends through the duel. A 24-s stand from a fresh
+catch is stripped 33/200 (mean at 13.3 s). A alone (96 games, before rebase) did not shorten
+the stands (last-shot longest mean 9.3 -> 8.3 s): the holder still priced holding at
+endgame.HOLD.
+
+**B. The hold priced (`_hold_out`, onball.stand_risk, endgame.holding_for).** Holding it
+out (run out to the horn; last shot down to LAST_SHOT_SECONDS), each option is the chance he
+keeps the ball: standing until his next read (stand_risk over DECISION_EVERY, the stall
+projected forward; a dead dribble costs DEAD_LOSS, placeholder 0.05) or a harried swing
+(`kept`). First variant, priced at `rest_value`: the swing came within READ_TEMP of a fresh
+stand, so he swung it every other read; 96 games on ba23476, last-shot + run-out steals 12 ->
+97, other last-shot turnovers 24 -> 112, leader win share .900 -> .822. Second (kept):
+priced at the game's stake (endgame.HOLD); a fresh stand clearly holds; stalled (5 s, man
+at 1.5 ft) the hold falls 10.0 -> 9.89 (9.81 on a used dribble), the harried swing 9.83 ->
+9.66. In the constructed case a stand never prices below a swing; the reach-ins end the rest.
+
+**7-II.9.** endgame's docstring now says the shot clock is off only when the game clock is
+shorter (main b4bdcc6); `runs_out` already compared the two, so a 14 with 20 s left is
+"milk", not "run out", and `holding_for` is None (test).
+
+**Measurements, final (main bb35410 -> branch).** Timed games, 96, PYTHONHASHSEED 0,
+`hold/hold_probe2.py` (scratch):
+
+| | main | branch |
+|---|---|---|
+| last shot: stand share | 0.33 | 0.29 |
+| last shot: longest stand, mean s | 4.3 | 2.9 |
+| last shot: trips with a >= 3 s stand | 229/478 | 194/463 |
+| last shot: strips (stall) / pickups / steals | 2 (0) / 21 / 9 | 7 (3) / 41 / 13 |
+| last shot: passes | 851 | 1239 |
+| last shot (not down 3): turnovers / clock outs | 17 / 243 of 749 | 27 / 252 of 742 |
+| last shot (not down 3): mean s left at the shot | 4.3 | 4.3 |
+| run out: stand share / longest mean s | 0.21 / 3.2 | 0.18 / 2.4 |
+| run out: strips / pickups / steals | 0 / 0 / 2 | 3 / 2 / 2 |
+| down 3: trips, shots (three, two) | 24, 8 (6, 2) | 14, 7 (7, 0) |
+| down 3: mean s left at the shot / turnovers | 6.4 / 0 | 3.5 / 1 |
+| leader won (close games) | 47/55 (.855) | 34/39 (.872) |
+| per game: BallStripped / PickedUp / PassStolen | 0.57 / 5.59 / 1.99 | 0.65 / 5.85 / 1.93 |
+
+The foot-line rules on main had already cut the last-shot stands (9.4 -> 4.3 s mean longest
+on ba23476 -> bb35410), before this branch.
+
+User-log trips replayed, away Computer, 12 seeds (`hold/case4.py`):
+
+| | longest stand, mean s | first pass, s left | shots | turnovers |
+|---|---|---|---|---|
+| Q4 from 10306 (20.6 s, down 3), main | 10.71 | 4.69 | 8 three, 3 two | 0 (1 no shot) |
+| Q4, branch | 6.91 | 12.04 | 10 three, 0 two | 2 |
+| Q2 from 4510 (18.15 s), main | 9.06 | 5.0 | 5 three, 7 two | 0 |
+| Q2, branch | 4.96 | 12.54 | 1 three, 7 two | 4 (2 strips, 2 steals) |
+
+512 (main bb35410 1.1518, se .0074, xP 1.1830) -> branch 1.1511 (se .0074), xP 1.1798;
+trips 29175; per 100 trips BallStripped 1.59, PickedUp 16.27, PassStolen 5.00 (main's per-100
+not measured on bb35410). Within noise: the 512 has no game clock, so only the press of a
+standing holder (A) reaches it.
+
+Tests: test_stall (count, ramp, play exemption, harried, press odds over 2000 seeds,
+stand_risk), test_endgame (down three, the horn hunt, holding_for horizons incl. 7-II.9,
+the hold-out pricing). Spec changes: test_defense (the pressed holder's man closes),
+test_shot_clock (re-seeded, 0.25 ft tolerance), test_playrunner popper (160 ticks: the
+press bodied the standing handler into slot 1's CLAIM_NEAR at tick 180). Goldens
+regenerated. Suite on bb35410: 1448 passed, the popper case then edited (44/44 in its file).
+
+**Open.** Turnovers holding out are up (last shot 17 -> 27 of ~745 trips; the Q2 replay
+4/12). That is the cost of a stand that is now contested, but its size rests on placeholders
+(STALL_FROM, HARRIED, DEAD_LOSS, BUZZER) and on `kept` not pricing interceptions. Not done:
+help digging at a dead dribble; probing with Steer instead of standing; LAST_SHOT_SECONDS;
+the par refit (REST_PAR/OWN_PAR/GOOD_LOOK; the odds functions did not change, the pressed
+pass's placement did).
