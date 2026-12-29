@@ -6106,7 +6106,7 @@ trips 29960. Per 100 trips: ShotTaken 99.74, PassStolen 4.60, PickedUp 15.35,
 BeatenOnBall 95.57. Scoring is within noise; xP is up by the better-squared catch-and-shoot
 looks.
 
-**Not changed.** The 52 above-break threes still 30-60 degrees off are catches on the move
-(the receiver runs on to his spot, so the pass comes from behind his line). That is ordinary
-turn-and-shoot, not this bug. The pars (REST_PAR/OWN_PAR/GOOD_LOOK) were not refit; the odds
+**Not changed.** The 52 above-break threes still 30-60 degrees off were not broken down.
+Likely catches on the move, where the pass comes from behind his line and he has to turn to
+shoot, but this has not been measured. The pars (REST_PAR/OWN_PAR/GOOD_LOOK) were not refit; the odds
 functions did not change, only how often a shooter is squared up.
