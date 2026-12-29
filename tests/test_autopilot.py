@@ -1767,8 +1767,10 @@ def test_the_handler_holds_for_his_cutter_and_hits_him_off_the_screen():
     assert not cutting_for(state, handler) and freed_by_play(state, handler, cutter)
     assert not freed_by_play(state, state.player("home-3"), cutter)  # not his play
     spot = catch_spot(state, handler, cutter)
-    # Random(139) draws a misread first: every lane looks open, so the pass is priced
-    assert holder_options(state, handler, random.Random(139))[Pass("home-1", cutter.id)] \
+    # Random(139) draws a misread first: every lane looks open, so the pass is priced (and
+    # carries the misread, sim/lanes.py `throw`: spec change, pass types 2026-12-28)
+    assert holder_options(state, handler, random.Random(139))[
+        Pass("home-1", cutter.id, misread=True)] \
         >= kept(state, handler, cutter, spot) * (rest_value(state) + CUT_EDGE) - 1e-9
 
 

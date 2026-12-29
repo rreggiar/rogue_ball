@@ -19,10 +19,13 @@ the ball is along the lane is its pass type's flight (sim/pass_types.py).
 
 The passer throws his usual pass (sim/passing.py `usual_pass`) unless a defender would get
 a hand to it; then he throws the quickest of his other passes nobody can (`throw`): a
-bounce pass under a defender's hands, a lob over them. The throw is the read he made in
-deciding to pass (sim/autopilot.py `lane_risk` and its awareness misread), so the forecast
-and the throw agree: a second, independent miss here threw a pass he had judged safe into
-the lane he had read (PassStolen 4.60 -> 5.66 per 100 trips, 2026-12-28).
+bounce pass under a defender's hands, a lob over them, if he has the touch for it
+(sim/passing.py `throwable`). The throw is the read he made in deciding to pass
+(sim/autopilot.py `lane_risk`): a misread there (`Pass.misread`) throws his usual pass,
+so a man who saw no defender is not bailed out by a bounce he saw no need for. A second,
+independent miss here threw a pass he had judged safe into the lane he had read
+(PassStolen 4.60 -> 5.66 per 100 trips, 2026-12-28). A user's pass is his own read: it
+carries no misread and gets the passer's best type.
 
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
 defender jumps each pass, a missed steal never deflects the ball.
@@ -134,9 +137,10 @@ def around(state: GameState, cmd: Pass, tick_hz: int) -> PassType | None:
 def throw(state: GameState, cmd: Pass, tick_hz: int,
           rng: random.Random | None = None) -> tuple[GameState, Event]:
     """Launch `cmd` as the passer reads it (sim/passing.py `launch_pass`): his usual pass,
-    or, if it would be read, one around the read (`around`). Placed off his aim when `rng`
-    is given."""
-    kind = around(state, cmd, tick_hz)
+    or, if it would be read, one around the read (`around`), unless he misread the lanes
+    deciding it (`Pass.misread`: he saw no need for one). Placed off his aim when `rng` is
+    given."""
+    kind = None if cmd.misread else around(state, cmd, tick_hz)
     if kind is not None:
         log.debug("tick %d: %s throws a %s pass around the read", state.tick, cmd.passer, kind)
     return launch_pass(state, cmd, tick_hz, rng, kind)

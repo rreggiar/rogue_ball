@@ -25,6 +25,7 @@ class Command:
 class Pass(Command):
     passer: str
     receiver: str
+    misread: bool = False  # he saw every lane as open deciding it: thrown as his usual pass
 
 
 @dataclass(frozen=True)

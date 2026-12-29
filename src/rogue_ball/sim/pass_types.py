@@ -45,6 +45,8 @@ class Style:
     max_angle: float  # degrees: the steepest he throws it on the flat root (a lob: always)
     placement: float  # x the passer's placement error (sim/passing.py `placement_sd`)
     longest: float = math.inf  # feet: the longest pass of this type he would throw
+    skill: float = 0.0  # passing he needs to throw it around a read (sim/passing.py)
+    touch: float = 0.0  # placement error / tilt(passing, this): the touch it takes
 
 
 STYLES = {  # placeholders, all of them
@@ -52,9 +54,9 @@ STYLES = {  # placeholders, all of them
     PassType.OVERHEAD: Style(speed=1.15, release=7.5, catch=5.0, max_angle=45.0,
                              placement=1.25),
     PassType.BOUNCE: Style(speed=0.75, release=3.5, catch=3.0, max_angle=0.0, placement=1.0,
-                           longest=25.0),  # speed: over the floor, the bounce's loss in it
+                           longest=25.0, skill=0.35, touch=1.5),  # speed: over the floor
     PassType.LOB: Style(speed=1.0, release=7.5, catch=8.0, max_angle=55.0, placement=1.25,
-                        longest=45.0),  # caught overhead, reaching up for it
+                        longest=45.0, skill=0.45, touch=1.5),  # caught overhead, reaching up
     PassType.TOSS: Style(speed=1.4, release=7.5, catch=5.0, max_angle=45.0, placement=1.5),
 }
 

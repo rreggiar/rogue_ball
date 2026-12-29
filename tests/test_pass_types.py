@@ -195,3 +195,44 @@ def test_strength_adds_only_a_little_a_sharp_small_guard_outthrows_a_strong_big(
     assert 1.0 < pass_speed(big) / pass_speed(guard) < 1.06  # same passing, 60 lb heavier
     sharp = replace(guard, profile=replace(guard.profile, passing=0.7))
     assert pass_speed(sharp) > pass_speed(big)
+
+
+def passing_at(state, passing):
+    """home-1 with `passing`."""
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, passing=passing)) if p.id == "home-1" else p
+        for p in state.players))
+
+
+def test_a_weak_passer_lacks_the_touch_to_bounce_or_lob_around_a_read():
+    cmd = Pass("home-1", "home-2")
+    assert around(passing_at(guarded_pass(0.5), STYLES[PassType.BOUNCE].skill), cmd,
+                  TICK_HZ) is PassType.BOUNCE
+    weak = passing_at(guarded_pass(0.5), STYLES[PassType.BOUNCE].skill - 0.05)
+    assert around(weak, cmd, TICK_HZ) is None
+    assert lane_risk(weak, "home-1", "home-2", TICK_HZ) is not None  # so he won't throw it
+    long_lane = guarded_pass(0.5, length=36.0, off=0.0)
+    assert around(passing_at(long_lane, STYLES[PassType.LOB].skill), cmd,
+                  TICK_HZ) is PassType.LOB
+    assert around(passing_at(long_lane, STYLES[PassType.LOB].skill - 0.05), cmd,
+                  TICK_HZ) is None
+
+
+def test_a_touch_pass_lands_closer_to_its_aim_for_a_better_passer():
+    def spread(passing, kind):
+        state = passing_at(guarded_pass(0.5), passing)
+        aim, _ = launch_pass(state, Pass("home-1", "home-2"), TICK_HZ, kind=kind)
+        rng = random.Random(0)
+        misses = [launch_pass(state, Pass("home-1", "home-2"), TICK_HZ, rng, kind)[0]
+                  .ball.end.distance_to(aim.ball.end) for _ in range(400)]
+        return sum(misses) / len(misses)
+    bounce = {p: spread(p, PassType.BOUNCE) for p in (0.4, 0.8)}
+    chest = {p: spread(p, PassType.CHEST) for p in (0.4, 0.8)}
+    assert bounce[0.4] / bounce[0.8] > chest[0.4] / chest[0.8] * 1.5  # touch on top of aim
+
+
+def test_a_misread_pass_is_thrown_as_his_usual_pass_into_the_read():
+    state = guarded_pass(0.5)
+    thrown, _ = throw(state, Pass("home-1", "home-2", misread=True), TICK_HZ)
+    assert thrown.ball.pass_type is PassType.CHEST
+    assert read_lane(thrown, thrown.ball, TICK_HZ) is not None

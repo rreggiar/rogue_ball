@@ -665,7 +665,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             look = max(look, post_value(state, mate))
         if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
             going_on = max(going_on, rest + CUT_EDGE)
-        values[Pass(holder.id, mate.id)] = kept(state, holder, mate, spot, harry) \
+        values[Pass(holder.id, mate.id, misread)] = kept(state, holder, mate, spot, harry) \
             * max(look, going_on)
     return _with_post_options(state, holder, values)
 

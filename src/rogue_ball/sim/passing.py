@@ -84,8 +84,11 @@ def thrown_as(passer: Player, distance: float) -> PassType:
 def throwable(passer: Player, distance: float) -> list[PassType]:
     """The pass types he would throw over `distance`: a chest pass only inside its reach
     (beyond it, a line drive harder than he throws one), the toss only from TOSS_FROM and
-    only if he throws it."""
+    only if he throws it, a touch pass (bounce, lob) only with the passing it takes
+    (`Style.skill`)."""
     def would(kind: PassType) -> bool:
+        if passer.profile.passing < STYLES[kind].skill:
+            return False
         if kind is PassType.CHEST:
             return distance <= reach(PassType.CHEST, pass_speed(passer))
         if kind is PassType.TOSS:
@@ -194,8 +197,9 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int, rng: random.Random | 
     kind = kind or usual_pass(state, passer, receiver)
     end = lead_spot(state, passer, receiver, kind)
     if rng is not None:
-        sd = placement_sd(passer, start.distance_to(end)) * STYLES[kind].placement \
-            * harried(state, passer, tick_hz)
+        style = STYLES[kind]
+        sd = placement_sd(passer, start.distance_to(end)) * style.placement \
+            / tilt(passer.profile.passing, style.touch) * harried(state, passer, tick_hz)
         end = Point(end.x + rng.gauss(0.0, sd), end.y + rng.gauss(0.0, sd))
     distance = start.distance_to(end)
     arrival = state.tick + flight_ticks(pass_seconds(passer, distance, kind), tick_hz)
