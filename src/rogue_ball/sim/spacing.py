@@ -86,6 +86,9 @@ ON_SPOT = 2.0  # feet: this close to a spot is on it, to his target is there
 OUT_FROM = 20.0  # feet from the rim: a spot this far out is on the perimeter
 CLAIM_NEAR = 6.0  # feet: a man with a job ending this near a spot will stand on it
 ACTION_LANE_HALF_WIDTH = 5.0  # feet either side of an action's path: a spot there is in its way
+LANE_EDGE = 1e-6  # feet: the spot a man leaves is exactly ACTION_LANE_HALF_WIDTH from his
+# lane's start (`_ahead`), and float rounding decided whether it was in his way (moving the
+# corner spot from 23.0 to 23.5 ft made it 4.999999999999997 ft: in). It is not.
 IN_THE_WAY = 20.0  # feet of walk a spot in the action's way is worth avoiding
 MISREAD = 0.5  # a look misreads with odds MISREAD x (1 - awareness): placeholder
 DRIBBLE_AHEAD = 12.0  # feet: how far ahead of the ball-handler his run claims and clears
@@ -319,7 +322,8 @@ def re_align(state: GameState, rng: random.Random, tick_hz: int) -> GameState:
     zone = ball_zone(state, busy)
 
     def in_the_way(s: Point) -> bool:
-        return any(_off_segment(s, a, b) <= ACTION_LANE_HALF_WIDTH for a, b in paths)
+        return any(_off_segment(s, a, b) < ACTION_LANE_HALF_WIDTH - LANE_EDGE
+                   for a, b in paths)
 
     readers, go = [], {}  # go: player id -> the spot he heads for
     free = sorted((p for p in team if p not in busy),  # nearest a spot, then nearest there
