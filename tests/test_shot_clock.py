@@ -115,10 +115,11 @@ def test_a_held_over_clock_keeps_what_was_left_but_at_least_fourteen():
     assert clocked.shot_clock_next is None
 
 
-def test_the_shot_clock_is_off_under_twenty_four_on_the_game_clock():
-    """User rule (2026-12-28), replacing NBA 7-II.9: under 24 s in the period the shot clock
-    is off: it does not start, not even with 14 after an offensive rebound (spec change),
-    and a running one goes off as the game clock passes 24."""
+def test_the_shot_clock_is_off_only_when_the_game_clock_is_shorter():
+    """NBA 7-II.9 (user, 2026-12-28, spec change: replaces off-under-24): with 20 s on the
+    game clock a full 24 after a throw-in does not start, but 14 after an offensive rebound
+    does; a running clock shorter than the game clock keeps running, and goes off once the
+    game clock is the shorter."""
     from rogue_ball.sim.periods import start_game
 
     state = start_game(five_out_vs_man(), TICK_HZ)
@@ -128,14 +129,11 @@ def test_the_shot_clock_is_off_under_twenty_four_on_the_game_clock():
     assert run_shot_clock(late, caught, TICK_HZ)[0].shot_clock_ends is None
     loose = replace(late, ball=BallLoose(state.basket, state.basket, 0, 1))
     oreb = replace(loose, tick=late.tick + 1, ball=BallHeld("home-4"))
-    assert run_shot_clock(loose, oreb, TICK_HZ)[0].shot_clock_ends is None
+    assert remaining(run_shot_clock(loose, oreb, TICK_HZ)[0], TICK_HZ) == OREB_SECONDS
     running = replace(caught, shot_clock_ends=caught.tick + 10 * TICK_HZ)
-    assert run_shot_clock(caught, running, TICK_HZ)[0].shot_clock_ends is None
-    early = replace(running, game=replace(state.game, left=30 * TICK_HZ))
-    assert run_shot_clock(caught, early, TICK_HZ)[0].shot_clock_ends == early.shot_clock_ends
-    rebound = replace(oreb, game=early.game)
-    assert remaining(run_shot_clock(replace(loose, game=early.game), rebound, TICK_HZ)[0],
-                     TICK_HZ) == OREB_SECONDS
+    assert run_shot_clock(caught, running, TICK_HZ)[0].shot_clock_ends == running.shot_clock_ends
+    short_game = replace(running, game=replace(state.game, left=8 * TICK_HZ))
+    assert run_shot_clock(caught, short_game, TICK_HZ)[0].shot_clock_ends is None
 
 
 def test_a_violation_is_thrown_in_from_the_sideline_nearest_where_play_stopped():
