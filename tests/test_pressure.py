@@ -44,15 +44,34 @@ def drive_help_gap(pressure):
 
 
 def back_cut_separation(pressure):
-    """Defender's distance from the cutter when the cutter is closest to the rim."""
-    state, rng = settled(pressure, [Cut("home-2")])
+    """Defender's distance from the cutter when the cutter is closest to the rim, averaged
+    over 24 back cuts: both wings (home-2 on away-2, home-3 on away-3) after 30, 40 and 50
+    ticks of settling, on seeds 0-3.
+
+    Spec change (fix/deeper-arc-spots, 2026-12-29): one cut by home-2 on seed 0 after 40
+    ticks became a knife edge once the wing spot stood 25.5 ft out. The packed defender's
+    line to the rim moved 0.7 ft and the cutter passed behind him unseen (20 ticks) where he
+    had run into him; that one run had pack ahead of press. Averaged over these 24, main
+    124a535 is press 6.29 / pack 2.98 ft and the branch press 5.61 / pack
+    5.44 ft: pressing still gets back-cut more, by less."""
+    runs = [_back_cut(pressure, cutter, settle, seed)
+            for cutter in ("2", "3") for settle in (30, 40, 50) for seed in range(4)]
+    return sum(runs) / len(runs)
+
+
+def _back_cut(pressure, n, settle, seed):
+    state, rng = five_out_vs_man(), random.Random(seed)
+    state = step(state, [SetPressure(Team.AWAY, pressure)], rng).state
+    for _ in range(settle):
+        state = step(state, [], rng).state
+    state = step(state, [Cut(f"home-{n}")], rng).state
     best = (99.0, 0.0)
     for _ in range(60):
         state = step(state, [], rng).state
-        cutter = state.player("home-2")
+        cutter = state.player(f"home-{n}")
         to_rim = cutter.position.distance_to(state.basket)
         if to_rim < best[0]:
-            best = (to_rim, state.player("away-2").position.distance_to(cutter.position))
+            best = (to_rim, state.player(f"away-{n}").position.distance_to(cutter.position))
     return best[1]
 
 
