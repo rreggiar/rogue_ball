@@ -5936,3 +5936,124 @@ PickedUp 17.0 -> 17.0, PostedUp 11.4 -> 12.2; contest mean 6.49 -> 6.45 ft, <4 f
 - Dead-still spot-ups (pickup03 tick 6127: three wings still for a whole short trip) are
   the shape's spots plus relocation decisions (`autopilot.relocation`). Those are autopilot
   and play execution, outside this branch.
+
+### Pass speed: measurement, references, a 40 ft/s ball (fix/pass-speed, 2026-12-28)
+
+User (2026-12-28): "is the ball actually moving fast enough when passed? It seems really
+slow." Measured with `passspeed/measure.py` and `touch.py` in the scratchpad: speed =
+PassStarted distance / ((arrival_tick - tick) / 20). Logs: compoffense02, compoffense,
+pickup03 and bigchange (main 1ae2095), plus 24 CvC games per side (main 3bd048a; branch
+on bfffabb).
+
+**The sim (main).** One pass type: a straight line at chest height, at
+`pass_speed(passer)` = PASS_SPEED 35 x tilt(passing, 0.3), 30-41 ft/s. There is no bounce,
+lob, overhead or baseball pass. The flight time is `ceil(d / v x 20)` ticks, so the measured
+speed sits about 4% under the nominal (more on short passes).
+
+| CvC, main | n | ft | flight s | median ft/s (mph) | p10-p90 |
+|---|---|---|---|---|---|
+| all | 3876 | 19.1 | 0.57 | 33.5 (22.9) | 30.5-35.8 |
+| 0-10 ft | 607 | 6.4 | 0.21 | 31.1 | 25.4-34.6 |
+| 10-20 ft | 1869 | 15.8 | 0.48 | 33.5 | 30.5-35.4 |
+| 20-30 ft | 947 | 24.2 | 0.71 | 33.9 | 32.0-36.2 |
+| 30-45 ft | 362 | 35.9 | 1.04 | 34.6 | 32.6-36.9 |
+| 45+ ft | 91 | 53.1 | 1.51 | 35.2 | 33.2-37.7 |
+| receiver moving (lead) | 1721 | 18.9 | 0.56 | 33.2 | 30.1-35.7 |
+| skip (dy >= 28 ft) | 139 | 33.9 | 0.98 | 34.4 | 32.5-36.8 |
+| outlet (dreb, 3 s) | 393 | 19.5 | 0.59 | 32.9 | 30.7-35.3 |
+| inbound | 611 | 16.7 | 0.51 | 33.5 | 30.5-33.5 |
+| passing <0.4 / 0.4-0.6 / >0.6 | | | | 31.5 / 33.5 / 35.1 | |
+
+The user logs match: medians 32.9 (compoffense02), 33.5 (compoffense), 33.5 (pickup03) and
+33.2 ft/s (bigchange). Every type and length flies at the same speed, about 33 ft/s.
+
+**Where the time goes.**
+- Release: none. The ball leaves on the tick the Pass is sent. The renderer has no wind-up.
+- Catch: none for the sim. The ball is held on the arrival tick. Gather times
+  (sim/gather.py) apply only to a shot. The renderer holds the ball at the chest for
+  GATHER_SECONDS 0.2 before the dribble starts. That is drawing only.
+- Hold, from the catch to the same man's next pass (CvC main, n 1416): 13.8% in 0.1 s or
+  less (shot-ready catches, read in the air), 31.4% in 1.45-1.60 s, and 14.5% in 3.0-4.5 s.
+  The spikes are the DECISION_EVERY cadence of 30 ticks. With no `Reader` moment, a man who
+  caught it waits a whole cadence. Seconds per touch (snapshot spells held): 2.35 s CvC and
+  2.5-2.7 s in the user logs. NBA tracking has 2.2-2.9 s by team (2026-27, third-party
+  tables of the NBA's tracking stat). The overall pace of touches is NBA-like. The 1.5-s
+  spike is the lumpy part.
+
+**Render.** The drawn ball is the sim's ball. `flight_point` is linear in time along the
+thrown line. `shown_ball` keeps the ball in the hands through the throw tick and in the air
+through the catch tick. The whole frame lags the sim by under one tick (alpha
+interpolation), and that does not slow the ball. A headless app run (SDL dummy) simulated
+20 ticks in 60 frames, in 1.37 s of wall time including startup, so the app keeps real
+time. One render mismatch: the drawn loft is LOFT_PER_FOOT 0.03 ft per foot, which is
+1.1 ft at 37 ft and 1.7 ft at 58 ft. A ball that flies a given distance at a given speed
+also has to rise by physics. Over 58 ft at 33 ft/s it is in the air 1.75 s, which needs a
+12.3-ft rise above the release and 43.5 ft/s off the hand. Over 37 ft it needs 4.9 ft and
+37.9 ft/s. So a long pass is drawn as a flat ball hanging in the air for 1-1.7 s. That is
+the likeliest "really slow" look.
+
+**References.**
+- Solid: Li, Knjaz & Rupcic 2021, *Int J Environ Res Public Health* 18:700
+  (PMC7830610). Radar (Stalker ATS 2) on 11 Croatian youth national-program players, age
+  18.4, one-hand push passes after a crossover dribble, measured at the target. Fresh
+  42.38 +- 4.25 km/h, which is 38.6 +- 3.9 ft/s (26.3 mph). Fatigued 39.96 +- 5.15 km/h,
+  36.4 ft/s. Pros are likely no slower. No study found measures NBA game passes.
+- Weak: a "~30 mph chest pass" (44 ft/s) figure, cited without a source on a Columbia
+  student project page. A wheelchair chest pass of 5.3 m/s over 3 m (seated, not
+  transferable). A systematic review (PMC7052720) says biomechanical pass research is
+  sparse and calls the one-hand bounce pass the fastest, with no numbers.
+- Physics, solid: from release speed v at the same height, the farthest a ball can go is
+  v^2/g, which is 46 ft at 38.6 ft/s. A pass longer than that must leave the hand faster.
+  A 50-ft outlet thrown at chest-pass speed is impossible.
+
+**Diagnosis.** The ball is about 13% slow against the one radar figure: 33.5 against 38.6
+ft/s, so a 20-ft pass takes 0.60 s against 0.52 s. That is real, but it is 0.08 s. The
+larger effects: (1) every pass, even a 35-58 ft skip or outlet, flies at the chest-pass
+speed and is drawn flat. A real one is thrown harder (overhead, baseball) and arcs. (2)
+Catch-and-move-it swings wait for the 1.5-s cadence.
+
+**Changed.** PASS_SPEED 35 -> 40 ft/s, a nominal speed that measures out at the radar
+figure after the tick rounding. PASSING_K is unchanged: 34 ft/s for the worst passer and
+47 for the best.
+
+| CvC, branch | n | flight s | median ft/s (mph) | p10-p90 |
+|---|---|---|---|---|
+| all | 4061 | 0.52 | 37.5 (25.6) | 34.5-40.9 |
+| 10-20 ft | 1949 | 0.42 | 37.2 | 35.2-40.2 |
+| 20-30 ft | 1023 | 0.63 | 38.5 | 36.4-41.2 |
+| 30-45 ft | 376 | 0.91 | 39.4 | 37.2-41.8 |
+| skip | 162 | 0.90 | 39.0 | 36.9-41.9 |
+
+Exposure (`exposure.pass_time`), the lead solver, cut timing (autopilot 366, 849) and
+lane reads all read PASS_SPEED or `pass_speed`, so they move with it. Nothing restates it.
+
+Tests (spec changes, noted in each docstring):
+- test_passing: the expected flight is now taken from the pass as thrown on the launch
+  tick. It had used the tick-0 distance, which matched only through rounding.
+- test_lanes: the jumped-skip and awareness tests now use a weak passer (passing 0.2).
+  An average passer's 40 ft/s skip gets by untouched on 1 seed in 20, and an
+  awareness-0 defender no longer reads it.
+- test_cutting: the finish-at-the-rim test moved to seed 6. Seed 0's placement draw puts
+  the ball a foot behind the cutter, who reaches back for it. Only 2-3 of 20 seeds finish
+  at any speed from 35 to 45: the test was seed luck.
+
+Suite 1429 passed. Goldens regenerated.
+
+512 (main bfffabb -> branch): pts/trip 1.1378 -> 1.1667 (se .0074), xP 1.1556 -> 1.1755;
+PassStolen per 100 trips 5.07 -> 4.71; BeatenOnBall 94.06, PickedUp 15.23, PostedUp
+11.35, ShotTaken 99.58. That is +0.029 pts/trip, about 2.8 se of the difference. Faster
+passes beat closeouts and lanes, so the offense gains. REST_PAR, OWN_PAR and GOOD_LOOK are
+measured values on the old speed and now sit about 0.02-0.03 low. They need a refit if
+this is kept; not refit here. STEAL_CHANCE is not refit either: the steal drop (-7%) is
+the intended effect of less time in the air.
+
+**Open, for the user.**
+- Pass types: a long pass thrown harder and arced (overhead or baseball, release speed
+  rising with the distance up to the passer's arm), a bounce pass (slower, harder to
+  jump), a lob. The flight would come from release speed, angle and g, and the renderer
+  would draw the arc. This needs numbers no study found: overhead and baseball pass
+  speeds.
+- The hold cadence: catch-and-swing reads wait up to DECISION_EVERY 1.5 s. A "0.5-second"
+  read on the catch would move the ball faster, but it is a decision change with a
+  par refit.
+- Pass speed from strength as well as the passing rating.
