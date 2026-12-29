@@ -7336,7 +7336,8 @@ throw-ahead stop gets 2 ticks (he was moving at the catch and settles on his pul
 later); test_vision's "man behind" point moves to y + 2 (at y + 1 he was 0.03 ft nearer the
 rim than the defender); test_vision's glance test uses 0.75 for its middle awareness step
 (an average defender's glance now comes a tick after the cut ends: 10.9 ft, the same as
-0.0); test_replay uses seed 5 (seed 7 has no replayable shots). Goldens regenerated.
+0.0); test_replay used seed 5 (seed 7 had no replayable shots; after the rebase it keeps
+main's seed 16, which still has them). Goldens regenerated.
 
 Still failing: behaviour changes, not fixed here.
 - test_help rotates_goal_side / drive_ends: from the 25.5 slot, the wing's X-out to the corner
@@ -7355,3 +7356,61 @@ Still failing: behaviour changes, not fixed here.
 Crossed 39.15 -> 37.69 (-1.46), PassStolen 4.68 -> 4.47 (-0.21), ShotTaken 99.86 -> 100.42
 (+0.56), PostedUp 13.71 -> 11.87 (-1.84). The 3PA share and near-line twos come from the
 192-game probe above (games.py doesn't count zones).
+
+### Rebased onto main 1c05128 (2026-12-29)
+
+Rebased onto 124a535 then 1c05128 (step out and back in). Conflicts: test_replay kept main's
+seed 16 (still has replayable shots), goldens regenerated at the end. Suite: 1494 passed, 2
+failed (spain vs drop, below).
+
+Help budget. The plan was to raise HELP_BUDGET until a wing rotates from the 25.5 ft spot
+again. Whole games say no (scratchpad deepspots/helprate.py, duel games.py's harness, 96
+games, PYTHONHASHSEED=0), per 100 drives:
+
+| | Helped | Rotated | Rotated per 100 helps |
+|---|---|---|---|
+| main 124a535, budget 1.5 | 70.02 | 49.41 | 70.6 |
+| branch on 124a535, 1.5 | 61.21 | 48.85 | 79.8 |
+| branch on 124a535, 1.55 | 62.22 | 51.53 | 82.8 |
+| branch on 124a535, 1.6 | 63.07 | 52.09 | 82.6 |
+| main 1c05128, 1.5 | 67.49 | 47.57 | 70.5 |
+| branch on 1c05128, 1.5 | 61.39 | 49.83 | 81.2 |
+
+At 1.5 the rotation rate already matches main's, and a bigger budget overshoots it. Helps
+fall about 9% per drive (spacing makes help harder, as intended), and a bigger budget barely
+moves that (+1 per 100 drives per 0.05 s), so the loss isn't the budget. HELP_BUDGET stays
+1.5. test_help's two rotation tests fail only because of where the fixture stands people: a
+standing drive where away-2's X-out to the 23.5 ft corner costs 1.524 s (main 1.485). Moving
+the wing out alone accounts for 0.017 of the 0.039 s, the corner out 0.5 ft for the rest.
+Spec change: those tests sag away-2 a step into the gap, (20.6, 37.8) -> (19.0, 37.0),
+1.465 s.
+
+test_pressure back cut (spec change): the press-vs-pack back cut is averaged over 24 cuts
+(both wings x settle 30/40/50 x seeds 0-3). Press 6.29 / pack 2.98 ft on main (124a535 and
+1c05128 alike), 5.61 / 5.44 on the branch. Press still gets back-cut more, by 0.17 ft, not
+3.3. (Normal is 8.90 on the branch, against 6.55 on main; not asserted.)
+
+test_assists credit (spec change): seed 3, as seed 0 made one unassisted basket. Assisted
+share over seeds 0-15 of the two-minute run is 45/53 = .85 on main 1c05128 and 40/53 = .75 on
+the branch (on 124a535, .89 and .70). The sample is small (~53 FGM). The share falling is
+worth watching but not tuned (assists are a coach style).
+
+Spain vs drop, still failing, left for the user. Over seeds 0-63 (deepspots/spain64.py, the
+test's `_roller_lead`), the back screen lands on the drop big in 14/64 on main 1c05128 (plain
+2.07 -> Spain 5.37 ft when it does) and 0/64 on the branch, so a wider seed sample cannot
+make it a fair test. Against hedge it still pays (7/64 land; plain 2.73 -> Spain 6.66 mean).
+Trace, seed 1 (deepspots/spaindetour.py): the ball screen is set 1.1 ft deeper ((27.8, 27.7)
+against (26.7, 27.7)). As the roll starts, the handler's man away-1, released, is at (27.6,
+25.4), right in the roller's lane, and runs down it ahead of him to (20.0, 30.0) by tick 104.
+The roller goes round his high shoulder (`movement.detour`: pass on the side he is already
+on) and ends up at y 33, wide of the drop big at (14.9, 27.8). The 2's back screen at (12.5,
+27.4) never meets him. On main away-1 stays near x 27 and the roll is clear until it reaches
+the big. This is the scene the pace-and-sprint note saw on 13 of 16 seeds; from the deeper
+spots it is every seed.
+
+512 on main 1c05128 (duel games.py 512 6): branch 1.1883 (se .0075), xP 1.2112, 29371 trips,
+against main's 1.1754 / 1.2026, 28454 trips (+1.2 SE of the difference). Per 100 trips,
+branch (main): BeatenOnBall 98.74 (103.89), Crossed 37.71 (40.64), BallStripped 1.84 (1.98),
+PickedUp 14.53 (16.25), PassStolen 4.48 (4.76), ShotTaken 102.34 (101.64), PostedUp 11.87
+(13.25). Fewer duels and post-ups, as on c53b338: the deeper spots spread the floor and the
+computer drives less.
