@@ -76,9 +76,14 @@ log = logging.getLogger(__name__)
 THREE_SECONDS = 3.0
 CLEAR_AFTER = 1.0  # seconds in the lane after which an average man gets out: stepping out
 # of a paint packed with help takes him ~2 s (5.5 ft/s mean, 2026-12-17). 1.5 called 0.78 a
-# team per 12 min, 1.0 0.36, 0.5 0.29 (NBA 2019-22: 0.06-0.09 per 48)
+# team per 12 min, 1.0 0.36, 0.5 0.29 (NBA 2019-22: 0.06-0.09 a team per 48, about per 100
+# trips: ~.02 a 12-minute team-game). With the off-ball jog and the foot rule, 192 computer
+# games: 1.0 .53 a team-game; clearing free men whose spot is outside the lane too
+# (`_on_a_part`) 1.0 .14, 0.5 .065. Below 1.0 the roll and the cut through lose the lane
+# (0.75: 3 playrunner and cutting tests fail, 0.5: 9): it stays 1.0 (2026-12-28)
 CLEAR_K = 0.5  # discipline: clear_after = CLEAR_AFTER / tilt(discipline, CLEAR_K)
 STEP_OUT = 1.5  # feet past the lane line he steps out to
+LANE_STEP = 0.25  # feet: the step `_out_in_time` walks his line out of the lane in
 ARMS_LENGTH = 4.0  # feet, centre to centre: a defender this near a man is guarding him. Half
 # an average wingspan (82 in) is 3.4 ft from his chest to his fingertips, and those touch a
 # man's chest about 4.4 ft away (body radius 1 ft); a referee's arm's length is a little
@@ -254,15 +259,44 @@ def _offense_keeps(state: GameState, at: Point, tick_hz: int) -> GameState:
                    shot_clock_next=held_over(state, tick_hz))
 
 
+def _on_a_part(p: Player) -> bool:
+    """He is running a part of a play: a route, a roll or a screen."""
+    return bool(p.route) or p.rolling or p.screen_for is not None or p.screen_at is not None
+
+
+def _out_in_time(state: GameState, p: Player, tick_hz: int) -> bool:
+    """On his line to his target, at his pace along it, he is out of the lane before his
+    count runs out: a cut through on its way out is, a man crossing the lane slowly or
+    held up in traffic is not."""
+    dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
+    length = math.hypot(dx, dy)
+    if length == 0.0:
+        return False
+    ux, uy = dx / length, dy / length
+    pace = p.velocity.x * ux + p.velocity.y * uy
+    if pace <= 0.0:
+        return False
+    along = 0.0
+    while along < length and foot_in_lane(
+            state, Point(p.position.x + ux * along, p.position.y + uy * along)):
+        along += LANE_STEP
+    return along / pace < THREE_SECONDS - lane_seconds(state, p, tick_hz)
+
+
 def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     """Off-ball men whose count has reached `clear_after` step out of the lane, to the
     nearer of its sides and its top, dropping whatever kept them there (a roll, a cut, a
-    screen gone stale)."""
+    screen gone stale). A man with no part to run goes out by the nearest line even when
+    his spot is outside the lane, unless his line to it gets him out in time
+    (`_out_in_time`): crossing the lane slowly, or waiting on traffic, is what the referees
+    call (190 of 197 off-ball calls had their target outside the lane, 192 computer games).
+    A man on a part keeps it unless it ends in the lane."""
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     players = []
     for p in state.players:
         if (p.team is state.offense and p.in_lane_since is not None and p.id != holder
-                and foot_in_lane(state, p.target)
+                and (foot_in_lane(state, p.target)
+                     or not (_on_a_part(p) or _out_in_time(state, p, tick_hz)))
                 and lane_seconds(state, p, tick_hz) >= clear_after(p)):
             out = _step_out(state, p.position)
             log.debug("tick %d %s clears the lane to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)

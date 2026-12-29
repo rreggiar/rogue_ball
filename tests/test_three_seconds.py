@@ -21,6 +21,7 @@ from rogue_ball.sim.three_seconds import (
     THREE_SECONDS,
     clear_after,
     clear_paint_after,
+    clear_the_lane,
     clear_the_paint,
     in_lane,
     lane_seconds,
@@ -105,6 +106,36 @@ def test_an_off_ball_man_steps_out_of_the_lane_before_his_three_seconds():
     state, events = _run(state, round(4 * TICK_HZ), rng)
     assert not [e for e in events if isinstance(e, ThreeSeconds)]
     assert state.offense is Team.HOME
+
+
+def _crossing(state, **part):
+    """home-4 two feet inside the near lane line, his count at `clear_after`, headed for a
+    spot outside the far line: 14 ft of lane to cross."""
+    rim = state.basket
+    p = state.player("home-4")
+    since = state.tick - round(clear_after(p) * TICK_HZ)
+    far = Point(rim.x + 6.0, rim.y + court.LANE_WIDTH / 2 + 3.0)
+    return replace(state, players=tuple(
+        replace(q, position=Point(rim.x + 6.0, rim.y - court.LANE_WIDTH / 2 + 2.0), target=far,
+                in_lane_since=since, **part) if q.id == "home-4" else q
+        for q in state.players))
+
+
+def test_a_free_man_on_his_count_leaves_by_the_near_line_not_across_the_lane():
+    """Off his spot with no part to run, a man whose count has reached `clear_after` takes
+    the nearest way out even when his spot is outside the lane: crossing it would keep him
+    in it (calls a team-game .53 -> .14 with the off-ball jog, 192 computer games)."""
+    state = _crossing(five_out_vs_man())
+    p = clear_the_lane(state, TICK_HZ).player("home-4")
+    assert p.target.y < state.basket.y - court.LANE_WIDTH / 2
+
+
+def test_a_screener_on_his_count_keeps_his_screen():
+    """A man running a part (a screen here) keeps it: the clear-out reroutes only men
+    whose target is in the lane, or men with nothing to run."""
+    state = _crossing(five_out_vs_man(), screen_for="home-1")
+    p = clear_the_lane(state, TICK_HZ).player("home-4")
+    assert p.screen_for == "home-1" and p.target.y > state.basket.y + court.LANE_WIDTH / 2
 
 
 def test_a_disciplined_man_acts_on_his_count_sooner():
