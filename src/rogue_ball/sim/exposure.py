@@ -12,6 +12,7 @@ help line is less exposed than his distance says.
 import math
 
 from rogue_ball.court import Point
+from rogue_ball.sim.pass_types import PassType, flight_seconds, reach
 from rogue_ball.sim.passing import PASS_SPEED
 from rogue_ball.sim.state import (
     BallAtLine,
@@ -60,13 +61,16 @@ def lane_blocked(state: GameState, ball: Point, man: Player) -> bool:
 
 
 def pass_time(state: GameState, man: Player) -> float:
-    """Seconds for the next pass to reach `man`: an average passer's PASS_SPEED from where
-    the ball is going, plus LANE_DETOUR if a defender is in the lane. Never at a dead ball
+    """Seconds for the next pass to reach `man`: an average passer's usual pass (chest
+    inside its reach at PASS_SPEED, overhead beyond, sim/pass_types.py) from where the ball
+    is going, plus LANE_DETOUR if a defender is in the lane. Never at a dead ball
     (through the net, at the line): there is no pass to make."""
     if isinstance(state.ball, BallDead | BallAtLine | BallFreeThrow):
         return math.inf
     ball = where_the_ball_is_going(state)
-    flight = ball.distance_to(man.position) / PASS_SPEED
+    distance = ball.distance_to(man.position)
+    kind = PassType.CHEST if distance <= reach(PassType.CHEST, PASS_SPEED) else PassType.OVERHEAD
+    flight = flight_seconds(kind, distance, PASS_SPEED)
     return flight + LANE_DETOUR if lane_blocked(state, ball, man) else flight
 
 
