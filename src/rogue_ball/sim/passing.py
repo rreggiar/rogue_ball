@@ -17,8 +17,11 @@ ROLL_FEET along its line; whoever gets to it first has it (sim/rebounding.py), a
 rolls over a line it is out off the passing team (sim/bounds.py).
 
 How it is thrown (sim/pass_types.py) sets how long it flies and how high: a chest pass
-inside its reach (`thrown_as`), an overhead pass beyond it, unless he reads that a
-defender would get a hand to it and throws another (sim/lanes.py `throw`)."""
+inside its reach (`thrown_as`), an overhead pass beyond it, a long baseball toss if he is
+one of the few who throw it (TOSS_SKILL), unless he reads that a defender would get a
+hand to it and throws another (sim/lanes.py `throw`). His release speed is his passing,
+and a little his strength (his weight): a quick small guard whips it about as hard as a
+big man throws it."""
 
 import math
 import random
@@ -39,6 +42,9 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, Body, GameSt
 # the whole-tick rounding (24 computer games, 2026-12-28), a 20-ft pass 0.08 s late.
 PASS_SPEED = 40.0  # feet per second, for an average passer
 PASSING_K = 0.3  # 34 ft/s for the worst passer, 47 for the best
+STRENGTH_K = 0.15  # placeholder: speed x (weight / average) ** this: -2% at 192 lb, +2% at 252
+TOSS_SKILL = 0.8  # placeholder: the toss rating a man needs to throw it (about 1 in 20)
+TOSS_FROM = 40.0  # placeholder feet: a man who throws the toss throws it this far or more
 AT_THE_RIM = 2.0  # feet: a run that gains at least this on the rim is a run at it
 LEAD_K = 1.0  # awareness: an average passer reads all of the run, the least aware 0.61 of it
 LEAD_PASSES = 3  # refinements of the lead: the flight depends on how far ahead it is thrown
@@ -51,24 +57,34 @@ BEHIND = 1.0  # feet behind him, along his run, that a ball must come down to be
 ROLL_FEET = 8.0  # placeholder: a loose pass rolls on this far along its line
 ROLL_SPEED = 15.0  # ft/s it rolls at
 AVERAGE_WINGSPAN = Body().wingspan_in
+AVERAGE_WEIGHT = Body().weight_lb
 
 
 def pass_speed(passer: Player) -> float:
     """Feet per second he releases a chest pass at."""
-    return PASS_SPEED * tilt(passer.profile.passing, PASSING_K)
+    strength = (passer.body.weight_lb / AVERAGE_WEIGHT) ** STRENGTH_K
+    return PASS_SPEED * tilt(passer.profile.passing, PASSING_K) * strength
+
+
+def tosses(passer: Player) -> bool:
+    """Whether he is one of the few who throw the long baseball pass."""
+    return passer.profile.toss >= TOSS_SKILL
 
 
 def thrown_as(passer: Player, distance: float) -> PassType:
     """The pass he throws over `distance` unless he reads a reason not to: a chest pass
-    inside its reach, overhead beyond it."""
+    inside its reach, overhead beyond it, the toss from TOSS_FROM if he throws it."""
     if distance <= reach(PassType.CHEST, pass_speed(passer)):
         return PassType.CHEST
+    if distance >= TOSS_FROM and tosses(passer):
+        return PassType.TOSS
     return PassType.OVERHEAD
 
 
-def throwable(distance: float) -> list[PassType]:
+def throwable(passer: Player, distance: float) -> list[PassType]:
     """The pass types he would throw over `distance`."""
-    return [kind for kind in PassType if distance <= STYLES[kind].longest]
+    return [kind for kind in PassType if distance <= STYLES[kind].longest
+            and (kind is not PassType.TOSS or tosses(passer))]
 
 
 def pass_seconds(passer: Player, distance: float, kind: PassType | None = None) -> float:

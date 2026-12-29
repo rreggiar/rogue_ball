@@ -8,7 +8,7 @@ from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, PassCaught, PassStarted
 from rogue_ball.sim.passing import flight_ticks, launch_pass, pass_seconds
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallInFlight
+from rogue_ball.sim.state import BallHeld, BallInFlight, Body
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -67,7 +67,7 @@ def test_flight_ticks_minimum_one():
 def test_a_better_passer_throws_a_crisper_ball():
     from rogue_ball.sim.passing import PASS_SPEED, pass_speed
 
-    passer = five_out_vs_man().player("home-1")
+    passer = replace(five_out_vs_man().player("home-1"), body=Body())  # an average body
     assert pass_speed(passer) == PASS_SPEED
     sharp = replace(passer, profile=replace(passer.profile, passing=1.0))
     assert pass_speed(sharp) > PASS_SPEED

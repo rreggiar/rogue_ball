@@ -1,4 +1,5 @@
 import math
+import random
 from dataclasses import replace
 
 import pytest
@@ -26,9 +27,19 @@ from rogue_ball.sim.pass_types import (
     lift,
     reach,
 )
-from rogue_ball.sim.passing import PASS_SPEED, launch_pass, pass_seconds, thrown_as
+from rogue_ball.sim.passing import (
+    PASS_SPEED,
+    TOSS_FROM,
+    TOSS_SKILL,
+    launch_pass,
+    pass_seconds,
+    pass_speed,
+    throwable,
+    thrown_as,
+)
+from rogue_ball.sim.profile import sample_profile
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallInFlight
+from rogue_ball.sim.state import BallInFlight, Body
 from rogue_ball.sim.step import TICK_HZ
 
 
@@ -40,7 +51,7 @@ def test_a_chest_pass_flies_flat_and_a_touch_slower_than_its_release_over_the_fl
 
 
 def test_a_pass_beyond_a_chest_passs_reach_is_thrown_overhead_from_higher():
-    passer = five_out_vs_man().player("home-1")
+    passer = replace(five_out_vs_man().player("home-1"), body=Body())  # an average body
     far = reach(PassType.CHEST, PASS_SPEED)
     assert 25.0 < far < 40.0
     assert thrown_as(passer, far - 1.0) is PassType.CHEST
@@ -161,3 +172,32 @@ def test_an_aware_sharp_passer_sees_the_read_more_often():
     sharp = replace(p, profile=replace(p.profile, awareness=0.9, passing=0.9))
     dull = replace(p, profile=replace(p.profile, awareness=0.1, passing=0.1))
     assert sees_the_read(dull) < sees_the_read(p) < sees_the_read(sharp) <= 1.0
+
+
+def test_only_a_toss_specialist_throws_the_long_baseball_pass():
+    passer = replace(five_out_vs_man().player("home-5"), body=Body())
+    tosser = replace(passer, profile=replace(passer.profile, toss=TOSS_SKILL))
+    assert thrown_as(passer, TOSS_FROM + 10.0) is PassType.OVERHEAD
+    assert thrown_as(tosser, TOSS_FROM + 10.0) is PassType.TOSS
+    assert thrown_as(tosser, TOSS_FROM - 1.0) is PassType.OVERHEAD
+    assert PassType.TOSS in throwable(tosser, 60.0)
+    assert PassType.TOSS not in throwable(passer, 60.0)
+    assert pass_seconds(tosser, 60.0) < pass_seconds(passer, 60.0)
+
+
+def test_the_toss_is_rare_in_a_sampled_league():
+    rng = random.Random(0)
+    profiles = [sample_profile(rng, slot) for _ in range(400) for slot in range(1, 6)]
+    share = sum(p.toss >= TOSS_SKILL for p in profiles) / len(profiles)
+    assert 0.01 < share < 0.1
+    bigs = sum(p.toss >= TOSS_SKILL for p in profiles[4::5]) / (len(profiles) / 5)
+    assert bigs > share  # bigs lean to it, guards away
+
+
+def test_strength_adds_only_a_little_a_sharp_small_guard_outthrows_a_strong_big():
+    state = five_out_vs_man()
+    guard, big = state.player("home-1"), state.player("home-5")
+    assert big.body.weight_lb > guard.body.weight_lb
+    assert 1.0 < pass_speed(big) / pass_speed(guard) < 1.06  # same passing, 60 lb heavier
+    sharp = replace(guard, profile=replace(guard.profile, passing=0.7))
+    assert pass_speed(sharp) > pass_speed(big)

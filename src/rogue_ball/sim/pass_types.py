@@ -34,6 +34,7 @@ class PassType(StrEnum):
     OVERHEAD = "overhead"  # two hands from over the head: longer and harder, the skip
     BOUNCE = "bounce"  # off the floor, under a defender's hands: slower, and short
     LOB = "lob"  # thrown up, over a defender: slow and high
+    TOSS = "toss"  # the one-hand baseball pass: long and hard, a specialist's
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ STYLES = {  # placeholders, all of them
                            longest=25.0),  # speed: over the floor, the bounce's loss in it
     PassType.LOB: Style(speed=1.0, release=7.5, catch=8.0, max_angle=55.0, placement=1.25,
                         longest=45.0),  # caught overhead, reaching up for it
+    PassType.TOSS: Style(speed=1.4, release=7.5, catch=5.0, max_angle=45.0, placement=1.5),
 }
 
 

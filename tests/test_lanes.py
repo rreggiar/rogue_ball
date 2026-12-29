@@ -14,7 +14,7 @@ from rogue_ball.sim.lanes import (
 )
 from rogue_ball.sim.passing import launch_pass
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallInFlight, Team
+from rogue_ball.sim.state import BallInFlight, Body, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -54,12 +54,13 @@ def test_defenders_who_cannot_see_the_passer_never_read():
 
 
 def lazy_skip(state, passing=0.2):
-    """home-1 a weak passer (passing 0.2): his skip is slow enough for away-2 to jump it
-    from most placements. An average passer's 40 ft/s skip gets by untouched on one seed
-    in 20 (PASS_SPEED, 2026-12-28)."""
+    """home-1 a weak passer (passing 0.2) of average build: his skip is slow enough for
+    away-2 to jump it from most placements. An average passer's 40 ft/s skip gets by
+    untouched on one seed in 20 (PASS_SPEED, 2026-12-28). (His own 192-lb build throws it
+    2% slower still, sim/passing.py STRENGTH_K: hanging a second, it sails over away-2.)"""
     return replace(state, players=tuple(
-        replace(p, profile=replace(p.profile, passing=passing)) if p.id == "home-1" else p
-        for p in state.players))
+        replace(p, profile=replace(p.profile, passing=passing), body=Body())
+        if p.id == "home-1" else p for p in state.players))
 
 
 def play_out_skip(seed):

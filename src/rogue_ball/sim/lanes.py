@@ -127,7 +127,8 @@ def around(state: GameState, cmd: Pass, tick_hz: int) -> PassType | None:
     if not isinstance(usual.ball, BallInFlight) or read_lane(usual, usual.ball, tick_hz) is None:
         return None
     safe = []
-    for kind in throwable(usual.ball.start.distance_to(usual.ball.end)):
+    passer = state.player(cmd.passer)
+    for kind in throwable(passer, usual.ball.start.distance_to(usual.ball.end)):
         if kind is usual.ball.pass_type:
             continue
         other, _ = launch_pass(state, cmd, tick_hz, kind=kind)
