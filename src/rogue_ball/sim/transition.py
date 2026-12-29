@@ -47,7 +47,12 @@ the play sprints to the rim first.
 Under every call a defender sprints (`sprint_multiple`, as a pushing offense does) while he
 is behind the play or not yet at his spot (beyond AT_SPOT of his target): a defense gets
 back and set at full speed, not at a jog; how fast is the player's motor, not the call
-(`running_back`).
+(`running_back`). One already ahead of the ball (`ahead_of_play`: nearer his rim than it by
+more than a step, his man not past him) runs the rest of the way to his spot (sim/gait.py
+RUN): he is between the ball and his basket (user, 2026-12-28, amending 2026-12-16's
+"defenders sprint back unless called otherwise"). Level with the ball or behind it, he
+sprints. The race to a pickup (`matchup_cost`) and to the rim (`_protector`) is priced at
+those speeds (`back_speed`), and the offense's at its sprint on a push, else its run.
 
 The break defense call (`SetBreakDefense`) changes that. Normal is the above. Get back:
 the whole defense sprints while in transition, those already at their spots too. Full-court
@@ -65,7 +70,7 @@ from itertools import permutations
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.breaks import outlet_man, wants_outlet
+from rogue_ball.sim.breaks import outlet_man, pushing, wants_outlet
 from rogue_ball.sim.commands import SetBreakDefense
 from rogue_ball.sim.defense import (
     GUARD_DISTANCE,
@@ -79,6 +84,7 @@ from rogue_ball.sim.defense import (
 )
 from rogue_ball.sim.driving import DRIVE_STOP
 from rogue_ball.sim.events import BreakDefenseSet
+from rogue_ball.sim.gait import run_speed, sprint_speed
 from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.matchups import called_man
 from rogue_ball.sim.mismatch import mismatch
@@ -200,8 +206,8 @@ def matchup_cost(state: GameState, defender: Player, man: Player, late: float = 
     `man` does, plus the mismatch (the inches and top speed `man` has on him)."""
     rim = state.basket
     spot = no_deeper(man.position, rim, pickup_depth(state, man))
-    lateness = max(0.0, defender.position.distance_to(spot) / defender.max_speed
-                   - man.position.distance_to(spot) / man.max_speed)
+    lateness = max(0.0, defender.position.distance_to(spot) / back_speed(state, defender)
+                   - man.position.distance_to(spot) / break_speed(state, man))
     return late * lateness + mismatch(defender, man)
 
 
@@ -310,8 +316,8 @@ def get_back(state: GameState) -> GameState:
         assignments[shadow.id] = shadow.assignment
     playing = [d for d in defenders if d.id not in assignments]
     outnumbered = any(behind_the_play(state, d) for d in defenders)
-    protector = _protector(state, [d for d in playing if d.assignment != first
-                                   and is_back(d, ball, rim)], home) if outnumbered else None
+    back = [d for d in playing if d.assignment != first and not behind_the_play(state, d)]
+    protector = _protector(state, back, home) if outnumbered else None
     targets: dict[str, Point] = {}
     if protector is not None:  # the low man: he plays his man from the paint
         playing.remove(protector)
@@ -359,10 +365,12 @@ def rim_value(state: GameState, defender: Player) -> float:
 
 
 def _protector(state: GameState, candidates: list[Player], home: Point) -> Player | None:
-    """The low man: of those back and not on the ball, the cheapest by his run to the rim
-    and what he leaves (`leave_cost`), less what he is worth there (`rim_value`): usually
-    the big, else whoever guards the man farthest behind the play."""
-    return min(candidates, key=lambda d: d.position.distance_to(home) / d.max_speed
+    """The low man: of those back (not behind the play: a beaten man chases his own, so
+    his sprint does not make him the low man) and not on the ball, the cheapest by his run
+    to the rim (at `back_speed`) and what he leaves (`leave_cost`), less what he is worth
+    there (`rim_value`): usually the big, else whoever guards the man farthest behind the
+    play."""
+    return min(candidates, key=lambda d: d.position.distance_to(home) / back_speed(state, d)
                + leave_cost(state, d) - rim_value(state, d), default=None)
 
 
@@ -424,11 +432,37 @@ def getting_back(state: GameState) -> bool:
         and state.calls.break_defense(state.offense.opponent) is BreakDefense.GET_BACK
 
 
+def ahead_of_play(state: GameState, p: Player) -> bool:
+    """`p`, defending in transition, is ahead of the ball: nearer his rim than it by more
+    than a step (GUARD_DISTANCE), and his man has not got past him (`passed`)."""
+    if not (state.transition and p.team is state.offense.opponent):
+        return False
+    rim = state.basket
+    if p.position.distance_to(rim) >= ball_position(state).distance_to(rim) - GUARD_DISTANCE:
+        return False
+    return p.assignment is None or not passed(state, p, state.player(p.assignment))
+
+
 def running_back(state: GameState, p: Player) -> bool:
-    """`p` sprints back: a defender in transition behind the play or not yet at his spot,
-    whatever the call."""
+    """`p` sprints back: a defender in transition behind the play, or level with the ball
+    and not yet at his spot, whatever the call. One ahead of the ball (`ahead_of_play`)
+    runs to his spot."""
     return state.transition and p.team is state.offense.opponent \
-        and (behind_the_play(state, p) or p.position.distance_to(p.target) > AT_SPOT)
+        and (behind_the_play(state, p)
+             or (p.position.distance_to(p.target) > AT_SPOT and not ahead_of_play(state, p)))
+
+
+def back_speed(state: GameState, d: Player) -> float:
+    """Feet per second defender `d` gets back at: a run if he is ahead of the ball
+    (`ahead_of_play`) and there is no get-back call, else a sprint."""
+    if ahead_of_play(state, d) and not getting_back(state):
+        return run_speed(d)
+    return sprint_speed(d)
+
+
+def break_speed(state: GameState, man: Player) -> float:
+    """Feet per second `man` runs the break at: a sprint on a push, else a run."""
+    return sprint_speed(man) if pushing(state) else run_speed(man)
 
 
 def _toward(start: Point, end: Point, gap: float) -> Point:

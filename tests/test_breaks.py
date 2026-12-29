@@ -302,10 +302,35 @@ def _ticks_until_all_back(state, limit=400):
     return limit
 
 
-def test_getting_back_gets_the_defense_back_sooner_against_a_push():
-    normal = _ticks_until_all_back(breaking(BreakDefense.NORMAL))
-    get_back = _ticks_until_all_back(breaking(BreakDefense.GET_BACK))
-    assert get_back <= normal  # spec (2026-12-16): normal sprints to the spots too
+def test_getting_back_sprints_the_defenders_a_normal_call_lets_run():
+    """Spec change (2026-12-28, amending 2026-12-16's "normal sprints to the spots too"): a
+    defender already ahead of the ball runs to his spot under a normal call, and the get-back
+    call sprints him. (The old test raced the whole defense back: on main both calls took 77
+    ticks; with the ahead men priced at their run, `matchup_cost` deals this break otherwise
+    under a normal call, its 3 picks up the push, and that call got back in 70, the get-back
+    in 77: a race of matchups, not of the call's speed.)"""
+    from rogue_ball.sim.gait import run_speed, sprint_speed
+    from rogue_ball.sim.movement import update_movement
+    from rogue_ball.sim.transition import ahead_of_play
+
+    speeds = {}
+    for call in (BreakDefense.NORMAL, BreakDefense.GET_BACK):
+        state = run(breaking(call), 20)
+        rim, ball = state.basket, ball_position(state)
+        d = next(p for p in state.team(Team.HOME) if p.assignment)
+        toward = 1.0 if rim.x > ball.x else -1.0
+        start = court.Point(rim.x - toward * (abs(ball.x - rim.x) - 15.0), rim.y)
+        state = replace(state, players=tuple(
+            replace(p, position=start, target=rim, velocity=court.Point(0.0, 0.0),
+                    assignment=None)  # nobody's man: only the ball puts him ahead
+            if p.id == d.id else p for p in state.players))
+        assert ahead_of_play(state, state.player(d.id))
+        for _ in range(30):
+            state = update_movement(state, 0.05)
+        v = state.player(d.id).velocity
+        speeds[call] = (v.x ** 2 + v.y ** 2) ** 0.5
+    assert speeds[BreakDefense.NORMAL] == pytest.approx(run_speed(d), abs=0.5)
+    assert speeds[BreakDefense.GET_BACK] == pytest.approx(sprint_speed(d), abs=0.5)
 
 
 def test_under_any_call_a_defender_behind_the_ball_sprints_back():
@@ -383,8 +408,10 @@ def test_motor_decides_how_hard_a_team_sprints_back():
 
 def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
     """A wing running his lane ahead of the ball: his defender is back of the ball but
-    losing the race to his man, so he sprints; one goal side of both and at his spot does not
-    (spec, 2026-12-16: one still short of his spot sprints to it)."""
+    losing the race to his man, so he sprints; one goal side of both and at his spot does not.
+    Spec change (2026-12-28, amending 2026-12-16's "one still short of his spot sprints to
+    it"): one ahead of the ball and short of his spot runs to it; one level with the ball
+    and short of it still sprints."""
     from rogue_ball.sim.transition import running_back
 
     state = run(breaking(BreakDefense.NORMAL), 20)
@@ -406,7 +433,12 @@ def test_a_defender_back_of_the_ball_but_behind_his_man_sprints_too():
     short = replace(ahead, players=tuple(
         replace(p, target=court.Point(p.position.x, p.position.y + 10.0)) if p.id == d.id else p
         for p in ahead.players))
-    assert running_back(short, short.player(d.id))  # goal side of both, short of his spot
+    assert not running_back(short, short.player(d.id))  # ahead of both, short of his spot
+    level = placed(out - 1.0, out + 5.0)
+    level = replace(level, players=tuple(
+        replace(p, target=court.Point(p.position.x, p.position.y + 10.0)) if p.id == d.id else p
+        for p in level.players))
+    assert running_back(level, level.player(d.id))  # level with the ball, short of his spot
 
 
 def test_a_defender_beaten_by_his_man_chases_him_and_one_back_stays_home():
