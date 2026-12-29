@@ -6707,3 +6707,46 @@ Each one is stacked on the one before. Catch-and-swing was taken out of the stac
 | + backcourt help sag | 1.1718 (.0076) | 1.1917 | 28169 | 92.45 | 34.20 | 12.86 | 4.71 | 101.22 | 9.64 |
 
 The rates are per 100 trips. Ball bounce's fall in BeatenOnBall, Crossed and PostedUp (-8, -6 and -4.4 per 100 trips) is more than its knock-aways, about 5 per 100, account for. It is under investigation. In the rebase, the endgame press's strip on a standing holder was sent through `carom.knocked_loose` like the other strips (sim/onball.py). The replay fixture moved to seed 16.
+### Strips priced at what the defense keeps (fix/knock-away-pricing, 2026-12-28)
+
+**Question**: the ball-bounce merge (cd6551f -> 599b446) dropped BeatenOnBall 101.6 -> 93.2,
+Crossed 40.0 -> 34.2, PostedUp 13.6 -> 9.2 per 100 trips on the 512, more than the strips
+ending duels (KnockedLoose ~5 per 100) explains.
+
+**Found** (bounce/segs.py: each trip cut into segments by how the offense got the ball:
+after a make, a DREB, an OREB, a loose ball kept, etc.; 96 games, same seeds): half-court
+time did not fall (ball held in the frontcourt 5.13 -> 5.30 s a trip; settled 4.18 -> 4.31
+s), nor did any start state lose its duels; the computer drove less in every segment.
+DriveStarted 125.8 -> 100.7 per 100 trips (after a make 1.03 -> 0.72 a segment, after a
+DREB 1.36 -> 1.17). The autopilot priced every strip as a lost ball: `drive_value` gave the
+stripped share nothing, `post_options` kept a back-down by (1 - strip)^N and `stand_risk`
+lost the ball on every strip. When the strip odds were refit x4 to steals (0.004 -> 0.0165,
+the defense coming up with 31% of knock-aways), the priced loss rose x4 with them: for an even pair the
+formula takes 0.031 x `rest` off a drive (0.008 before), against a READ_TEMP of 0.03, and
+post-ups, priced off the back-down, fell with it.
+
+**Fix**: `DuelOdds.lost` = strip x STRIP_LOST (0.31, measured on the refit 512: 466 of 1490);
+`drive_value`, the post back-down and `stand_risk` price that, the offense keeping the rest.
+
+**Measured**, segments probe (96 games): DriveStarted 125.8 / 100.7 / 123.7 (pre-bounce /
+main / fix), BeatenOnBall 97.2 / 90.1 / 96.4, PostedUp 12.9 / 9.2 / 13.3.
+
+512 (duel/games.py 512 6), per 100 trips:
+
+| | main before bounce (cd6551f) | main (599b446) | fix |
+|---|---|---|---|
+| pts/trip (se .0075) | 1.1502 | 1.1712 | 1.1693 |
+| xP/trip | 1.1774 | 1.1931 | 1.1931 |
+| trips | 28608 | 28125 | 28269 |
+| BeatenOnBall | 101.57 | 93.15 | 100.66 |
+| Crossed | 40.02 | 34.18 | 40.58 |
+| PostedUp | 13.61 | 9.22 | 13.40 |
+| PickedUp | 16.78 | 13.45 | 15.37 |
+| ShotTaken | 99.70 | 101.52 | 101.12 |
+| BallStripped | 1.64 | 1.78 | 2.00 |
+| PassStolen | 4.68 | 4.93 | 4.80 |
+
+**Read**: the duels and post-ups are back to pre-bounce rates. With the drives back, strip
+steals run 2.00 per 100 against main's 1.64: BASE_STRIP (0.0165) was fit while the computer
+under-drove, so it is now ~20% high. Not refit here (user-approved fit; the user's call);
+scaling by 1.64 / 2.00 would put it near 0.0135.
