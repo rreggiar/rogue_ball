@@ -25,8 +25,9 @@ def test_parallel_games_match_serial_ones(tmp_path):
 
 
 @pytest.mark.slow
-def test_same_seed_is_byte_identical(tmp_path):
-    assert run(tmp_path, 1, "a.jsonl")[0] == run(tmp_path, 1, "b.jsonl")[0]
+def test_same_seed_is_byte_identical(tmp_path, ten_minute_games):
+    """The CLI's game against the same seed played in another process (the shared game)."""
+    assert run(tmp_path, 1, "a.jsonl")[0] == ten_minute_games[1][0]
 
 
 def test_different_seed_differs(tmp_path):
@@ -34,8 +35,8 @@ def test_different_seed_differs(tmp_path):
 
 
 @pytest.mark.slow
-def test_log_is_ordered_json_lines(tmp_path):
-    records = [json.loads(line) for line in run(tmp_path, 1, "a.jsonl")[0].decode().splitlines()]
+def test_log_is_ordered_json_lines(ten_minute_games):
+    records = [json.loads(line) for line in ten_minute_games[1][0].decode().splitlines()]
     kinds = {r["kind"] for r in records}
     assert {"PassStarted", "PassCaught", "ShotTaken", "Rebound", "PossessionStarted"} <= kinds
     assert "CommandRejected" not in kinds
@@ -44,7 +45,7 @@ def test_log_is_ordered_json_lines(tmp_path):
 
 
 @pytest.mark.slow
-def test_ten_minute_games_are_sane_on_average(tmp_path):
+def test_ten_minute_games_are_sane_on_average(ten_minute_games):
     """Sanity band on the mean over seeds, not one game.
 
     One 10-minute game is ~45 possessions per team; its PPP has sd ~0.2, so a single game
@@ -52,7 +53,7 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
     Real calibration comes with the player model.
     """
     ppp, turnover_rates, possessions = [], [], []
-    for summary in simulate_many(list(range(10)), int(TEN_MINUTES), tmp_path):
+    for _, summary in ten_minute_games.values():  # seeds 0-9
         for team in Team:
             assert summary.possessions[team] >= 16  # a stalled game, not a slow seed
             possessions.append(summary.possessions[team])
@@ -66,16 +67,16 @@ def test_ten_minute_games_are_sane_on_average(tmp_path):
 
 
 @pytest.mark.slow
-def test_game_mixes_defensive_schemes(tmp_path):
+def test_game_mixes_defensive_schemes(ten_minute_games):
     """Over two games (a coach goes to the zone in about half of ten-minute games)."""
-    summaries = [run(tmp_path, seed, f"{seed}.jsonl")[1] for seed in (6, 8)]
+    summaries = [ten_minute_games[seed][1] for seed in (6, 8)]
     assert {s for summary in summaries for s in summary.shots_vs} == {Scheme.MAN, Scheme.ZONE_2_3}
     assert sum(summary.events["DefenseSet"] for summary in summaries) > 0
 
 
 @pytest.mark.slow
-def test_game_runs_plays_and_mixes_coverages(tmp_path):
-    _, summary = run(tmp_path, 1, "a.jsonl")
+def test_game_runs_plays_and_mixes_coverages(ten_minute_games):
+    _, summary = ten_minute_games[1]
     book = {"high pick and roll", "spain pick and roll", "pick and pop", "horns", "wing hand-off",
             "slip screen", "short roll", "ghost screen", "wing iso", "top iso", "elbow iso",
             "post entry", "pin down", "floppy", "stagger"}
@@ -83,7 +84,7 @@ def test_game_runs_plays_and_mixes_coverages(tmp_path):
     assert summary.events["ScreenSet"] > 0
     # Screens caught over two games: one game can have none, by the draw (2026-12-18, 12
     # seeds: 0 to 10 a game, one zero both before and after the handler-anchored screen)
-    _, other = run(tmp_path, 7, "b.jsonl")
+    _, other = ten_minute_games[7]
     assert summary.events["Screened"] + other.events["Screened"] > 0
     # The coach commits, then changes on damage. Over two games: one game can have no
     # change, by the draw (2026-12-22, 48 seeds: 43 changed before the low man's sink,
