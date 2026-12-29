@@ -280,7 +280,10 @@ def _out(state, rng, limit=8 * TICK_HZ):
 
 
 def test_a_steered_receiver_gets_open_where_pointed_and_catches_it_there():
-    """User, 2026-12-23: steering on inbounds to the designated receiver."""
+    """User, 2026-12-23: steering on inbounds to the designated receiver. (Spec change,
+    2026-12-28, feature/pace-and-sprint: at his run, slower than his old pace, he is
+    still on his way when it is thrown, so it leads him on along his run, past where he
+    was pointed, not to that spot itself; either way it is never pulled back.)"""
     rng = random.Random(0)
     state = _out(made_basket(), rng)
     receiver = state.ball.receiver
@@ -298,7 +301,9 @@ def test_a_steered_receiver_gets_open_where_pointed_and_catches_it_there():
                       if isinstance(state.ball, BallOut) else [], rng)
         state = result.state
         if isinstance(state.ball, BallInFlight):
-            assert state.player(receiver).target == run_to  # thrown to his run
+            to = state.player(receiver).target
+            assert to == state.ball.end  # he goes to meet it ...
+            assert to.distance_to(meet) >= run_to.distance_to(meet)  # ... on his run
         if any(isinstance(e, PassCaught) for e in result.events):
             break
     assert state.ball.holder == receiver

@@ -1,6 +1,7 @@
 """Offensive and defensive three seconds (sim/three_seconds.py), and the technical free
 throw (sim/free_throw.py)."""
 
+import math
 import random
 from dataclasses import replace
 
@@ -20,6 +21,7 @@ from rogue_ball.sim.three_seconds import (
     ARMS_LENGTH,
     THREE_SECONDS,
     clear_after,
+    clear_at,
     clear_paint_after,
     clear_the_lane,
     clear_the_paint,
@@ -282,17 +284,20 @@ def test_a_defender_clears_the_paint_on_his_own_man_s_side():
     """User log playing02.jsonl, tick 8980: a big under the rim, just past its line on the
     ball side, used up his count as his man relocated to the far corner; he cleared out
     the far side of the lane and lost his man for the corner three. He steps out toward
-    his man."""
+    his man. Spec change (2026-12-28): he clears at `clear_at`, as the sim has him do, not
+    at `clear_paint_after`: priced at his run (sim/gait.py), the cross no longer fits the
+    count left at the later moment."""
     state = five_out_vs_man()
     rim = state.basket
     d = next(p for p in state.team(Team.AWAY) if p.assignment)
     man = state.player(d.assignment)
     state = _at(state, man.id, Point(rim.x + 1.0, rim.y - 23.0))  # the corner, below the rim
     at = Point(rim.x + 3.0, rim.y + 0.8)  # in the lane, just past the rim's line
-    count = round(clear_paint_after(d) * TICK_HZ) + 1
-    state = replace(state, tick=state.tick + count, players=tuple(
+    state = replace(state, players=tuple(
         replace(p, position=at, target=at, velocity=Point(0, 0), in_lane_since=state.tick)
         if p.id == d.id else p for p in state.players))
+    count = math.ceil(clear_at(state, state.player(d.id), TICK_HZ) * TICK_HZ)  # its first tick
+    state = replace(state, tick=state.tick + count)
     out = clear_the_paint(state, TICK_HZ).player(d.id).target
     assert not in_lane(state, out)
     assert out.y < rim.y

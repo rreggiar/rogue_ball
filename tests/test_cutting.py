@@ -12,7 +12,7 @@ from rogue_ball.sim.possession import slot_spot, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.spacing import ON_SPOT
 from rogue_ball.sim.state import AlignmentCalls, BallOut, Help, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 
 def test_cutter_reaches_the_rim_then_returns_to_his_spot():
@@ -120,16 +120,24 @@ def test_tapping_a_cut_key_twice_quickly_cuts_through():
 
 
 def test_a_cut_through_runs_under_the_rim_without_stopping():
+    """He runs through his stop under the rim onto the next leg, and on out. (Spec change,
+    2026-12-28, feature/pace-and-sprint: the speed floor holds up to the turn onto the
+    next leg, not after it; with the defense at its run, the big under the rim now meets
+    him head-on just past it, a body in the way, and contact slows him to 0.9 ft/s; main
+    bfffabb's glancing meeting already took him to 6.3.)"""
     state, rng = five_out_vs_man(), random.Random(0)
     state = step(state, [Cut("home-2", through=True)], rng).state
     speeds = []
     while state.player("home-2").position.distance_to(state.basket) > CUT_STOP + 3:
         state = step(state, [], rng).state
-    while state.player("home-2").position.distance_to(state.basket) < CUT_STOP + 3:
+    while state.player("home-2").route:
         state = step(state, [], rng).state
         v = state.player("home-2").velocity
         speeds.append(math.hypot(v.x, v.y))
     assert min(speeds) > 6.0
+    for _ in range(2 * TICK_HZ):
+        state = step(state, [], rng).state
+    assert state.player("home-2").position.distance_to(state.basket) > CUT_STOP + 3
 
 
 def test_cutting_through_during_an_inbound_leaves_the_inbounder_be():
