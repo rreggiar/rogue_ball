@@ -7021,3 +7021,96 @@ longer: 4% fewer trips, more on-ball duels (BeatenOnBall +7.5, Crossed +5.3 per 
 trips), and more pickups. Tests: no test pins a par value (they read the constants);
 goldens regenerated in their own commit; test_replay still passes on seed 7. Suite 1498
 passed.
+
+
+### Pass types (feature/pass-types, 2026-12-28)
+
+User (2026-12-28): "real pass types should be selected based on player skill and ability to
+evaluate the situation ... Strength should influence, but not too much: many small guards
+can whip high velocity passes around while some strong bigs have specialized more in the
+football style tosses -- a rare skill". No manual type control (that waits for a
+controller): the user's passes get their type the same way the computer's do.
+
+**Model (sim/pass_types.py).** A pass is thrown at a release speed and angle and flies
+under gravity (g 32.2). Its flight time is d / (v cos theta), and its height along the way
+is the release-to-catch line plus g t^2 / 2 f(1 - f). The renderer (render/passes.py
+`flight_point`, render/elevation.py) draws that same arc, so LOFT_PER_FOOT is left only
+for `pass_point`. A lane read (sim/lanes.py `read_lane`) asks for the ball's height on
+each tick (`in_his_reach`). He cannot touch it above his standing reach plus LANE_JUMP. A
+ball under LOW_HANDS is out of his reach too, unless it comes at him (within IN_THE_WAY of
+where he stands).
+
+| type | speed x release | release ft | catch ft | angle | placement x | when |
+|---|---|---|---|---|---|---|
+| chest | 1.0 | 4.0 | 4.0 | flat root, <= 20 | 1.0 | his usual pass inside its reach (v^2 sin40 / g) |
+| overhead | 1.15 | 7.5 | 5.0 | flat root, <= 45 | 1.25 | his usual pass beyond chest reach |
+| bounce | 0.75 floor speed | 3.5 | 3.0 | floor at 0.65 | 1.0 | around a read, <= 25 ft |
+| lob | 1.0 | 7.5 | 8.0 | 55 fixed | 1.25 | around a read, <= 45 ft |
+| toss | 1.4 | 7.5 | 5.0 | flat root, <= 45 | 1.5 | his usual pass from 40 ft, toss >= 0.8 only |
+
+Every number above is a placeholder. No published speeds by pass type were found (see
+the pass speed section above: the one radar figure is a push pass).
+
+**Choice (sim/lanes.py `throw`).** The passer throws his usual pass (sim/passing.py
+`usual_pass`, chosen by the distance to where he leads the receiver). If a defender would
+get a hand to it, he throws the quickest of his other passes that nobody can reach
+(`around`). A chest pass is an alternative only inside its reach, and the toss only from
+40 ft. The throw follows the read he made in deciding to pass (autopilot `lane_risk`, with
+its awareness misread). A first version also gave the throw its own miss chance
+(SEES_THE_READ 0.6 x tilt(awareness) x tilt(passing)). That threw passes the decision had
+judged safe into the lane it had read: PassStolen 5.66 per 100 trips against 4.60 on
+main, and 1.128 pts/trip. That miss is removed.
+
+**Skill and strength.**
+- `toss` is a new Profile rating, appended last (SIZE loading +0.3), shown as TOS in the
+  ratings "ball" group. A man throws the toss at toss >= TOSS_SKILL 0.8. Sampled, that is
+  2.5% of players: 1.0% at slot 1 and 4.5% at slot 5.
+- Release speed = PASS_SPEED x tilt(passing, 0.3) x (weight / 220.8)^STRENGTH_K 0.15, which
+  is -2% at 192 lb and +2% at 252. A 0.7-passing guard outthrows an average-passing big
+  (test_pass_types).
+
+**CvC measurement** (`passtypes/mix.py`, 48 games). Speed = distance over the floor /
+flight seconds.
+
+| | main ba23476 | branch |
+|---|---|---|
+| passes / game | 168 | 174 |
+| chest / overhead / lob / bounce / toss % | 100 / - / - / - / - | 78.5 / 15.6 / 3.4 / 2.0 / 0.4 |
+| LaneJumped per 100 passes | 6.71 | 6.29 |
+| PassStolen per 100 passes | 1.75 | 1.43 |
+
+| median ft/s by length | 0-10 | 10-20 | 20-30 | 30-45 | 45+ |
+|---|---|---|---|---|---|
+| main (one type) | 35.9 | 37.2 | 38.7 | 39.5 | 40.4 |
+| chest | 35 | 37.2 | 37.4 | 38.5 | - |
+| overhead | - | 43 | 42 | 43 | 41 |
+| bounce | - | 28 | 29.4 | - | - |
+| lob | - | 14 | 17 | 20 | 23 |
+| toss | - | - | - | 55 | 54 |
+
+(The type rows are from the 24-game run of the committed code; the 48-game run gave the
+same medians to within 0.5 ft/s.)
+
+**Test spec changes** (each has a docstring):
+- test_elevation: a chest pass rises under gravity.
+- test_lanes: the lazy skip, now an overhead pass of an average build.
+- test_inbound: the covered lanes, with defenders 0.75 of the way along.
+- test_autopilot: catch_spot uses `usual_pass`.
+- test_passing: the crisper ball, at an average body.
+- test_replay: the fixture seed moves to 4.
+- Goldens regenerated.
+
+**512** (vs main ba23476: 1.1632 pts/trip, xP 1.1814, PassStolen 4.60): RESULT_512
+
+**Open.**
+- All Style numbers, LOW_HANDS, LANE_JUMP, IN_THE_WAY, TOSS_SKILL, TOSS_FROM and
+  STRENGTH_K are placeholders.
+- A decision misread (MISREAD_CHANCE) still throws around a read if one exists, so a
+  misreader is bailed out by a bounce or a lob he "did not see". Fixing that needs the
+  Pass to carry the read.
+- Passing skill does not gate bounce or lob. Skill enters through speed, placement and the
+  decision's awareness read.
+- The lead is per type, but a man led near a type's boundary can be thrown a type picked
+  for the spot before placement error.
+- exposure.py still prices the next pass at a flat PASS_SPEED.
+- The pars (REST_PAR/OWN_PAR/GOOD_LOOK) were not refit.
