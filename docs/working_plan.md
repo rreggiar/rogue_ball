@@ -6459,3 +6459,73 @@ OWN_PAR and GOOD_LOOK are due a refit after this batch; not refit here. Not merg
 **Open.** The remaining backcourt back-passes are near-ties: a swing to the other handler
 is priced at kept x REST_PAR against holding at REST_PAR. Early in the clock, the ground
 given back costs nothing in rest_value. Seconds per touch is 2.03 s.
+
+### Catch-and-swing on main c53b338: what costs it (2026-12-29)
+
+**Problem.** Rebased onto c53b338 (off-ball sink, run gait), the branch went from flat to
+1.1609 -> 1.1396 pts/trip, xP 1.1791 -> 1.1619, trips +1.9%.
+
+**Which change** (512s, a branch commit cherry-picked alone onto each main):
+
+| | bb35410 pts / xP | c53b338 pts / xP |
+|---|---|---|
+| main | 1.1518 / 1.1830 | 1.1609 / 1.1791 |
+| catch read alone (490c2db) | 1.1518 / 1.1705 | 1.1349 / 1.1568 |
+| outlet alone (ec1720c) | 1.1675 / 1.1814 | 1.1696 / 1.1828 |
+| both | 1.1498 / 1.1716 | 1.1396 / 1.1619 |
+
+The catch read causes the drop and the outlet fix gains. On bb35410 the two cancelled. On
+c53b338 the catch read costs more xP (-0.022 against -0.0125) and the outlet gains less
+(+0.009 pts against +0.016), so they no longer cancel.
+
+**Where it goes** (96 computer games each, main -> branch; probes in scratchpad
+swing/shots.py, ends.py, miss.py, tsec.py, tov.py):
+- Shots hold up. Zone mix rim/short/mid/three/corner3 is .290/.133/.053/.342/.181 on main
+  and .280/.131/.057/.348/.183 on the branch. Median contest at the shot is 4.84 -> 4.85 ft,
+  with a defender under 4 ft on .402 -> .399 of shots. xP a shot is 1.2099 -> 1.2050.
+- Catch-and-shoot: share .816 -> .824, median catch-to-shot 0.40 s on both, shooter speed at
+  release median 0 on both, over 4 ft/s on .168 -> .173 of shots. No shooter goes up
+  before he is set.
+- What falls is shots a trip: 99.6 -> 97.3 a 100. Trips ending without a shot, a 100:
+  three seconds 0.44 -> 0.88, ball stripped 1.30 -> 1.76, loose ball to the defense
+  1.00 -> 1.63, pass stolen 4.59 -> 4.79 (backcourt 0.50 -> 0.90).
+- Ball movement: passes 303 -> 335 a 100 trips, seconds per touch 2.22 -> 1.98, touches a
+  trip 3.56 -> 3.88. Seconds a trip 12.75 -> 12.66 (median 12.05 -> 11.85).
+- Why there are more passes: on his first read a non-handler cannot hold. He has to shoot,
+  drive past a closeout or move it on. The old survey moment let a covered wing hold to the
+  1.5 s cadence. Passes within 1 s of the catch went from 38.5 to 96 a 100 trips (miss.py,
+  run with the catch read alone). Half of
+  them (14.8 -> 50.6) go to a receiver still moving over 6 ft/s.
+- Loss a pass is flat: within 1 s of the catch 2.05% -> 1.94% stolen, and misses on moving
+  receivers 4.3% -> 3.2%. But a pass to a moving receiver is lost 4.1% of the time (2.8%
+  missed, 1.3% stolen) against 1.9% to a set one (main, all passes). `kept` prices both at
+  PASS_LOSS x placement error, about 1.8% at 20 ft. The branch's extra quick passes fall
+  on that underpriced case. The gap predates the branch. On bb35410 the catch read also
+  raised quick passes to moving receivers, 15.1 -> 48.4 a 100, so it is not new with the
+  run gait.
+
+**The flaw fixed** (autopilot.py `run_offense`). "Nobody acts before read_at" also held
+back a pressed holder. A man who caught in the lane with his three-second count past
+`clear_after` had to wait out the full read. He then passed with the count nearly gone and
+was called as he left: of 54 offensive three-second calls on the branch, 26 came within
+1.0 s of the violator's own pass, against 3 of 27 on main. A pressed holder now moves the
+ball once he has noticed the catch (his reaction time, without DECIDE_TIME), on the
+NUMBERS_EVERY beat. He knew before the catch that he had to move it. New test:
+test_three_seconds `test_a_catch_on_a_long_count_is_moved_on_before_his_full_read`.
+Suite 1439 passed; the goldens did not change. Three-second trip ends: 0.88 -> 0.69 a 100 (main 0.44). Of the 41 calls left, 9 came
+within 1.0 s of the violator's own pass.
+
+**512** (main c53b338 -> branch with the fix): 28613 -> 29297 trips, pts/trip 1.1609 ->
+1.1379 (se .0074), xP 1.1791 -> 1.1630. Per 100 trips: BeatenOnBall 102.41 -> 101.76,
+Crossed 39.15 -> 40.14, BallStripped 1.55 -> 1.65, PickedUp 16.06 -> 16.17, PassStolen
+4.68 -> 4.97, ShotTaken 99.86 -> 98.74, PostedUp 13.71 -> 12.02. Before the fix: 1.1396 /
+1.1619. The fix is correct but does not measurably move the 512.
+
+**Reading.** Most of what is left is the human-speed catch read working as specified. A
+covered non-handler moves the ball at about 0.6 s, so there are more passes and no better
+shots. The model then loses those passes at its own per-pass rates, and `kept`
+underprices the loss on moving receivers (4.1% against 1.8%). It is not a shot-timing or
+readiness fault. Next, outside this branch: price a pass to a moving receiver at its real
+loss in `kept`, then refit REST_PAR / OWN_PAR / GOOD_LOOK for the new decision timing.
+Either could change whether a 0.6 s swing beats the shot or drive it replaces. Not tuned
+here.
