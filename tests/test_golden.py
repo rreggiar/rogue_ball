@@ -166,12 +166,20 @@ DIGEST = ("import hashlib, json; from rogue_ball import pairs; "
           "print(h.hexdigest())")
 
 
-def game_digest(seed: int, hash_seed: str) -> str:
-    """The sha256 of a whole 12-minute pairs game's events, played under `hash_seed`."""
-    out = subprocess.run([sys.executable, "-c", DIGEST.format(seed=seed)],
-                         env=os.environ | {"PYTHONHASHSEED": hash_seed},
-                         capture_output=True, text=True, check=True)
-    return out.stdout.strip()
+def game_digests(seed: int, hash_seeds: tuple[str, ...]) -> list[str]:
+    """The sha256 of a whole 12-minute pairs game's events, played under each of
+    `hash_seeds`: one process per hash seed, all running at once."""
+    games = [subprocess.Popen([sys.executable, "-c", DIGEST.format(seed=seed)],
+                              env=os.environ | {"PYTHONHASHSEED": hash_seed},
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+             for hash_seed in hash_seeds]
+    digests = []
+    for game in games:
+        out, err = game.communicate()
+        if game.returncode:
+            raise subprocess.CalledProcessError(game.returncode, game.args, out, err)
+        digests.append(out.strip())
+    return digests
 
 
 @pytest.mark.slow
@@ -179,7 +187,8 @@ def test_a_whole_game_does_not_depend_on_the_hash_seed():
     """Set iteration order changes with PYTHONHASHSEED; none of it may reach the sim's
     outcomes. A whole game, because the short golden ones never met the tie that once
     leaked it (sim/boxout.py)."""
-    assert game_digest(HASH_GAME, "0") == game_digest(HASH_GAME, "1")
+    under_0, under_1 = game_digests(HASH_GAME, ("0", "1"))
+    assert under_0 == under_1
 
 
 if __name__ == "__main__":
