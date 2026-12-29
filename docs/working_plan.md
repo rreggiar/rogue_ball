@@ -6841,3 +6841,65 @@ ShotTaken 101.59, PostedUp 13.51, Sealed 2.19, DropStepped 1.04, FacedUp 0.17. G
 moved at 0.0135, none further at 0.0145. test_replay kept its seed. DEFENSIVE_EDGE,
 FREE_THROW_EDGE and the decision pars not refit (the par refit is the next step).
 Suite: 1496 passed.
+### A pass priced at its miss as well as its steal (2026-12-29)
+
+**Problem.** The catch-and-swing evaluation found a pass to a moving receiver lost twice as
+often as one to a set man, and `kept` pricing both alike. Measured again per pass (96
+computer games, movingpass/loss.py; moving = over 6 ft/s at the throw; lost = stolen, or
+missed and the defense came up with it):
+
+| main 124a535 | passes | priced lost | realized lost | stolen | missed (lost) |
+|---|---|---|---|---|---|
+| set | 6548 | 1.74% | 2.17% | 2.06% | 0.11% (0.11) |
+| moving | 6803 | 1.52% | 2.59% | 1.46% | 2.63% (1.13) |
+
+**Cause.** `kept` was 1 - PASS_LOSS x placement sd: the steal (stolen a foot of sd over
+all passes is 0.024, PASS_LOSS 0.022), and nothing for a ball that comes down beyond the
+receiver. The misses are not the throw's error: 38 of 2,521 passes to moving receivers
+with the throw within 0.5 ft of its aim missed, by 3-6 ft. The passer leads a man along
+the line to his target (`lead_spot`), but a man still running the other way (his target
+just changed, a curl, backing out) cannot turn in time under his acceleration (seed 1
+tick 907: backing away at 8.6 ft/s, led 4.8 ft the other way, missed by 4.5).
+
+**Fix** (autopilot.py). `kept(state, passer, mate, at, harry)` = steal x (1 - MISS_LOST x
+`miss_odds`). `miss_odds` runs the receiver at the ball as the flight does (`meet_run`:
+`meet_the_ball`'s retarget, a man led in stride at the rim running on, the receiver's
+gait, `movement.steer` from his speed and heading now, for the flight's whole ticks). A
+man who gets there with time to spare covers a ball off its aim from a stand (`cover`,
+`lanes.travel_ticks` turned round: Rayleigh tail beyond his reach plus that). One still on
+his way is run to the throw's error by the degree-5 Gaussian rule (half on the aim, a
+twelfth at six spokes 2 sd out). MISS_LOST 0.45 is the measured share of misses the
+defense recovers (84 of 186). PASS_LOSS is unchanged; its comment now says it prices the
+steal. No constant is fit to the loss rates.
+
+Checks: run to where each pass really came down, `meet_run` called 80 of 96 misses and
+no catch a miss (48 games, movingpass/mirror.py; the 16 left are bodies in his way,
+`detour` and contact, not priced). Priced against realized misses on main: moving 2.47%
+/ 2.63%, set 0.09% / 0.11%; by priced bin (moving) 0.05-0.3: 41.8 priced / 36 missed, over
+0.7: 121.6 / 113. A first version read the error round where he ends up, without running
+him to it, and priced moving misses at 4.29%: he re-steers to a ball off its aim.
+
+**Measured** (96 games, main 1c05128 -> this branch):
+
+| | priced lost | realized lost | stolen | missed (lost) |
+|---|---|---|---|---|
+| set, main | 1.73% | 2.33% | 2.18% | 0.15% (0.15) |
+| set, branch | 1.75% | 2.09% | 1.89% | 0.21% (0.19) |
+| moving, main | 1.53% | 2.33% | 1.13% | 2.87% (1.20) |
+| moving, branch | 1.92% | 1.94% | 1.27% | 1.44% (0.67) |
+
+The holder now passes up most of the throws a man cannot turn for: moving-receiver misses
+halve and that loss is priced to within 0.02 points. The misses left are mostly
+unpriced ones (bodies). Set passes still realize ~0.35 over priced. That is steals on
+misread lanes (364 of 6,619 set passes on main thrown into a lane a defender reads, 98
+stolen), which the passer, misreading, prices as safe by design.
+
+**512** (main 1c05128 -> branch): 28454 -> 28381 trips, pts/trip 1.1754 -> 1.1824 (se
+.0075), xP 1.2026 -> 1.2036. Per 100 trips: BeatenOnBall 103.89 -> 104.63, Crossed 40.64
+-> 41.28, BallStripped 1.98 -> 2.05, PickedUp 16.25 -> 16.13, PassStolen 4.76 -> 4.67,
+ShotTaken 101.64 -> 101.96, PostedUp 13.25 -> 13.36. Within noise (+0.007, about 0.7 SE
+of the difference). Goldens unchanged (their one-minute games flip no decision). Suite
+1497 passed. New test: test_autopilot
+`test_a_pass_led_against_his_run_is_priced_at_its_miss`; `kept`'s callers in the tests
+take the receiver (signature change). Decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) not
+refit. A game ran 10 s; `kept` is called ~1,400 times a game and most calls need one run.
