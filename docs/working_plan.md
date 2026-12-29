@@ -6907,3 +6907,55 @@ Goldens unchanged (their one-minute games flip no decision). Suite
 take the receiver (signature change). Decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) not
 refit. `kept` is called ~1,400 times a game; a man who gets there needs one run, one who
 does not seven.
+
+### The catch read on honest pass pricing (2026-12-29)
+
+**Question.** The catch read (fix/catch-and-swing, held back) cost about 0.02 pts/trip in
+turnovers on passes to moving receivers, which `kept` priced at the set rate. With the
+pass priced at its miss (fix/moving-receiver-pricing), how much of that cost remains?
+
+**Branch** `fix/catch-and-swing-priced`, from fix/moving-receiver-pricing: the catch read
+(490c2db) and the pressed holder's timing fix with its test (2150e50) cherry-picked. One
+conflict, in `run_offense`: main's `quick` (pressed, or hunting and hurried) is kept, and
+the catch read's wait (nobody acts before he has read the catch; pressed, he moves it once
+he has noticed it) goes before it. Decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) not
+refit.
+
+**Loss per pass** (96 games, movingpass/loss.py; catch read on 467085f without pricing ->
+this branch):
+
+| | passes | priced lost | realized lost | stolen | missed (lost) |
+|---|---|---|---|---|---|
+| set, unpriced | 7268 | 1.67% | 2.27% | 2.17% | 0.14% (0.10) |
+| set, priced | 7517 | 1.69% | 2.29% | 2.20% | 0.12% (0.09) |
+| moving, unpriced | 8287 | 1.44% | 2.97% | 1.39% | 3.32% (1.58) |
+| moving, priced | 8121 | 1.68% | 1.69% | 1.16% | 1.11% (0.53) |
+
+The catch read throws more to moving men (8287 against 6803 on main 124a535) and, unpriced,
+loses 2.97% of them. Priced, it loses 1.69%, at 1.68% priced.
+
+**512** (pts/trip, se ~.0075; all on main 467085f):
+
+| | trips | pts/trip | xP/trip | PassStolen /100 |
+|---|---|---|---|---|
+| main | 28331 | 1.1739 | 1.1999 | 4.89 |
+| catch read, unpriced | 29054 | 1.1612 | 1.1882 | 5.09 |
+| pricing alone | 28278 | 1.1843 | 1.2072 | 4.77 |
+| catch read, priced (this branch) | 28785 | 1.1776 | 1.2041 | 5.13 |
+
+Per 100 trips, this branch: BeatenOnBall 104.08, Crossed 42.79, BallStripped 1.60,
+PickedUp 16.39, PassStolen 5.13, ShotTaken 102.28, PostedUp 12.89, Sealed 2.23,
+DropStepped 0.88, FacedUp 0.19. Catch read unpriced: BeatenOnBall 103.48, Crossed 41.31,
+BallStripped 1.68, PickedUp 16.18, PassStolen 5.09, ShotTaken 100.47, PostedUp 12.32,
+Sealed 2.05, DropStepped 0.80, FacedUp 0.16.
+
+**Answer.** On this main the unpriced catch read costs 0.013 (1.1739 -> 1.1612). On
+honest pricing it costs 0.007 against pricing alone (1.1843 -> 1.1776), under 1 SE of
+the difference, and the branch is +0.004 over main. About half the cost was the
+mispriced moving pass; what remains is not measured apart from noise. PassStolen stays
+up (5.13 against 4.77 with pricing alone), so some of what is left is steals, and those
+are not misses: the catch read gives the defense time to read the lane. The pars were
+fit without the catch read; a refit is the open step.
+
+Tests: goldens regenerated in their own commit; test_replay moved from seed 16 to 7 (of
+seeds 1-24, 7, 8, 15 and 17 have two replayable shots with the catch read; 16 has one).
