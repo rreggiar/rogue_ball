@@ -6756,3 +6756,48 @@ Rebased onto main c547f3f (help sag) on 2026-12-29: 512 at 1.1794 (se .0075), xP
 ### Backcourt outlet off past the top of the key (2026-12-29)
 
 Split from fix/catch-and-swing (ec1720c), whose catch read is held back: it costs about 0.02 pts/trip in turnovers on passes to moving receivers, which `kept` prices at the set-receiver rate. The outlet alone gained on both earlier mains (bb35410 1.1518 → 1.1675, c53b338 1.1609 → 1.1696) and cut backward backcourt passes 3.31 → 1.40 per 100 trips. On main 6f7c43e its 512 is 1.1804 (se .0075), xP 1.1978, 28511 trips, against 1.1794 / 1.1905. Per 100 trips: BeatenOnBall 103.48, Crossed 40.27, BallStripped 2.04, PickedUp 16.17, PassStolen 4.75, ShotTaken 101.20, PostedUp 13.18.
+## Step out and back in (feature/lane-step-out, 2026-12-28)
+
+A man working inside steps fully out of the lane by the nearest line when his count gets
+close, and straight back in once it has reset (rule 10-VII: both feet out resets it, one
+does not), instead of clearing out to the arc. A player's own rule in sim/three_seconds.py
+(`works_inside`, `step_out_at`, `work_inside`), run in `clear_the_lane` for both teams (the
+user's team has no autopilot, so a rule there would skip the user's men). Timing is by
+rating: `step_out_at` = 3 s less CROSS_SLACK x his walk out from a standstill
+(`_from_rest`), x tilt(discipline, CLEAR_K).
+
+- The job is the end of a roll in the lane (`Player.inside`, set as the roll arrives,
+  sim/movement.py) or a roll on its way there. It lasts INSIDE_HOLD (3.0 s, a placeholder
+  like POST_HOLD) while a teammate holds the ball; a pass, a shot, the end of the
+  possession or any other target ends it. Not size-gated: whoever rolls does it.
+- Not a target-near-the-rim rule: most clear-outs with an in-lane target are drivers who
+  have passed out (stepout/episodes.py, 48 games), so the roll defines the job. Block,
+  dunker and post spots already sit outside the lane: no count to reset there.
+- First version timed the walk out at top speed (distance / max_speed x CROSS_SLACK). In
+  games he starts at a walk (2.5 ft/s, mean 7.2 against 14.8 top): both feet out at a
+  median count of 2.85 s (23 step-outs, 96 games, stepout/exits.py), and a pass with him
+  still in the lane ended the job with a deep count: 47 more off-ball calls within 3 s of
+  an inside job in 512 games (2 on main; stepout/calls_diag.py, ended.py). Timed from a
+  standstill: median count at the exit 2.1 s, 2 of 74 exits over 2.5 s.
+
+**Measured** (512 check, a copy of duel/games.py with lane counters,
+stepout/games_lane.py; main bb35410 / first version / this branch b4272ce + fix):
+
+| | main | top-speed walk | from rest |
+|---|---|---|---|
+| pts/trip (se .0074) | 1.1518 | 1.1497 | 1.1626 |
+| xP/trip | 1.1830 | 1.1827 | 1.1822 |
+| trips | 29212 | 29205 | 29203 |
+| offensive 3 s a team-game | .147 | .202 | .171 |
+| ... on slot 4 / slot 5 | .071 / .041 | .068 / .079 | .072 / .054 |
+| defensive 3 s a team-game | .144 | .142 | .151 |
+| off-ball lane s a team-game, slot 4 / 5 | 24.7 / 22.7 | 24.6 / 22.6 | 24.7 / 22.5 |
+| bigs in the lane within 6 ft of the rim, s a team-game | 20.9 | 21.1 | 21.1 |
+| inside holds a team-game (slot 5; all) | 0 | .54; .70 | .83; 1.01 |
+
+Points +0.011 (about 1 SE of the difference) and xP -0.001: noise. Offensive calls .147 ->
+.171 (151 -> 175 calls, about 1.3 SE of a Poisson difference): not settled, and slot 5
+carries it. Bigs' lane time does not move: a roll that ends in the lane comes about once a
+team-game, so the mechanic is rare in computer games. Goldens unchanged (their short games
+have no roll that ends in the lane); suite 1445 passed. Open: INSIDE_HOLD is a placeholder;
+replay.paint_counts does not rebuild `inside`.
