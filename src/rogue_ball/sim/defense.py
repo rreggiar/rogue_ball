@@ -17,6 +17,7 @@ from rogue_ball.sim.matchups import fits_crossed
 from rogue_ball.sim.pickup import pickup_depth
 from rogue_ball.sim.profile import AVERAGE, tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
+from rogue_ball.sim.stall import stall
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
     BallHeld,
@@ -377,16 +378,22 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if coverage is None and chasing(state, d, man):
             targets[d.id] = read_man(state, d, man)
             continue
+        pressure = defender_pressure(state, d)
+        stalled = stall(state, READ_HZ) if _holds(state, man) else 0.0
+        pressure += (1.0 - pressure) * stalled  # a man standing on it is pressed up on
         seen = read_man(state, d, man)
         if not _holds(state, man) and man.id != denied(state, d.team):
             seen = waiting_point(state, d, man, seen)
         targets[d.id] = coverage or man_target(
-            seen, ball, state.basket, defender_pressure(state, d), help_depth(state, d))
+            seen, ball, state.basket, pressure, help_depth(state, d))
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
-        # his man's pickup point; a deny plays him out only while he is off the ball
+        # his man's pickup point; a deny plays him out only while he is off the ball;
+        # a holder standing on it is gone out to (sim/stall.py), however far out he stands
         if coverage is None and (man.id != denied(state, d.team) or _holds(state, man)):
-            targets[d.id] = no_deeper(targets[d.id], state.basket, pickup_depth(state, man))
+            depth = pickup_depth(state, man)
+            depth += stalled * max(0.0, man.position.distance_to(state.basket) - depth)
+            targets[d.id] = no_deeper(targets[d.id], state.basket, depth)
     return targets
 
 

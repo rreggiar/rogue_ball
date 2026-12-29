@@ -12,8 +12,11 @@ from rogue_ball.sim.step import TICK_HZ, step
 
 
 def held_by_the_1(state, ticks):
-    """Step `ticks` with the home 1 just holding the ball where he stands."""
-    rng = random.Random(0)
+    """Step `ticks` with the home 1 just holding the ball where he stands. (Spec change,
+    2026-12-28: a man standing on it is pressed and reached in on, sim/stall.py, and 33 of
+    200 such 24-s stands are stripped; seed 0 was one. Seed 2 is a stand his man never
+    takes it from, so the clock runs out.)"""
+    rng = random.Random(2)
     events = []
     for _ in range(ticks):
         result = step(state, [], rng)
@@ -34,7 +37,8 @@ def test_holding_it_out_is_a_violation_and_the_other_team_takes_it_out():
     assert violation.team == "home"
     assert state.offense is Team.AWAY
     assert isinstance(state.ball, BallDead)
-    assert state.ball.end == start.player("home-1").position  # dead where he held it
+    # dead where he held it: his pressing man has bodied him a few inches (sim/stall.py)
+    assert state.ball.end.distance_to(start.player("home-1").position) < 0.25
     assert state.ball.inbounder.startswith("away-")
     assert remaining(state, TICK_HZ) is None  # off until the ball is live again
 
@@ -143,4 +147,4 @@ def test_a_violation_is_thrown_in_from_the_sideline_nearest_where_play_stopped()
     state, _ = held_by_the_1(start, int(SHOT_CLOCK_SECONDS * TICK_HZ) + 2)
     at, spot = start.player("home-1").position, state.ball.spot
     assert (spot.y < 0.0) == (at.y < 25.0) and (spot.y < 0.0 or spot.y > 50.0)
-    assert spot.x == pytest.approx(max(at.x, 19.0))
+    assert spot.x == pytest.approx(max(at.x, 19.0), abs=0.25)  # bodied a few inches

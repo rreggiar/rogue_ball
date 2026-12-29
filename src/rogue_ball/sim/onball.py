@@ -48,6 +48,11 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   duels go on (a pickup, a beat) and the handler has to stop for a floater or kick; a beaten defender is frozen longer if he is slow to react
   (awareness).
 
+Standing on the ball (sim/stall.py): a holder who stands past the stall count's start is
+not let be. His man, on him, goes at the ball on a schedule that tightens with the stall
+(`press_standing`): the strip odds, and the pickup odds if he has been dribbling. No beat
+and no containment: he is not attacking anyone.
+
 A move: a handler on the move pointed CROSS_TURN or more off where he was headed (a
 crossover, a between-the-legs, a sharp redirect: `point`, by a Steer or a Drive) puts his
 next duel, if it comes within one duel's time, to his handle. His beaten odds rise CROSS_BEATEN times, by his handle against the
@@ -92,6 +97,7 @@ from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.shooting import SHORT_WITHIN
+from rogue_ball.sim.stall import stall, standing, stood
 from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player, Trapping
 
 log = logging.getLogger(__name__)
@@ -102,6 +108,7 @@ REACH = 4.0  # feet: a defender this close, goal side, is guarding the ball
 ON_THE_MOVE = 2.0  # feet per second: a handler slower than this is not attacking anyone
 CONTAIN_PACE = 0.25  # share of the defender's top speed he gives up toward the rim while containing
 BEATEN_TICKS = 10  # 0.5 s a beaten average defender stands frozen
+STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
 
 # Placeholder odds for two average players, and how hard each profile input moves them
 # (`edge` / `tilt` exponents: at the extremes a factor of e**k).
@@ -152,6 +159,11 @@ def ball_defender(state: GameState) -> Player | None:
     holder = state.player(ball.holder)
     if _speed(holder) < ON_THE_MOVE:
         return None
+    return _guard(state, holder)
+
+
+def _guard(state: GameState, holder: Player) -> Player | None:
+    """The nearest opponent goal side of `holder` within REACH, not frozen."""
     rim = state.basket
     guards = [d for d in state.team(holder.team.opponent)
               if d.position.distance_to(holder.position) <= REACH
@@ -316,7 +328,9 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if pair is not None:
         return trap_duel(state, rng, *pair)
     defender = ball_defender(state)
-    if defender is None or state.player(state.ball.holder).posting:
+    if defender is None:
+        return press_standing(state, rng)
+    if state.player(state.ball.holder).posting:
         return state, []  # a posting handler's duel is the back-down (sim/post.py)
     holder = state.player(state.ball.holder)
     every = duel_every(state, holder, defender)
@@ -363,6 +377,41 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     held = replace(holder, contained_until=state.tick + every,
                    contain_pace=contain_pace(defender) * give_ground(to_rim))
     return _update(state, held), moves
+
+
+def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """A holder standing on the ball (sim/stall.py) is challenged by his man, once he is
+    on him (REACH, goal side), every `duel_every` / stall ticks of his stand: a reach-in
+    takes it at the duel's strip odds; if he has been dribbling, the dig makes him pick it
+    up at its pickup odds, wherever he is. He is not attacking, so nobody is beaten and
+    nobody contains him."""
+    ball = state.ball
+    ticks = stood(state)
+    if ticks is None:
+        return state, []
+    holder = state.player(ball.holder)
+    level = stall(state, STALL_HZ)
+    if level == 0.0 or not standing(state, holder):
+        return state, []
+    defender = _guard(state, holder)
+    if defender is None:
+        return state, []
+    every = max(1, round(duel_every(state, holder, defender) / level))
+    if ticks % every:
+        return state, []
+    odds = duel_odds(defender, holder)
+    roll = rng.random()
+    log.debug("tick %d: %s presses %s, standing (stall %.2f)", state.tick, defender.id,
+              holder.id, level)
+    if roll < odds.strip:
+        stripped = BallStripped(state.tick, defender.id, holder.id)
+        state = change_possession(state, defender.team, defender.id)
+        return state, [stripped, PossessionStarted(state.tick, str(state.offense),
+                                                   state.possession)]
+    if ball.dribbled and not ball.picked_up and roll < odds.strip + odds.pickup:
+        state = replace(state, ball=replace(ball, picked_up=True))
+        return state, [PickedUp(state.tick, holder.id, defender.id)]
+    return state, []
 
 
 def give_ground(to_rim: float) -> float:

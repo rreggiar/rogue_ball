@@ -699,6 +699,7 @@ class GameState:
     transition: bool = False  # the ball changed hands and the new offense has not settled
     helping: Helping | None = None  # the defense's help on a loose drive (sim/help.py)
     trapping: Trapping | None = None  # the defense's trap on the ball (sim/trap.py)
+    stand: tuple[str, int] | None = None  # (holder, tick he has stood on it from): sim/stall.py
     loading: Loading | None = None  # the low man on the roll (sim/load.py)
     boxing: tuple[BoxingOut, ...] = ()  # box-outs on a shot or a loose ball (sim/boxout.py)
     shot_clock_ends: int | None = None  # tick the shot clock runs out; None: off (sim/shot_clock.py)

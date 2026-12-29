@@ -92,6 +92,7 @@ from rogue_ball.sim.screens import catch_on_screens, flip_screen, set_screens
 from rogue_ball.sim.shooting import resolve_shot
 from rogue_ball.sim.shot_clock import run_shot_clock
 from rogue_ball.sim.spacing import keep_spacing
+from rogue_ball.sim.stall import count_stall
 from rogue_ball.sim.state import BallOut, GameState
 from rogue_ball.sim.swaps import swap_back
 from rogue_ball.sim.three_seconds import (
@@ -286,6 +287,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, foul_events = commit_foul(state, TICK_HZ)
     events.extend(foul_events)
     state = update_facing(state, DT)
+    state = count_stall(state)
     state, clock_events = run_shot_clock(before, state, TICK_HZ)
     events.extend(clock_events)
     state, lane_events = run_three_seconds(state, rng, TICK_HZ)

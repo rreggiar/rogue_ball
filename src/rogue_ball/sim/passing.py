@@ -5,7 +5,8 @@ A pass is thrown where the passer reads the receiver will be (`lead_spot`): alon
 for the ball's flight. An aware passer reads all of the run; a less aware one less of it
 (`read_share`), so his ball arrives behind a cutter. The throw lands off its aim by a
 placement error that grows with the pass's length and shrinks with the passer's passing
-(`placement_sd`). The ball flies to where it was thrown, not to the man, so a defender
+(`placement_sd`), and grows on a pass out of a stand under pressure (sim/stall.py
+`harried`). The ball flies to where it was thrown, not to the man, so a defender
 reads the real flight line (sim/lanes.py).
 
 While it is in the air the receiver goes to where it comes down (`meet_the_ball`), unless
@@ -24,6 +25,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassMissed, PassStarted
 from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, Body, GameState, Player
 
 # An average passer's ball speed. Radar on elite U19 players' push passes (Li, Knjaz &
@@ -129,7 +131,7 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int,
     start = passer.position
     end = lead_spot(state, passer, state.player(cmd.receiver))
     if rng is not None:
-        sd = placement_sd(passer, start.distance_to(end))
+        sd = placement_sd(passer, start.distance_to(end)) * harried(state, passer, tick_hz)
         end = Point(end.x + rng.gauss(0.0, sd), end.y + rng.gauss(0.0, sd))
     distance = start.distance_to(end)
     arrival = state.tick + flight_ticks(distance, tick_hz, pass_speed(passer))

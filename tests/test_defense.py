@@ -9,6 +9,7 @@ from rogue_ball.sim.defense import (
     GUARD_DISTANCE,
     HELP_DEPTH,
     NORMAL_PRESSURE,
+    TIGHTEST,
     ZONE_PICKUP_DEPTH,
     defender_pressure,
     goal_side,
@@ -21,8 +22,11 @@ from rogue_ball.sim.defense import (
 from rogue_ball.sim.lowman import low_men, low_spot
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.stall import STALL_FROM
 from rogue_ball.sim.state import BallHeld, BallInFlight, Help, Pressure, Scheme, Team
 from rogue_ball.sim.step import step
+
+STALL_FROM_TICKS = round(STALL_FROM * 20) - 2  # the pass's flight and catch, then short of it
 
 
 def settle(state, commands, ticks=120):
@@ -35,7 +39,9 @@ def settle(state, commands, ticks=120):
 
 def test_settled_setup_does_not_drift():
     """Nobody moves but the corners' defenders, two passes away, who slide from their man
-    spots into their low spots (sim/lowman.py)."""
+    spots into their low spots (sim/lowman.py), and the ball's defender, who presses up
+    on a holder standing on it (spec 2026-12-28, sim/stall.py: he had stood off him for
+    good)."""
     state = five_out_vs_man()
     low = {d.id for d in low_men(state)}
     assert low == {"away-4", "away-5"}
@@ -44,15 +50,27 @@ def test_settled_setup_does_not_drift():
         if before.id in low:
             spot = low_spot(state, state.player(before.assignment))
             assert now.position.distance_to(spot) < before.position.distance_to(spot)
-        else:
-            assert now.position.distance_to(before.position) == pytest.approx(0, abs=1e-6)
+        elif before.id == "away-1":
+            holder = after.player("home-1").position
+            assert now.position.distance_to(holder) < before.position.distance_to(holder)
+        elif before.id == "home-1":  # bodied a few inches by his man pressing up
+            assert now.position.distance_to(before.position) < 0.25
+        else:  # the wings' men shade with the ball's few inches
+            assert now.position.distance_to(before.position) == pytest.approx(0, abs=0.05)
 
 
 def test_on_ball_defender_follows_the_ball():
-    state = settle(five_out_vs_man(), [Pass("home-1", "home-2")])
+    """Goal side of the catch, then, once the catcher has stood past the stall count
+    (sim/stall.py), as tight as full pressure, up against him (bodies keep them a little
+    farther apart: sim/contact.py) (spec 2026-12-28: he had stayed at GUARD_DISTANCE for
+    good)."""
+    state = settle(five_out_vs_man(), [Pass("home-1", "home-2")], ticks=STALL_FROM_TICKS)
     assert state.ball.holder == "home-2"
     holder, defender = state.player("home-2"), state.player("away-2")
     assert defender.position == goal_side(holder.position, state.basket, GUARD_DISTANCE)
+    state = settle(state, [])
+    holder, defender = state.player("home-2"), state.player("away-2")
+    assert defender.position.distance_to(holder.position) < TIGHTEST + 0.5
 
 
 def test_far_side_defender_sags_toward_ball():
