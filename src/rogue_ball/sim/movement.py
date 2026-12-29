@@ -12,19 +12,27 @@ cut through the lane is one motion while a cut back out the way he came still st
 bodied off his line goes on once within MISSED_BY of it and already past it (moving away):
 he does not circle back to touch it.
 
-A defender far from his spot (over RECOVER_FROM: back to his man after helping, or a
-closeout across the floor) sprints to it, as one getting back does; arriving at full tilt
-leaves him unset (readiness.py), so the sprint buys ground, not a good contest.
+How fast he goes is his gait (sim/gait.py), a share of his pace. A defender far from his
+spot (over RECOVER_FROM: back to his man after helping, or a closeout across the floor)
+sprints to it, as one getting back does, unless he is in transition ahead of the ball
+(`transition.ahead_of_play`: he runs); arriving at full tilt leaves him unset
+(readiness.py), so the sprint buys ground, not a good contest.
 
-A man with no job jogs (`jogging`, JOG of his pace): an offensive player off the ball
-re-aligning to a spot of the shape (sim/spacing.py) while a teammate holds the ball in the
-half court. Bringing it up (transition) he runs at his pace: the wings beat the ball up, so
-the outlet's receiver catches it past half court (sim/breaks.py `wants_outlet`). Every job
-runs at his pace: a cut, a screen, a roll, a post-up, a hand-off run, a relocation, a
-play's part, meeting a pass, crashing the glass; a push sprints. In games, players spend
-most of their time standing, walking and jogging, ~6% above 11.6 ft/s (ACB tracking,
-Ibanez et al. 2023); the sim walked every man to his spot at his full pace, 14.5-17.5 ft/s
-(user logs pickup03, tpe02, threat: 29% of the off-ball offense's half-court time above 11.6 ft/s).
+A real burst goes at his pace (`bursting`): a run at the rim (a drive, a cut, a dive, a
+back read), a roll, coming off a screen set for him (`using_screen`), a screener running to
+screen for a man who is bursting (Spain's back screen on the roll), a handler's move; on
+defense the ball's man (mirroring him, and the closeout while the pass is in the air),
+help, a trap, a load, a lane jump, and the man of anyone bursting (trailing a cutter);
+everyone while a shot or a loose ball is up; and a pass's receiver who would not meet it at
+his run. Every other job runs (RUN of his pace, 12.5 ft/s at 16): a screen, a post-up, a
+hand-off run, a relocation, a play's move, off-ball defense, bringing it up without a push
+(the wings and the ball run alike, so the outlet's receiver still catches it past half
+court, sim/breaks.py `wants_outlet`). A man with no job jogs (`jogging`, JOG of his pace):
+an offensive player off the ball re-aligning to a spot of the shape (sim/spacing.py) while
+a teammate holds the ball in the half court. In games players spend most of their time
+standing, walking and jogging, ~6% above 11.6 ft/s (ACB tracking, Ibanez et al. 2023); the
+sim ran every job at its full pace, 14.5-17.5 ft/s, the tracking sprint band
+(feature/realistic-movement, docs/working_plan.md).
 
 Everyone minds the lines (`steer`, `inside`): he heads for his target kept INSIDE_LINES
 inside them, and never runs at a line faster than he could stop INSIDE_LINES short of it
@@ -41,17 +49,27 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.driving import INSIDE_LINES
+from rogue_ball.sim.gait import JOG, RECOVER_FROM, RUN, run_speed
 from rogue_ball.sim.spacing import _busy, still_cast
-from rogue_ball.sim.state import BallDead, BallHeld, BallOut, GameState, Player
-from rogue_ball.sim.transition import getting_back, running_back
+from rogue_ball.sim.state import (
+    BallDead,
+    BallHeld,
+    BallInFlight,
+    BallLoose,
+    BallOut,
+    BallShot,
+    GameState,
+    Player,
+)
+from rogue_ball.sim.transition import ahead_of_play, getting_back, running_back
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
 LOOKAHEAD = 8.0  # feet: opponents farther along the path than this are not avoided yet
 AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
 MISSED_BY = 3.0  # feet: this close and moving away from it, he has gone by the waypoint
-RECOVER_FROM = 10.0  # feet: a defender this far from his spot sprints to it
-JOG = 0.6  # of his pace: a man with no job jogs to his spot
+RIM_RUN = 5.0  # feet from the rim: a run to a spot this close is a run at the rim (CUT_STOP 4,
+#   DRIVE_STOP 3; the blocks, 9 ft, are not)
 
 
 def _length(v: Point) -> float:
@@ -183,8 +201,62 @@ def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration:
 
 
 def recovering(state: GameState, p: Player) -> bool:
-    """`p` is a defender over RECOVER_FROM from his spot: he sprints to it."""
-    return p.team is state.offense.opponent and p.position.distance_to(p.target) > RECOVER_FROM
+    """`p` is a defender over RECOVER_FROM from his spot: he sprints to it, unless he is
+    ahead of the ball in transition (`ahead_of_play`)."""
+    return p.team is state.offense.opponent \
+        and p.position.distance_to(p.target) > RECOVER_FROM and not ahead_of_play(state, p)
+
+
+def rim_run(state: GameState, p: Player) -> bool:
+    """`p` is running at the rim (his target or a waypoint is within RIM_RUN of it), or out
+    from under it (he is within RIM_RUN: a cut through goes on at speed)."""
+    rim = state.basket
+    return any(q.distance_to(rim) <= RIM_RUN for q in (p.position, p.target, *p.route))
+
+
+def _misses_at_a_run(state: GameState, p: Player, ball: BallInFlight, dt: float) -> bool:
+    """`p`, the receiver, would not reach his target by the catch at his run."""
+    left = max(0, ball.arrival_tick - state.tick) * dt
+    return p.position.distance_to(p.target) > run_speed(p) * left
+
+
+def _bursting_offense(state: GameState, p: Player, dt: float) -> bool:
+    ball = state.ball
+    if isinstance(ball, BallInFlight) and ball.receiver == p.id:
+        return rim_run(state, p) or _misses_at_a_run(state, p, ball, dt)
+    if isinstance(ball, BallHeld) and ball.holder == p.id and p.moved_at is not None:
+        return True
+    return (p.rolling or p.came_off is not None or using_screen(state, p)
+            or rim_run(state, p))
+
+
+def using_screen(state: GameState, p: Player) -> bool:
+    """A screen is set for `p`, on the ball or off it (a pin-down, a stagger, floppy): he
+    comes off it, the play's timed burst (sim/screens.py, sim/offscreens.py)."""
+    return any(q.screen_for == p.id and q.screen_set for q in state.team(p.team))
+
+
+def bursting(state: GameState, dt: float) -> set[str | None]:
+    """Who goes at his pace this tick, a real burst: see the module docstring."""
+    ball = state.ball
+    if isinstance(ball, BallShot | BallLoose):
+        return {p.id for p in state.players}
+    burst = {p.id for p in state.team(state.offense) if _bursting_offense(state, p, dt)}
+    burst |= {q.id for q in state.team(state.offense)  # a screen timed to a burst (Spain's)
+              if q.screen_for in burst and not q.screen_set}
+    on_ball = (ball.holder if isinstance(ball, BallHeld)
+               else ball.receiver if isinstance(ball, BallInFlight) else None)
+    jobs = {on_ball, *burst}
+    if isinstance(ball, BallInFlight) and ball.read is not None:
+        burst.add(ball.read.defender)
+    if state.helping is not None:
+        burst |= {state.helping.helper, state.helping.rotator}
+    if state.trapping is not None:
+        burst |= {state.trapping.trapper, state.trapping.rotator}
+    if state.loading is not None:
+        burst |= {state.loading.low, state.loading.splitter}
+    burst |= {d.id for d in state.team(state.offense.opponent) if d.assignment in jobs}
+    return burst
 
 
 def jogging(state: GameState, p: Player, cast: set[str]) -> bool:
@@ -211,7 +283,8 @@ def update_movement(state: GameState, dt: float) -> GameState:
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a contained handler gains ground
     toward the rim only as fast as his defender gives it (`hold_ground`, `onball`).
-    A man with no job jogs (`jogging`).
+    A real burst goes at his pace (`bursting`), a man with no job jogs (`jogging`), and
+    every other job runs (sim/gait.py).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
@@ -220,14 +293,15 @@ def update_movement(state: GameState, dt: float) -> GameState:
                else None)
     taking_out = ball.inbounder if isinstance(ball, BallDead | BallOut) else None
     cast = still_cast(state)
+    burst = bursting(state, dt)
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.id == stopped:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
         sprints = p.team in sprint or running_back(state, p) or recovering(state, p)
-        top = p.max_speed * (sprint_multiple(p) if sprints
-                             else JOG if jogging(state, p, cast) else 1.0)
+        top = p.max_speed * (sprint_multiple(p) if sprints else 1.0 if p.id in burst
+                             else JOG if jogging(state, p, cast) else RUN)
         mover = replace(p, max_speed=top)
         pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)), inside=p.id != taking_out)
         if p.contained_until > state.tick:

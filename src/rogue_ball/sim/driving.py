@@ -199,6 +199,13 @@ def stop_or_steer(p: Player, cmd: Steer, rim: Point) -> Point:
     return steer_target(p.position, cmd.dx, cmd.dy, rim)
 
 
+def pulling_up(p: Player, stop: Point) -> bool:
+    """`p` is already stopping no farther on than `stop`, a fresh pull-up: re-sent each
+    tick, a stop would put his target a braking distance ahead every tick, and arrive
+    steering would hold his speed for it rather than brake."""
+    return p.position.distance_to(p.target) <= p.position.distance_to(stop) + RESTEER
+
+
 def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]:
     if isinstance(state.ball, BallOut) and state.ball.receiver == cmd.player:
         return steer_receiver(state, cmd)
@@ -210,6 +217,8 @@ def launch_steer(state: GameState, cmd: Steer) -> tuple[GameState, Event | None]
     target = stop_or_steer(handler, cmd, state.basket)
     if target.distance_to(handler.target) < RESTEER and not handler.route:
         return state, None  # still running where he was pointed
+    if (cmd.dx, cmd.dy) == (0.0, 0.0) and not handler.route and pulling_up(handler, target):
+        return state, None  # a stop held: he is pulling up already
     pointed = replace(point(handler, target, state.tick), route=())
     players = tuple(pointed if p.id == handler.id else p for p in state.players)
     event = Steered(state.tick, handler.id, round(target.x, 2), round(target.y, 2))
