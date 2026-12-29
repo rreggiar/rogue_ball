@@ -6066,3 +6066,53 @@ cutter's route, or the test's setup), fix that, and run the test across seeds in
 one hand-picked seed. Decided for the open items above: pass types chosen by the passer's
 skill and read (feature/pass-types), catch-and-swing at human reaction speed
 (fix/catch-and-swing), strength a small factor in pass speed.
+
+## Test runtime (perf/test-runtime, 2026-12-28)
+
+Test-only change: no assertion, threshold or seed moved; goldens untouched; no src/ change.
+
+- **Shared ten-minute games** (tests/conftest.py `ten_minute_games`, `computed_once`). The CLI
+  tests played seed 1 four times (byte-identical twice, log order, plays) and seeds 6, 7, 8
+  apart from the 10-seed sanity band, which already plays seeds 0-9. Now `simulate_many`
+  plays seeds 0-9 once per test run; the result is pickled in the run's shared temp dir under
+  an fcntl lock, so one xdist worker plays it and the others wait for it rather than replay
+  it. `test_same_seed_is_byte_identical` compares a fresh `run_cli` seed 1 with the shared
+  game's log (the same seed, played in another process). `simulate_many` = `simulate` is
+  test_parallel_games_match_serial_ones. Seven ten-minute games a run fewer.
+- **Hash-seed game** (test_golden). The PYTHONHASHSEED 0 and 1 games run as two processes at
+  once, not one after the other (9.4 s alone at -n0 under load 157).
+- **Rush contest** (test_transition). The 144 seeds are 24 chunks of 6, each a parametrized
+  item (`test_rush_seeds_are_played_for_the_pooled_contest[k]`) that only plays its chunk into
+  the same shared cache, so xdist spreads them. The assertion stays pooled over all 144 seeds
+  in `test_a_rush_after_a_change_of_possession_meets_a_contest`: it reads every chunk, playing
+  any not yet claimed and waiting on any being played. Run without xdist it fills the chunks
+  with a pool of 6 first (98.7 s alone under load 157). No inner 32-process pool. Test count
+  1429 -> 1453 (the 24 chunk items).
+
+**Measured** (main 609ac97, interleaved base/new, `systemd-run ... MemoryMax=20G`, the load
+from other agents 50-217 on 32 cores throughout, so wall times are mostly the load's):
+
+| run | n | wall s | scope CPU s | scope peak MiB | load at start |
+|---|---|---|---|---|---|
+| base | 6 | 167 | 1450 | 1205 | 217 |
+| new | 6 | 305 | 1389 | 714 | 53 |
+| base | 6 | 330 | 1524 | 1152 | 72 |
+| new | 6 | 354 | 1403 | 659 | 128 |
+| new | 12 | 385 | 1471 | 1237 | 57 |
+| base | 12 | 337 | 1524 | 1486 | 74 |
+| new | 12 | 252 | 1421 | 1181 | 141 |
+| base | 12 | 254 | 1525 | 1502 | 50 |
+
+Earlier pairs on bfffabb (lighter load, 19-34 at start): -n 6 new 128 s / base 124 s;
+new 174 / base 201. The total work fell about 6% (base 1450-1525 CPU s, new 1389-1471): the
+seven shared games. The wall time did not measurably fall at this load. At -n 6 the chunked
+rush seeds now get 6 cores where the inner pool took up to 32, which offsets the saving;
+the split pays at higher -n on a quiet machine. Not measured quiet: the box never was.
+Per process peak RSS 116-196 MB; the whole scope peaked at 0.66-1.5 GB, so -n 12 (or
+more) is safe on memory by a wide margin; CPU, not memory, is the limit here.
+
+Open: the trap (2 x 6 games), glass (24), scout (32) and ten-minute pool tests still open
+ProcessPoolExecutor() with 32 processes inside a worker; at -n 12 those oversubscribe the
+cores. The same chunk-and-pool pattern would fix that. A `slow` marker already exists
+(pyproject) on the CLI, golden, box-out, session and rush tests; it is missing from the
+trap, glass and scout games.
