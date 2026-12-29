@@ -264,7 +264,9 @@ def test_a_runner_who_catches_a_throw_ahead_stops_filling_his_lane():
     assert abs(state.player("away-2").target.x - state.basket.x) < 1.0  # his corner lane
     state = placed(state, {"away-1": (40, 25)})
     state = replace(state, ball=BallHeld("away-2"))  # he has caught the throw-ahead
-    state = run(state, 1)
+    # spec change (deeper arc spots, 2026-12-28): from the 23.5 ft corner he was moving at the
+    # catch, and his stride carries him past his pull-up a tick before he settles on it
+    state = run(state, 2)
     two = state.player("away-2")
     assert two.route == () and two.target == two.position
 

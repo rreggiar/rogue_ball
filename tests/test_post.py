@@ -87,7 +87,9 @@ def test_off_the_ball_he_runs_to_the_ball_side_block_and_stays_out_of_the_lane()
     state = five_out_vs_man()
     ball_y = state.player("home-1").position.y
     state = _place(state, home_1=Point(25.0, 40.0))  # the ball on the right wing
-    state, events = run(state, 60, commands={0: [PostUp("home-5")]})
+    # spec change (deeper arc spots, 2026-12-28): from 25.5 ft his run is a foot longer and he
+    # left the lane on tick 60, one past the old 60-tick window (main: tick 59)
+    state, events = run(state, 70, commands={0: [PostUp("home-5")]})
     p = state.player("home-5")
     assert p.posting and any(isinstance(e, PostedUp) and not e.ball for e in events)
     assert p.position.distance_to(post_spot(state, p)) < 1.5
