@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import random
+import subprocess
 from collections import deque
 from pathlib import Path
 
@@ -77,6 +78,20 @@ def pick_roster_seed(seed: int, roster_seed: int | None, fresh: bool) -> int:
     return seed if roster_seed is None else roster_seed
 
 
+def build_commit() -> str | None:
+    """The commit this build runs, short hash with "-dirty" if the tree has local changes,
+    so a game log names the code that played it. None outside a git checkout."""
+    here = Path(__file__).parent
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=here,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                               cwd=here, capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return commit + ("-dirty" if dirty.strip() else "")
+
+
 def menu_root(menu: OpenMenu, state: GameState) -> command_menu.Menu:
     """The tree `menu` walks, rebuilt from `state` so the current calls are marked."""
     if menu.root == "plays":
@@ -143,14 +158,16 @@ def main(argv: list[str] | None = None) -> None:
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
     args.log.parent.mkdir(parents=True, exist_ok=True)
-    log.info("seed=%d roster seed=%d event log -> %s", args.seed, roster_seed, args.log)
+    commit = build_commit()
+    log.info("seed=%d roster seed=%d commit=%s event log -> %s", args.seed, roster_seed,
+             commit, args.log)
     for line in roster_lines(state):
         log.info("roster: %s", line)
 
     frames = 0
     with args.log.open("w") as f:
         event_log = EventLog(f)
-        f.write(json.dumps(roster(state) | {"roster_seed": roster_seed}) + "\n")
+        f.write(json.dumps(roster(state) | {"roster_seed": roster_seed, "commit": commit}) + "\n")
         if drills is not None:
             f.write(json.dumps(drills.start(state)) + "\n")
             log.info("%s", drills.label)
