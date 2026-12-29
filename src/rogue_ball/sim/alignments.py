@@ -21,7 +21,7 @@ see sim/playrunner.py).
 # build 6096fae: from 24.5 ft at the arc's break, tick 5331, and on the slot, tick 9961, the
 # catch landed at 24.0 and the catch-and-shoot was a two). So spots stand ARC_SPOT, 1.75 ft
 # off the arc. Measured, 192 computer games: catch-and-shoot twos from the wing 4.3% ->
-# 0.8%, the top 1.9% -> 0.9%; 26.0 ft took no more off (docs/working_plan.md, 2026-12-28).
+# 0.9%, the top 1.9% -> 0.9%; 26.0 ft took no more off (docs/working_plan.md, 2026-12-28).
 ARC_SPOT = 25.5
 TOP = (26.0, 0.0)
 SLOT_R, SLOT_L = (ARC_SPOT, 22.0), (ARC_SPOT, -22.0)  # guard spots either side of the top
@@ -30,7 +30,7 @@ FT_EXT_R, FT_EXT_L = (ARC_SPOT, 53.0), (ARC_SPOT, -53.0)  # wing at the free-thr
 DEEP_WING_R, DEEP_WING_L = (ARC_SPOT, 68.0), (ARC_SPOT, -68.0)  # wing dropped toward the corner
 CORNER_R, CORNER_L = (23.5, 90.0), (23.5, -90.0)  # mid-strip between the 22 ft corner line
 # and the sideline (25 ft): his foot 1 ft clear of each (at 23.0, 5.6% of corner
-# catch-and-shoots were twos; at 23.5, 2.5%)
+# catch-and-shoots were twos; at 23.5, 2.2%)
 # Inside spots keep the man's foot off the lane lines (court.foot_in_paint, three seconds):
 HIGH_POST = (14.5, 0.0)  # middle of the free-throw line, his foot just above it
 ELBOW_R, ELBOW_L = (16.5, 29.0), (16.5, -29.0)  # the elbow, where the free-throw line meets
