@@ -42,9 +42,11 @@ def test_defender_facing_policy():
     ball = state.player("home-1").position
     for point in (ball, state.player("home-4").position):
         assert sees(replace(helper, heading=th), point)
-    # a man behind the defender, opposite the ball: the defender watches the ball
+    # a man behind the defender, opposite the ball: the defender watches the ball. Spec
+    # change (deeper arc spots, 2026-12-28): from the 23.5 ft corner, y + 1 put him 13.32 ft
+    # from the rim against the defender's 13.35, nearer it: the threat to the rim (next test)
     behind = replace(state, players=tuple(
-        replace(p, position=Point(helper.position.x - 6, helper.position.y + 1))
+        replace(p, position=Point(helper.position.x - 6, helper.position.y + 2))
         if p.id == "home-4" else p for p in state.players))
     assert target_heading(behind, behind.player("away-4")) == pytest.approx(
         helper.position.angle_to(ball))
@@ -128,4 +130,7 @@ def test_an_aware_defender_glances_sooner_and_gives_the_cutter_less():
     p = five_out_vs_man().player("away-2")
     assert glance_after(p) == GLANCE_AFTER_TICKS
     assert glance_after(replace(p, profile=replace(p.profile, awareness=1.0))) < GLANCE_AFTER_TICKS
-    assert _back_cut_gap(1.0) < _back_cut_gap(0.5) < _back_cut_gap(0.0)
+    # spec change (deeper arc spots, 2026-12-28): from 25.5 ft an average (0.5) defender's
+    # glance came a tick after the cut ended, so he gave the 0.0 one's 10.9 ft; the middle
+    # step is 0.75 (main: 9.2 < 10.3 < 10.9 ft; this branch: 9.9 < 10.5 < 10.9)
+    assert _back_cut_gap(1.0) < _back_cut_gap(0.75) < _back_cut_gap(0.0)
