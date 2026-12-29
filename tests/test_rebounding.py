@@ -268,6 +268,18 @@ def test_a_miss_out_of_bounds_is_the_other_teams_ball_and_a_team_rebound():
     assert after.offense is Team.AWAY and isinstance(events[1], PossessionStarted)
 
 
+def test_a_miss_out_past_the_corner_is_thrown_in_from_where_a_man_can_stand():
+    """The ball came down past the corner (x -8, y -5): the throw-in spot is the line
+    nearest where it left the floor, on the apron, not out past both lines (a seed-18
+    scout game sat in BallOut for five minutes when it was)."""
+    past = BallPath(RIM, (Arc(0.0, -8.0, -5.0, 0.0, 0.0, 0.0, 0.0),), 0.0, 0.0)
+    state = path_ball(place(five_out_vs_man(), home_2=FAR), past)
+    after, _ = resolve_rebound(replace(state, tick=1), random.Random(0))
+    spot = after.ball.spot
+    assert -court.BASELINE_APRON <= spot.x and -court.SIDELINE_APRON <= spot.y
+    assert spot.x >= 0.0 or spot.y >= 0.0  # behind one line, not both
+
+
 def test_a_block_out_of_bounds_is_the_shooting_teams_ball_and_its_team_rebound():
     """Out off the blocker, who touched it last (NBA rule 8)."""
     rng = random.Random(0)

@@ -234,7 +234,8 @@ def out_of_bounds(state: GameState, at: Point) -> tuple[GameState, list[Event]]:
     defense does not reset it. Every throw-in is from the line nearest where it went out
     (rule 10-I, sim/inbound.py `nearest_line_spot`)."""
     log.debug("tick %d loose ball out of bounds at (%.1f, %.1f)", state.tick, at.x, at.y)
-    dead, spot = keep_inside(at, FOOT), nearest_line_spot(at)
+    dead = keep_inside(at, FOOT)
+    spot = nearest_line_spot(dead)  # from the floor: `at` may be past a corner
     if state.ball.stripped_by is not None:
         called = KnockedOut(state.tick, str(state.offense), state.ball.stripped_by)
         return replace(_kept(state, dead, spot), frontcourt=None), [called]
