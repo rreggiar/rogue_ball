@@ -267,8 +267,9 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
                or lane_seconds(state, holder, TICK_HZ) >= clear_after(holder))
     held = state.tick - (since or 0)
     quick = pressed or (hunting and _hurried(state))
-    if not moment and held < 0:
-        return []  # nobody acts before he has read the catch (`Reader.read_at`)
+    if not moment and held < (-round(DECIDE_TIME * TICK_HZ) if pressed else 0):
+        return []  # nobody acts before he has read the catch (`Reader.read_at`); pressed, the
+        # choice (move it) was made before it, so he moves it once he has noticed the catch
     if not moment and (state.tick % NUMBERS_EVERY if quick else held % every):
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     options = endgame.adjust(state, holder, holder_options(
