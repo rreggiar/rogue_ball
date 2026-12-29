@@ -7349,3 +7349,9 @@ Still failing: behaviour changes, not fixed here.
   30/40/50 x 4 seeds), main was press 6.29 / pack 2.98 ft and the branch is press 5.61 / pack
   5.44. The packed defender's line to the rim moved 0.7 ft, so the cutter now passes behind
   him (unseen 20 ticks), where on main he ran into him.
+
+512 check (duel games.py 512 6), main baseline -> branch: pts/trip 1.1609 (se .0075) ->
+1.1577 (se .0075); xP 1.1791 -> 1.1865. Per 100 trips: BeatenOnBall 102.41 -> 98.10 (-4.31),
+Crossed 39.15 -> 37.69 (-1.46), PassStolen 4.68 -> 4.47 (-0.21), ShotTaken 99.86 -> 100.42
+(+0.56), PostedUp 13.71 -> 11.87 (-1.84). The 3PA share and near-line twos come from the
+192-game probe above (games.py doesn't count zones).
