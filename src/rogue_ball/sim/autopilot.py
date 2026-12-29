@@ -139,8 +139,9 @@ from rogue_ball.sim.passing import (
     flight_ticks,
     lead_spot,
     pass_seconds,
-    placement_sd,
     run_spot,
+    thrown_as,
+    thrown_sd,
 )
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
@@ -692,8 +693,12 @@ def kept(state: GameState, passer: Player, mate: Player, at: Point,
     (96 computer games on main 124a535, 2026-12-29). A ball swung to the other handler
     with no look in it keeps the possession going only if it gets there: priced at the
     possession going on outright, it tied holding, so a handler swung it for nothing
-    every other read (2026-12-28: 76 such swings a 100 trips, 2.1 of them lost)."""
-    sd = placement_sd(passer, passer.position.distance_to(at)) * harry
+    every other read (2026-12-28: 76 such swings a 100 trips, 2.1 of them lost). Priced
+    as he throws it to `at` (sim/passing.py `thrown_as`, his usual pass: a pass he reads
+    a lane on is left out, a misread one goes out as the usual pass) at that type's
+    placement (`thrown_sd`)."""
+    distance = passer.position.distance_to(at)
+    sd = thrown_sd(passer, distance, thrown_as(passer, distance)) * harry
     return max(0.0, 1.0 - PASS_LOSS * sd) * (1.0 - MISS_LOST * miss_odds(state, passer, mate,
                                                                           at, harry))
 
@@ -712,12 +717,16 @@ def miss_odds(state: GameState, passer: Player, mate: Player, at: Point,
     3-6 ft (96 computer games on main 124a535, 2026-12-29; seed 1 tick 907: backing away
     at 8.6 ft/s, led 4.8 ft the other way, missed by 4.5). Run to where each pass really
     came down, `meet_run` called 80 of 96 misses and no catch a miss (48 games); the rest
-    were bodies in his way, which it leaves out."""
+    were bodies in his way, which it leaves out. Thrown as his usual pass to `at`
+    (`thrown_as`): that type's placement and flight."""
     reach = catch_reach(mate)
-    sd = placement_sd(passer, passer.position.distance_to(at)) * harry
+    distance = passer.position.distance_to(at)
+    kind = thrown_as(passer, distance)
+    sd = thrown_sd(passer, distance, kind) * harry
 
     def missed(to: Point) -> tuple[bool, float]:
-        flight = flight_ticks(pass_seconds(passer, passer.position.distance_to(to)), TICK_HZ)
+        flight = flight_ticks(pass_seconds(passer, passer.position.distance_to(to), kind),
+                              TICK_HZ)
         there, spare = meet_run(state, mate, to, flight)
         return there.distance_to(to) > reach, spare
 

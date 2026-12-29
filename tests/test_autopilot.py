@@ -1206,6 +1206,27 @@ def test_a_handler_holds_rather_than_swing_it_for_nothing():
     assert kept(state, me, beside, me.position) == 1.0
 
 
+def test_a_pass_is_priced_at_the_placement_of_the_type_he_throws():
+    """`kept` prices the pass he will throw (sim/passing.py `thrown_as`): beyond a chest
+    pass's reach (about 32 ft) he throws it overhead, which is harder to place
+    (`Style.placement`), so a set man there is priced at the overhead pass's placement
+    error, not a chest pass's."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import PASS_LOSS, kept
+    from rogue_ball.sim.pass_types import PassType
+    from rogue_ball.sim.passing import placement_sd, thrown_as, thrown_sd
+
+    state = five_out_vs_man()
+    me = state.player("home-1")
+    at = Point(me.position.x - 24.0, me.position.y + 24.0)  # the far corner, 34 ft
+    far = me.position.distance_to(at)
+    mate = replace(state.player("home-2"), position=at, target=at, velocity=Point(0.0, 0.0))
+    assert thrown_as(me, far) is PassType.OVERHEAD
+    assert thrown_sd(me, far, PassType.OVERHEAD) > placement_sd(me, far)
+    assert kept(state, me, mate, at) == pytest.approx(
+        1.0 - PASS_LOSS * thrown_sd(me, far, PassType.OVERHEAD), abs=1e-3)
+
+
 def test_a_pass_led_against_his_run_is_priced_at_its_miss():
     """The passer leads a man along the line to his target, but one still running the
     other way (his target just changed) cannot turn in time and the ball comes down

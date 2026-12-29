@@ -176,6 +176,15 @@ def placement_sd(passer: Player, distance: float) -> float:
     return PLACEMENT * distance / tilt(passer.profile.passing, PLACEMENT_K)
 
 
+def thrown_sd(passer: Player, distance: float, kind: PassType) -> float:
+    """Feet of placement error on a `kind` pass of `distance` feet: his `placement_sd`, times
+    the type's own (`Style.placement`: an overhead pass or a toss is harder to place than a
+    chest pass), over his passing for a touch pass (`Style.touch`)."""
+    style = STYLES[kind]
+    return placement_sd(passer, distance) * style.placement \
+        / tilt(passer.profile.passing, style.touch)
+
+
 def catch_reach(receiver: Player) -> float:
     """How far off him `receiver` can still catch the ball: his length and his hands."""
     length = receiver.body.wingspan_in / AVERAGE_WINGSPAN
@@ -197,9 +206,7 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int, rng: random.Random | 
     kind = kind or usual_pass(state, passer, receiver)
     end = lead_spot(state, passer, receiver, kind)
     if rng is not None:
-        style = STYLES[kind]
-        sd = placement_sd(passer, start.distance_to(end)) * style.placement \
-            / tilt(passer.profile.passing, style.touch) * harried(state, passer, tick_hz)
+        sd = thrown_sd(passer, start.distance_to(end), kind) * harried(state, passer, tick_hz)
         end = Point(end.x + rng.gauss(0.0, sd), end.y + rng.gauss(0.0, sd))
     distance = start.distance_to(end)
     arrival = state.tick + flight_ticks(pass_seconds(passer, distance, kind), tick_hz)
