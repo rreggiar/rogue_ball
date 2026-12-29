@@ -26,8 +26,9 @@ def test_shipped_plays_load():
     assert (screen.do, screen.role, screen.screen_for, screen.side) == ("screen", 5, 1, "right")
     spain = book["spain pick and roll"]
     assert spain.steps[1].actions[1].side == "behind"  # back screen as the roll starts
-    # spec change (foot rule): the pop is to 24.5, a foot clear of the arc
-    assert spain.steps[2].actions[0].to == (24.5, 0.0)
+    # spec change (foot rule): the pop is behind the arc; spec change (deeper arc spots,
+    # 2026-12-28): at alignments.ARC_SPOT, 25.5, so the step to the pass keeps it a three
+    assert spain.steps[2].actions[0].to == (25.5, 0.0)
     assert all(a.do != "use_screen" for p in book.values() if p.category != "off ball"
                for s in p.steps for a in s.actions)  # only an off-ball cutter is sent
 
