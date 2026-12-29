@@ -489,7 +489,11 @@ def test_the_rebounder_who_throws_the_outlet_runs_up_the_floor():
 
 
 def test_the_1_who_rebounds_and_gives_it_up_runs_up_too():
-    state = run(defensive_board("away-1"), 40)
+    """(Spec change, 2026-12-28, feature/pace-and-sprint: the pass goes at 50 ticks, was
+    40. The 2 runs up at his run, not his pace, and at 40 ticks the 40 ft/s pass reaches
+    him short of half court; a man holding it in the backcourt calls the 1 back to the
+    outlet spot, `wants_outlet`. Thrown later, he catches it past half court.)"""
+    state = run(defensive_board("away-1"), 50)
     state = run(state, 20, [Pass("away-1", "away-2")])
     one = state.player("away-1")
     assert state.transition and one.target == spot_for(state, one)

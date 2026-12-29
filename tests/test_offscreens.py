@@ -63,10 +63,14 @@ def test_read_spots_mirror_across_the_floor():
 
 @pytest.mark.parametrize("name", OFF_BALL)
 def test_an_off_ball_play_sets_its_screens_at_spots_and_clears_them(name):
+    """(Spec change, 2026-12-28, feature/pace-and-sprint: 200 ticks, was 140. In the
+    stagger the 5 runs to his screen at his run until the 2 comes off the first; his man
+    rides him along the baseline under the rim, and the second screen is set at tick 99,
+    not 74; the play ends at tick 129.)"""
     state, rng = five_out_vs_man(), random.Random(0)
     seen = set()
     commands = [CallPlay(Team.HOME, BOOK[name])]
-    for _ in range(140):
+    for _ in range(200):
         result = step(state, commands, rng)
         state, commands = result.state, []
         seen |= {p.id for p in state.players if p.screen_at is not None and p.screen_set}
