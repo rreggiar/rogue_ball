@@ -1,9 +1,12 @@
+import os
 import random
 import statistics
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
+from functools import partial
 
 import pytest
+from conftest import computed_once
 
 from rogue_ball import court
 from rogue_ball.court import Point
@@ -222,10 +225,33 @@ def _rush_contests(seed: int) -> list[float]:
     return contests
 
 
+RUSH_SEEDS = range(144)
+RUSH_CHUNK = 6  # seeds per chunk: about 12 s of play
+RUSH_CHUNKS = range(len(RUSH_SEEDS) // RUSH_CHUNK)
+
+
+def _rush_chunk(shared_dir, chunk: int) -> list[float]:
+    """The contests of one chunk of RUSH_SEEDS, played once per test run (conftest)."""
+    seeds = RUSH_SEEDS[chunk * RUSH_CHUNK:(chunk + 1) * RUSH_CHUNK]
+    return computed_once(shared_dir, f"rush-contests-{chunk}",
+                         lambda: [c for seed in seeds for c in _rush_contests(seed)])
+
+
 @pytest.mark.slow
-def test_a_rush_after_a_change_of_possession_meets_a_contest():
-    with ProcessPoolExecutor() as pool:
-        contests = [c for per_seed in pool.map(_rush_contests, range(144)) for c in per_seed]
+@pytest.mark.parametrize("chunk", RUSH_CHUNKS)
+def test_rush_seeds_are_played_for_the_pooled_contest(shared_dir, chunk):
+    """No check of its own: it plays one chunk of the seeds the next test pools, so xdist
+    spreads the 144 games over its workers. The next test plays any chunk not yet played
+    and waits for one being played."""
+    _rush_chunk(shared_dir, chunk)
+
+
+@pytest.mark.slow
+def test_a_rush_after_a_change_of_possession_meets_a_contest(shared_dir):
+    if not os.environ.get("PYTEST_XDIST_WORKER"):  # run alone: a pool plays the chunks
+        with ProcessPoolExecutor(6) as pool:
+            list(pool.map(partial(_rush_chunk, shared_dir), RUSH_CHUNKS))
+    contests = [c for chunk in RUSH_CHUNKS for c in _rush_chunk(shared_dir, chunk)]
     # 12 seeds (about 80 shots, se 0.25 ft) failed on noise alone. 36 seeds (about 270
     # shots, se 0.21 ft) failed too on fix/zone-depth: seeds 0-35 gave 4.0-4.29 there
     # against 3.82-3.97 on main, though over 1296 seeds the two are 3.66 and 3.62 (se
