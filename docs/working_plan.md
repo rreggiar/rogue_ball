@@ -6066,3 +6066,47 @@ cutter's route, or the test's setup), fix that, and run the test across seeds in
 one hand-picked seed. Decided for the open items above: pass types chosen by the passer's
 skill and read (feature/pass-types), catch-and-swing at human reaction speed
 (fix/catch-and-swing), strength a small factor in pass speed.
+
+## The receiver watches the pass come in (fix/receiver-facing, 2026-12-28)
+
+**Report.** User log move.jsonl 6313-6337: home-1 (14.3, 26.6) passes to home-4 in the
+corner, who drifts from y 48.0 to 49.0 toward his spot at 49.3 during the 16-tick flight.
+After a shot-ready catch at 6329 he shoots a corner three at 6337, 77.9 degrees off the rim.
+The log's other catch-and-shoots are near 0. This was a bug, not a bad-pass effect.
+
+**Cause.** `facing.target_heading` had everyone watch `ball.end` while a pass was in the air
+(eyes read the flight; momentum.jsonl 4892). For the receiver that end is his own spot:
+just past him toward the sideline (he faced +y, away from the rim), or under his feet,
+where `Point.angle_to` is `atan2(0, 0) = 0` and he faces +x. A ready gather (0.4 s) is not
+enough time to turn back around; an unready one (0.8 s) usually is, which is why it only
+happened sometimes.
+
+**Fix.** The receiver of a pass in the air watches the ball where it is now
+(`ball_position`), so he faces the passer's side as it comes in. Everyone else still reads
+the flight to its end. Every remaining look at the ball goes through `look_at`, which keeps
+his heading when the spot is within SAME_SPOT (0.05 ft) of him: the catch tick itself, a
+loose ball at his feet, his own shot on its release tick.
+
+Tests (test_facing): a stationary corner receiver ends the flight within 30 degrees of the
+passer (main: 68 off); the log's drift-to-the-corner, shot-ready catch-and-shoot has
+facing_off < 5 (main: 78.0, matching the log). Goldens regenerated.
+
+Catch-and-shoot threes (shot <= 30 ticks after the shooter's catch), CvC 128 games,
+bfffabb -> branch (`catchface/probe.py`):
+
+| | n | mean facing_off | <=5 deg | 30-60 | >60 |
+|---|---|---|---|---|---|
+| corner3, main | 1275 | 10.6 | 1019 | 79 | 129 |
+| corner3, branch | 1348 | 0.1 | 1340 | 1 | 0 |
+| above-break three, main | 2144 | 6.7 | 1683 | 192 | 13 |
+| above-break three, branch | 2072 | 1.9 | 1922 | 52 | 0 |
+
+512 (main 609ac97 -> branch): pts/trip 1.1667 -> 1.1632 (se .0074), xP 1.1755 -> 1.1814;
+trips 29960. Per 100 trips: ShotTaken 99.74, PassStolen 4.60, PickedUp 15.35,
+BeatenOnBall 95.57. Scoring is within noise; xP is up by the better-squared catch-and-shoot
+looks.
+
+**Not changed.** The 52 above-break threes still 30-60 degrees off are catches on the move
+(the receiver runs on to his spot, so the pass comes from behind his line). That is ordinary
+turn-and-shoot, not this bug. The pars (REST_PAR/OWN_PAR/GOOD_LOOK) were not refit; the odds
+functions did not change, only how often a shooter is squared up.
