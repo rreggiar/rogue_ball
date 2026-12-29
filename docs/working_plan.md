@@ -7097,10 +7097,14 @@ same medians to within 0.5 ft/s.)
 - test_inbound: the covered lanes, with defenders 0.75 of the way along.
 - test_autopilot: catch_spot uses `usual_pass`.
 - test_passing: the crisper ball, at an average body.
-- test_replay: the fixture seed moves to 4.
 - Goldens regenerated.
 
-**512** (vs main ba23476: 1.1632 pts/trip, xP 1.1814, PassStolen 4.60): RESULT_512
+**512.** Rebased on main bb35410 (foot-line rules), against that main's 1.1518 pts/trip
+(se .0074), xP 1.1830: the branch had 1.1450 (se .0074), xP 1.1665, over 29234 trips. Per
+100 trips: PassStolen 5.09, ShotTaken 98.59, PickedUp 14.72, BeatenOnBall 93.34. Scoring
+is within noise (-0.007). xP is down 0.017. PassStolen for bb35410 was not given (ba23476
+had 4.60). The CvC tables above were measured on ba23476 and its branch. The first
+version, with the second miss chance, had 1.1280 and PassStolen 5.66 on ba23476.
 
 **Open.**
 - All Style numbers, LOW_HANDS, LANE_JUMP, IN_THE_WAY, TOSS_SKILL, TOSS_FROM and
