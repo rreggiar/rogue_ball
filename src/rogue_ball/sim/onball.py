@@ -113,7 +113,7 @@ STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
 # Placeholder odds for two average players, and how hard each profile input moves them
 # (`edge` / `tilt` exponents: at the extremes a factor of e**k).
 # Fitted to steals, not to knock-aways: 0.004 gave 1.55 BallStripped per 100 trips when every
-# strip was a steal; on a physical loose ball the defense comes up with about 29% of them
+# strip was a steal; on a physical loose ball the defense comes up with about 31% of them
 # (512 games), so the odds rose about x4 to put the steals back (docs/working_plan.md).
 BASE_STRIP = 0.0165  # per scheduled duel
 BASE_BEATEN = 0.10
