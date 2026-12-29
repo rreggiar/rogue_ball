@@ -14,7 +14,6 @@ from rogue_ball.sim.lanes import (
     in_his_reach,
     lane_risk,
     read_lane,
-    sees_the_read,
     throw,
 )
 from rogue_ball.sim.pass_types import (
@@ -165,13 +164,6 @@ def test_a_safe_pass_is_thrown_as_usual():
     cleared = replace(state, players=tuple(replace(p, position=Point(12.0, 70.0))
                                            if p.id == "away-2" else p for p in state.players))
     assert around(cleared, Pass("home-1", "home-2"), TICK_HZ) is None
-
-
-def test_an_aware_sharp_passer_sees_the_read_more_often():
-    p = five_out_vs_man().player("home-1")
-    sharp = replace(p, profile=replace(p.profile, awareness=0.9, passing=0.9))
-    dull = replace(p, profile=replace(p.profile, awareness=0.1, passing=0.1))
-    assert sees_the_read(dull) < sees_the_read(p) < sees_the_read(sharp) <= 1.0
 
 
 def test_only_a_toss_specialist_throws_the_long_baseball_pass():

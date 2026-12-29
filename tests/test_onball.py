@@ -300,11 +300,8 @@ def test_with_his_dribble_picked_up_he_can_only_pass_or_shoot(pair):
 
 
 def test_a_catch_is_a_fresh_dribble(pair):
-    """Spec change (pass types, 2026-12-28): away-2 sits in this lane, and seed 0 now has
-    home-1 miss the read and throw his chest pass into it, stolen. Seed 1 has him see it
-    and bounce it by (sim/lanes.py `throw`)."""
     state, _ = picking_up(pair)
-    rng = random.Random(1)
+    rng = random.Random(0)
     state = step(state, [Pass("home-1", "home-2")], rng).state
     while not isinstance(state.ball, BallHeld):
         state = step(state, [], rng).state

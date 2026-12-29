@@ -17,10 +17,12 @@ comes at him (within IN_THE_WAY of where he stands, so it runs into his legs or 
 hands as he gets down): a bounce pass beats a defender beside its line, not one on it. How high
 the ball is along the lane is its pass type's flight (sim/pass_types.py).
 
-The passer throws his usual pass (sim/passing.py `thrown_as`) unless he sees a defender
-would get a hand to it (`sees_the_read`: his awareness and passing); then he throws the
-quickest of his other passes nobody can (`throw`): a bounce pass under a defender's hands,
-a lob over them. A forecast (no rng) assumes he sees it.
+The passer throws his usual pass (sim/passing.py `usual_pass`) unless a defender would get
+a hand to it; then he throws the quickest of his other passes nobody can (`throw`): a
+bounce pass under a defender's hands, a lob over them. The throw is the read he made in
+deciding to pass (sim/autopilot.py `lane_risk` and its awareness misread), so the forecast
+and the throw agree: a second, independent miss here threw a pass he had judged safe into
+the lane he had read (PassStolen 4.60 -> 5.66 per 100 trips, 2026-12-28).
 
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
 defender jumps each pass, a missed steal never deflects the ball.
@@ -55,8 +57,6 @@ SKILL_K = 2.0  # hands vs passing
 LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
 LANE_JUMP = 1.5  # placeholder feet he gets above his standing reach, leaping into a lane
 IN_THE_WAY = 1.5  # placeholder feet: a low ball this close to where he stands is his
-SEES_THE_READ = 0.6  # placeholder: an average passer sees a defender would jump his pass
-SEES_K = 1.0  # awareness and passing each: x0.61 .. x1.65
 
 log = logging.getLogger(__name__)
 
@@ -114,12 +114,6 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
     return None
 
 
-def sees_the_read(passer: Player) -> float:
-    """Odds he sees that a defender would get a hand to his usual pass."""
-    return min(1.0, SEES_THE_READ * tilt(passer.profile.awareness, SEES_K)
-               * tilt(passer.profile.passing, SEES_K))
-
-
 def around(state: GameState, cmd: Pass, tick_hz: int) -> PassType | None:
     """The quickest pass to `cmd.receiver` no defender would get a hand to, when his usual
     one would be read (None: his usual one, read or not). Thrown as he means it."""
@@ -140,13 +134,9 @@ def around(state: GameState, cmd: Pass, tick_hz: int) -> PassType | None:
 def throw(state: GameState, cmd: Pass, tick_hz: int,
           rng: random.Random | None = None) -> tuple[GameState, Event]:
     """Launch `cmd` as the passer reads it (sim/passing.py `launch_pass`): his usual pass,
-    or, if he sees it would be read (`sees_the_read`), one around the read (`around`).
-    Without `rng`, as he means it, seeing the read."""
+    or, if it would be read, one around the read (`around`). Placed off his aim when `rng`
+    is given."""
     kind = around(state, cmd, tick_hz)
-    if kind is not None and rng is not None and rng.random() >= sees_the_read(
-            state.player(cmd.passer)):
-        log.debug("tick %d: %s does not see the read", state.tick, cmd.passer)
-        kind = None
     if kind is not None:
         log.debug("tick %d: %s throws a %s pass around the read", state.tick, cmd.passer, kind)
     return launch_pass(state, cmd, tick_hz, rng, kind)
