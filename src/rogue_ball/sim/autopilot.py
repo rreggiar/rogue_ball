@@ -55,7 +55,14 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim import endgame
 from rogue_ball.sim.alignments import ALIGNMENTS
 from rogue_ball.sim.bounds import has_frontcourt, in_backcourt
-from rogue_ball.sim.breaks import numbers, outlet_man, outlet_spot, wants_outlet
+from rogue_ball.sim.breaks import (
+    numbers,
+    outlet_man,
+    outlet_spot,
+    pushing,
+    sprint_multiple,
+    wants_outlet,
+)
 from rogue_ball.sim.carrying import Carry
 from rogue_ball.sim.commands import (
     CallPlay,
@@ -100,7 +107,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gait import run_speed
+from rogue_ball.sim.gait import RUN, run_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -114,6 +121,7 @@ from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.movement import rim_run, steer
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
     BASE_BEATEN,
@@ -125,7 +133,15 @@ from rogue_ball.sim.onball import (
     stand_risk,
     trap_pair,
 )
-from rogue_ball.sim.passing import lead_spot, pass_speed, placement_sd
+from rogue_ball.sim.passing import (
+    at_the_rim,
+    catch_reach,
+    flight_ticks,
+    lead_spot,
+    pass_speed,
+    placement_sd,
+    run_spot,
+)
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
@@ -187,8 +203,14 @@ RESET_COST = 0.05  # a catch with no look has to go back to a handler (measured)
 # and recovered by the defense) this often per foot of its placement error (sd,
 # passing.placement_sd). Measured 2026-12-28, 5,903 such passes in 48 computer games on
 # main: mean sd 0.79 ft, 1.74% lost; by length 0.8% under 15 ft to 3.0% at 25-35 ft, and by
-# passing 2.5% under .5 to 0.6% from .7.
+# passing 2.5% under .5 to 0.6% from .7. Since 2026-12-29 it prices the steal alone, the
+# misses on their own (`miss_odds`, MISS_LOST): re-measured then (96 games on main 124a535,
+# 13,351 passes, every lane thrown, misread or not), 0.024 stolen a foot of sd.
 PASS_LOSS = 0.022
+# A pass that comes down beyond the receiver is a loose ball: the defense comes up with it
+# this often (measured 2026-12-29, same games: 84 of 186 misses), else the offense does.
+MISS_LOST = 0.45
+MISS_SPREAD = 2.0  # sd out: the spokes `miss_odds` reads the throw's error at (degree-5 rule)
 SCREEN_EDGE = 0.1  # expected points holding for a ball screen adds (fit: flat 1.21 xP a trip at 0 to 0.25)
 CLEAR_EDGE = SCREEN_EDGE  # placeholder: holding while the floor clears for his isolation
 CUT_EDGE = SCREEN_EDGE  # placeholder: holding while his cutter comes off an off-ball screen
@@ -642,7 +664,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             look = max(look, post_value(state, mate))
         if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
             going_on = max(going_on, rest + CUT_EDGE)
-        values[Pass(holder.id, mate.id)] = kept(holder, spot, harry) * max(look, going_on)
+        values[Pass(holder.id, mate.id)] = kept(state, holder, mate, spot, harry) \
+            * max(look, going_on)
     return _with_post_options(state, holder, values)
 
 
@@ -657,15 +680,86 @@ def freed_by_play(state: GameState, holder: Player, mate: Player) -> bool:
             and mate.came_off is not None and mate.id in running.cast)
 
 
-def kept(passer: Player, at: Point, harry: float = 1.0) -> float:
-    """The chance a pass from `passer` thrown to `at` is not lost, as he knows his own
-    arm: PASS_LOSS a foot of his placement error, x `harry` if he is throwing it out of a
-    stand under pressure (sim/stall.py `harried`). A ball swung to the other handler
+def kept(state: GameState, passer: Player, mate: Player, at: Point,
+         harry: float = 1.0) -> float:
+    """The chance a pass from `passer` to `mate` thrown to `at` is not lost, as he knows
+    his own arm: not stolen, PASS_LOSS a foot of his placement error (x `harry` if he is
+    throwing it out of a stand under pressure, sim/stall.py `harried`); and not missed
+    (`miss_odds`) and recovered by the defense (MISS_LOST). Priced at the steal alone, a
+    pass to a man on the move was charged 1.52% and lost 2.59%, to a set man 1.74% and
+    2.17%: 2.63% of passes to moving receivers came down beyond them, 0.11% to set ones
+    (96 computer games on main 124a535, 2026-12-29). A ball swung to the other handler
     with no look in it keeps the possession going only if it gets there: priced at the
     possession going on outright, it tied holding, so a handler swung it for nothing
     every other read (2026-12-28: 76 such swings a 100 trips, 2.1 of them lost)."""
     sd = placement_sd(passer, passer.position.distance_to(at)) * harry
-    return max(0.0, 1.0 - PASS_LOSS * sd)
+    return max(0.0, 1.0 - PASS_LOSS * sd) * (1.0 - MISS_LOST * miss_odds(state, passer, mate,
+                                                                          at, harry))
+
+
+def miss_odds(state: GameState, passer: Player, mate: Player, at: Point,
+              harry: float = 1.0) -> float:
+    """The chance a pass from `passer` thrown to `at` comes down beyond `mate`'s reach, as
+    the flight resolves it (sim/passing.py `resolve_flight`): it lands off `at` by the
+    passer's placement error, and he goes for where it comes down the moment it is thrown
+    (`meet_run`). A man who gets to `at` with time to spare goes on to a ball off its aim
+    from a stand (`cover`); one still on his way is run to each of the error's spread
+    (the plane's degree-5 Gaussian rule: half on the aim, a twelfth at each of six
+    spokes MISS_SPREAD sd out). A man running one way while led along his run the other
+    (his target just changed, or he is turning out of a cut) cannot turn in time: 38 of
+    2,521 passes to moving receivers missed with the throw within 0.5 ft of its aim, by
+    3-6 ft (96 computer games on main 124a535, 2026-12-29; seed 1 tick 907: backing away
+    at 8.6 ft/s, led 4.8 ft the other way, missed by 4.5). Run to where each pass really
+    came down, `meet_run` called 80 of 96 misses and no catch a miss (48 games); the rest
+    were bodies in his way, which it leaves out."""
+    reach = catch_reach(mate)
+    sd = placement_sd(passer, passer.position.distance_to(at)) * harry
+
+    def missed(to: Point) -> tuple[bool, float]:
+        flight = flight_ticks(passer.position.distance_to(to), TICK_HZ, pass_speed(passer))
+        there, spare = meet_run(state, mate, to, flight)
+        return there.distance_to(to) > reach, spare
+
+    off, spare = missed(at)
+    if sd == 0.0:
+        return float(off)
+    if spare > 0.0:  # off its aim by more than his reach and the ground he covers from a stand
+        return math.exp(-((reach + cover(mate, spare)) / sd) ** 2 / 2.0)
+    r = MISS_SPREAD * sd
+    spokes = sum(missed(Point(at.x + r * math.cos(a), at.y + r * math.sin(a)))[0]
+                 for a in (math.pi * k / 3.0 for k in range(6)))
+    return off / 2.0 + spokes / 12.0
+
+
+def meet_run(state: GameState, mate: Player, at: Point, ticks: int) -> tuple[Point, float]:
+    """Where `mate` is when a pass thrown to `at` gets there in `ticks`, going for it as
+    sim/passing.py `meet_the_ball` sends him (a man led in stride at the rim runs on) at
+    the gait sim/movement.py gives a receiver (a sprint on a push; at his pace on a run
+    at the rim or if he would not get there at a run, else a run), from his speed and
+    heading now; and the seconds he has to spare there, if he gets there."""
+    dt = 1.0 / TICK_HZ
+    p = mate
+    for k in range(ticks):
+        left = (ticks - k) * dt
+        if not (at_the_rim(state, p) and run_spot(p, left).distance_to(at) <= catch_reach(p)):
+            p = replace(p, target=at, route=())
+        if p.position == at:
+            return at, left
+        top = p.max_speed * (sprint_multiple(p) if pushing(state) else 1.0
+                             if rim_run(state, p) or p.position.distance_to(p.target)
+                             > run_speed(p) * left else RUN)
+        position, velocity = steer(replace(p, max_speed=top), dt, inside=True)
+        p = replace(p, position=position, velocity=velocity)
+    return p.position, 0.0
+
+
+def cover(mate: Player, seconds: float) -> float:
+    """Feet `mate` covers from a stand in `seconds` at his pace, speeding up then braking
+    to stop (sim/lanes.py `travel_ticks`, turned round)."""
+    a, v = mate.acceleration, mate.max_speed
+    if seconds <= 2.0 * v / a:
+        return a * seconds * seconds / 4.0
+    return v * (seconds - v / a)
 
 
 def fake_value(state: GameState, holder: Player, going_on: float) -> float | None:
@@ -868,8 +962,9 @@ def _hold_out(state: GameState, holder: Player, values: dict[Command | None, flo
         priced[None] = endgame.HOLD * (1.0 - stand_risk(state, holder, ahead))
     for option in values:
         if isinstance(option, Pass):
-            spot = catch_spot(state, holder, state.player(option.receiver))
-            priced[option] = endgame.HOLD * kept(holder, spot, harry)
+            mate = state.player(option.receiver)
+            spot = catch_spot(state, holder, mate)
+            priced[option] = endgame.HOLD * kept(state, holder, mate, spot, harry)
     return priced
 
 

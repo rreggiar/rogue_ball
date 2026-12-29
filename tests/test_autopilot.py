@@ -1181,7 +1181,8 @@ def test_a_reset_is_worth_more_to_a_handler():
     assert None not in values  # a non-handler does not sit on it
     for mate, value in ((c.receiver, v) for c, v in values.items() if isinstance(c, Pass)):
         floor = rest if mate in ("home-1", "home-2") else rest - RESET_COST
-        assert value >= floor * kept(me, catch_spot(state, me, state.player(mate)))
+        to = state.player(mate)
+        assert value >= floor * kept(state, me, to, catch_spot(state, me, to))
     handler_pass = max(v for c, v in values.items() if isinstance(c, Pass)
                        and c.receiver in ("home-1", "home-2"))
     assert handler_pass >= (rest - RESET_COST)
@@ -1194,12 +1195,37 @@ def test_a_handler_holds_rather_than_swing_it_for_nothing():
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import kept
 
-    me = five_out_vs_man().player("home-1")
+    state = five_out_vs_man()
+    me = state.player("home-1")
     at = Point(me.position.x, me.position.y + 20.0)
+    mate = replace(state.player("home-2"), position=at, target=at, velocity=Point(0.0, 0.0))
     sharp = replace(me, profile=replace(me.profile, passing=0.9))
     poor = replace(me, profile=replace(me.profile, passing=0.2))
-    assert 1.0 > kept(sharp, at) > kept(poor, at) > 0.9
-    assert kept(me, me.position) == 1.0
+    assert 1.0 > kept(state, sharp, mate, at) > kept(state, poor, mate, at) > 0.9
+    beside = replace(mate, position=me.position, target=me.position)
+    assert kept(state, me, beside, me.position) == 1.0
+
+
+def test_a_pass_led_against_his_run_is_priced_at_its_miss():
+    """The passer leads a man along the line to his target, but one still running the
+    other way (his target just changed) cannot turn in time and the ball comes down
+    behind him (96 games on main 124a535, 2026-12-29: passes to moving receivers lost 2.59%
+    against 1.52% priced, the misses unpriced; seed 1 tick 907). `kept` charges the miss
+    the flight resolves; a man standing there catches it."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import catch_spot, kept, miss_odds
+
+    state = five_out_vs_man()
+    me = state.player("home-1")
+    wing = state.player("home-2")
+    target = Point(wing.position.x, wing.position.y + 20.0)
+    away = replace(wing, target=target, velocity=Point(0.0, -9.0))
+    at = catch_spot(state, me, away)
+    assert at.distance_to(wing.position) > 3.0  # led along the line to his target
+    standing = replace(wing, position=at, target=at, velocity=Point(0.0, 0.0))
+    assert miss_odds(state, me, away, at) > 0.5
+    assert miss_odds(state, me, standing, at) < 0.01
+    assert kept(state, me, away, at) < kept(state, me, standing, at) - 0.2
 
 
 def test_a_sharp_reader_takes_the_better_option_more_often():
@@ -1377,7 +1403,7 @@ def test_on_a_moment_he_acts_only_on_an_advantage():
             mate = state.player(command.receiver)
             spot = catch_spot(state, holder, mate)
             look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
-            assert value == kept(holder, spot) * look
+            assert value == kept(state, holder, mate, spot) * look
 
 
 def test_a_pass_is_priced_against_the_closeout():
@@ -1739,7 +1765,7 @@ def test_the_handler_holds_for_his_cutter_and_hits_him_off_the_screen():
     spot = catch_spot(state, handler, cutter)
     # Random(139) draws a misread first: every lane looks open, so the pass is priced
     assert holder_options(state, handler, random.Random(139))[Pass("home-1", cutter.id)] \
-        >= kept(handler, spot) * (rest_value(state) + CUT_EDGE) - 1e-9
+        >= kept(state, handler, cutter, spot) * (rest_value(state) + CUT_EDGE) - 1e-9
 
 
 def test_a_drive_prices_a_strip_at_the_share_the_defense_comes_up_with(monkeypatch):
