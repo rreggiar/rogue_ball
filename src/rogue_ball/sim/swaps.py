@@ -39,6 +39,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
 from rogue_ball.sim.exposure import exposure, pass_time
+from rogue_ball.sim.gait import chase_speed
 from rogue_ball.sim.gather import READY_GATHER
 from rogue_ball.sim.matchups import called_man, fit, fits_crossed
 from rogue_ball.sim.mismatch import CROSSED
@@ -137,7 +138,8 @@ def deal_cost(state: GameState, defender: Player, man: Player) -> float:
     shooter's release (`gather.READY_GATHER`), he cannot take yet: however good the fit,
     the trade waits (user log playing02.jsonl, tick 6549: two calls sent defenders 30 and
     36 ft across a live ball, and the skip beat the big to the corner)."""
-    run = defender.position.distance_to(man.position) / defender.max_speed
+    gap = defender.position.distance_to(man.position)
+    run = gap / chase_speed(defender, gap)  # as he will go there (sim/gait.py)
     live = not isinstance(state.ball, BallDead | BallOut | BallAtLine)  # an inbound waits
     if live and man.id != defender.assignment and run > pass_time(state, man) + READY_GATHER:
         return math.inf

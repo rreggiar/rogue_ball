@@ -91,6 +91,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
+from rogue_ball.sim.gait import run_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -675,7 +676,7 @@ def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -
 def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
     """`mate`'s look off a hand-off from `holder`, where he turns the corner."""
     top, past = corner(state, mate, holder)
-    run = (mate.position.distance_to(top) + top.distance_to(past)) / mate.max_speed
+    run = (mate.position.distance_to(top) + top.distance_to(past)) / run_speed(mate)
     there = replace(state, players=tuple(replace(p, position=past) if p.id == mate.id else p
                                          for p in state.players))
     time = run + expected_gather(there, mate.id)

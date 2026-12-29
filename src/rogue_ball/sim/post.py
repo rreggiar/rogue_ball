@@ -60,6 +60,7 @@ from rogue_ball.sim.events import (
     PostedUp,
     Sealed,
 )
+from rogue_ball.sim.gait import run_speed
 from rogue_ball.sim.onball import REACH, SKILL_K, beaten_ticks, duel_every, duel_odds, trap_pair
 from rogue_ball.sim.possession import change_possession, in_frontcourt
 from rogue_ball.sim.profile import edge
@@ -161,8 +162,9 @@ def can_post(state: GameState, player: Player) -> str | None:
 
 
 def _hold_ticks(player: Player, spot: Point) -> int:
-    """Ticks an off-ball post-up lasts: his run to `spot` at full speed, then POST_HOLD."""
-    return round((player.position.distance_to(spot) / player.max_speed + POST_HOLD) * HZ)
+    """Ticks an off-ball post-up lasts: his run to `spot` (at his run, sim/gait.py), then
+    POST_HOLD."""
+    return round((player.position.distance_to(spot) / run_speed(player) + POST_HOLD) * HZ)
 
 
 def apply_post_up(state: GameState, cmd: PostUp) -> tuple[GameState, Event]:
