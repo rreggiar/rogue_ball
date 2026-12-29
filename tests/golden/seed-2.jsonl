@@ -80,7 +80,7 @@
 {"kind": "PassCaught", "tick": 610, "passer": "home-3", "receiver": "home-2"}
 {"kind": "PlayCalled", "tick": 612, "team": "home", "play": "pick and pop"}
 {"kind": "PlayStepped", "tick": 612, "play": "pick and pop", "step": 1}
-{"kind": "ShotTaken", "tick": 618, "shooter": "home-2", "zone": "three", "distance": 24.8, "contest": 7.87, "facing_off": 43.2, "probability": 0.3805, "made": false, "arrival_tick": 643, "dunk": false, "fouled": false, "expected": 1.1414}
+{"kind": "ShotTaken", "tick": 618, "shooter": "home-2", "zone": "three", "distance": 24.8, "contest": 7.87, "facing_off": 0.0, "probability": 0.4055, "made": false, "arrival_tick": 643, "dunk": false, "fouled": false, "expected": 1.2166}
 {"kind": "BoxedOut", "tick": 618, "defender": "away-4", "man": "home-3", "held": true}
 {"kind": "BoxedOut", "tick": 618, "defender": "away-3", "man": "home-2", "held": true}
 {"kind": "BoxedOut", "tick": 618, "defender": "away-2", "man": "home-1", "held": true}

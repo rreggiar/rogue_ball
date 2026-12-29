@@ -133,7 +133,7 @@
 {"kind": "GlassSet", "tick": 926, "team": "home", "glass": "crash the glass"}
 {"kind": "PassCaught", "tick": 944, "passer": "home-2", "receiver": "home-5"}
 {"kind": "Steered", "tick": 945, "player": "home-5", "target_x": 1.0, "target_y": 2.42}
-{"kind": "ShotTaken", "tick": 952, "shooter": "home-5", "zone": "corner3", "distance": 22.7, "contest": 7.24, "facing_off": 2.7, "probability": 0.3298, "made": true, "arrival_tick": 976, "dunk": false, "fouled": false, "expected": 0.9895}
+{"kind": "ShotTaken", "tick": 952, "shooter": "home-5", "zone": "corner3", "distance": 22.7, "contest": 7.24, "facing_off": 0.0, "probability": 0.3298, "made": true, "arrival_tick": 976, "dunk": false, "fouled": false, "expected": 0.9895}
 {"kind": "BoxedOut", "tick": 952, "defender": "away-4", "man": "home-4", "held": true}
 {"kind": "BoxedOut", "tick": 952, "defender": "away-3", "man": "home-5", "held": true}
 {"kind": "BoxedOut", "tick": 952, "defender": "away-2", "man": "home-3", "held": true}
