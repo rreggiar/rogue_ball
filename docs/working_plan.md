@@ -6646,3 +6646,51 @@ the spot is now taken from where it left the floor (`keep_inside`).
 main's 1.1518 / 1.1830: +0.023, about 2.2 SE. Per 100 trips: BallStripped 1.62 (main
 1.62), KnockedLoose 5.17, PassStolen 4.81 (main 4.79), ShotTaken 101.8 (main 100.3). The
 remaining gain is the offense keeping strips and blocks it gets back.
+
+### Help loads as the ball comes up (fix/backcourt-help-sag, 2026-12-28)
+
+**Observation (user log latest.jsonl, build 6096fae).** With the ball in the offense's
+backcourt (1,152 snapshots, all transition), off-ball defenders clumped in the middle around
+the foul line: closest defender pair median 3.0 ft, side-to-side sd 3.8 ft. Men already
+spotted within 30 ft of the rim stood a median 14.7 ft off the middle line (|y-25|), their
+defenders 3.8 ft, 10.8 ft off their men (p90 20.9). Tick 3334: ball 58 ft out, three
+defenders at 22 ft, the closest two 0.4 ft apart; home-2 stood at y 27.8 on a man at y 7.7.
+
+**Cause.** `man_target` sags toward the help line, the midpoint of ball and rim, by the
+man's distance from the ball. A ball 60-90 ft out in the middle puts that midpoint dead
+centre and maxes the sag, so all five slid to the middle at about their men's depth.
+`transition.get_back` plays matched defenders through `man_targets`, so the break did too.
+
+**Change.** `defense.ball_threat`: the help (x `help_depth`) is full while the ball's man
+(holder, or the receiver of a pass or throw-in) could reach the arc in LOAD_TIME = 0.5 s at
+his top speed, and fades to none LOAD_SPAN = 1.0 s past that; a shot or carom keeps full
+help. `man_targets` multiplies each defender's help depth by it. At 17.5 ft/s: full inside
+~32 ft, none past ~50 ft. The off-ball sink (`waiting_point`) is unchanged, so in the
+backcourt each plays his man straight up at the sink depth. The five-out setup (ball at
+25 ft) is unchanged. Placeholders, not fit.
+
+**Spec changes.** `test_replay` moves to seed 10 (seed 7 had no replayable home shot
+after the change; of seeds 1-12 only 10 has two). Goldens regenerated.
+
+**Clump, before -> after.**
+- User log, every backcourt held-ball snapshot rebuilt (`replay.rebuild`) and retargeted
+  by `get_back`, main (`ball_threat` pinned to 1.0) -> branch, home / away offense:
+  - closest target pair median 1.3 -> 2.3 / 1.2 -> 3.1 ft; target sd 2.1 -> 4.7 / 1.9 -> 5.8 ft;
+  - men within 30 ft: target off man median 8.8 -> 2.8 / 10.7 -> 2.9 ft (p90 17.1 -> 3.6 /
+    21.5 -> 2.9); man-minus-defender |y-25| median 6.8 -> 1.4 / 8.6 -> 2.0 ft.
+  - Tick 3334 rebuilt: main reproduces the logged targets; on the branch home-2 goes to
+    (73.4, 9.7) on his man at (71.4, 7.7) instead of (67.3, 27.7).
+- Fresh CvC sim, 4 sampled-roster 12-min games (seeds 1-4), positions: 5413 -> 4880
+  backcourt snapshots; closest pair median 3.5 -> 4.6 ft; side sd 3.8 -> 5.3 ft; snapshots
+  with 3+ defenders within 8 ft of the foul line 20.0% -> 9.0%. Men within 30 ft whose man
+  has arrived: target off man median 5.8 -> 3.3 ft (straight up is 3.0).
+
+**512, main 6096fae -> branch** (`games.py 512 6`, PYTHONHASHSEED=0): trips 28613 -> 28789;
+pts/trip 1.1609 -> 1.1498 (se .0075 each; -0.011, about 1.0 se of the difference); xP
+1.1791 -> 1.1697. Per 100 trips: BeatenOnBall 102.41 -> 103.06, Crossed 39.15 -> 38.92,
+PickedUp 16.06 -> 16.24, PassStolen 4.68 -> 5.11, ShotTaken 99.86 -> 99.03, PostedUp
+13.71 -> 13.22. Pars, DEFENSIVE_EDGE and FREE_THROW_EDGE not refit.
+
+**Open.** LOAD_TIME / LOAD_SPAN are placeholders. Defenders whose men are still running
+(leak-outs) are read down their lanes, so their targets stay ~13 ft off; that is
+LANE_READ_AHEAD, not the sag. Suite: 1440 passed.
