@@ -6399,3 +6399,42 @@ against bb35410's 1.1518 (se .0074), xP 1.1830: +0.009 pts/trip (about 0.9 se of
 difference), xP -0.004. Per 100 trips: BeatenOnBall 102.41, Crossed 39.15, BallStripped 1.55,
 PickedUp 16.06, PassStolen 4.68, ShotTaken 99.86, PostedUp 13.71. Branches still to land on it
 (catch-and-swing, endgame holding, pass types) are rebased and re-measured against this.
+## Catch-and-swing at human reaction speed (fix/catch-and-swing, 2026-12-28)
+
+**Problem.** From a catch to the same man's next action, 17.7% of catches moved at
+1.45-1.60 s and 10.6% at 2.95-3.10 s (48 computer games on main 609ac97). The Reader
+fired on the catch after his reaction plus DECIDE_TIME, but read it as a survey: a pass
+was worth only the receiver's look, and anyone could hold. A covered man with no look
+held, then moved the ball on the 1.5 s cadence counted from the catch. The user swings
+it as soon as he sees it.
+
+**Change** (autopilot.py `Reader`, `run_offense`). The catch is no longer a survey
+moment. It sets the cadence: `Reader.read_at` = catch + `read_ticks` (reaction_ticks +
+DECIDE_TIME: 0.46 s for the most aware, 0.6 s average, 0.85 s for the least). At that
+tick the holder makes the cadence's full read, the same valuation as before: shoot,
+drive, swing (reset priced at rest - RESET_COST) or, for a handler, hold. Holding, he
+reads again every DECISION_EVERY from there. Nobody acts before read_at, pressed or not.
+Shot-ready catches still act at once. Human reference: ~0.2 s simple visual reaction plus
+~0.15 s each time the options double (Hick 1952), so ~0.5 s for a 3-4-way read. 0.6 s
+sits in that range.
+
+**Measured** (48 computer games, probe scratchpad swing/holds.py, main -> branch):
+- Hold share at 1.45-1.60 s: 17.7% -> 0.7%; at 2.95-3.10 s: 10.6% -> 0.6%. The new modes
+  are 0.50-1.00 s (18.1% -> 36.2%) and 2.00-2.50 s (2.4% -> 11.3%, a handler who held at
+  his read and read again 1.5 s later). Median 0.80 -> 0.70 s, mean 1.49 -> 1.33 s.
+- First action a pass: 34.5% -> 40.3%; a pass within 1.0 s of the catch: 11.8% -> 24.9%.
+- Seconds per touch: 2.22 -> 1.96 (touches 9,540 -> 10,513). That is now below the NBA
+  2.2-2.9 s range.
+
+Tests (spec changes, noted in each docstring): test_autopilot's two Reader-on-the-catch
+tests now test `read_at` and that run_offense does nothing before it. test_replay moved
+to seed 5: seeds 1-4 no longer have a shot with a clean 3 s start. Suite: 1422 passed;
+the 7 failures were the goldens and replay, both fixed. Goldens regenerated.
+
+512 (main 609ac97 -> branch): pts/trip 1.1667 -> 1.1391 (se .0074), xP 1.1755 -> 1.1605;
+PassStolen per 100 trips 4.71 -> 4.86; BeatenOnBall 93.70, PickedUp 14.80, PostedUp
+10.69, ShotTaken 98.62. That is -0.028 pts/trip, about 2.6 se of the difference: the
+offense loses. Likely cause, not measured: a covered non-handler had held to the cadence
+while the floor moved, and now swings at his reaction time on a reset valued with
+stale pars. REST_PAR, OWN_PAR and GOOD_LOOK are due a refit after this batch; not refit
+here. Not merged.
