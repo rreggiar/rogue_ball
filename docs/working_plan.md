@@ -6959,3 +6959,65 @@ fit without the catch read; a refit is the open step.
 
 Tests: goldens regenerated in their own commit; test_replay moved from seed 16 to 7 (of
 seeds 1-24, 7, 8, 15 and 17 have two replayable shots with the catch read; 16 has one).
+
+### Decision par refit to the current odds (fix/par-refit, 2026-12-29)
+
+Standing rule (user): after an odds change, re-run the decision calibration and refit the
+pars. Since the last fit (shooting fouls, 2026-12-17; OWN_PAR re-based 2026-12-17 on the
+open layups) the odds the autopilot prices changed: the strip refit (BASE_STRIP 0.0145,
+STRIP_LOST), a pass priced at its miss as well as its steal (`kept`), the catch read at his
+reaction time, and endgame pressing on a standing holder.
+
+**Method** (as on 2026-12-16/17; scratchpad parrefit/, copies of offense/measure.py,
+pars.py, report.py, pool cut to 6): 128 computer games, seeds 0-127,
+`with_sampled_profiles(five_out_vs_man(), Random(1000 + seed))`, 12 min. Every `choose`
+decision is logged with its value; realized is the xP of the possession's shots from
+that tick on. REST_PAR is the realized worth of a plain half-court hold (settled, not in
+transition, clock >= LATE_CLOCK, no SCREEN/CLEAR/CUT edge: value == `rest_value`,
+parrefit/hold.py). OWN_PAR, TRIP_SD, GLASS_PAR, GLASS_SD are as the Scout counts them
+(pars.py). GOOD_LOOK = OWN_PAR + 0.12, as before. measure.py needed one fix: `choose`
+can now be handed no options (pressed, nothing left), so its `best` takes `default=None`.
+
+| par | old | measured on main 98ddf44 | new | re-measured at new |
+|---|---|---|---|---|
+| REST_PAR | 1.15 | 1.184 (se .005, n 10735) | 1.18 | 1.194 (se .005, n 11721) |
+| OWN_PAR | 1.25 | 1.214 | 1.21 | 1.210 |
+| GOOD_LOOK | 1.37 | (OWN_PAR + 0.12) | 1.33 | |
+| GLASS_PAR | 0.10 | 0.145 (n 3264) | 0.15 | 0.161 |
+| TRIP_SD | 0.50 | 0.561 | 0.56 | 0.571 |
+| GLASS_SD | 0.70 | 0.797 | 0.80 | 0.808 |
+
+The se is over decisions, which are correlated within a possession, so it is optimistic.
+Raising REST_PAR raises the realized hold a little (1.184 -> 1.194 for +0.03): the
+fixed point is about 1.20, within the noise of one more step, so I stopped at 1.18. All
+holds (set) predict 1.186 against 1.177 realized at the new pars.
+
+Not refit, for the user:
+- **The edges are overpriced.** Holds with a SCREEN/CLEAR/CUT edge predict 1.243 (1.275
+  at the new par) and realize 1.185 (1.181): the edge buys nothing over a plain hold.
+- **Late clock is underpriced.** Holds at 8-12 s on the clock predict 1.00-1.06 and
+  realize 1.06-1.13 (n ~1,800); LATE_CLOCK 14 / CLOCK_PAR 0.5 came from the 2026-12-16
+  fit, when the worth of holding was flat to about 10 s.
+
+**128 games** (base -> refit): pts/trip (field goals only) 1.081 -> 1.055 (se .015 each),
+xP/trip (report.py, p x points) 1.108 -> 1.101, seconds a trip 12.6 -> 13.1, drives a trip
+1.36 -> 1.48, passes 3.37 -> 3.50, turnovers a trip .067 -> .071.
+
+**512** (games.py, pts/trip se ~.0075):
+
+| | trips | pts/trip | xP/trip | PassStolen /100 |
+|---|---|---|---|---|
+| main 98ddf44 | 28785 | 1.1776 | 1.2041 | 5.13 |
+| par refit | 27631 | 1.1717 | 1.2040 | 5.15 |
+
+Per 100 trips, par refit: BeatenOnBall 111.62, Crossed 48.12, BallStripped 1.84,
+PickedUp 18.71, PassStolen 5.15, ShotTaken 101.24, PostedUp 12.21, Sealed 1.90,
+DropStepped 0.89, FacedUp 0.15. Main: BeatenOnBall 104.08, Crossed 42.79, BallStripped
+1.60, PickedUp 16.39, PassStolen 5.13, ShotTaken 102.28, PostedUp 12.89.
+
+**Reading.** Points are within noise (-0.006, under 1 se of the difference) and xP is
+unchanged. A hold is worth more than it was priced, so the computer holds and probes
+longer: 4% fewer trips, more on-ball duels (BeatenOnBall +7.5, Crossed +5.3 per 100
+trips), and more pickups. Tests: no test pins a par value (they read the constants);
+goldens regenerated in their own commit; test_replay still passes on seed 7. Suite 1498
+passed.
