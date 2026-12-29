@@ -117,7 +117,7 @@ STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
 # (512 games), so the odds rose about x4 to put the steals back. That fit (0.0165) was made
 # while the computer priced every strip as lost and under-drove; with the drives back it is
 # refit to the pre-bounce 1.64 per 100 (docs/working_plan.md, "Strip odds refit to drives").
-BASE_STRIP = 0.0135  # per scheduled duel
+BASE_STRIP = 0.0145  # per scheduled duel
 BASE_BEATEN = 0.10
 BASE_PICKUP = 0.05
 PICKUP_WITHIN = 20.0  # feet from the rim: a drive stopped inside this can end in a pickup
