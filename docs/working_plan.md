@@ -6134,8 +6134,10 @@ Items 1, 2 and 6 of the court and body geometry audit (above).
   line (19.0 ft from the baseline) no longer resets his count, clears the paint before the roll
   reaches him, and the roller's lead against a drop went 5.7 ft where the playrunner tests
   hold it under 3 (5 tests). Raising CLEAR_PAINT_AFTER to 1.75 or 2.0 did not fix it (4-6
-  tests still fail). **Open for the user.** autopilot._paint_taken stays on the centre test: it
-  reads crowding, not the rule.
+  tests still fail). **Kept by the user's decision.** The principled fix, for a later branch,
+  is the NBA's arm's-length exemption (rule 12A-V): no count while the defender is within
+  arm's length of an opponent and actively guarding him. autopilot._paint_taken stays on the
+  centre test: it reads crowding, not the rule.
 - **ELBOW, HIGH_POST and STACK** (item 6). ELBOW (15.5, ±24) -> (16.5, ±29): 19.7 ft from the
   baseline, 8.0 across, the corner of the free-throw line and the lane line, his foot just
   above the free-throw line. HIGH_POST 14 -> 14.5 (14 put a foot on the free-throw line).

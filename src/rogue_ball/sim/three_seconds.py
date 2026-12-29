@@ -100,7 +100,11 @@ def in_lane(state: GameState, at: Point) -> bool:
     rule (`foot_in_lane`) a drop big who follows the screener up to the free-throw line no
     longer steps out of it, his count runs on from before the screen and he clears the paint
     before the roll reaches him (roller's lead 5.7 ft against a drop where it was under 3,
-    tests/test_playrunner.py, 2026-12-28). Open: the user's call."""
+    tests/test_playrunner.py, 2026-12-28). Kept by the user's decision (2026-12-28). The
+    principled fix, for a later branch, is the NBA's own exemption (rule 12A-V): no count
+    while a defender is within arm's length of an opponent and actively guarding him, so
+    the drop big's count would stop while he plays the screener, not only while he stands
+    within ARMS_LENGTH of one (`guarding`)."""
     return court.in_paint(at, state.basket)
 
 
