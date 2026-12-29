@@ -83,6 +83,8 @@ class Player:
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
+    inside: Point | None = None  # offense: the spot in the lane he is working (his roll's end), stepping out of the lane and back in to it for his count (sim/three_seconds.py)
+    inside_until: int = 0  # offense: the tick he gives up that spot, if the ball has not come (sim/three_seconds.py)
     cleared_on: tuple[str, int | None] | None = None  # defense: the look (holder, catch tick) he cleared the paint on (sim/three_seconds.py)
     cleared_to: float = 0.0  # defense: the side of the lane he cleared to, its y (sim/three_seconds.py)
     handoff_from: str | None = None  # offense: the teammate whose hand-off he is running at (sim/handoff.py)

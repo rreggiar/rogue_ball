@@ -61,6 +61,7 @@ from rogue_ball.sim.state import (
     GameState,
     Player,
 )
+from rogue_ball.sim.three_seconds import INSIDE_HOLD
 from rogue_ball.sim.transition import ahead_of_play, getting_back, running_back
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
@@ -314,5 +315,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
             p = replace(p, target=p.route[0], route=p.route[1:])
         elif p.rolling and pos == p.target:
             p = replace(p, rolling=False)
+            if court.foot_in_paint(p.target, state.basket):  # a roll that ends in the lane
+                p = replace(p, inside=p.target, inside_until=state.tick + round(INSIDE_HOLD / dt))
         players.append(p)
     return replace(state, players=tuple(players))

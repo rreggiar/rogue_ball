@@ -3,7 +3,8 @@
 In the half court, every offensive player without a job keeps re-aligning to his team's
 alignment spots. A job is the ball (or the throw-in), a part still to come in a running
 play (`still_cast`) or the run it sent him on (`Player.sent`: a move or pop, or his run to
-a newly called alignment's spot, until he gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route). The rest
+a newly called alignment's spot, until he gets there), a screen, a roll, a post-up, a hand-off run or a cut (a route), or the end
+of a roll in the lane, held while a teammate keeps the ball (`Player.inside`, sim/three_seconds.py). The rest
 drift, lift and fill: as teammates vacate spots, the free men rotate into them, and when
 a man's job ends he rejoins the shape (user, 2026-12-18: "the offensive alignments always
 re-aligning, based on awareness, to maintain the alignment spacing and formation"). A
@@ -121,17 +122,19 @@ def _has_ball(state: GameState, p: Player) -> bool:
 
 def _busy(state: GameState, p: Player, cast: set[str] | None = None) -> bool:
     """He has a job: the ball, a part in the play (or the run it sent him on), a screen,
-    roll, post, hand-off or cut."""
+    roll, post, hand-off or cut, or the spot his roll ended on (`Player.inside`)."""
     cast = still_cast(state) if cast is None else cast
     return (p.id in cast or _has_ball(state, p) or p.screen_for is not None or p.rolling
+            or p.inside is not None
             or p.posting or p.handoff_from is not None or bool(p.route)
             or (p.sent and p.position.distance_to(p.target) > ON_SPOT))
 
 
 def _walking(state: GameState, p: Player) -> bool:
-    """He is only walking to a spot: no ball, screen, roll, post, hand-off or route."""
-    return not (_has_ball(state, p) or p.screen_for is not None or p.rolling or p.posting
-                or p.handoff_from is not None or p.route)
+    """He is only walking to a spot: no ball, screen, roll (or its end), post, hand-off or
+    route."""
+    return not (_has_ball(state, p) or p.screen_for is not None or p.rolling
+                or p.inside is not None or p.posting or p.handoff_from is not None or p.route)
 
 
 def looks_up(p: Player, tick: int, tick_hz: int) -> bool:

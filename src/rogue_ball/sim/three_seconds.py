@@ -14,6 +14,21 @@ more disciplined he is (discipline, CLEAR_K: x1.28 to x0.82). With the ball, the
 count is the holder's to act on: the computer's (sim/autopilot.py) moves it on then,
 shoot or pass, as off a dead dribble; the user's is up to the user.
 
+A man working inside does not give up his spot: he steps out and straight back in. Getting
+both feet out of the lane resets the count (rule 10-VII; one foot out does not). His job
+is the end of a roll in the lane (`Player.inside`, set as the roll arrives,
+sim/movement.py), or a roll still on its way there: the dump-off and the lob are his while
+the handler reads the help. When his count gets close (`step_out_at`: as late as his walk
+out still beats it, with more to spare the more disciplined he is) he heads for the
+nearest spot just out of the lane from his spot (`_step_out`), and once his count has
+started over he goes back to his spot (`work_inside`). The job lasts INSIDE_HOLD from the
+roll's end while a teammate holds the ball and nothing else sends him elsewhere (a play, a
+cut, a relocation: any other target ends it); a pass, a shot or the end of the possession
+ends it too, and he rejoins the shape (sim/spacing.py). The block, the dunker spot and the
+post spot stand just outside the lane (sim/alignments.py, sim/relocate.py, sim/post.py): a
+man on them has no count to reset. Both teams' players do this: it is a player's own rule,
+like the clear-out, and the user's men follow it too.
+
 Defensive three seconds (NBA rule 12A, section V): no defender may stay in the lane more
 than THREE_SECONDS while the offense is set in its half court, unless he is guarding a
 man: within ARMS_LENGTH of one (`guarding`). His count is the same `in_lane_since`. It
@@ -82,6 +97,8 @@ CLEAR_AFTER = 1.0  # seconds in the lane after which an average man gets out: st
 CLEAR_K = 0.5  # discipline: clear_after = CLEAR_AFTER / tilt(discipline, CLEAR_K)
 STEP_OUT = 1.5  # feet past the lane line he steps out to
 LANE_STEP = 0.25  # feet: the step `_out_in_time` walks his line out of the lane in
+INSIDE_HOLD = 3.0  # placeholder seconds a man holds the end of his roll in the lane for the
+# ball to come, as a post man holds the block (sim/post.py POST_HOLD), before he gives it up
 ARMS_LENGTH = 4.0  # feet, centre to centre: a defender this near a man is guarding him. Half
 # an average wingspan (82 in) is 3.4 ft from his chest to his fingertips, and those touch a
 # man's chest about 4.4 ft away (body radius 1 ft); a referee's arm's length is a little
@@ -270,6 +287,45 @@ def _out_in_time(state: GameState, p: Player, tick_hz: int) -> bool:
     return along / pace < THREE_SECONDS - lane_seconds(state, p, tick_hz)
 
 
+def works_inside(state: GameState, p: Player) -> bool:
+    """His job keeps him in the lane: his roll's end (`Player.inside`), or a roll on its
+    way to a spot in the lane."""
+    return p.inside is not None or (p.rolling and foot_in_lane(state, p.target))
+
+
+def _inside_spot(p: Player) -> Point:
+    return p.target if p.inside is None else p.inside
+
+
+def step_out_at(state: GameState, p: Player) -> float:
+    """Seconds into his count at which a man working inside steps out: his walk out to
+    `_step_out` of his spot takes CROSS_SLACK x its time at his top speed (starting, turning,
+    traffic), and he leaves that long before three seconds, x1.28 for the most disciplined
+    to x0.78 for the least (discipline, CLEAR_K): a careless one cuts it finer."""
+    out = _step_out(state, _inside_spot(p))
+    walk = p.position.distance_to(out) / p.max_speed * CROSS_SLACK
+    return max(THREE_SECONDS - walk * tilt(p.profile.discipline, CLEAR_K), 0.0)
+
+
+def work_inside(state: GameState, p: Player, tick_hz: int) -> Player:
+    """One tick of a man working inside (module docstring): his job ends at
+    `Player.inside_until` or with any target but his spot or its way out; at `step_out_at`
+    he heads out, keeping his spot; once his count has started over he heads back in to it."""
+    spot = _inside_spot(p)
+    out = _step_out(state, spot)
+    if p.inside is not None and (p.target not in (spot, out) or state.tick >= p.inside_until):
+        return replace(p, inside=None)  # held long enough, or sent elsewhere: a play, a cut
+    if p.in_lane_since is None and p.target == out:
+        log.debug("tick %d %s steps back in to (%.1f, %.1f)", state.tick, p.id, spot.x, spot.y)
+        return replace(p, target=spot)
+    if p.in_lane_since is not None and p.target != out \
+            and lane_seconds(state, p, tick_hz) >= step_out_at(state, p):
+        log.debug("tick %d %s steps out of the lane to (%.1f, %.1f)", state.tick, p.id, out.x, out.y)
+        until = p.inside_until if p.inside is not None else state.tick + round(INSIDE_HOLD * tick_hz)
+        return replace(p, target=out, inside=spot, inside_until=until, rolling=False, route=())
+    return p
+
+
 def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     """Off-ball men whose count has reached `clear_after` step out of the lane, to the
     nearer of its sides and its top, dropping whatever kept them there (a roll, a cut, a
@@ -277,11 +333,17 @@ def clear_the_lane(state: GameState, tick_hz: int) -> GameState:
     his spot is outside the lane, unless his line to it gets him out in time
     (`_out_in_time`): crossing the lane slowly, or waiting on traffic, is what the referees
     call (190 of 197 off-ball calls had their target outside the lane, 192 computer games).
-    A man on a part keeps it unless it ends in the lane."""
+    A man on a part keeps it unless it ends in the lane. A man working inside
+    (`works_inside`) steps out and back in instead (`work_inside`); his job ends when the
+    ball is not in a teammate's hands."""
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     players = []
     for p in state.players:
-        if (p.team is state.offense and p.in_lane_since is not None and p.id != holder
+        if p.team is state.offense and p.inside is not None and holder in (None, p.id):
+            p = replace(p, inside=None)  # a pass, a shot, a loose ball, or it is his
+        if p.team is state.offense and p.id != holder and holder is not None and works_inside(state, p):
+            p = work_inside(state, p, tick_hz)
+        elif (p.team is state.offense and p.in_lane_since is not None and p.id != holder
                 and (foot_in_lane(state, p.target)
                      or not (_on_a_part(p) or _out_in_time(state, p, tick_hz)))
                 and lane_seconds(state, p, tick_hz) >= clear_after(p)):

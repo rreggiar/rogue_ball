@@ -26,7 +26,7 @@ def fresh(p: Player) -> Player:
     """A player with nothing left over from the last possession (screens, routes, reads)."""
     return replace(p, route=(), screen_for=None, screen_set=False, rolling=False,
                    held_until=0, contained_until=0, contain_pace=0.0, screened_by=(), man_seen=None, unseen_ticks=0,
-                   assignment=None, posting=False, sent=False)
+                   assignment=None, posting=False, sent=False, inside=None)
 
 
 def slot_spot(state: GameState, team: Team, slot: int) -> Point:

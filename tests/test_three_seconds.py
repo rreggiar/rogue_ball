@@ -3,6 +3,7 @@ throw (sim/free_throw.py)."""
 
 import random
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 
@@ -13,19 +14,23 @@ from rogue_ball.sim.autopilot import run_offense
 from rogue_ball.sim.commands import Drive, Pass, SetDefense, Shoot
 from rogue_ball.sim.events import DefensiveThreeSeconds, FreeThrow, ThreeSeconds
 from rogue_ball.sim.free_throw import FREE_THROW, best_shooter, free_throw_odds
+from rogue_ball.sim.possession import slot_spot
 from rogue_ball.sim.setup import five_out_vs_man, spot_from_rim
 from rogue_ball.sim.state import BallDead, BallHeld, BallLoose, BallShot, Helping, Scheme, Team
 from rogue_ball.sim.step import TICK_HZ, step
 from rogue_ball.sim.three_seconds import (
     ARMS_LENGTH,
+    INSIDE_HOLD,
     THREE_SECONDS,
     clear_after,
     clear_paint_after,
     clear_the_lane,
     clear_the_paint,
+    foot_in_lane,
     in_lane,
     lane_seconds,
     run_defensive_three_seconds,
+    step_out_at,
 )
 
 
@@ -144,6 +149,108 @@ def test_a_disciplined_man_acts_on_his_count_sooner():
     careful = replace(p, profile=replace(p.profile, discipline=0.9))
     careless = replace(p, profile=replace(p.profile, discipline=0.1))
     assert clear_after(careful) < clear_after(p) < clear_after(careless) < THREE_SECONDS
+
+
+def _working_inside(state, hold=INSIDE_HOLD):
+    """home-5 at the end of his roll, 4 ft in front of the rim: his spot in the lane, held
+    for `hold` seconds, while home-1 holds the ball at the top."""
+    rim = state.basket
+    spot = Point(rim.x + 4.0, rim.y + 1.0)
+    state = _at(state, "home-5", spot)
+    return replace(state, players=tuple(
+        replace(p, inside=spot, inside_until=state.tick + round(hold * TICK_HZ))
+        if p.id == "home-5" else p for p in state.players)), spot
+
+
+def _trace(state, pid, ticks, rng):
+    """Step `ticks` ticks; his (position, count in seconds, inside) each tick."""
+    seen = []
+    for _ in range(ticks):
+        state = step(state, [], rng).state
+        p = state.player(pid)
+        seen.append((p.position, lane_seconds(state, p, TICK_HZ), p.inside))
+    return state, seen
+
+
+def test_a_man_working_inside_steps_out_and_back_in_and_beats_the_count():
+    """At the end of his roll, his count getting close, he gets both feet out of the lane
+    (rule 10-VII: one foot does not reset it) and steps straight back in to his spot,
+    twice over 8 s, never reaching three seconds and never leaving the rim for the arc."""
+    rng = random.Random(0)
+    state, _ = _working_inside(five_out_vs_man(), hold=8.0)
+    state, seen = _trace(state, "home-5", 8 * TICK_HZ, rng)
+    inside = [foot_in_lane(state, at) for at, _, _ in seen]
+    exits = sum(1 for a, b in pairwise(inside) if a and not b)
+    returns = sum(1 for a, b in pairwise(inside) if not a and b)
+    assert exits >= 2 and returns >= 2
+    assert max(count for _, count, _ in seen) < THREE_SECONDS
+    assert max(at.distance_to(state.basket) for at, _, _ in seen) < court.LANE_WIDTH / 2 + 3.0
+    assert state.offense is Team.HOME
+
+
+def test_a_man_working_inside_gives_up_his_spot_after_his_hold():
+    """INSIDE_HOLD with no ball: he rejoins the shape (sim/spacing.py), off the rim."""
+    rng = random.Random(0)
+    state, spot = _working_inside(five_out_vs_man())
+    state, seen = _trace(state, "home-5", round((INSIDE_HOLD + 4.0) * TICK_HZ), rng)
+    assert seen[0][2] == spot and seen[-1][2] is None
+    assert state.player("home-5").target in [slot_spot(state, Team.HOME, k) for k in range(1, 6)]
+
+
+def test_a_pass_ends_the_work_inside():
+    state, _ = _working_inside(five_out_vs_man())
+    state = step(state, [Pass("home-1", "home-2")], random.Random(0)).state
+    assert state.player("home-5").inside is None
+
+
+def test_any_other_target_ends_the_work_inside():
+    """A play, a cut or a relocation sends him elsewhere: that is his job now."""
+    state, _ = _working_inside(five_out_vs_man())
+    wing = slot_spot(state, Team.HOME, 2)
+    state = replace(state, players=tuple(replace(p, target=wing) if p.id == "home-5" else p
+                                         for p in state.players))
+    p = clear_the_lane(state, TICK_HZ).player("home-5")
+    assert p.inside is None and p.target == wing
+
+
+def test_a_man_with_no_inside_job_clears_to_his_spot_as_before():
+    """A guard left in the lane (a driver who kicked it out) has no spot to hold there: at
+    `clear_after` he leaves by the near line and then rejoins the shape, not back in."""
+    rng = random.Random(0)
+    state = _at(five_out_vs_man(), "home-2", _in_the_lane(five_out_vs_man()))
+    state, seen = _trace(state, "home-2", 4 * TICK_HZ, rng)
+    inside = [foot_in_lane(state, at) for at, _, _ in seen]
+    assert all(i is None for _, _, i in seen)
+    left = inside.index(False)
+    assert not any(inside[left:])
+    assert state.player("home-2").target in [slot_spot(state, Team.HOME, k) for k in range(1, 6)]
+
+
+def test_a_roll_that_ends_in_the_lane_is_worked_inside():
+    """The high pick and roll's roller, his handler coming off the screen, works the end
+    of his roll in the lane and beats his count there."""
+    from rogue_ball.bench import ScreenUser
+    from rogue_ball.sim.commands import CallPlay
+    from rogue_ball.sim.plays import load_playbook
+
+    state, rng, user = five_out_vs_man(), random.Random(0), ScreenUser()
+    commands = [CallPlay(Team.HOME, load_playbook()["high pick and roll"])]
+    held = []
+    for _ in range(8 * TICK_HZ):
+        result = step(state, commands, rng)
+        state, commands = result.state, user(result.state, result.events)
+        p = state.player("home-5")
+        held.append(p.inside is not None)
+        assert lane_seconds(state, p, TICK_HZ) < THREE_SECONDS
+    assert any(held)
+
+
+def test_a_disciplined_man_steps_out_from_inside_sooner():
+    state, _ = _working_inside(five_out_vs_man())
+    p = state.player("home-5")
+    careful = replace(p, profile=replace(p.profile, discipline=0.9))
+    careless = replace(p, profile=replace(p.profile, discipline=0.1))
+    assert step_out_at(state, careful) < step_out_at(state, p) < step_out_at(state, careless) < THREE_SECONDS
 
 
 def test_no_alignment_stands_a_man_in_the_lane():
