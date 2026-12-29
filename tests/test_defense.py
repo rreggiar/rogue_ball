@@ -11,6 +11,7 @@ from rogue_ball.sim.defense import (
     NORMAL_PRESSURE,
     TIGHTEST,
     ZONE_PICKUP_DEPTH,
+    ball_threat,
     defender_pressure,
     goal_side,
     help_depth,
@@ -295,3 +296,45 @@ def test_a_pass_to_his_man_is_met_at_the_catch_not_past_it(transition):
     spot = man_targets(state, (state.player(d_id),))[d_id]
     assert spot.distance_to(catch) <= GUARD_DISTANCE + 1.0
     assert spot.distance_to(state.basket) < catch.distance_to(state.basket)  # goal side
+
+
+def _ball_out_at(state, feet):
+    """The holder, home-1, moved straight out from the rim to `feet` from it."""
+    spot = Point(state.basket.x + feet, state.basket.y)
+    return replace(state, players=tuple(replace(p, position=spot, target=spot)
+                                        if p.id == "home-1" else p for p in state.players))
+
+
+def test_help_waits_for_the_ball_to_come_up():
+    """User log latest.jsonl tick 3334 (build 6096fae): the ball 58 ft out, and three
+    defenders at 22 ft in the middle, the closest two 0.4 ft apart, while their men stood
+    spread 14.7 ft off the middle line. A ball in the backcourt threatens neither a drive nor
+    an entry pass, so each plays his man straight up; at the arc they sag as before."""
+    rim = Point(5.25, 25.0)
+    arc = five_out_vs_man()
+    assert arc.basket == rim and ball_threat(arc) == 1.0
+    back = _ball_out_at(arc, 65.0)
+    assert ball_threat(back) == 0.0
+    off_ball = [d for d in arc.players if d.assignment not in (None, "home-1")]
+    at_arc = man_targets(arc, tuple(off_ball))
+    at_back = man_targets(back, tuple(off_ball))
+    for d in off_ball:
+        man = arc.player(d.assignment).position
+        straight_up = goal_side(man, rim, GUARD_DISTANCE)
+        assert at_back[d.id].distance_to(straight_up) == pytest.approx(0.0, abs=1e-6)
+        assert at_arc[d.id] == man_target(man, arc.player("home-1").position, rim,
+                                          defender_pressure(arc, d), help_depth(arc, d))
+    # the corners, far from the ball at the arc, sag off their men there
+    for d in off_ball:
+        if d.assignment in ("home-4", "home-5"):
+            man = arc.player(d.assignment).position
+            assert at_arc[d.id].distance_to(goal_side(man, rim, GUARD_DISTANCE)) > 3.0
+
+
+def test_the_help_loads_as_the_ball_comes_up():
+    """Full help within LOAD_TIME of the arc at the holder's speed, none in the backcourt,
+    and more the nearer the ball."""
+    state = five_out_vs_man()
+    loads = [ball_threat(_ball_out_at(state, feet)) for feet in (26.0, 34.0, 40.0, 46.0, 60.0)]
+    assert loads[0] == 1.0 and loads[-1] == 0.0
+    assert loads == sorted(loads, reverse=True) and 0.0 < loads[2] < 1.0

@@ -20,8 +20,10 @@ from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.stall import stall
 from rogue_ball.sim.state import (
     PRESSURE_LEVEL,
+    BallDead,
     BallHeld,
     BallInFlight,
+    BallOut,
     Coverage,
     GameState,
     Help,
@@ -71,6 +73,11 @@ CLOSEOUT_ANGLE = math.radians(30.0)  # placeholder: how far off the line to the 
 # feet out (`waiting_point`). Placeholders.
 SINK = 0.5
 SINK_FLOOR = 20.0
+# Help is there to stop a drive or an entry pass, and a ball far out can threaten neither:
+# the sag is full while the ball's man could reach the arc in LOAD_TIME seconds at his top
+# speed, and fades to none LOAD_SPAN seconds past that (`ball_threat`). Placeholders.
+LOAD_TIME = 0.5
+LOAD_SPAN = 1.0
 
 
 def no_deeper(target: Point, rim: Point, depth: float) -> Point:
@@ -149,6 +156,26 @@ def help_depth(state: GameState, defender: Player) -> float:
         return depth
     man = state.player(defender.assignment)
     return depth * (1.0 + WEAK_SAG[call] * (1.0 - exposure(state, man)))
+
+
+def ball_threat(state: GameState) -> float:
+    """How far the help loads (0..1, x `help_depth`): by the time the ball's man (the
+    holder, or the man it is going to) needs to reach the arc at his top speed, full within
+    LOAD_TIME, none past LOAD_TIME + LOAD_SPAN. With no one bringing it (a shot, a carom) the
+    help is full. A ball in the backcourt can threaten neither a drive nor an entry pass, but
+    a sag by distance from it, toward the midpoint of ball and rim, pulled all five to the
+    middle there: three defenders at 22 ft, the closest two 0.4 ft apart, while their men
+    stood spread 14.7 ft off the middle line (user log latest.jsonl tick 3334, build 6096fae)."""
+    ball = state.ball
+    if isinstance(ball, BallHeld):
+        carrier = ball.holder
+    elif isinstance(ball, BallInFlight | BallOut | BallDead):
+        carrier = ball.receiver
+    else:
+        return 1.0
+    beyond = ball_position(state).distance_to(state.basket) - court.THREE_POINT_RADIUS
+    time = max(beyond, 0.0) / state.player(carrier).max_speed
+    return min(max(1.0 - (time - LOAD_TIME) / LOAD_SPAN, 0.0), 1.0)
 
 
 def read_point(state: GameState, defender: Player, player: Player) -> Point:
@@ -358,9 +385,11 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
     on the pickup arc. Clamping the spot alone stood all five on the 28-ft arc, shoulder
     to shoulder, waiting for men still 60-73 ft out (user log move.jsonl tick 6754: away
     at x 31.9-33.1 with the ball at 44 ft), to be beaten in one line. The man the team
-    denies is played out while he is off the ball.
+    denies is played out while he is off the ball. The help loads only as the ball comes
+    up (`ball_threat`): with it in the backcourt each plays his man straight up.
     """
     ball = ball_position(state)
+    load = ball_threat(state)
     targets = {}
     for d in defenders:
         if d.assignment is None:
@@ -385,7 +414,7 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if not _holds(state, man) and man.id != denied(state, d.team):
             seen = waiting_point(state, d, man, seen)
         targets[d.id] = coverage or man_target(
-            seen, ball, state.basket, pressure, help_depth(state, d))
+            seen, ball, state.basket, pressure, help_depth(state, d) * load)
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
         # his man's pickup point; a deny plays him out only while he is off the ball;
