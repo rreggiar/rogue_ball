@@ -56,7 +56,6 @@ from rogue_ball.sim import referees
 from rogue_ball.sim.defense import goal_side
 from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds, Event, ThreeSeconds
 from rogue_ball.sim.free_throw import free_throw
-from rogue_ball.sim.gait import run_speed
 from rogue_ball.sim.handlers import receiver_for
 from rogue_ball.sim.inbound import free_throw_line_spot, sideline_spot
 from rogue_ball.sim.profile import tilt
@@ -365,10 +364,9 @@ def clear_the_paint(state: GameState, tick_hz: int) -> GameState:
 
 
 def _cross(state: GameState, p: Player) -> float:
-    """Seconds his run off his man's side of the lane takes, CROSS_SLACK x its time at his
-    run (sim/gait.py)."""
+    """Seconds his run off his man's side of the lane takes, CROSS_SLACK x top speed."""
     side = _off_side(state, Point(p.position.x, state.player(p.assignment).position.y))
-    return p.position.distance_to(side) / run_speed(p) * CROSS_SLACK
+    return p.position.distance_to(side) / p.max_speed * CROSS_SLACK
 
 
 def clear_at(state: GameState, p: Player, tick_hz: int) -> float:

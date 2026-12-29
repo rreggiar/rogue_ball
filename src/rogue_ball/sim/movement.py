@@ -22,17 +22,17 @@ A real burst goes at his pace (`bursting`): a run at the rim (a drive, a cut, a 
 back read), a roll, coming off a screen set for him (`using_screen`), a screener running to
 screen for a man who is bursting (Spain's back screen on the roll), a handler's move; on
 defense the ball's man (mirroring him, and the closeout while the pass is in the air),
-help, a trap, a load, a lane jump, and the man of anyone bursting (trailing a cutter);
-everyone while a shot or a loose ball is up; and a pass's receiver who would not meet it at
-his run. Every other job runs (RUN of his pace, 12.5 ft/s at 16): a screen, a post-up, a
-hand-off run, a relocation, a play's move, off-ball defense, bringing it up without a push
-(the wings and the ball run alike, so the outlet's receiver still catches it past half
-court, sim/breaks.py `wants_outlet`). A man with no job jogs (`jogging`, JOG of his pace):
-an offensive player off the ball re-aligning to a spot of the shape (sim/spacing.py) while
-a teammate holds the ball in the half court. In games players spend most of their time
-standing, walking and jogging, ~6% above 11.6 ft/s (ACB tracking, Ibanez et al. 2023); the
-sim ran every job at its full pace, 14.5-17.5 ft/s, the tracking sprint band
-(feature/realistic-movement, docs/working_plan.md).
+help, a trap, a load, a lane jump, clearing the lane on a three-seconds count, and the man
+of anyone bursting (trailing a cutter); everyone while a shot or a loose ball is up; and a
+pass's receiver who would not meet it at his run. Every other job runs (RUN of his pace,
+12.5 ft/s at 16): a screen, a post-up, a hand-off run, a relocation, a play's move,
+off-ball defense, bringing it up without a push (the wings and the ball run alike, so the
+outlet's receiver still catches it past half court, sim/breaks.py `wants_outlet`). A man
+with no job jogs (`jogging`, JOG of his pace): an offensive player off the ball re-aligning
+to a spot of the shape (sim/spacing.py) while a teammate holds the ball in the half court.
+In games players spend most of their time standing, walking and jogging, ~6% above 11.6
+ft/s (ACB tracking, Ibanez et al. 2023); the sim ran every job at its full pace, 14.5-17.5
+ft/s, the tracking sprint band (feature/realistic-movement, docs/working_plan.md).
 
 Everyone minds the lines (`steer`, `inside`): he heads for his target kept INSIDE_LINES
 inside them, and never runs at a line faster than he could stop INSIDE_LINES short of it
@@ -255,6 +255,8 @@ def bursting(state: GameState, dt: float) -> set[str | None]:
         burst |= {state.trapping.trapper, state.trapping.rotator}
     if state.loading is not None:
         burst |= {state.loading.low, state.loading.splitter}
+    burst |= {d.id for d in state.team(state.offense.opponent)  # beating his count out
+              if d.cleared_on is not None and d.in_lane_since is not None}
     burst |= {d.id for d in state.team(state.offense.opponent) if d.assignment in jobs}
     return burst
 
