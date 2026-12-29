@@ -6803,3 +6803,41 @@ have no roll that ends in the lane); suite 1445 passed. Open: INSIDE_HOLD is a p
 replay.paint_counts does not rebuild `inside`.
 
 Rebased onto main 124a535 on 2026-12-29 (one import conflict in movement.py; goldens unchanged): 512 at 1.1754 (se .0075), xP 1.2026, 28454 trips, against main's 1.1804 / 1.1978. Per 100 trips: BeatenOnBall 103.89, Crossed 40.64, BallStripped 1.98, PickedUp 16.25, PassStolen 4.76, ShotTaken 101.64, PostedUp 13.25. Within noise.
+
+### Strip odds refit to drives (fix/strip-refit, 2026-12-29; user-approved)
+
+BASE_STRIP 0.0165 was fit to steals while the computer priced every strip as lost and
+under-drove (DriveStarted 100.7 against 125.8 per 100 trips). With strips priced at the
+defense's share (fix/knock-away-pricing) the drives came back and BallStripped ran 1.84-2.04
+per 100 on the 512s (1.98 on main 1c05128) against the 1.64 of the pre-bounce main
+(cd6551f) the original refit aimed for. Refit the same way: the bounce strips.py harness
+(duel/games.py's games and seeds, each BallStripped / KnockedLoose tagged by source; the
+copy in the scratchpad also prints games.py's per-100 line and takes BASE_STRIP from the
+environment, set in onball and autopilot before the pool forks). Target 1.64, se of a 512's
+rate about 0.075 per 100.
+
+| BASE_STRIP | games | main | BallStripped | KnockedLoose | defense's share |
+|---|---|---|---|---|---|
+| 0.0165 | 128 | 124a535 | 1.80 | 6.85 | 129 / 491 |
+| 0.0135 | 128 | 124a535 | 1.50 | 5.39 | 108 / 387 |
+| 0.0125 | 128 | 124a535 | 1.58 | 5.06 | 113 / 363 |
+| 0.0135 | 512 | 124a535 | 1.59 | 5.38 | 454 / 1531 |
+| 0.0135 | 512 | 1c05128 | 1.54 | 5.38 | 436 / 1528 |
+| 0.0145 | 512 | 1c05128 | 1.70 | 5.67 | 482 / 1607 |
+
+The 128s bracket the knock rate but their steals are too few (about 110) to read; the 128
+seeds run low (1.80 at 0.0165 against 2.04 on the 512). 0.0135 came in 1.4 se low on the
+current main, so the odds were nudged to 0.0145: 1.70, +0.06 on the target, inside its se.
+Per source at 0.0145: duel 1.60, post 0.095, hand-off 0.004 per 100. The drive option's
+strip figure for the even pair at the start of a trip is now 1.5% (tests/test_options.py).
+
+STRIP_LOST re-measured on the final 512: 482 of 1607 = 0.300 against 0.313 (466 of 1490);
+the difference is about 0.9 se of two binomial shares, so it stays 0.31.
+
+512 (strips.py 512 6, PYTHONHASHSEED=0, on main 1c05128, BASE_STRIP 0.0145): pts/trip
+1.1739 (se .0075), xP 1.1999, 28331 trips, against main's 1.1754 / 1.2026. Per 100 trips:
+BeatenOnBall 104.15, Crossed 41.41, BallStripped 1.70, PickedUp 16.67, PassStolen 4.89,
+ShotTaken 101.59, PostedUp 13.51, Sealed 2.19, DropStepped 1.04, FacedUp 0.17. Goldens: seed-2
+moved at 0.0135, none further at 0.0145. test_replay kept its seed. DEFENSIVE_EDGE,
+FREE_THROW_EDGE and the decision pars not refit (the par refit is the next step).
+Suite: 1496 passed.
