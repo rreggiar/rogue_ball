@@ -182,6 +182,8 @@ def test_only_a_toss_specialist_throws_the_long_baseball_pass():
     assert thrown_as(tosser, TOSS_FROM - 1.0) is PassType.OVERHEAD
     assert PassType.TOSS in throwable(tosser, 60.0)
     assert PassType.TOSS not in throwable(passer, 60.0)
+    assert PassType.TOSS not in throwable(tosser, TOSS_FROM - 1.0)
+    assert PassType.CHEST not in throwable(passer, 60.0)  # beyond his chest pass's reach
     assert pass_seconds(tosser, 60.0) < pass_seconds(passer, 60.0)
 
 

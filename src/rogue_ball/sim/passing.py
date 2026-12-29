@@ -82,9 +82,16 @@ def thrown_as(passer: Player, distance: float) -> PassType:
 
 
 def throwable(passer: Player, distance: float) -> list[PassType]:
-    """The pass types he would throw over `distance`."""
-    return [kind for kind in PassType if distance <= STYLES[kind].longest
-            and (kind is not PassType.TOSS or tosses(passer))]
+    """The pass types he would throw over `distance`: a chest pass only inside its reach
+    (beyond it, a line drive harder than he throws one), the toss only from TOSS_FROM and
+    only if he throws it."""
+    def would(kind: PassType) -> bool:
+        if kind is PassType.CHEST:
+            return distance <= reach(PassType.CHEST, pass_speed(passer))
+        if kind is PassType.TOSS:
+            return distance >= TOSS_FROM and tosses(passer)
+        return distance <= STYLES[kind].longest
+    return [kind for kind in PassType if would(kind)]
 
 
 def pass_seconds(passer: Player, distance: float, kind: PassType | None = None) -> float:
