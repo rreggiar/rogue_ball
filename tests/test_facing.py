@@ -6,6 +6,8 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.sim.facing import turn_toward, wrap_angle
+from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.events import ShotTaken
 from rogue_ball.sim.fouls import line
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.court import Point
@@ -93,3 +95,61 @@ def test_a_defender_reads_a_pass_to_where_it_is_headed_and_finds_his_man_there()
     for _ in range(8):  # quicker than any defender's glance (vision.glance_after >= 9)
         state = step(state, [], rng).state
     assert state.player(d.id).unseen_ticks == 0
+
+
+def _corner_pass(state, start_y=49.0, end_y=49.0):
+    """home-1 throws to home-4 in the corner (user log move.jsonl 6313: (14.3, 26.6) to the
+    corner, 16 ticks in the air). He starts at `start_y` and the pass ends at `end_y`, his
+    spot: with them equal he stands still and it ends at his feet."""
+    rim = state.basket
+    inward = 1.0 if rim.x < court.LENGTH / 2 else -1.0
+    passer = Point(rim.x + inward * 9.0, 26.6)
+    start, end = Point(rim.x, start_y), Point(rim.x, end_y)
+    players = []
+    for p in state.players:
+        if p.id == "home-1":
+            p = replace(p, position=passer, target=passer)
+        elif p.id == "home-4":
+            p = replace(p, position=start, target=end, heading=start.angle_to(passer))
+        players.append(p)
+    ball = BallInFlight("home-1", "home-4", passer, end, state.tick, state.tick + 16)
+    return replace(state, players=tuple(players), ball=ball), passer
+
+
+def test_a_stationary_receiver_watches_the_pass_come_to_him():
+    """The end of a pass to a man standing still is his own spot: watching where it is
+    headed had him face +x (atan2(0, 0)), up the floor and off the passer. He watches the
+    ball itself, so he ends the flight facing the side it comes from."""
+    state, passer = _corner_pass(five_out_vs_man())
+    rng = random.Random(0)
+    for _ in range(15):
+        state = step(state, [], rng).state
+    assert isinstance(state.ball, BallInFlight)
+    receiver = state.player("home-4")
+    toward_passer = receiver.position.angle_to(passer)
+    assert abs(wrap_angle(receiver.heading - toward_passer)) < math.radians(30)
+
+
+def test_a_corner_catch_and_shoot_is_squared_to_the_rim():
+    """move.jsonl 6313-6337: home-4 drifted from y 48.0 to his spot at 49.3 while the pass
+    flew there, so where it was headed was just past him, toward the sideline; he faced
+    away, caught it turned from the rim and shot 78 degrees off, where the log's other
+    catch-and-shoots were near 0. Watching the ball come in, he catches it a short turn from
+    the rim and shoots squared up."""
+    state, _ = _corner_pass(five_out_vs_man(), start_y=48.0, end_y=49.3)
+    rng = random.Random(0)
+    while isinstance(state.ball, BallInFlight):
+        state = step(state, [], rng).state
+    assert isinstance(state.ball, BallHeld) and state.ball.holder == "home-4"
+    # the log's catch was shot-ready (released 8 ticks on); an unready gather (sim/gather.py)
+    # is long enough to turn the whole way round
+    state = replace(state, ball=replace(state.ball, ready=True))
+    result = step(state, [Shoot("home-4")], rng)
+    for _ in range(20):  # through the gather (sim/gather.py)
+        taken = [e for e in result.events if isinstance(e, ShotTaken)]
+        if taken:
+            break
+        result = step(result.state, [], rng)
+    (taken,) = taken
+    assert taken.zone == "corner3"
+    assert taken.facing_off < 5.0

@@ -2,6 +2,7 @@
 
 import math
 
+from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.state import (
     BallAtLine,
@@ -14,6 +15,8 @@ from rogue_ball.sim.state import (
     ball_position,
 )
 from rogue_ball.sim.vision import glance_after, pistols_heading, plays_man
+
+SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
 def wrap_angle(a: float) -> float:
@@ -39,10 +42,19 @@ def target_heading(state: GameState, player: Player) -> float:
     Everyone else watches the ball. A pass in the air is watched where it is headed: eyes
     read the flight, so a defender sees the man it is thrown to if he turns that way in
     time (user log momentum.jsonl 4892: a pass flew past home-5 to the man behind him he
-    had lost, and he guarded the stale spot till the catch)."""
+    had lost, and he guarded the stale spot till the catch). The receiver is the exception:
+    the pass is headed to him, so he watches the ball itself as it comes in (user log
+    move.jsonl 6313: a pass to home-4 standing in the corner ended at his own feet, and
+    looking at "where it is headed" turned him to the sideline for the whole flight; he
+    caught it with his back half to the rim and shot a corner three 78 degrees off).
+
+    A man never looks at a point he is standing on (a loose ball at his feet, his own shot
+    the tick it leaves his hands): there is no direction to it, so he keeps his heading."""
     if isinstance(state.ball, BallAtLine | BallFreeThrow):
         return player.position.angle_to(state.basket)
-    ball = state.ball.end if isinstance(state.ball, BallInFlight) else ball_position(state)
+    in_flight = isinstance(state.ball, BallInFlight)
+    receiving = in_flight and state.ball.receiver == player.id
+    ball = state.ball.end if in_flight and not receiving else ball_position(state)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     if holder == player.id and player.posting:
         return state.basket.angle_to(player.position)  # back to the basket (sim/post.py)
@@ -62,7 +74,15 @@ def target_heading(state: GameState, player: Player) -> float:
             return pistols
         if remembered.distance_to(state.basket) < player.position.distance_to(state.basket):
             return player.position.angle_to(remembered)  # he is the threat to the rim
-    return player.position.angle_to(ball)
+    return look_at(player, ball)
+
+
+def look_at(player: Player, spot: Point) -> float:
+    """Heading from the player to `spot`; his own heading if he is standing on it, where
+    atan2(0, 0) = 0 would spin him to face +x whichever way that is."""
+    if player.position.distance_to(spot) < SAME_SPOT:
+        return player.heading
+    return player.position.angle_to(spot)
 
 
 def update_facing(state: GameState, dt: float) -> GameState:
