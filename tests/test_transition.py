@@ -225,11 +225,13 @@ def _rush_contests(seed: int) -> list[float]:
 @pytest.mark.slow
 def test_a_rush_after_a_change_of_possession_meets_a_contest():
     with ProcessPoolExecutor() as pool:
-        contests = [c for per_seed in pool.map(_rush_contests, range(144)) for c in per_seed]
+        contests = [c for per_seed in pool.map(_rush_contests, range(160)) for c in per_seed]
     # 12 seeds (about 80 shots, se 0.25 ft) failed on noise alone. 36 seeds (about 270
     # shots, se 0.21 ft) failed too on fix/zone-depth: seeds 0-35 gave 4.0-4.29 there
     # against 3.82-3.97 on main, though over 1296 seeds the two are 3.66 and 3.62 (se
     # 0.035). Spec change: 144 seeds (about 1050 shots, se 0.11 ft), the same limit.
+    # Spec change (feature/ball-bounce): a strip is a loose ball raced for, not a change
+    # of possession, so fewer rushes; 144 seeds gave 898 shots. 160 keeps the sample.
     assert len(contests) > 900
     assert statistics.mean(contests) < 4.2  # about 5.8 before transition defense; 3.6 now
 
