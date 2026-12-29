@@ -54,8 +54,7 @@ from rogue_ball.sim.events import (
     PossessionStarted,
 )
 from rogue_ball.sim.handlers import primary, receiver_for
-from rogue_ball.sim.lanes import jump_lane, lane_risk
-from rogue_ball.sim.passing import launch_pass
+from rogue_ball.sim.lanes import jump_lane, lane_risk, throw
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.state import (
     BallDead,
@@ -296,7 +295,7 @@ def throw_in(state: GameState, cmd: Pass, tick_hz: int) -> tuple[GameState, list
         return state, [CommandRejected(state.tick, repr(cmd), "passer does not hold the ball")]
     if not is_set(state, tick_hz):
         return replace(state, ball=replace(ball, called=cmd.receiver)), []
-    thrown, event = launch_pass(replace(state, ball=BallHeld(ball.inbounder)), cmd, tick_hz)
+    thrown, event = throw(replace(state, ball=BallHeld(ball.inbounder)), cmd, tick_hz)
     if not isinstance(thrown.ball, BallInFlight):
         return state, [event]
     thrown, jumped = jump_lane(thrown, tick_hz)

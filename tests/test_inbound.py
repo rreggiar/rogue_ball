@@ -194,9 +194,11 @@ def test_the_autopilot_waits_for_the_receiver_to_reach_his_spot():
 
 
 def test_the_autopilot_throws_away_from_a_defender_in_the_receivers_lane():
+    """Spec change (was: halfway along the lane): the inbounder lobs over a man halfway
+    (sim/lanes.py `throw`); three quarters of the way, he is under where it comes down."""
     meet = meet_spot(made_basket().ball.spot, made_basket().basket)
     spot = made_basket().ball.spot
-    in_lane = Point((spot.x + meet.x) / 2, (spot.y + meet.y) / 2)
+    in_lane = Point(spot.x + (meet.x - spot.x) * 0.75, spot.y + (meet.y - spot.y) * 0.75)
     state = out_of_bounds(receiver_at=meet, extra={"home-1": in_lane})
     assert lane_risk(state, "away-4", "away-1", TICK_HZ) is not None
     throw = autopilot_throw(state, TICK_HZ)
@@ -206,15 +208,17 @@ def test_the_autopilot_throws_away_from_a_defender_in_the_receivers_lane():
 
 def covered(after_seconds):
     """Away-4 out at his spot, away-1 at the meet spot, every pass read: each away
-    receiver has a home defender standing halfway along his lane, facing the ball. The count is at
-    `after_seconds`."""
+    receiver has a home defender standing three quarters of the way along his lane, facing
+    the ball. The count is at `after_seconds`. (Spec change, was halfway: the inbounder
+    lobs a 31-ft pass over a man halfway, sim/lanes.py `throw`.)"""
     spot = made_basket().ball.spot
     state = out_of_bounds(receiver_at=meet_spot(spot, made_basket().basket))
     mates = [p for p in state.team(Team.AWAY) if p.id != "away-4"]
-    halfway = {f"home-{i}": Point((spot.x + m.position.x) / 2, (spot.y + m.position.y) / 2)
+    in_lane = {f"home-{i}": Point(spot.x + (m.position.x - spot.x) * 0.75,
+                                  spot.y + (m.position.y - spot.y) * 0.75)
                for i, m in enumerate(mates, start=1)}
-    players = tuple(replace(p, position=halfway[p.id],
-                            heading=halfway[p.id].angle_to(spot)) if p.id in halfway else p
+    players = tuple(replace(p, position=in_lane[p.id],
+                            heading=in_lane[p.id].angle_to(spot)) if p.id in in_lane else p
                     for p in state.players)
     since = state.tick - round(after_seconds * TICK_HZ)
     return replace(state, players=players, ball=replace(state.ball, since=since))

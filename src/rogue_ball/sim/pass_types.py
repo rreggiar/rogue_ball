@@ -26,25 +26,34 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 G = 32.2  # ft/s^2
-CATCH_HEIGHT = 4.0  # placeholder feet: a pass is caught at the chest
+BOUNCE_AT = 0.65  # placeholder: a bounce pass hits the floor this share of the way to him
 
 
 class PassType(StrEnum):
     CHEST = "chest"  # two hands from the chest: the default inside its reach
     OVERHEAD = "overhead"  # two hands from over the head: longer and harder, the skip
+    BOUNCE = "bounce"  # off the floor, under a defender's hands: slower, and short
+    LOB = "lob"  # thrown up, over a defender: slow and high
 
 
 @dataclass(frozen=True)
 class Style:
     speed: float  # x the passer's release speed (sim/passing.py `pass_speed`)
     release: float  # feet off the floor where it leaves his hands
-    max_angle: float  # degrees: the steepest he throws it on the flat root
+    catch: float  # feet off the floor where the receiver takes it
+    max_angle: float  # degrees: the steepest he throws it on the flat root (a lob: always)
     placement: float  # x the passer's placement error (sim/passing.py `placement_sd`)
+    longest: float = math.inf  # feet: the longest pass of this type he would throw
 
 
 STYLES = {  # placeholders, all of them
-    PassType.CHEST: Style(speed=1.0, release=4.0, max_angle=20.0, placement=1.0),
-    PassType.OVERHEAD: Style(speed=1.15, release=7.5, max_angle=45.0, placement=1.25),
+    PassType.CHEST: Style(speed=1.0, release=4.0, catch=4.0, max_angle=20.0, placement=1.0),
+    PassType.OVERHEAD: Style(speed=1.15, release=7.5, catch=5.0, max_angle=45.0,
+                             placement=1.25),
+    PassType.BOUNCE: Style(speed=0.75, release=3.5, catch=3.0, max_angle=0.0, placement=1.0,
+                           longest=25.0),  # speed: over the floor, the bounce's loss in it
+    PassType.LOB: Style(speed=1.0, release=7.5, catch=8.0, max_angle=55.0, placement=1.25,
+                        longest=45.0),  # caught overhead, reaching up for it
 }
 
 
@@ -59,24 +68,31 @@ def flight_seconds(kind: PassType, distance: float, speed: float) -> float:
     """Seconds a `kind` pass at the passer's release `speed` takes to cover `distance`."""
     style = STYLES[kind]
     v = speed * style.speed
+    if kind is PassType.BOUNCE:
+        return distance / v
     top = math.radians(style.max_angle)
-    if distance <= reach(kind, speed):
+    if kind is not PassType.LOB and distance <= reach(kind, speed):
         angle = 0.5 * math.asin(G * distance / (v * v))
-    else:  # beyond his reach: at the steepest angle, as hard as it needs
+    else:  # a lob, or beyond his reach: at the steepest angle, as hard as it needs
         angle = top
         v = math.sqrt(G * distance / math.sin(2 * top))
     return distance / (v * math.cos(angle))
 
 
 def height(kind: PassType, f: float, seconds: float) -> float:
-    """Feet off the floor `f` (0..1) of the way through a `kind` pass `seconds` long."""
-    release = STYLES[kind].release
-    line = release + (CATCH_HEIGHT - release) * f
+    """Feet off the floor `f` (0..1) of the way through a `kind` pass `seconds` long. A
+    bounce pass goes straight down to the floor and straight back up."""
+    style = STYLES[kind]
+    if kind is PassType.BOUNCE:
+        if f <= BOUNCE_AT:
+            return style.release * (1 - f / BOUNCE_AT)
+        return style.catch * (f - BOUNCE_AT) / (1 - BOUNCE_AT)
+    line = style.release + (style.catch - style.release) * f
     return line + G * seconds * seconds / 2 * f * (1 - f)
 
 
 def lift(kind: PassType, f: float, seconds: float) -> float:
     """Feet the ball is above (- below) the straight line from release to catch, at `f`:
     what the renderer adds to its hands-to-hands line."""
-    release = STYLES[kind].release
-    return height(kind, f, seconds) - (release + (CATCH_HEIGHT - release) * f)
+    style = STYLES[kind]
+    return height(kind, f, seconds) - (style.release + (style.catch - style.release) * f)

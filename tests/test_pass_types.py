@@ -4,9 +4,20 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
-from rogue_ball.sim.lanes import LANE_JUMP, LOW_HANDS, in_his_reach, read_lane
+from rogue_ball.sim.commands import Pass
+from rogue_ball.sim.lanes import (
+    IN_THE_WAY,
+    LANE_JUMP,
+    LOW_HANDS,
+    around,
+    in_his_reach,
+    lane_risk,
+    read_lane,
+    sees_the_read,
+    throw,
+)
 from rogue_ball.sim.pass_types import (
-    CATCH_HEIGHT,
+    BOUNCE_AT,
     STYLES,
     G,
     PassType,
@@ -15,7 +26,7 @@ from rogue_ball.sim.pass_types import (
     lift,
     reach,
 )
-from rogue_ball.sim.passing import PASS_SPEED, pass_seconds, thrown_as
+from rogue_ball.sim.passing import PASS_SPEED, launch_pass, pass_seconds, thrown_as
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallInFlight
 from rogue_ball.sim.step import TICK_HZ
@@ -47,19 +58,22 @@ def test_a_pass_beyond_any_reach_is_forced_at_the_steepest_angle():
     assert flight_seconds(PassType.OVERHEAD, d, PASS_SPEED) == pytest.approx(expected)
 
 
-def test_the_ball_leaves_at_the_release_height_and_is_caught_at_the_chest():
+def test_the_ball_leaves_at_the_release_height_and_is_caught_at_his_hands():
     for kind in PassType:
         assert height(kind, 0.0, 1.0) == pytest.approx(STYLES[kind].release)
-        assert height(kind, 1.0, 1.0) == pytest.approx(CATCH_HEIGHT)
-        assert lift(kind, 0.0, 1.0) == lift(kind, 1.0, 1.0) == pytest.approx(0.0)
+        assert height(kind, 1.0, 1.0) == pytest.approx(STYLES[kind].catch)
+        assert lift(kind, 0.0, 1.0) == pytest.approx(0.0)
+        assert lift(kind, 1.0, 1.0) == pytest.approx(0.0)
     assert lift(PassType.OVERHEAD, 0.5, 1.2) == pytest.approx(G * 1.2 ** 2 / 8)
 
 
 def test_a_defender_can_only_get_a_hand_to_a_ball_within_his_reach_off_the_floor():
     d = five_out_vs_man().player("away-2")
-    assert in_his_reach(d, CATCH_HEIGHT)
-    assert not in_his_reach(d, LOW_HANDS - 0.1)
-    assert not in_his_reach(d, d.body.reach + LANE_JUMP + 0.1)
+    beside = Point(d.position.x + IN_THE_WAY + 1.0, d.position.y)
+    assert in_his_reach(d, beside, 4.0)
+    assert not in_his_reach(d, beside, LOW_HANDS - 0.1)
+    assert in_his_reach(d, d.position, LOW_HANDS - 0.1)  # at his feet: it runs into him
+    assert not in_his_reach(d, d.position, d.body.reach + LANE_JUMP + 0.1)
 
 
 def test_a_high_pass_sails_over_a_defender_standing_under_its_middle():
@@ -80,3 +94,70 @@ def test_a_high_pass_sails_over_a_defender_standing_under_its_middle():
     assert height(PassType.CHEST, 0.5, 1.6) > state.player("away-2").body.reach + LANE_JUMP
     high_read = read_lane(state, high, TICK_HZ)
     assert high_read is None or high_read.point.distance_to(mid) > 5.0
+
+
+def test_a_bounce_pass_is_slower_and_under_his_hands_through_the_middle():
+    assert flight_seconds(PassType.BOUNCE, 20.0, PASS_SPEED) > 20.0 / PASS_SPEED * 1.2
+    assert height(PassType.BOUNCE, BOUNCE_AT, 0.7) == 0.0
+    assert height(PassType.BOUNCE, 0.5, 0.7) < LOW_HANDS
+    assert height(PassType.BOUNCE, 1.0, 0.7) == pytest.approx(STYLES[PassType.BOUNCE].catch)
+
+
+def test_a_lob_hangs_far_longer_than_a_chest_pass_over_the_same_distance():
+    lob = flight_seconds(PassType.LOB, 20.0, PASS_SPEED)
+    assert lob > 2 * flight_seconds(PassType.CHEST, 20.0, PASS_SPEED)
+    assert height(PassType.LOB, 0.5, lob) > 12.0
+
+
+def guarded_pass(fraction, length=24.0, off=2.0):
+    """home-1 passes `length` ft to home-2, a defender standing `fraction` of the way
+    along the line `off` ft off it, facing the ball; everyone else far away."""
+    state = five_out_vs_man()
+    start, end = Point(0.0, 40.0), Point(length, 40.0)
+    at = Point(length * fraction, 40.0 + off)
+    far = Point(-40.0, 80.0)
+    moved = {"home-1": start, "home-2": end, "away-2": at}
+    players = tuple(replace(p, position=moved[p.id], target=moved[p.id],
+                            heading=moved[p.id].angle_to(start))
+                    if p.id in moved else
+                    replace(p, position=far, target=far) if p.team is not state.player(
+                        "home-1").team else p
+                    for p in state.players)
+    return replace(state, players=players)
+
+
+def test_a_passer_who_sees_the_read_bounces_it_by_a_defender_beside_the_lane():
+    state = guarded_pass(0.5)
+    cmd = Pass("home-1", "home-2")
+    usual, _ = launch_pass(state, cmd, TICK_HZ)
+    assert usual.ball.pass_type is PassType.CHEST
+    assert read_lane(usual, usual.ball, TICK_HZ) is not None
+    assert around(state, cmd, TICK_HZ) is PassType.BOUNCE
+    thrown, started = throw(state, cmd, TICK_HZ)  # a forecast: he sees it
+    assert thrown.ball.pass_type is PassType.BOUNCE and started.pass_type == "bounce"
+    assert lane_risk(state, "home-1", "home-2", TICK_HZ) is None
+
+
+def test_a_passer_lobs_over_a_defender_in_the_middle_of_a_long_lane():
+    """36 ft, too far to bounce it: he gets a hand to the overhead pass; a lob goes over
+    him and comes down before he can get back under it."""
+    state = guarded_pass(0.5, length=36.0, off=0.0)
+    cmd = Pass("home-1", "home-2")
+    usual, _ = launch_pass(state, cmd, TICK_HZ)
+    assert usual.ball.pass_type is PassType.OVERHEAD
+    assert read_lane(usual, usual.ball, TICK_HZ) is not None
+    assert around(state, cmd, TICK_HZ) is PassType.LOB
+
+
+def test_a_safe_pass_is_thrown_as_usual():
+    state = guarded_pass(0.5)
+    cleared = replace(state, players=tuple(replace(p, position=Point(12.0, 70.0))
+                                           if p.id == "away-2" else p for p in state.players))
+    assert around(cleared, Pass("home-1", "home-2"), TICK_HZ) is None
+
+
+def test_an_aware_sharp_passer_sees_the_read_more_often():
+    p = five_out_vs_man().player("home-1")
+    sharp = replace(p, profile=replace(p.profile, awareness=0.9, passing=0.9))
+    dull = replace(p, profile=replace(p.profile, awareness=0.1, passing=0.1))
+    assert sees_the_read(dull) < sees_the_read(p) < sees_the_read(sharp) <= 1.0

@@ -71,7 +71,7 @@ from rogue_ball.sim.handlers import apply_handlers_call
 from rogue_ball.sim.handoff import approach, exchange, keep_it, release_givers, request_handoff
 from rogue_ball.sim.help import apply_help_call, help_the_ball
 from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
-from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal
+from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal, throw
 from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.lowman import low_man_help, sink_low_man
 from rogue_ball.sim.matchups import apply_matchup_call
@@ -79,7 +79,7 @@ from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import launch_come_off
 from rogue_ball.sim.onball import duel
-from rogue_ball.sim.passing import launch_pass, meet_the_ball, resolve_flight
+from rogue_ball.sim.passing import meet_the_ball, resolve_flight
 from rogue_ball.sim.periods import run_game_clock
 from rogue_ball.sim.pickup import apply_pickup_call
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
@@ -145,7 +145,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             events.extend(thrown)
             continue
         if isinstance(cmd, Pass):
-            state, event = launch_pass(state, cmd, TICK_HZ, rng)
+            state, event = throw(state, cmd, TICK_HZ, rng)
             state, jumped = jump_lane(state, TICK_HZ)
             events.extend([event, *jumped])
             continue

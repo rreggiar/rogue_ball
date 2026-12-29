@@ -12,8 +12,15 @@ for an average one); the steal odds are STEAL_CHANCE scaled by his hands against
 passer's passing, and by his wingspan against the passer's.
 
 He can only get a hand to the ball where it is within his reach off the floor
-(`in_his_reach`): above LOW_HANDS and below his standing reach plus LANE_JUMP. How high
+(`in_his_reach`): below his standing reach plus LANE_JUMP, and above LOW_HANDS unless it
+comes at him (within IN_THE_WAY of where he stands, so it runs into his legs or his
+hands as he gets down): a bounce pass beats a defender beside its line, not one on it. How high
 the ball is along the lane is its pass type's flight (sim/pass_types.py).
+
+The passer throws his usual pass (sim/passing.py `thrown_as`) unless he sees a defender
+would get a hand to it (`sees_the_read`: his awareness and passing); then he throws the
+quickest of his other passes nobody can (`throw`): a bounce pass under a defender's hands,
+a lob over them. A forecast (no rng) assumes he sees it.
 
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
 defender jumps each pass, a missed steal never deflects the ball.
@@ -33,8 +40,8 @@ from rogue_ball.sim.events import (
     PossessionStarted,
     StealMissed,
 )
-from rogue_ball.sim.pass_types import height
-from rogue_ball.sim.passing import launch_pass
+from rogue_ball.sim.pass_types import PassType, height
+from rogue_ball.sim.passing import launch_pass, throwable
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Player, ball_position
@@ -47,6 +54,9 @@ AWARENESS_K = 1.0  # reaction: 0.6x to 1.6x REACTION_TICKS across the rating ran
 SKILL_K = 2.0  # hands vs passing
 LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
 LANE_JUMP = 1.5  # placeholder feet he gets above his standing reach, leaping into a lane
+IN_THE_WAY = 1.5  # placeholder feet: a low ball this close to where he stands is his
+SEES_THE_READ = 0.6  # placeholder: an average passer sees a defender would jump his pass
+SEES_K = 1.0  # awareness and passing each: x0.61 .. x1.65
 
 log = logging.getLogger(__name__)
 
@@ -73,9 +83,11 @@ def steal_chance(defender: Player, passer: Player) -> float:
                                         SKILL_K) * length)
 
 
-def in_his_reach(defender: Player, ball_height: float) -> bool:
-    """Whether a ball this high off the floor is one he can get a hand to."""
-    return LOW_HANDS <= ball_height <= defender.body.reach + LANE_JUMP
+def in_his_reach(defender: Player, ball: Point, ball_height: float) -> bool:
+    """Whether a ball this high off the floor, at `ball`, is one he can get a hand to."""
+    if ball_height > defender.body.reach + LANE_JUMP:
+        return False
+    return ball_height >= LOW_HANDS or defender.position.distance_to(ball) <= IN_THE_WAY
 
 
 def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | None:
@@ -94,7 +106,7 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
                       ball.start.y + (ball.end.y - ball.start.y) * frac)
         up = height(ball.pass_type, frac, seconds)
         for d in watchers:
-            if not in_his_reach(d, up):
+            if not in_his_reach(d, point, up):
                 continue
             gap = max(d.position.distance_to(point) - REACH, 0.0)
             if react[d.id] + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
@@ -102,10 +114,48 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
     return None
 
 
+def sees_the_read(passer: Player) -> float:
+    """Odds he sees that a defender would get a hand to his usual pass."""
+    return min(1.0, SEES_THE_READ * tilt(passer.profile.awareness, SEES_K)
+               * tilt(passer.profile.passing, SEES_K))
+
+
+def around(state: GameState, cmd: Pass, tick_hz: int) -> PassType | None:
+    """The quickest pass to `cmd.receiver` no defender would get a hand to, when his usual
+    one would be read (None: his usual one, read or not). Thrown as he means it."""
+    usual, _ = launch_pass(state, cmd, tick_hz)
+    if not isinstance(usual.ball, BallInFlight) or read_lane(usual, usual.ball, tick_hz) is None:
+        return None
+    safe = []
+    for kind in throwable(usual.ball.start.distance_to(usual.ball.end)):
+        if kind is usual.ball.pass_type:
+            continue
+        other, _ = launch_pass(state, cmd, tick_hz, kind=kind)
+        if read_lane(other, other.ball, tick_hz) is None:
+            safe.append((other.ball.arrival_tick, kind))
+    return min(safe)[1] if safe else None
+
+
+def throw(state: GameState, cmd: Pass, tick_hz: int,
+          rng: random.Random | None = None) -> tuple[GameState, Event]:
+    """Launch `cmd` as the passer reads it (sim/passing.py `launch_pass`): his usual pass,
+    or, if he sees it would be read (`sees_the_read`), one around the read (`around`).
+    Without `rng`, as he means it, seeing the read."""
+    kind = around(state, cmd, tick_hz)
+    if kind is not None and rng is not None and rng.random() >= sees_the_read(
+            state.player(cmd.passer)):
+        log.debug("tick %d: %s does not see the read", state.tick, cmd.passer)
+        kind = None
+    if kind is not None:
+        log.debug("tick %d: %s throws a %s pass around the read", state.tick, cmd.passer, kind)
+    return launch_pass(state, cmd, tick_hz, rng, kind)
+
+
 def lane_risk(state: GameState, passer: str, receiver: str, tick_hz: int) -> LaneRead | None:
     """The read a defender would make if `passer` had the ball and threw it to `receiver`
-    now (None: safe). Asked for the holder, or for an inbounder out of bounds."""
-    thrown, _ = launch_pass(replace(state, ball=BallHeld(passer)), Pass(passer, receiver), tick_hz)
+    now, the pass he would throw (`throw`) (None: safe). Asked for the holder, or for an
+    inbounder out of bounds."""
+    thrown, _ = throw(replace(state, ball=BallHeld(passer)), Pass(passer, receiver), tick_hz)
     return read_lane(thrown, thrown.ball, tick_hz) if isinstance(thrown.ball, BallInFlight) else None
 
 

@@ -68,7 +68,7 @@ def play_out_skip(seed):
     result = step(state, [Pass("home-1", "home-4")], rng)
     for _ in range(40):
         kinds += [e.kind for e in result.events]
-        if "PassCaught" in kinds or "PassStolen" in kinds:
+        if {"PassCaught", "PassStolen", "PassMissed"} & set(kinds):
             return kinds, result.state
         result = step(result.state, [], rng)
     raise AssertionError(kinds)

@@ -17,7 +17,8 @@ ROLL_FEET along its line; whoever gets to it first has it (sim/rebounding.py), a
 rolls over a line it is out off the passing team (sim/bounds.py).
 
 How it is thrown (sim/pass_types.py) sets how long it flies and how high: a chest pass
-inside its reach (`thrown_as`), an overhead pass beyond it."""
+inside its reach (`thrown_as`), an overhead pass beyond it, unless he reads that a
+defender would get a hand to it and throws another (sim/lanes.py `throw`)."""
 
 import math
 import random
@@ -63,6 +64,11 @@ def thrown_as(passer: Player, distance: float) -> PassType:
     if distance <= reach(PassType.CHEST, pass_speed(passer)):
         return PassType.CHEST
     return PassType.OVERHEAD
+
+
+def throwable(distance: float) -> list[PassType]:
+    """The pass types he would throw over `distance`."""
+    return [kind for kind in PassType if distance <= STYLES[kind].longest]
 
 
 def pass_seconds(passer: Player, distance: float, kind: PassType | None = None) -> float:
