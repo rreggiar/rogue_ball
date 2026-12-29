@@ -6889,8 +6889,8 @@ him to it, and priced moving misses at 4.29%: he re-steers to a ball off its aim
 | moving, branch | 1.92% | 1.94% | 1.27% | 1.44% (0.67) |
 
 The holder now passes up most of the throws a man cannot turn for: moving-receiver misses
-halve and that loss is priced to within 0.02 points. The misses left are mostly
-unpriced ones (bodies). Set passes still realize ~0.35 over priced. That is steals on
+halve, and their loss is priced within 0.02 percentage points. Of the 1.44% still missed,
+0.91% is priced; the rest `meet_run` does not call (bodies, as above). Set passes still realize ~0.35 over priced. That is steals on
 misread lanes (364 of 6,619 set passes on main thrown into a lane a defender reads, 98
 stolen), which the passer, misreading, prices as safe by design.
 
@@ -6902,4 +6902,5 @@ of the difference). Goldens unchanged (their one-minute games flip no decision).
 1497 passed. New test: test_autopilot
 `test_a_pass_led_against_his_run_is_priced_at_its_miss`; `kept`'s callers in the tests
 take the receiver (signature change). Decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) not
-refit. A game ran 10 s; `kept` is called ~1,400 times a game and most calls need one run.
+refit. `kept` is called ~1,400 times a game; a man who gets there needs one run, one who
+does not seven.
