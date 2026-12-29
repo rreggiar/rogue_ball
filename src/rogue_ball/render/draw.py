@@ -360,7 +360,7 @@ def _draw_ball(surface, proj: IsoProjection, floor: Point, height: float,
                now: float = 0.0) -> None:
     """A shaded ball, lit from above-left, with a seam that turns with time (it spins in
     flight and on the dribble)."""
-    r = BALL_RADIUS_FT * proj.scale
+    r = proj.sphere_radius(BALL_RADIUS_FT)
     bx, by = proj.to_screen(floor, height)
     pygame.draw.circle(surface, _shade(BALL, BALL_SHADE), (bx, by), r)
     pygame.draw.circle(surface, BALL, (bx - 0.12 * r, by - 0.12 * r), 0.85 * r)
@@ -648,7 +648,7 @@ def _draw_loose_ball(surface, proj, state: GameState, floor: Point, height: floa
             x, y = proj.to_screen(ball_position(then), ball_height(then))
             share = 1.0 - k / (TRAIL_DOTS + 1)
             pygame.draw.circle(surface, _mix(FLOOR, BALL, share), (x, y),
-                               max(1.0, BALL_RADIUS_FT * proj.scale * share * 0.8))
+                               max(1.0, proj.sphere_radius(BALL_RADIUS_FT) * share * 0.8))
     _draw_ball(surface, proj, floor, height, now)
 
 

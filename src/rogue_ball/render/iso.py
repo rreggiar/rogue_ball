@@ -5,6 +5,7 @@ so the near sideline (y = 0) sits at the bottom of the diamond. Height goes stra
 the screen.
 """
 
+import math
 from dataclasses import dataclass
 
 from rogue_ball import court
@@ -24,6 +25,13 @@ class IsoProjection:
         sx = self.origin_x + (p.x + p.y) * self.scale
         sy = self.origin_y + (p.x - p.y) * self.scale / 2 - z * self.scale * VERTICAL
         return sx, sy
+
+    def sphere_radius(self, radius_ft: float) -> float:
+        """Screen radius of a ball `radius_ft` feet across its middle. A floor circle of that
+        radius is drawn sqrt(2) x scale wide (court x and y each add `scale` across the
+        screen), so a sphere is drawn at that width too: at `scale` alone the basketball
+        came out at 71% of its size against the rim and the players' floor discs."""
+        return radius_ft * self.scale * math.sqrt(2)
 
     def to_court(self, sx: float, sy: float) -> Point:
         u = (sx - self.origin_x) / self.scale  # = x + y

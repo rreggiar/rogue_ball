@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from rogue_ball import court
@@ -56,3 +58,14 @@ def test_a_box_shows_the_faces_nearest_the_viewer_and_its_top():
         mid = Point(sum(p.x for p, _ in corners) / 4, sum(p.y for p, _ in corners) / 4)
         assert proj.to_screen(mid)[1] > centre_y  # nearer the viewer than the box's middle
     assert all(z == 1.0 for _, z in faces["top"])
+
+
+def test_a_sphere_is_drawn_as_wide_as_a_floor_circle_of_its_radius():
+    """The ball against the rim keeps its true 9.4 : 18 in ratio on screen: a floor circle's
+    widest screen extent is sqrt(2) x radius x scale, and so is the sphere's."""
+    proj = IsoProjection(scale=10.0, origin_x=0.0, origin_y=0.0)
+    rim = 0.75
+    rim_half_width = max(proj.to_screen(Point(rim * math.cos(a / 100), rim * math.sin(a / 100)))[0]
+                         for a in range(629))
+    ball = proj.sphere_radius(0.39)
+    assert ball / rim_half_width == pytest.approx(0.39 / 0.75, rel=1e-3)
