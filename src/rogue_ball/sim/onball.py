@@ -379,6 +379,36 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     return _update(state, held), moves
 
 
+DEAD_LOSS = 0.05  # placeholder: a dead dribble's cost, the chance its forced, harried pass is lost
+RISK_STEP = 0.5  # seconds: the stand ahead is priced in steps this long
+
+
+def stand_risk(state: GameState, holder: Player, seconds: float) -> float:
+    """The chance he loses the ball standing on it `seconds` more, as `press_standing`
+    would come for him: the stall growing from where it is (sim/stall.py), a reach-in
+    every `duel_every` / stall ticks by the man on him, each a strip at the duel's odds
+    or, with a live dribble that has been used, a pickup costing DEAD_LOSS. Nobody on
+    him (`_guard`), nothing. What the holder weighs a stand against moving it on
+    (sim/autopilot.py, sim/endgame.py)."""
+    defender = _guard(state, holder)
+    if defender is None or seconds <= 0.0 or holder.posting:
+        return 0.0
+    odds = duel_odds(defender, holder)
+    ball = state.ball
+    dead = odds.pickup * DEAD_LOSS if ball.dribbled and not ball.picked_up else 0.0
+    per_duel = odds.strip + dead
+    every = duel_every(state, holder, defender) / STALL_HZ  # seconds between duels at a full stall
+    ticks = stood(state) or 0
+    keep, t = 1.0, 0.0
+    while t < seconds:
+        step = min(RISK_STEP, seconds - t)
+        ahead = replace(state, stand=(holder.id, state.tick - ticks - round((t + step) * STALL_HZ)))
+        level = stall(ahead, STALL_HZ)
+        keep *= (1.0 - per_duel) ** (level * step / every)
+        t += step
+    return 1.0 - keep
+
+
 def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     """A holder standing on the ball (sim/stall.py) is challenged by his man, once he is
     on him (REACH, goal side), every `duel_every` / stall ticks of his stand: a reach-in

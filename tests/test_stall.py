@@ -6,7 +6,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import CallPlay
 from rogue_ball.sim.defense import goal_side
 from rogue_ball.sim.events import BallStripped, PickedUp
-from rogue_ball.sim.onball import press_standing
+from rogue_ball.sim.onball import _guard, press_standing, stand_risk
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.stall import (
@@ -81,3 +81,16 @@ def test_his_man_goes_at_a_standing_holder_and_wins_at_the_duels_odds():
     assert kinds["fresh"] == []
     assert BallStripped in kinds["full"] and PickedUp not in kinds["full"]
     assert kinds["dribbled"].count(PickedUp) > kinds["dribbled"].count(BallStripped) > 0
+
+
+def test_a_stand_risks_nothing_fresh_or_unguarded_and_more_the_longer_he_stands():
+    s = five_out_vs_man()
+    s = replace(s, ball=BallHeld("home-1"))
+    far = _stood(s, STALL_FULL)
+    if _guard(far, far.player("home-1")) is None:
+        assert stand_risk(far, far.player("home-1"), 1.5) == 0.0
+    near = _on_him(s)
+    assert stand_risk(_stood(near, 0.0), near.player("home-1"), 1.0) == 0.0
+    early = stand_risk(_stood(near, STALL_FROM), near.player("home-1"), 1.5)
+    late = stand_risk(_stood(near, STALL_FULL), near.player("home-1"), 1.5)
+    assert 0.0 < early < late

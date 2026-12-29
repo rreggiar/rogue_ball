@@ -2,13 +2,17 @@
 import random
 from dataclasses import replace
 
+import pytest
+
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim import endgame, periods
-from rogue_ball.sim.autopilot import NUMBERS_EVERY, Computer, run_offense
+from rogue_ball.sim.autopilot import NUMBERS_EVERY, Computer, _hold_out, run_offense
 from rogue_ball.sim.commands import Drive, Pass, PostUp, PullBack, SetFoul, Shoot
+from rogue_ball.sim.defense import goal_side
 from rogue_ball.sim.periods import start_game
 from rogue_ball.sim.setup import five_out_vs_man
+from rogue_ball.sim.stall import STALL_FULL
 from rogue_ball.sim.state import BallHeld, FoulCall, GameClock, Score, Team
 from rogue_ball.sim.step import TICK_HZ
 
@@ -156,3 +160,38 @@ def test_the_computer_calls_the_foul_with_the_users_lever():
     s = _late(home=2, game=20.0, shot=None)
     assert Computer(Team.AWAY).foul_call(s) == [SetFoul(Team.AWAY, True, None)]
     assert Computer(Team.HOME).foul_call(s) == []  # on offense
+
+
+def test_holding_for_runs_to_the_horn_or_to_the_last_shot():
+    """Run out: the whole game clock. Last shot: down to LAST_SHOT_SECONDS. A 14 reset
+    with 20 s left still runs (NBA 7-II.9): he cannot hold it out, so he does not."""
+    assert endgame.holding_for(_late(home=2, game=20.0, shot=None), Team.HOME,
+                               TICK_HZ) == pytest.approx(20.0)
+    assert endgame.holding_for(_late(game=15.0, shot=None), Team.HOME,
+                               TICK_HZ) == pytest.approx(15.0 - endgame.LAST_SHOT_SECONDS)
+    assert endgame.holding_for(_late(game=5.0, shot=None), Team.HOME, TICK_HZ) is None
+    assert endgame.holding_for(_late(home=2, game=20.0, shot=14.0), Team.HOME, TICK_HZ) is None
+
+
+def _pressed(seconds, dribbled=False):
+    """Waiting on the last shot, 14 s to hold, his man up on him after `seconds` stood."""
+    s = _late(game=20.0, shot=None)
+    at = goal_side(s.player("home-1").position, s.basket, 1.5)
+    s = replace(s, players=tuple(replace(p, position=at, target=at) if p.id == "away-1"
+                                 else p for p in s.players),
+                stand=("home-1", s.tick - round(seconds * TICK_HZ)),
+                ball=replace(s.ball, dribbled=dribbled))
+    options = {None: endgame.HOLD, Pass("home-1", "home-2"): 1.0}
+    return _hold_out(s, s.player("home-1"), options, 14.0)
+
+
+def test_holding_it_out_a_fresh_stand_holds_and_a_stalled_one_costs_him():
+    """Priced as the chance he keeps it, on the game's stake: fresh, holding is the
+    whole stake and above a swing; stood past the stall, his man's reach-ins cost him,
+    more on a used dribble (a pickup)."""
+    fresh = _pressed(0.0)
+    assert fresh[None] == pytest.approx(endgame.HOLD)
+    assert fresh[None] > fresh[Pass("home-1", "home-2")]
+    stalled = _pressed(STALL_FULL)
+    assert stalled[None] < fresh[None]
+    assert _pressed(STALL_FULL, dribbled=True)[None] < stalled[None]

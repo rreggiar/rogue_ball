@@ -4,9 +4,11 @@ the holder's options and makes the defense's foul call (`SetFoul`), the user's l
 
 Offense (`adjust`, on the holder's options in expected points; None is holding):
 
-- Run it out: ahead in the 4th or overtime with the game clock under the shot clock (or the
-  shot clock off: under 24 s on the game clock), the game ends before his team has to
-  shoot: he holds and moves it only by passing. Points cannot help; a miss gives the ball back.
+- Run it out: ahead in the 4th or overtime with the game clock under the shot clock (the
+  shot clock off, NBA rule 7-II.9: the game clock is shorter than it would show; a 14
+  reset with 20 s left still runs), the game ends before his team has to shoot: he holds
+  and moves it only by passing (sim/autopilot.py prices each stand against his man's
+  press). Points cannot help; a miss gives the ball back.
 - Milk it: ahead late (the NBA's last 2:00 of the 4th or overtime, scaled to the quarter's
   length like the clock's own late window), every second used is
   one the other team does not get. Until the shot clock is down to MILK_SHOT_SECONDS he
@@ -35,7 +37,7 @@ finds little difference either way). Up four or more, never.
 
 Only the milking window scales with the quarter. The rest are real seconds: the time a
 trip, a shot or a foul-and-free-throws exchange takes, set against the 24 s shot clock
-(which the user keeps unscaled and off under 24 s on the game clock).
+(which the user keeps unscaled; off only when the game clock is shorter, 7-II.9).
 """
 
 import math
@@ -116,7 +118,8 @@ def _three(state: GameState, holder: Player) -> bool:
 
 
 def _no_attack(values: dict) -> dict:
-    """Only holding and moving it on."""
+    """Only holding and moving it on. HOLD puts holding above any option; the computer
+    then prices the stand against its risk (sim/autopilot.py `_hold_out`)."""
     kept = {o: v for o, v in values.items() if isinstance(o, Pass)}
     return {None: HOLD, **kept}
 
@@ -178,6 +181,19 @@ def _down_three(state: GameState, holder: Player, values: dict, tick_hz: int) ->
             v = min(v, HURRY_REST)
         kept[o] = v
     return kept
+
+
+def holding_for(state: GameState, team: Team, tick_hz: int) -> float | None:
+    """Game seconds `team` means to hold before it attacks, while only holding and moving
+    it on are in play (`_no_attack`): to the horn running it out, to LAST_SHOT_SECONDS
+    waiting for the last shot; None otherwise. sim/autopilot.py prices a stand over it."""
+    how = mode(state, team, tick_hz)
+    seconds = game_seconds_left(state, tick_hz)
+    if how == "run out":
+        return seconds
+    if how == "last shot" and seconds > LAST_SHOT_SECONDS:
+        return seconds - LAST_SHOT_SECONDS
+    return None
 
 
 def running_out(state: GameState, team: Team, tick_hz: int) -> bool:

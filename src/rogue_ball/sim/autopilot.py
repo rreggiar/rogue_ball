@@ -122,6 +122,7 @@ from rogue_ball.sim.onball import (
     ON_THE_MOVE,
     duel_odds,
     in_post,
+    stand_risk,
     trap_pair,
 )
 from rogue_ball.sim.passing import lead_spot, pass_speed, placement_sd
@@ -250,6 +251,9 @@ def run_offense(state: GameState, rng: random.Random, team: Team,
         return []  # a dead dribble, or a trapped one, has to be moved on quickly
     options = endgame.adjust(state, holder, holder_options(
         state, holder, rng, surveying=moment and not pressed), TICK_HZ)
+    horizon = endgame.holding_for(state, team, TICK_HZ)
+    if horizon is not None:
+        options = _hold_out(state, holder, options, horizon)
     if hunting:
         if _stepping_back(state, holder):
             return []  # his step-back to the arc: committed
@@ -837,6 +841,35 @@ def _hunt_three(state: GameState, holder: Player,
             and all(o is None for o in values)):
         return {Shoot(holder.id): 0.0}
     return values
+
+
+def _hold_out(state: GameState, holder: Player, values: dict[Command | None, float],
+              horizon: float) -> dict[Command | None, float]:
+    """Holding it out (endgame.holding_for: `horizon` seconds to the horn or to the last
+    shot), keeping the ball is all there is, so each option is the chance he keeps it:
+    standing on it until his next read (`onball.stand_risk` over DECISION_EVERY, or what
+    is left of the hold: he can swing it then), his man pressing him harder the longer
+    he stands, or swinging it now (`kept`, harried out of a stand), the catcher's stand
+    starting fresh. A fresh stand risks nothing, so he holds; a stalled one costs him
+    (1.1-1.9% a read with his man up on him), but a pass harried out of it costs about
+    as much, so he swings it on a close read and his man's reach-ins
+    (onball.press_standing) take the ball off the rest. Holding had been worth more than
+    any pass outright: in the user's log (passing.jsonl, 2026-12-28) the computer's
+    guard stood 10-15 s at the top in three last-shot trips.
+
+    The stake is the game (endgame.HOLD), not the trip's points: priced at `rest_value`
+    a swing came within READ_TEMP of a fresh stand, so he swung it at every other read
+    and threw it away (96 games, 2026-12-28: last-shot and run-out steals 12 -> 97)."""
+    harry = harried(state, holder, TICK_HZ)
+    priced: dict[Command | None, float] = {}
+    if None in values:
+        ahead = min(horizon, DECISION_EVERY / TICK_HZ)
+        priced[None] = endgame.HOLD * (1.0 - stand_risk(state, holder, ahead))
+    for option in values:
+        if isinstance(option, Pass):
+            spot = catch_spot(state, holder, state.player(option.receiver))
+            priced[option] = endgame.HOLD * kept(holder, spot, harry)
+    return priced
 
 
 def _stepping_back(state: GameState, holder: Player) -> bool:
