@@ -6694,3 +6694,16 @@ PickedUp 16.06 -> 16.24, PassStolen 4.68 -> 5.11, ShotTaken 99.86 -> 99.03, Post
 **Open.** LOAD_TIME / LOAD_SPAN are placeholders. Defenders whose men are still running
 (leak-outs) are read down their lanes, so their targets stay ~13 ft off; that is
 LANE_READ_AHEAD, not the sag. Suite: 1440 passed.
+
+### 512s for the merge batch onto main (2026-12-28)
+
+Each one is stacked on the one before. Catch-and-swing was taken out of the stack: on c53b338 it scored 1.1396 (se .0074), xP 1.1619, against 1.1609 / 1.1791, about 2 SE down, where it had been flat on bb35410. It is under evaluation on fix/catch-and-swing.
+
+| main | pts/trip (se) | xP | trips | BeatenOnBall | Crossed | PickedUp | PassStolen | ShotTaken | PostedUp |
+|---|---|---|---|---|---|---|---|---|---|
+| c53b338 (sink + pace) | 1.1609 (.0075) | 1.1791 | 28613 | 102.41 | 39.15 | 16.06 | 4.68 | 99.86 | 13.71 |
+| cd6551f + endgame holding | 1.1502 (.0075) | 1.1774 | 28608 | 101.57 | 40.02 | 16.78 | 4.68 | 99.70 | 13.61 |
+| 599b446 + ball bounce | 1.1712 (.0076) | 1.1931 | 28125 | 93.15 | 34.18 | 13.45 | 4.93 | 101.52 | 9.22 |
+| + backcourt help sag | 1.1718 (.0076) | 1.1917 | 28169 | 92.45 | 34.20 | 12.86 | 4.71 | 101.22 | 9.64 |
+
+The rates are per 100 trips. Ball bounce's fall in BeatenOnBall, Crossed and PostedUp (-8, -6 and -4.4 per 100 trips) is more than its knock-aways, about 5 per 100, account for. It is under investigation. In the rebase, the endgame press's strip on a standing holder was sent through `carom.knocked_loose` like the other strips (sim/onball.py). The replay fixture moved to seed 16.
