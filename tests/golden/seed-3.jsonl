@@ -117,16 +117,16 @@
 {"kind": "ShotFaked", "tick": 1090, "player": "home-4"}
 {"kind": "MatchedUp", "tick": 1111, "defender": "away-2", "man": "home-5"}
 {"kind": "MatchedUp", "tick": 1111, "defender": "away-3", "man": "home-2"}
-{"kind": "PassStarted", "tick": 1120, "passer": "home-4", "receiver": "home-1", "distance": 5.6, "arrival_tick": 1123}
+{"kind": "PassStarted", "tick": 1120, "passer": "home-4", "receiver": "home-1", "distance": 5.66, "arrival_tick": 1123}
 {"kind": "PassCaught", "tick": 1123, "passer": "home-4", "receiver": "home-1"}
 {"kind": "CutStarted", "tick": 1133, "player": "home-5", "through": false}
 {"kind": "ShotFaked", "tick": 1137, "player": "home-1"}
-{"kind": "DriveStarted", "tick": 1144, "player": "home-1", "target_x": 12.66, "target_y": 18.53}
+{"kind": "DriveStarted", "tick": 1144, "player": "home-1", "target_x": 12.72, "target_y": 18.5}
 {"kind": "Crossed", "tick": 1146, "holder": "home-1", "defender": "away-1"}
-{"kind": "PassStarted", "tick": 1154, "passer": "home-1", "receiver": "home-5", "distance": 17.01, "arrival_tick": 1162}
+{"kind": "PassStarted", "tick": 1154, "passer": "home-1", "receiver": "home-5", "distance": 17.06, "arrival_tick": 1162}
 {"kind": "PassCaught", "tick": 1162, "passer": "home-1", "receiver": "home-5"}
 {"kind": "Tagged", "tick": 1170, "defender": "away-4", "runner": "home-1"}
-{"kind": "ShotTaken", "tick": 1178, "shooter": "home-5", "zone": "short", "distance": 5.31, "contest": 3.27, "facing_off": 0.0, "probability": 0.3363, "made": true, "arrival_tick": 1193, "dunk": false, "fouled": false, "expected": 0.9621}
+{"kind": "ShotTaken", "tick": 1178, "shooter": "home-5", "zone": "short", "distance": 5.36, "contest": 3.27, "facing_off": 0.0, "probability": 0.3345, "made": true, "arrival_tick": 1193, "dunk": false, "fouled": false, "expected": 0.959}
 {"kind": "BoxedOut", "tick": 1178, "defender": "away-2", "man": "home-5", "held": true}
 {"kind": "BoxedOut", "tick": 1178, "defender": "away-5", "man": "home-4", "held": true}
 {"kind": "ShotMade", "tick": 1193, "shooter": "home-5", "points": 2, "home": 5, "away": 2}
