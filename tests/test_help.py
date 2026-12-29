@@ -127,9 +127,18 @@ def test_an_aware_helper_reacts_sooner():
     assert tick_helped(0.9) < tick_helped(0.1)
 
 
+# Spec change (fix/deeper-arc-spots, 2026-12-29): the rotation tests sag the wing's
+# defender a step into the gap, from (20.6, 37.8) to (19.0, 37.0). From the 25.5 ft wing
+# with the corner at 23.5 ft, his X-out to the corner costs 1.524 s against HELP_BUDGET 1.5
+# (main: 1.485), so in this standing fixture nobody rotates; sagged, 1.465. In whole games
+# the rotation rate held at 1.5 (96 games, rotations per 100 drives, docs/working_plan.md),
+# so the budget stays.
+NEAR_WING = {"away-2": Point(19.0, 37.0)}
+
+
 def test_once_help_has_gone_another_rotates_goal_side_of_the_helpers_man():
     """The big helps off the corner; the wing above him sinks to the corner."""
-    after, events = run(drive(), 40)
+    after, events = run(drive(**NEAR_WING), 40)
     (helped,), (rotated,) = kinds(events, "Helped"), kinds(events, "Rotated")
     helper = after.player(helped.defender)
     assert rotated.man == helper.assignment
@@ -148,7 +157,7 @@ def test_nobody_rotates_when_the_helpers_man_is_out_of_everyones_reach():
 
 
 def test_when_the_drive_ends_the_helper_and_rotator_keep_each_others_men():
-    state, events = run(drive(), 40)
+    state, events = run(drive(**NEAR_WING), 40)
     helper, rotator = state.helping.helper, state.helping.rotator
     his, theirs = state.player(helper).assignment, state.player(rotator).assignment
     # the helper ended up by the rotator's man, the rotator on the helper's man; the drive stops
