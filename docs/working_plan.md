@@ -6244,3 +6244,150 @@ unchanged (1.1755 both). A 192-game split on ba23476 (1.1509 -> 1.1525; shot poi
 **Open.** SINK and SINK_FLOOR are placeholders. Three defenders whose men are 60-73 ft out
 all floor near 17 ft, close together laterally. That is a loaded wall rather than a spread
 shell; spreading it would be a help-spot question (sim/help.py, sim/nail.py).
+
+## Pace and sprint: run the jobs, burst the bursts (feature/pace-and-sprint, 2026-12-28)
+
+User decisions (2026-12-28): (1) lower the base pace. Players run a job at about 12-13
+ft/s and sprint only on a real burst, with pace scaling both. (2) Amend 2026-12-16's
+"defenders sprint back unless called otherwise": a defender already ahead of the ball
+runs the rest of the way to his spot.
+
+**Gaits (sim/gait.py).** Each gait is a share of pace (`max_speed`, 14.5-17.5 ft/s by
+slot), so the speed rating keeps its meaning.
+
+| gait | speed | for |
+|---|---|---|
+| jog | JOG 0.6 x pace | no job: re-aligning to the shape (unchanged) |
+| run | RUN 0.78 x pace (12.5 ft/s at 16) | a job: a screen, a post-up, a hand-off run, a relocation, a play's move, off-ball defense, bringing it up without a push |
+| burst | pace | `movement.bursting` (below) |
+| sprint | pace x `sprint_multiple` | a push, getting back, a defender more than RECOVER_FROM 10 ft off his spot |
+
+**The burst list, from the code's jobs**, each checked against tracking. Tracking: ~6% of
+ACB game time is above 11.6 ft/s (Ibanez et al. 2023). High intensity is 8-11% of live
+time (Ferioli et al. 2020). Game sprints last 0.5-2.4 s (Taylor et al. 2017). So a burst
+has to be short and decisive.
+- **Offense.** Each of these is a 1-2 s effort that ends at the rim or the catch.
+  - A run at the rim: a drive, a cut or back cut, a dive, a back read.
+  - A roll.
+  - Coming off a screen set for him (`using_screen`): the play's timed burst.
+  - A screener running to screen for a man who is bursting (Spain's back screen on the
+    roll).
+  - A handler's move.
+  - A rim run (RIM_RUN 5 ft).
+- **Defense.** These answer an offensive burst, and they are the closeouts and recoveries
+  the brief names.
+  - The ball's man: mirroring, and the closeout while the pass is in the air.
+  - Help, a trap, a load, a lane jump.
+  - The man of anyone bursting (trailing a cutter).
+  - Clearing the lane on a three-seconds count. This was added here: bumped while
+    clearing at his run, the 4's man was called at tick 88 of the stagger.
+- **Everyone:** while a shot or a loose ball is up (the rebound and the chase).
+- **Meeting a pass:** a receiver bursts only if he would not meet the pass at his run
+  (`_misses_at_a_run`).
+- **Sprints:** transition is the push and getting back. A defender beaten by more than
+  RECOVER_FROM sprints (`recovering`), unless he is ahead of the play.
+
+**Transition amendment (sim/transition.py).** A defender is `ahead_of_play` when he is
+nearer his rim than the ball by more than GUARD_DISTANCE and his man is not past him.
+Such a defender runs to his spot. Level with the ball or behind it, he still sprints.
+A get-back call still makes everyone sprint.
+
+**Race estimates, kept in step.** Each estimate reads the gait the mover will use.
+- Bursting movers stay at pace: help, onball, lanes, `post._burst`, the low man, the load
+  and the autopilot drive and cut reads. They read `max_speed`, and the mover goes at
+  `max_speed`.
+- These now use `run_speed`:
+  - the post-up hold (`post._hold_ticks`)
+  - the hand-off look (`autopilot.handoff_look`)
+- `swaps.deal_cost` uses `chase_speed`: a sprint over RECOVER_FROM, else a run.
+- Transition `matchup_cost` and `_protector` use `back_speed` and `break_speed`: a run
+  when ahead of the ball or the offense is not pushing, else a sprint.
+- `three_seconds._cross` stays at top speed, because the clearer bursts.
+- contact.py uses only acceleration.
+- A mismatch that predates this branch, not changed: help and `closed_in` price a
+  defender more than 10 ft from his spot at pace, while he actually sprints (at
+  `sprint_multiple` x pace).
+
+**Other code.** driving.py `pulling_up`: a repeated steered stop used to re-pull the
+target each tick, and arrive steering then held the handler's speed. Now a stop that is
+already held stays held.
+
+**Tests (spec changes, each dated in its docstring):**
+- test_breaks:
+  - The get-back run/sprint test and a level-defender case are new.
+  - The 1 who rebounds and gives it up now passes at 50 ticks (was 40). At 40, the 2,
+    at his run, catches the 40 ft/s pass short of half court. `wants_outlet` then calls
+    the 1 back. That call-back predates this branch and is flagged below.
+- test_inbound: the steered receiver meets the ball at its end.
+- test_cutting: the cut-through test checks the speed floor while the route is non-empty.
+- test_playrunner:
+  - The high-pnr test runs 140 ticks (was 120).
+  - Spain tests use seed CLEAN_ROLL 1.
+  - The switching test is compared against hedge.
+- test_offscreens: the stagger test runs 200 ticks (was 140). The 5's man rides him under
+  the rim, so the second screen is set at tick 99 (main: 74), and the play ends at 129.
+
+**Finding: Spain against a drop.** On seed 0 and 13 of 16 seeds, the screened guard
+crosses the roll lane, so Spain adds nothing.
+
+Roller leads, 16 seeds, plain / Spain (ft):
+
+| coverage | branch | main bfffabb |
+|---|---|---|
+| drop | 1.4 / 1.4 on most seeds; 2.1 / 6.7 on seeds 1 and 14 | ~1.9 / 6.4 on all seeds |
+| hedge | Spain edge larger than main | Spain edge ~2 |
+| switch | Spain edge ~1.4 | Spain edge ~0.3 |
+
+**Speed profile, CvC 24 games, main 609ac97 -> branch on 609ac97** (mean mph; % of time
+stand/walk/jog/run/sprint; bands 2.7/6.9/11.6/16 ft/s):
+
+| | main | branch |
+|---|---|---|
+| live, all | 5.59; 28.4/20.4/18.6/14.9/17.7 | 5.43; 28.0/19.8/20.6/18.1/13.4 |
+| half court, all | 4.32; 34.1/23.6/22.4/13.9/6.1 | 4.28; 33.9/23.2/23.9/13.9/5.1 |
+| half court, off-ball O | 4.37; 41.6/13.0/21.1/16.1/8.2 | 4.38; 40.4/12.7/23.6/16.3/7.0 |
+| transition, all | 7.54; 16.4 run / 35.4 sprint | 7.13; 24.3 run / 25.7 sprint |
+| transition, off-ball D | 7.24; 32.9 sprint | 6.78; 23.7 sprint |
+
+Live time at run+sprint: 32.6% -> 31.5%. A run at 12.5 ft/s sits in the Ibanez run band,
+so time moves from sprint (-4.3 pts) to run (+3.2). The sim stays far above tracking (ACB
+6%). Most of the remaining excess is transition and the jobs themselves, not the speed
+of a job.
+
+**Per-trip standing, off-ball offense, half court, CvC 48 games (`movement/trips.py`),
+609ac97 -> branch:**
+
+| | main | branch |
+|---|---|---|
+| mean standing share | 56.0% | 52.8% |
+| player-trips standing >=95% | 18.4% | 15.0% |
+| trips with 3+ men still all trip | 3.3% | 2.8% |
+| moving while his man is >10 ft off him | 44.5% | 47.0% |
+
+**512, main ba23476 -> branch rebased on ba23476:**
+- pts/trip 1.1632 -> 1.1528 (se .0074/.0075). That is -0.010, about 1 se of the
+  difference.
+- xP 1.1814 -> 1.1806.
+- Trips 29960 -> 29384.
+- Per 100 trips:
+
+  | | main | branch |
+  |---|---|---|
+  | BeatenOnBall | 95.57 | 102.17 |
+  | Crossed | 36.33 | 36.66 |
+  | PickedUp | 15.35 | 15.07 |
+  | PassStolen | 4.60 | 4.49 |
+  | PostedUp | 11.37 | 12.76 |
+  | Sealed | 1.58 | 1.80 |
+
+- Contests: mean 6.80 -> 6.75 ft; <4 ft 39.6% -> 40.1%; <6 ft 58.9% -> 59.5%.
+
+Off-ball defense now runs where it had sprinted, so the ball's man is beaten more often.
+But help bursts, closeouts are no looser, and scoring is within noise. Pars, DEFENSIVE_EDGE
+and FREE_THROW_EDGE are not refit.
+
+**Open, for the user.**
+- Spain against a drop (table above).
+- `wants_outlet` calls the outlet man back whenever a teammate holds the ball in the
+  backcourt in transition, even after he has given it up and run.
+- Transition and run+sprint share are still well above tracking.
