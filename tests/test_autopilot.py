@@ -1498,7 +1498,7 @@ def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     stands, so the run is his speed over that flight, to within the refinement."""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import catch_spot
-    from rogue_ball.sim.passing import pass_seconds, thrown_as
+    from rogue_ball.sim.passing import pass_seconds, usual_pass
 
     state = five_out_vs_man()
     passer, mate = state.player("home-1"), state.player("home-5")
@@ -1509,7 +1509,7 @@ def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     running = replace(mate, target=rim, velocity=Point(-speed * math.cos(toward),
                                                        -speed * math.sin(toward)))
     spot = catch_spot(state, passer, running)
-    kind = thrown_as(passer, passer.position.distance_to(mate.position))  # his pass to him
+    kind = usual_pass(state, passer, running)  # his pass to him
     flight = pass_seconds(passer, passer.position.distance_to(spot), kind)
     assert mate.position.distance_to(spot) == pytest.approx(speed * flight, rel=0.02)
     assert spot.distance_to(rim) < mate.position.distance_to(rim)

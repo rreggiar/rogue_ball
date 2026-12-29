@@ -118,6 +118,14 @@ def read_share(passer: Player) -> float:
     return min(1.0, tilt(passer.profile.awareness, LEAD_K))
 
 
+def usual_pass(state: GameState, passer: Player, mate: Player) -> PassType:
+    """The pass he throws to `mate` unless he reads a reason not to: `thrown_as` for the
+    distance to where he leads him, not to where he stands (a man running at him is led
+    nearer, a man running away farther)."""
+    near = thrown_as(passer, passer.position.distance_to(mate.position))
+    return thrown_as(passer, passer.position.distance_to(lead_spot(state, passer, mate, near)))
+
+
 def lead_spot(state: GameState, passer: Player, mate: Player,
               kind: PassType | None = None) -> Point:
     """Where the passer throws to `mate`: along his run toward his target, at his current
@@ -128,8 +136,8 @@ def lead_spot(state: GameState, passer: Player, mate: Player,
     finishes on the run, `at_the_rim`): thrown at the spot, it lands behind a man
     who slides past it (user log leadPasses.jsonl, tick 7573: led 1.4 ft, he ran on 5 ft,
     the ball rolled over the sideline). Led for the flight of a `kind` pass (by default
-    `thrown_as` for the distance to him)."""
-    kind = kind or thrown_as(passer, passer.position.distance_to(mate.position))
+    his `usual_pass`)."""
+    kind = kind or usual_pass(state, passer, mate)
     share = read_share(passer)
     speed = math.hypot(mate.velocity.x, mate.velocity.y) * share
     if not speed:
@@ -167,7 +175,7 @@ def catch_reach(receiver: Player) -> float:
 def launch_pass(state: GameState, cmd: Pass, tick_hz: int, rng: random.Random | None = None,
                 kind: PassType | None = None) -> tuple[GameState, Event]:
     """Put the ball in flight at state.tick, or reject the command. Thrown as `kind` (by
-    default `thrown_as` for the distance to him) at the lead (`lead_spot`), off it by the
+    default his `usual_pass`) at the lead (`lead_spot`), off it by the
     placement error when `rng` is given; without one, where the passer means to throw it
     (what a defense or a decision reads ahead of the throw)."""
     reason = _reject(state, cmd)
@@ -176,7 +184,7 @@ def launch_pass(state: GameState, cmd: Pass, tick_hz: int, rng: random.Random | 
     passer = state.player(cmd.passer)
     receiver = state.player(cmd.receiver)
     start = passer.position
-    kind = kind or thrown_as(passer, start.distance_to(receiver.position))
+    kind = kind or usual_pass(state, passer, receiver)
     end = lead_spot(state, passer, receiver, kind)
     if rng is not None:
         sd = placement_sd(passer, start.distance_to(end)) * STYLES[kind].placement \
