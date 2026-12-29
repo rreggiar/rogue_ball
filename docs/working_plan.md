@@ -6196,3 +6196,51 @@ fall is in the makes (corner threes .389 -> .372 on the same prices), not the sh
 The 3PA share drops 4.2 points and on-the-line twos nearly triple: shooters still let fly
 with a toe on the line, priced as twos (no step-back: the autopilot never uses PullBack).
 Offensive three seconds fall .34 -> .15 a team-game (the clear-out above); trips fall 2.5%.
+
+### Off-ball defenders wait inside the pickup point (fix/off-ball-sink, 2026-12-28)
+
+**Report (user log move.jsonl tick 6754).** Home brings it up after a defensive rebound
+(transition already off): the ball 44 ft out, the other four home men 60-73 ft out, and
+all five away defenders on one line 27.7-28.1 ft from the rim, spot = position, waiting to
+be beaten together. Cause: `man_targets` pulled every man defender's spot in to his man's
+pickup point (28 ft at ARC). For a man far out his spot is far out, so every clamp landed
+on the same arc, and men far out along nearly the same line to the rim all projected onto
+the top of the key. The break uses the same `man_targets`. `transition.matchup_cost`'s
+`no_deeper` is the race that costs a matchup, not a spot, so it is unchanged.
+
+**First try, measured and dropped: play an off-ball man as if he stood at his pickup point.**
+On the 6754 rebuild it moved the off-ball targets 28 -> ~25 ft. That is still a line: the
+projected men sit within 12-16 ft of the ball, so the ball-you-man sag (from SAG_START,
+12 ft) is about zero, and the help line (the ball-rim midpoint) is itself 22 ft out.
+
+**Change (`defense.waiting_point`).** Only the ball's defender meets his man at the pickup
+point. Off the ball, a man beyond his pickup point is played as if he stood inside it, by
+SINK (0.5) of the ground the defender covers while the man runs to the point
+(defender speed x the man's run / the man's speed), but no deeper than SINK_FLOOR (20 ft)
+out; `man_target` (pressure, sag, help depth) then runs from that point. He waits as deep
+as he can and still meet his man at the point, stepping up as he comes, so the shell is
+staggered by how far each man has to come. Kept: the deny (played out while off the ball),
+screen coverage, roll, ice, chase, closeout, and the final pickup clamp on every spot.
+Zone: checked on the same rebuild with the away team in the 2-3. Targets were 27.0
+(top guard on the ball), 17.8, then 5.1-8.9 (back line). No line-up; the zone is unchanged.
+Tests: `test_off_the_ball_a_man_far_out_is_waited_for_inside_his_pickup_point` (new).
+`test_a_man_far_out_is_met_at_the_arc_by_default` now covers the ball only (spec change).
+test_replay's fixture moved to seed 8, since seed 2 lost its replayable shots.
+
+**Measurement (main ba23476 -> branch).** The 6754 rebuild, off-ball targets (ft from rim):
+28.0/28.0/28.0/28.0 -> 19.9/17.3/16.9/16.8 (ball's defender 28.0 both). 1 s on,
+positions were 28.0/25.0/28.0/27.3 -> 19.5/18.5/18.5/21.7. CvC 24 games, off-ball
+defenders when the ball crosses half court (almost all in the break): mean 20.8 -> 19.5 ft,
+depth sd 6.5 -> 5.5. 1 s later in the half court: 16.5 -> 15.7. On main, 0% of crossings had
+all four on the 26-30 ft arc. The computer brings everyone up together, so the line-up is a
+user-tempo case (a handler racing ahead of his team) that CvC rarely produces.
+
+512 (ba23476 baseline -> branch): pts/trip 1.1632 -> 1.1535 (se .0074), xP 1.1814 -> 1.1848;
+per 100 trips PassStolen 4.60 -> 4.49, BeatenOnBall 94.30, PickedUp 15.51, ShotBlocked 3.40,
+ShootingFoul 7.06. Within noise. An earlier 512 on 609ac97 read 1.1307 vs 1.1667 with xP
+unchanged (1.1755 both). A 192-game split on ba23476 (1.1509 -> 1.1525; shot points
+1.066 -> 1.071, FT points 0.107 -> 0.102) found no drop, so that gap was make-roll variance.
+
+**Open.** SINK and SINK_FLOOR are placeholders. Three defenders whose men are 60-73 ft out
+all floor near 17 ft, close together laterally. That is a loaded wall rather than a spread
+shell; spreading it would be a help-spot question (sim/help.py, sim/nail.py).
