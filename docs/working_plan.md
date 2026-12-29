@@ -6801,3 +6801,5 @@ carries it. Bigs' lane time does not move: a roll that ends in the lane comes ab
 team-game, so the mechanic is rare in computer games. Goldens unchanged (their short games
 have no roll that ends in the lane); suite 1445 passed. Open: INSIDE_HOLD is a placeholder;
 replay.paint_counts does not rebuild `inside`.
+
+Rebased onto main 124a535 on 2026-12-29 (one import conflict in movement.py; goldens unchanged): 512 at 1.1754 (se .0075), xP 1.2026, 28454 trips, against main's 1.1804 / 1.1978. Per 100 trips: BeatenOnBall 103.89, Crossed 40.64, BallStripped 1.98, PickedUp 16.25, PassStolen 4.76, ShotTaken 101.64, PostedUp 13.25. Within noise.
