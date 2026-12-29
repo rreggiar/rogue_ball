@@ -6445,14 +6445,16 @@ b4bdcc6 -> branch):
 Tests (spec changes, noted in each docstring): test_autopilot's two Reader-on-the-catch
 tests now test `read_at` and that run_offense does nothing before it. test_replay moved
 to seed 5: seeds 1-4 no longer have a shot with a clean 3 s start. Suite 1430 passed, plus
-the goldens, which were regenerated.
+the goldens, which were regenerated (suite on bb35410: 1434 passed).
 
-512 (main b4bdcc6 -> branch): pts/trip 1.1632 -> 1.1577 (se .0074), xP 1.1814 -> 1.1728;
-PassStolen per 100 trips 4.67; BeatenOnBall 94.31, PickedUp 15.35, PostedUp 10.54,
-ShotTaken 98.96. -0.006 pts/trip is about 0.5 se of the difference: no measurable change.
-(Change 1 alone, measured on 609ac97, was -0.028. The outlet back-passes account for part
-of that, and main moved in between.) REST_PAR, OWN_PAR and GOOD_LOOK are due a refit after
-this batch; not refit here. Not merged.
+512 (main bb35410 -> branch): pts/trip 1.1518 -> 1.1498 (se .0074), xP 1.1830 -> 1.1716;
+PassStolen per 100 trips 5.03; BeatenOnBall 97.35, PickedUp 15.76, PostedUp 12.01,
+ShotTaken 99.07. -0.002 pts/trip is about 0.2 se of the difference: no measurable change.
+xP is down 0.011 (quicker swings take a little less shot quality; not broken down). On
+b4bdcc6 it was 1.1632 -> 1.1577. Change 1 alone, measured on 609ac97, was -0.028. The
+outlet back-passes account for part of that, and main moved in between. The hold and
+back-pass figures above were measured on b4bdcc6, not re-run on bb35410. REST_PAR,
+OWN_PAR and GOOD_LOOK are due a refit after this batch; not refit here. Not merged.
 
 **Open.** The remaining backcourt back-passes are near-ties: a swing to the other handler
 is priced at kept x REST_PAR against holding at REST_PAR. Early in the clock, the ground
