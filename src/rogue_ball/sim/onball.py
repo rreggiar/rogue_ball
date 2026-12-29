@@ -112,7 +112,10 @@ STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
 
 # Placeholder odds for two average players, and how hard each profile input moves them
 # (`edge` / `tilt` exponents: at the extremes a factor of e**k).
-BASE_STRIP = 0.004  # per scheduled duel: about 0.008 strips per guarded second (NBA live-ball steals, roughly)
+# Fitted to steals, not to knock-aways: 0.004 gave 1.55 BallStripped per 100 trips when every
+# strip was a steal; on a physical loose ball the defense comes up with about 29% of them
+# (512 games), so the odds rose x3.5 to put the steals back (docs/working_plan.md).
+BASE_STRIP = 0.014  # per scheduled duel
 BASE_BEATEN = 0.10
 BASE_PICKUP = 0.05
 PICKUP_WITHIN = 20.0  # feet from the rim: a drive stopped inside this can end in a pickup
