@@ -6613,3 +6613,36 @@ the gain is shots per trip, 102.5 per 100 against 98.8, with BallStripped (strip
 1.59 -> 0.47 per 100 and trips 29,532 -> 29,004: the offense keeps strips it gets back and
 blocks out off the blocker, which the old roll turned over or ended. Strip odds and
 rebounding are not retuned (on hold); the strip steal drop is the user's call.
+
+### Strip odds refit to steals (feature/ball-bounce, 2026-12-29; user-approved)
+
+A strip now knocks the ball loose on a path and the race decides who has it, so the
+defense comes up with only about 31% of them (466 of 1490 on the 512 below; the offense
+keeps 61%, 8% go out off the defense). BASE_STRIP was fit (0.004) to live-ball steals when
+every strip was one, so it is refit to steals: BallStripped per 100 trips on the 512
+against main's on the same seeds. Duel, trap and post strips all scale with BASE_STRIP (the
+post through `duel_odds(post=True)`, the trap through TRAP_STRIP times the two defenders'
+duel odds); the hand-off take (TAKE) was never fitted (placeholder, n 5-7 per 512), so it
+is left alone. Fit by three 512 steps, each on the main of the day (strips.py, the
+games.py harness in the scratchpad with each BallStripped / KnockedLoose tagged by its source):
+
+| BASE_STRIP | main | BallStripped main | BallStripped branch | KnockedLoose |
+|---|---|---|---|---|
+| 0.004 | bfffabb | 1.55 | 0.45 | 1.52 |
+| 0.014 | 609ac97 | - | 1.47 | 4.60 |
+| 0.015 | ba23476 | 1.56 | 1.44 | 4.67 |
+| 0.0165 | bb35410 | 1.62 | 1.62 | 5.17 |
+
+The knock-away rate responds sublinearly (x4.1 odds, x3.4 knocks): a strip ends the duels
+that would have followed it. Per source at 0.0165 against main: duel 1.55 vs 1.53, post
+0.05 vs 0.06, hand-off 0.017 vs 0.021. The drive option's strip figure (on_ball_options)
+is the knock-away chance, 1.7% for the even pair at the start of a trip.
+
+Also on this rebase: a ball out past a corner was thrown in from `nearest_line_spot(at)`,
+a spot beyond the apron no inbounder could reach (seed 18 sat in BallOut ~5 minutes);
+the spot is now taken from where it left the floor (`keep_inside`).
+
+512 (strips.py 512 6, on main bb35410): pts/trip 1.1747 (se .0075), xP 1.1972, against
+main's 1.1518 / 1.1830: +0.023, about 2.2 SE. Per 100 trips: BallStripped 1.62 (main
+1.62), KnockedLoose 5.17, PassStolen 4.81 (main 4.79), ShotTaken 101.8 (main 100.3). The
+remaining gain is the offense keeping strips and blocks it gets back.
