@@ -6752,3 +6752,7 @@ under-drove, so it is now ~20% high. Not refit here (user-approved fit; the user
 scaling by 1.64 / 2.00 would put it near 0.0135.
 
 Rebased onto main c547f3f (help sag) on 2026-12-29: 512 at 1.1794 (se .0075), xP 1.1905, 28443 trips, against main's 1.1718. Per 100 trips: BeatenOnBall 99.94, Crossed 40.09, PostedUp 13.56, PickedUp 15.75, BallStripped 1.84, PassStolen 5.03, ShotTaken 100.72. The coverage-mix check in tests/test_cli.py moved to seed 2: 40 of 48 seeds mix against 41 on main.
+
+### Backcourt outlet off past the top of the key (2026-12-29)
+
+Split from fix/catch-and-swing (ec1720c), whose catch read is held back: it costs about 0.02 pts/trip in turnovers on passes to moving receivers, which `kept` prices at the set-receiver rate. The outlet alone gained on both earlier mains (bb35410 1.1518 → 1.1675, c53b338 1.1609 → 1.1696) and cut backward backcourt passes 3.31 → 1.40 per 100 trips. On main 6f7c43e its 512 is 1.1804 (se .0075), xP 1.1978, 28511 trips, against 1.1794 / 1.1905. Per 100 trips: BeatenOnBall 103.48, Crossed 40.27, BallStripped 2.04, PickedUp 16.17, PassStolen 4.75, ShotTaken 101.20, PostedUp 13.18.
