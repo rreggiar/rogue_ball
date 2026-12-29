@@ -95,3 +95,13 @@ def test_a_stand_risks_nothing_fresh_or_unguarded_and_more_the_longer_he_stands(
     early = stand_risk(_stood(near, STALL_FROM), near.player("home-1"), 1.5)
     late = stand_risk(_stood(near, STALL_FULL), near.player("home-1"), 1.5)
     assert 0.0 < early < late
+
+
+def test_a_stand_risks_only_the_strips_the_defense_comes_up_with(monkeypatch):
+    """stand_risk is the chance he loses the ball: a strip the offense gets back is not."""
+    from rogue_ball.sim import onball
+
+    near = _stood(_on_him(replace(five_out_vs_man(), ball=BallHeld("home-1"))), STALL_FULL)
+    priced = stand_risk(near, near.player("home-1"), 1.5)
+    monkeypatch.setattr(onball, "STRIP_LOST", 1.0)  # every strip a steal, as before ball bounce
+    assert 0.0 < priced < stand_risk(near, near.player("home-1"), 1.5)

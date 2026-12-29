@@ -779,8 +779,9 @@ def _closing_out(state: GameState, holder: Player) -> bool:
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
     """A drive's worth: over DRIVE_DUELS duels against the nearest defender not frozen
     (`duel_odds`), the share that beats him is worth the better of the look at the drive's
-    end and the kick out (`rest`), the share stripped nothing, and the share contained the
-    possession going on (`rest`). The look at the end is against the defense as it will be
+    end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
+    and the rest the possession going on (`rest`): contained, or a strip the offense
+    comes up with. The look at the end is against the defense as it will be
     when he gets there: every defender closes on the stop for the drive's time at the
     driver's top speed (`closed_in`), so the help and the low man are in it. With no ball
     screen, the drive goes by his man's open shoulder first (sim/driving.py `open_shoulder`):
@@ -792,13 +793,13 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     decided = odds.beaten + odds.strip
     ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
     beat = ends * odds.beaten / decided
-    stripped = ends * odds.strip / decided
+    lost = ends * odds.lost / decided
     first = None if set_ball_screen(state, holder) else open_shoulder(state, holder)
     first = first or holder.position
     stop = drive_target(first, state.basket)
     time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
     end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
-    return beat * max(end, rest) + (1.0 - beat - stripped) * rest
+    return beat * max(end, rest) + (1.0 - beat - lost) * rest
 
 
 def loose_drive_value(state: GameState, holder: Player) -> float:
@@ -1052,7 +1053,8 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
     - the post shot (`Shoot`): `shot_value`; sim/shooting.py prices the hook or turnaround.
     - back down (`Drive`, dribble alive, more than DRIVE_FROM out): the look from where he
       expects to be at his next read, POST_DECISIONS duels of `gain_odds` x BACK_PACE each,
-      his man given the same ground, kept if the ball is (the duel's strip).
+      his man given the same ground, kept if the ball is (the duel's strip, priced at
+      the share the defense comes up with: `DuelOdds.lost`).
     - drop step (dribble alive): `drop_odds` of a loose drive past his man, priced as
       `loose_drive_value` prices one (the look at the rim, the rest of the defense closed
       in and his man frozen, mapped to what loose drives realize), else the post shot,
@@ -1074,7 +1076,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
             backed = replace(state, players=tuple(replace(defender, position=given)
                                                   if p.id == defender.id else p
                                                   for p in state.players))
-            kept = (1.0 - duel_odds(defender, holder, post=True).strip) ** POST_DECISIONS
+            kept = (1.0 - duel_odds(defender, holder, post=True).lost) ** POST_DECISIONS
             values[Drive(holder.id)] = kept * value_at(backed, holder.id, closer)
         stop = drive_target(holder.position, rim)
         time = holder.position.distance_to(stop) / holder.max_speed

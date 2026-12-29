@@ -1740,3 +1740,18 @@ def test_the_handler_holds_for_his_cutter_and_hits_him_off_the_screen():
     # Random(139) draws a misread first: every lane looks open, so the pass is priced
     assert holder_options(state, handler, random.Random(139))[Pass("home-1", cutter.id)] \
         >= kept(handler, spot) * (rest_value(state) + CUT_EDGE) - 1e-9
+
+
+def test_a_drive_prices_a_strip_at_the_share_the_defense_comes_up_with(monkeypatch):
+    """A strip knocks the ball loose and the offense keeps most of them (onball.STRIP_LOST
+    is the defense's share): a drive that is never beaten is worth the possession going
+    on less only the strips it loses, not every knock-away."""
+    from rogue_ball.sim import autopilot
+    from rogue_ball.sim.onball import STRIP_LOST, DuelOdds
+
+    strip = 0.2
+    monkeypatch.setattr(autopilot, "duel_odds", lambda *a, **k: DuelOdds(strip, 0.0, 0.0))
+    state = five_out_vs_man()
+    knocked = 1.0 - (1.0 - strip) ** autopilot.DRIVE_DUELS
+    value = autopilot.drive_value(state, state.player("home-1"), rest=1.0)
+    assert value == pytest.approx(1.0 - knocked * STRIP_LOST)

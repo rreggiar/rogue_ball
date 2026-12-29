@@ -136,13 +136,23 @@ SOLD_SHARE = 0.5  # placeholder: a defender carried this share of his top speed 
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
 TRAP_PICKUP = 1.5  # x their pickup odds summed
+# Measured, not fitted: the share of knock-aways the defense comes up with (466 of 1490 on
+# the 512 at BASE_STRIP 0.0165); the offense keeps the rest, in bounds or out off the
+# defense (docs/working_plan.md, "Strip odds refit to steals").
+STRIP_LOST = 0.31
 
 
 @dataclass(frozen=True)
 class DuelOdds:
-    strip: float
+    strip: float  # the defender knocks the ball loose
     beaten: float
     pickup: float
+
+    @property
+    def lost(self) -> float:
+        """The chance the duel loses the ball: a strip the defense comes up with
+        (STRIP_LOST). What a holder prices a strip at; the offense keeps the rest."""
+        return self.strip * STRIP_LOST
 
 
 def _speed(p: Player) -> float:
@@ -384,8 +394,8 @@ RISK_STEP = 0.5  # seconds: the stand ahead is priced in steps this long
 def stand_risk(state: GameState, holder: Player, seconds: float) -> float:
     """The chance he loses the ball standing on it `seconds` more, as `press_standing`
     would come for him: the stall growing from where it is (sim/stall.py), a reach-in
-    every `duel_every` / stall ticks by the man on him, each a strip at the duel's odds
-    or, with a live dribble that has been used, a pickup costing DEAD_LOSS. Nobody on
+    every `duel_every` / stall ticks by the man on him, each a strip the defense comes
+    up with (`DuelOdds.lost`) or, with a live dribble that has been used, a pickup costing DEAD_LOSS. Nobody on
     him (`_guard`), nothing. What the holder weighs a stand against moving it on
     (sim/autopilot.py, sim/endgame.py)."""
     defender = _guard(state, holder)
@@ -394,7 +404,7 @@ def stand_risk(state: GameState, holder: Player, seconds: float) -> float:
     odds = duel_odds(defender, holder)
     ball = state.ball
     dead = odds.pickup * DEAD_LOSS if ball.dribbled and not ball.picked_up else 0.0
-    per_duel = odds.strip + dead
+    per_duel = odds.lost + dead
     every = duel_every(state, holder, defender) / STALL_HZ  # seconds between duels at a full stall
     ticks = stood(state) or 0
     keep, t = 1.0, 0.0
