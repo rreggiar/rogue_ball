@@ -165,6 +165,26 @@ def test_the_computer_moves_it_on_when_his_count_runs_long():
     assert not any(isinstance(c, Drive) for c in picks)
 
 
+def test_a_catch_on_a_long_count_is_moved_on_before_his_full_read():
+    """Caught in the lane with his count past `clear_after`, he has known he must move it:
+    he does once he has noticed the catch (his reaction time), not after deciding as well
+    (`Reader.read_at`). Waiting out the full read, lane holders were called twice as often
+    (0.44 -> 0.88 a 100 trips, 96 computer games on main c53b338, 2026-12-28)."""
+    from rogue_ball.sim.autopilot import DECIDE_TIME, Reader
+
+    state = five_out_vs_man()
+    state = _at(state, "home-1", _in_the_lane(state))
+    state = replace(state, tick=state.tick + 40 + (-state.tick % 4))
+    since = state.tick - round(clear_after(state.player("home-1")) * TICK_HZ)
+    state = replace(state, players=tuple(replace(p, in_lane_since=since) if p.id == "home-1" else p
+                                         for p in state.players))
+    read_at = state.tick + Reader.read_ticks(state.player("home-1"))
+    noticed = read_at - round(DECIDE_TIME * TICK_HZ)
+    early = [t for t in range(state.tick, read_at) for seed in range(5)
+             if run_offense(replace(state, tick=t), random.Random(seed), Team.HOME, since=read_at)]
+    assert early and min(early) >= noticed
+
+
 def _counts(state, ticks, rng):
     """Run only the defense's count for `ticks` ticks, the players standing still."""
     events = []
