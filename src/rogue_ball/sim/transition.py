@@ -23,9 +23,10 @@ leaves, less his `rim_value`, so the big takes the rim when he can); once nobody
 behind, he goes back to his man. Defenders with nobody yet take the
 unguarded men still in front of them; with none, they sprint to the rim. A matched
 defender guards his man as in the half court, reading the lane he runs
-(`defense.read_man`) so he beats him to the corner, but does not run out to meet him: he
-waits for him at his man's pickup point (sim/pickup.py; at the arc unless the coach calls
-him picked up higher), the ball's defender too.
+(`defense.read_man`) so he beats him to the corner, but does not run out to meet him: the
+ball's defender waits for it at its pickup point (sim/pickup.py; at the arc unless the
+coach calls him picked up higher), the others inside theirs, deeper the farther their men
+have to come (`defense.waiting_point`).
 
 A man the defense denies (its deny call, in man) is out of all that while he is off the
 ball: whoever guards him keeps him, back or not, and without one the cheapest matchup

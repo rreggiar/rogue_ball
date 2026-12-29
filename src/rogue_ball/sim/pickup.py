@@ -11,7 +11,9 @@ HIGH, or at HALF court; a man who cannot shoot from there is let come.
 It is the coach's counter to one man; the team's pressure call (sim/defense.py
 `defender_pressure`) is how tightly all of them guard. Where a defender's spot lies past
 his man's pickup point it is pulled in along its line to the rim (`defense.no_deeper`):
-he still plays his man, just from no deeper than that. It does not hold back what other
+he still plays his man, just from no deeper than that. Off the ball he waits inside it, as
+deep as he can and still meet his man there (`defense.waiting_point`; user log move.jsonl:
+met at the point, all five stood on one line at the arc). It does not hold back what other
 calls send out: screen coverage, the deny, a trap, the full-court press.
 """
 
