@@ -273,9 +273,13 @@ def test_a_screener_pick_that_does_not_fit_is_rejected(screeners):
 @pytest.mark.parametrize("alignment", ["five out", "four out one in left"])
 @pytest.mark.parametrize("name", ["pick and pop", "horns"])
 def test_the_popper_ends_on_the_spot_the_set_gives_slot_1(name, alignment):
+    """Spec change (2026-12-28): 160 ticks, not 200. Nobody moves the ball once the play
+    ends (by tick 81), so the handler stands on it and his man presses him (sim/stall.py);
+    by tick 180 in horns, five out, he was bodied 0.07 ft to 5.99 ft from the top, inside
+    spacing.CLAIM_NEAR, and claimed slot 1 himself. The popper is on it by tick 120."""
     state, rng = five_out_vs_man(), random.Random(0)
     state, _ = _run(state, rng, 1, [SetAlignment(Team.HOME, alignment)])
-    state, events = _run(state, rng, 200, [CallPlay(Team.HOME, BOOK[name])])
+    state, events = _run(state, rng, 160, [CallPlay(Team.HOME, BOOK[name])])
     assert [e.kind for e in events].count("PlayEnded") == 1
     top = slot_spot(state, Team.HOME, 1)
     assert state.player("home-4").position.distance_to(top) < 2.0
