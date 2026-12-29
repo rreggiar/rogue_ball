@@ -6890,15 +6890,18 @@ him to it, and priced moving misses at 4.29%: he re-steers to a ball off its aim
 
 The holder now passes up most of the throws a man cannot turn for: moving-receiver misses
 halve, and their loss is priced within 0.02 percentage points. Of the 1.44% still missed,
-0.91% is priced; the rest `meet_run` does not call (bodies, as above). Set passes still realize ~0.35 over priced. That is steals on
+0.91% is priced; the rest `meet_run` does not call (bodies, as above). Set passes still
+realize ~0.35 over priced. That is steals on
 misread lanes (364 of 6,619 set passes on main thrown into a lane a defender reads, 98
 stolen), which the passer, misreading, prices as safe by design.
 
-**512** (main 1c05128 -> branch): 28454 -> 28381 trips, pts/trip 1.1754 -> 1.1824 (se
-.0075), xP 1.2026 -> 1.2036. Per 100 trips: BeatenOnBall 103.89 -> 104.63, Crossed 40.64
--> 41.28, BallStripped 1.98 -> 2.05, PickedUp 16.25 -> 16.13, PassStolen 4.76 -> 4.67,
-ShotTaken 101.64 -> 101.96, PostedUp 13.25 -> 13.36. Within noise (+0.007, about 0.7 SE
-of the difference). Goldens unchanged (their one-minute games flip no decision). Suite
+**512** (rebased; main 467085f -> branch): 28331 -> 28278 trips, pts/trip 1.1739 -> 1.1843
+(se .0076), xP 1.1999 -> 1.2072. Per 100 trips: BeatenOnBall 104.15 -> 104.54, Crossed
+41.41 -> 41.64, BallStripped 1.70 -> 1.77, PickedUp 16.67 -> 16.60, PassStolen 4.89 ->
+4.77, ShotTaken 101.59 -> 102.41, PostedUp 13.51 -> 13.69, Sealed 2.19 -> 2.36,
+DropStepped 1.04 -> 0.96, FacedUp 0.17 -> 0.19. +0.010, about 1 SE of the difference. On
+main 1c05128 it was 1.1754 -> 1.1824 (+0.007). The loss table above is from 1c05128.
+Goldens unchanged (their one-minute games flip no decision). Suite
 1497 passed. New test: test_autopilot
 `test_a_pass_led_against_his_run_is_priced_at_its_miss`; `kept`'s callers in the tests
 take the receiver (signature change). Decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) not
