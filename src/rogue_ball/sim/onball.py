@@ -432,10 +432,7 @@ def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, lis
     log.debug("tick %d: %s presses %s, standing (stall %.2f)", state.tick, defender.id,
               holder.id, level)
     if roll < odds.strip:
-        stripped = BallStripped(state.tick, defender.id, holder.id)
-        state = change_possession(state, defender.team, defender.id)
-        return state, [stripped, PossessionStarted(state.tick, str(state.offense),
-                                                   state.possession)]
+        return knocked_loose(state, holder.id, defender.id, rng)  # off the presser's hand
     if ball.dribbled and not ball.picked_up and roll < odds.strip + odds.pickup:
         state = replace(state, ball=replace(ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
