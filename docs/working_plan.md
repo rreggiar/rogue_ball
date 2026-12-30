@@ -7181,3 +7181,59 @@ par refit, not to this branch.
 **Still open.** All the skill, touch and Style numbers are placeholders. MISREAD_CHANCE
 (0.15 at average awareness) was tuned while misreads were bailed out, so it may now cost
 too much. The pars need a refit with the next odds pass.
+
+#### Rebased onto the par refit; priced at the type he throws (2026-12-29)
+
+Rebased onto fix/par-refit (main 98ddf44 + the par refit). The pass is priced with main's
+`kept(state, passer, mate, at, harry)` (steal and miss). The rebase left `kept` and
+`miss_odds` at the chest placement and flight, so a ball he throws overhead was priced
+as a chest pass. Now both price the type he throws (`thrown_as`) at that type's
+placement (`passing.thrown_sd`: placement_sd x STYLES placement / touch tilt; `launch_pass`
+uses the same) and flight. New test
+`test_a_pass_is_priced_at_the_placement_of_the_type_he_throws`. The branch's replay-seed
+commit dropped out (main's seed 7 still replays). Goldens regenerated. Suite 1516 passed.
+MISREAD_CHANCE and STYLES unchanged.
+
+**512** (games.py, pts/trip se ~.0075 each):
+
+| | trips | pts/trip | xP/trip | PassStolen /100 |
+|---|---|---|---|---|
+| par refit | 27631 | 1.1717 | 1.2040 | 5.15 |
+| pass types | 27581 | 1.1573 | 1.1918 | 6.23 |
+
+Per 100 trips, pass types: BeatenOnBall 112.25, Crossed 48.48, BallStripped 1.87,
+PickedUp 18.28, PassStolen 6.23, ShotTaken 100.08, PostedUp 11.83, Sealed 2.15,
+DropStepped 0.91, FacedUp 0.17. That is -0.014 pts/trip (1.4 se of the difference), with
+PassStolen +1.08 and ShotTaken -1.16 per 100 trips. Not tuned.
+
+**Where it goes** (scratchpad ptcost/loss.py, 96 computer games, seeds 0-95, every pass
+priced as `kept` at launch against its outcome; "read" = his usual pass's lane is read):
+
+| passes | n | priced lost | realized lost | stolen |
+|---|---|---|---|---|
+| par refit, all (chest) | 15493 | 1.69% | 1.87% | 1.61% |
+| pass types, all | 15702 | 1.81% | 2.32% | 1.94% |
+| not read, chest | 11048 | 1.47 | 0.81 | 0.62 |
+| not read, overhead (long) | 908 | 4.87 | 4.63 | 2.86 |
+| read, thrown around: overhead | 693 | 1.92 | 4.04 | 3.46 |
+| read, thrown around: bounce | 366 | 1.81 | 5.19 | 4.64 |
+| read, thrown around: lob | 355 | 3.07 | 3.94 | 3.10 |
+| misread into the read lane | 690 | 2.79 | 22.03 | 20.6 |
+
+Lost balls in 96 games, against the refit: +61 from around throws (1416 passes the refit
+never threw: it dropped a pass whose lane was read), +32 from passes nobody read (mostly
+long overhead throws, now priced honestly at about 4.9%), and -18 from misreads into the
+lane (690 against 711; 22% lost in both, so this is MISREAD_CHANCE's job, not a pass-type
+cost).
+
+**The around throw is the leak.** It is priced as his usual pass at its placement
+(`thrown_as`), and `lane_risk` calls it safe because the type thrown *as aimed* is not
+read. In 48 games, none of the 695 around throws had a read as aimed, but 130 (19%) were
+jumped once his placement error was thrown in: the aim runs close to a hand, since that
+lane was what he was going around. Every steal came from a jumped ball (0 stolen without
+a read, there and on usual passes). Jumped bounce passes were stolen 28%, lobs 38%,
+overheads 13%. Bounce and lob carry more placement error than the chest pass (STYLES),
+and a bounce off its line runs into the legs (IN_THE_WAY). Candidate fix, for the user:
+price an around throw at its own type, and charge the chance its placement error carries
+it into the read lane, the read he skirted (e.g. read the lane at the spread's spokes, as
+`miss_odds` does), rather than call it safe. That is a pricing fix, not a tune.
