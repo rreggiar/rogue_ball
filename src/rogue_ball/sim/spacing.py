@@ -43,7 +43,7 @@ look:
   floor. A spot within ACTION_LANE_HALF_WIDTH of a running action's path (a job's route,
   a screen's user's run to his screener) costs IN_THE_WAY feet more: they space around the
   action, out of its lanes, and never touch the cast. A walk across the ball (passing in front
-  of the handler or a man screening for him within AROUND, or anywhere within CLEAR,
+  of the handler or a man whose screen for him is set, within AROUND, or anywhere within CLEAR,
   nearer than he already is) costs CROSS feet more, so a man re-aligns away from the ball,
   to a spot on his own side, even if the shape is briefly off (user, 2026-12-21: "players
   should re-align away from the action whenever possible"). A man heading for a spot
@@ -196,9 +196,12 @@ def _ahead(at: Point, to: Point) -> Point:
 
 
 def ball_zone(state: GameState, busy: list[Player]) -> list[Point]:
-    """Where the ball's action is: the handler, and any man screening for him."""
+    """Where the ball's action is: the handler, and any man whose screen for him is set.
+    One still on his way up is not at the ball yet (user, 2026-12-29: Spain's back
+    screener, sent past the 5 coming up from the paint, went round the back of the ball)."""
     holder = state.ball.holder
-    return [state.player(holder).position] + [p.position for p in busy if p.screen_for == holder]
+    return [state.player(holder).position] + [p.position for p in busy
+                                              if p.screen_for == holder and p.screen_set]
 
 
 def _round(state: GameState, ball: Point) -> dict[str, Point]:

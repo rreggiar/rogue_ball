@@ -184,3 +184,20 @@ def test_a_receiver_holds_for_the_catch_till_the_play_ends():
     handoff = book["wing hand-off"]
     done = replace(state, play=RunningPlay(handoff, len(handoff.steps), state.tick, cast))
     assert {cast[r - 1] for r in handoff.receiver_roles} <= still_cast(done)
+
+
+def test_a_ball_screener_still_on_his_way_up_is_no_part_of_the_balls_action():
+    """User, 2026-12-29 (Spain, tick 3950 of their log): the 5 is called up from the paint to
+    screen for the ball, and the back screener is sent from under him to a spot beside the
+    lane. The 5, not yet at the ball, counted as the ball's action, so that short walk past
+    him sent the back screener round the back of the handler, 30 feet out. He walks
+    straight there."""
+    state = _floor()
+    rim = state.basket
+    beside = spot_from_rim(rim, 12.0, 55.0)
+    screener = {"position": spot_from_rim(rim, 12.8, 55.0), "screen_for": "home-1",
+                "screen_set": False}
+    sent = {"position": spot_from_rim(rim, 6.0, 47.0), "target": beside, "sent": True}
+    state = keep_spacing(_floor(**{"home-2": screener, "home-4": sent}), random.Random(0), TICK_HZ)
+    walker = state.player("home-4")
+    assert walker.target == beside and walker.route == ()
