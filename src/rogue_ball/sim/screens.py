@@ -6,7 +6,9 @@ the rim, or behind: the rim side of the defender). A ball screen (for the man wi
 ball, left or right) is set off the handler instead, wherever he is: on the line from him
 to his defender, no more than SCREEN_REACH from him, and SCREEN_OFFSET to the screen side,
 so it sits on his man's top side whether the man plays up or sags, close enough to use
-(user, 2026-12-18: the pick and pop's screen never met the ball handler). The handler is
+(user, 2026-12-18: the pick and pop's screen never met the ball handler). SCREEN_REACH was
+4 feet: a man sagging 6 feet off was screened in the air in front of him (user, 2026-12-29),
+and held on 3% of used screens. The handler is
 never moved to it; he comes off it when he (or the autopilot) drives (sim/driving.py, off
 his screener's hip: `off_the_hip`). A set ball screen the handler has moved away from (its
 spot more than RESET off, and him not running at it) is lifted and set again where he is
@@ -62,7 +64,7 @@ BLINDSIDE_HOLD = 16  # 0.8 s: he never saw it
 SCREEN_K = 2.0  # screening vs navigation: x0.55 to x1.8 for 0.8 / 0.2 against an average
 SHOULDER = 1.5  # feet: a run this close by the screener (an average handler's) leaves no way over
 ROOM = 2.0  # feet of room past SHOULDER that let the handler's man slide over untouched
-SCREEN_REACH = 4.0  # feet from the handler, at most, a ball screen is set (his man sagging deeper)
+SCREEN_REACH = 8.0  # feet from the handler, at most, a ball screen is set (his man sagging deeper). Placeholder
 RESET = 3.0  # feet a set ball screen may be off its spot before it is lifted and set again
 BERTH = 3.0  # feet wide of his screener's hip a handler with no feel for it comes off (`berth`)
 SKEW = math.radians(40.0)  # off square at the worst screener's set, none from an average one up. Placeholder
