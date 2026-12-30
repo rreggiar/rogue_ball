@@ -235,17 +235,28 @@ def caught_run(state: GameState, p: Player) -> Player:
 
 
 def run_spot(p: Player, seconds: float) -> Point:
-    """Where `p`'s run takes him in `seconds`: toward his target at his current speed."""
-    run = math.hypot(p.velocity.x, p.velocity.y) * seconds
-    left = p.position.distance_to(p.target)
-    return short_of(p.position, p.target, max(left - run, 0.0)) if run else p.position
+    """Where `p`'s run takes him in `seconds`: on along his heading at his current speed,
+    no farther than his target. Not a straight run to the target: a man carried off his
+    line (round a body, `movement.detour`) is going where he is heading."""
+    speed = math.hypot(p.velocity.x, p.velocity.y)
+    if not speed:
+        return p.position
+    run = min(speed * seconds, p.position.distance_to(p.target))
+    return Point(p.position.x + p.velocity.x / speed * run,
+                 p.position.y + p.velocity.y / speed * run)
 
 
 def meet_the_ball(state: GameState, tick_hz: int) -> GameState:
     """While a pass is in the air (after every other job has set targets), its receiver
     goes to where it comes down and waits for it there, unless he is running at the rim
     and his run takes him within his reach of it when it gets there: a cutter or roller led
-    in stride runs on, to finish it."""
+    in stride runs on, to finish it. He tracks the lob as it comes: checked every tick on
+    the line he is really on (`run_spot`, his heading), the moment that line will not get
+    him there he breaks off his cut for the ball. Checked on a straight run to his
+    waypoint, a man pushed wide round a defender ran on to it and turned too late (seed 7
+    tick 1156, 96 games on 3512948, 2026-12-29: led 2.4 ft off his rim spot, carried 3.8 ft
+    wide of it round away-4, sent to the ball with 0.45 s left and 6.6 ft to go, missed by
+    9.3)."""
     ball = state.ball
     if not isinstance(ball, BallInFlight):
         return state

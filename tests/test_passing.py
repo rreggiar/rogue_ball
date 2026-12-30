@@ -205,6 +205,26 @@ def test_the_receiver_comes_to_the_ball_unless_led_in_stride_at_the_rim():
     assert kept.player("home-2").target == state.basket
 
 
+def test_a_rim_runner_carried_off_his_line_breaks_off_his_cut_for_the_lob():
+    """Seed 7 tick 1156 (96 games on 3512948, 2026-12-29): a cutter heading 7 degrees
+    wide of his rim spot (round away-4), a lob 2.05 s out coming down 2.4 ft off the spot.
+    A straight run to the spot would have him within reach, so he ran on, turned for the
+    ball with 0.45 s left and missed by 9.3; on the line he is really on he is not, so he
+    goes for the ball now."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.passing import catch_reach, meet_the_ball, short_of
+
+    state = five_out_vs_man()
+    rim = state.basket
+    spot, end = Point(rim.x + 4.0, rim.y), Point(rim.x + 3.6, rim.y - 2.34)
+    cutter = _with(state, "home-2", position=Point(rim.x + 30.38, rim.y - 6.58),
+                   velocity=Point(-17.14, 6.45), target=spot, route=())
+    flight = replace(_arriving(cutter, end), tick=cutter.tick - 41)
+    p = flight.player("home-2")
+    assert short_of(p.position, spot, 0.0).distance_to(end) <= catch_reach(p)
+    assert meet_the_ball(flight, TICK_HZ).player("home-2").target == end
+
+
 def test_a_loose_pass_rolled_over_a_line_is_out_off_the_passer():
     from rogue_ball.court import Point
     from rogue_ball.sim.events import OutOfBounds
