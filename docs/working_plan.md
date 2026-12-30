@@ -7470,3 +7470,40 @@ Crossed 45.61, BallStripped 1.88, PickedUp 17.01, PassStolen 5.08 (main 5.54), S
 100.60, PostedUp 10.51.
 
 Lane tests (2026-12-29): from the deeper top and corner the lazy skip flies a tick longer. tests/test_lanes.py now asks 15 of 20 placements jumped (was 18), and the awareness test reads the passing-0.2 skip (sharp wing at tick 8, sleeping wing never, on main 9ca0533 as on the branch) instead of the passing-0.0 one, which goes up overhead and nobody reads. Suite 1519 passed. Points on the 512 rose 0.028/trip on +0.002 xP, so most of the gain is shot-making luck, not looks.
+
+### A rim runner breaks off his cut for the lob (fix/lob-late-turn, 2026-12-29)
+
+A man running at the rim with a pass in the air ran on along his route as long as a
+straight run to his waypoint at his current speed would put him within reach of the
+ball (`meet_the_ball`). When a body pushed him wide, that straight run was not the run he
+was on. He ran on until he passed the waypoint and was then sent to the ball too late
+(seed 7 tick 1156 on fix/around-catch-spot: 3.8 ft wide of his rim spot round away-4,
+sent to the ball with 0.45 s left, missed by 9.3). Seven traced misses of this kind all
+spent most of the flight detouring.
+
+`run_spot` now projects along his heading at his current speed, no farther than his
+target. Every tick of the flight he is checked on the line he is really on, and the moment
+it will not get him there he goes for the ball. The price (`meet_run`) calls the same
+`run_spot`, so price and sim stay on one rule. `movement.detour` is untouched.
+New test: `test_a_rim_runner_carried_off_his_line_breaks_off_his_cut_for_the_lob`
+(the 7:1156 geometry). Suite 1520 passed; goldens and replay unchanged.
+
+96 computer games, main 08e0cb0 vs this branch:
+
+| passes | main n, caught / missed | branch n, caught / missed |
+|---|---|---|
+| lob to a moving receiver | 169, .935 / .053 | 168, .946 / .048 |
+| any to a moving receiver | 7986, .976 / .013 | 8190, .976 / .011 |
+| to a rim runner, any type | 2414, .959 / .020 | 2485, .961 / .014 |
+| to a rim runner, lob | 54, .963 / .037 | 53, .925 / .075 |
+
+The share of the flight spent detouring, on the misses: main 0.43 (any to a moving
+receiver), branch 0.35. Misses to rim runners fell from 48 to 35. The lob-to-a-rim-runner
+row is 2 vs 4 misses, too few to read. A rim runner's catch led to a shot within 2 s
+816 of 2315 times on main (0.378 points a catch) and 806 of 2389 on the branch (0.358).
+That is about 1 se of the difference: no sign the rim cuts or lob plays broke.
+
+512 (PYTHONHASHSEED 0): 1.1829 (se .0077) / xP 1.2034, trips 28173, PassStolen 5.14.
+Main is 1.1911 / xP 1.1936. Points are -0.008 (under 1 se of the difference); xP is
++0.010. Made vs xP: branch -0.0205, main -0.0025. The same made-vs-xP shortfall showed
+on fix/around-catch-spot (-0.026). No mechanism found; not tuned.
