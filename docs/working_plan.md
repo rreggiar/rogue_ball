@@ -7655,3 +7655,6 @@ seed 1, tick 14166): the back screener waits 12 ft from the rim, deeper than the
 drop man (9.8 ft); he steps in toward the man's rim side only at 14178, and the roller is
 tagged at 14193 and stops rolling before the screen is set. Left for the user: the computer's
 Spain mostly fails at the ball screen, and the back screener's start spot is below a drop.
+
+512 (duel games.py 512 6) with the reach at 8: 1.1835 (se .0077) / xP 1.2012, trips 28246,
+PassStolen 4.92, against main 1840d27's 1.1813 / 1.2029.
