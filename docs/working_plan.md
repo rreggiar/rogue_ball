@@ -7567,3 +7567,24 @@ steals and trips are within noise. The loss is in made shots against their xP (t
 branch 0.026 under its xP; main 0.0025 under, against about 0.03 under on every 512
 before the deeper spots). No mechanism found, so I read it as shot-outcome noise, not a
 cost of the change. Not tuned.
+
+#### Why a lob receiver run within reach misses: bodies on his line (2026-12-29, stopped)
+
+Traced the 7 lobs to moving receivers that `meet_run` ran within reach but that missed by
+3.5-9.3 ft (96 games on 3512948). In every one the receiver spent most of the flight in
+`detour`, going round a defender on his line to the ball (4:2460 24/29 ticks, 5:14282
+30/49, 14:13036 34/36, 7:1156 41/41, 15:9599 34/43, 30:10114 22/22, 41:9207 13/34). Often
+the man was running to the same spot (30:10114: away-5 between him and the end, he braked
+behind him). In 4, 7 and 14 the rim-run exemption also held him on his waypoint while
+the detour pushed him 4-7 ft wide, until he passed it and was sent to the ball too late
+(7:1156: 0.45 s left, 6.6 ft off, heading 118 deg away). Over every lob to a moving
+receiver in seeds 1-24 on the branch, misses spent 0.83 of the flight detouring (6 of 6
+over half of it) and catches 0.11 (5 of 56 over half). The sim's run is a fair one:
+the man is in front of him. The price leaves the bodies out.
+
+Two tries at running `meet_run` round them did not reproduce the sim, so it was not
+committed. Opponents steered to their current targets: 0 of the 7 called a miss
+(the real defenders retarget off the receiver and the ball, and contact pushes him
+off). Opponents carried at their current velocity: 2 of 4 checked called a miss.
+Stopped here, per the brief. Open: either price a body on his line some other way, or
+change the sim's detour or exemption. That is a design call.
