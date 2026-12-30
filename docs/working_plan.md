@@ -7608,3 +7608,50 @@ its price: the bodies on his line, which `meet_run` leaves out (above).
 512: 1.1813 (se .0077) / xP 1.2029, trips 28070, PassStolen 4.94. fix/lob-late-turn
 alone is 1.1829 / 1.2034, and main 08e0cb0 is 1.1911 / 1.1936. Made vs xP: -0.0216
 (fix/lob-late-turn -0.0205, main -0.0025).
+
+### Screen contact and Spain's back screener (fix/screen-contact, 2026-12-29)
+
+User, 2026-12-29: "screens just seem broken? they are being set at a position that is hard
+to get the defender to even interact with? spain seems entirely broken; the second screener
+just floats somewhere?" User log (latest.jsonl, main 1840d27): 11 ScreenSets, 3 Screened.
+Ball screens sat 3 ft beside the guard's line at most 4 ft (SCREEN_REACH) from the handler,
+so a guard sagging 6-8 ft (ticks 3853, 6120) had the screen standing 2-4 ft in front of him.
+
+- Spain reroute (`spacing.ball_zone`). The ball's action counted any man whose screen was
+  for the handler, set or not. Spain's back screener, sent past the 5 still coming up from
+  the paint, saw the 5 as part of the ball and went round the back of it, to (37.8, 31.9).
+  Now only a set ball screen counts. Re-traced from the log (tick 3950, screenfix/spainlog.py)
+  he walks to his spot at (12.1, 34.8).
+- SCREEN_REACH 4 -> 8 ft (placeholder). The screen is set beside a sagging guard.
+
+Failed attempt, reverted: set the ball screen shoulder to shoulder on the guard's top side
+(30 deg off square, body contact). Held of used fell .481 -> .316: the guard's line under it
+ran on the rim side of the wall, and in the drill the screener, coming from the corner, circled
+the guard's body for ~1 s before he could set.
+
+Probe (screenfix/screenprobe_games.py 64 12, whole computer games; "used" = the handler came
+level with the screener holding the ball within 80 ticks of the set; "held" = Screened of that
+guard by that screener):
+
+| | main 1840d27 | ball_zone fix | + reach 8 |
+|---|---|---|---|
+| ball screens set / used | 423 / 208 | 390 / 181 | 435 / 209 |
+| held of used | .418 | .481 | .483 |
+| gap 0-4: held | .544 | .624 | .596 |
+| gap 4-6: held | .194 | .158 | .100 (n 20) |
+| gap 6+: held (screen-to-guard) | .033 (9.08) | .034 (8.01) | .107 (8.08) |
+| DROP / HEDGE / ICE / SWITCH held | .48/.44/.62/.09 | .53/.54/.61/.04 | .51/.56/.62/.11 |
+
+Five-out high PnR drill (screenfix/pnrdrill.py, 32 seeds, ScreenUser): unchanged by the reach
+(the drill's guard plays up): DROP held .81, HEDGE 1.00, ICE 0.00, SWITCH 0.00.
+
+Gap 6+ still holds only .107: the screen-to-guard distance at set there stays ~8 ft, since the
+guard keeps moving after the screener's spot is fixed. Not fixed here.
+
+Spain in computer games (32 games, 60 calls): step 1 runs on all 60, the ball screen is used
+and the 5 rolls on 19, 18 break waiting on the ball screen, and the rest end on a shot, a
+pass or a turnover first. Of the 19 rolls, 3 have the back screen set. Trace (screenfix/spaingame.py
+seed 1, tick 14166): the back screener waits 12 ft from the rim, deeper than the roller's
+drop man (9.8 ft); he steps in toward the man's rim side only at 14178, and the roller is
+tagged at 14193 and stops rolling before the screen is set. Left for the user: the computer's
+Spain mostly fails at the ball screen, and the back screener's start spot is below a drop.
