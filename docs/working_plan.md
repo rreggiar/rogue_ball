@@ -7414,3 +7414,57 @@ branch (main): BeatenOnBall 98.74 (103.89), Crossed 37.71 (40.64), BallStripped 
 PickedUp 14.53 (16.25), PassStolen 4.48 (4.76), ShotTaken 102.34 (101.64), PostedUp 11.87
 (13.25). Fewer duels and post-ups, as on c53b338: the deeper spots spread the floor and the
 computer drives less.
+
+### Spain timed to the roll, rebased onto main 9ca0533 (2026-12-29)
+
+User, 2026-12-29: "spain has seemed incorrect for a bit, proceed". Two changes, rebased onto
+2e1aed9 and then 9ca0533 (pass types).
+
+- Slip behind (`movement.detour`). A roller whose lane is crossed by a moving body goes
+  behind him, on the shoulder the man is leaving, instead of round his front. This fixes
+  the seed-1 roll line (above). On its own it landed 0/64 back screens against drop: the 2
+  had stood in the lane since tick 90 and `three_seconds.clear_the_lane` lifted his screen at
+  tick 109, before the roll came by at 112.
+- Back screen timed to the roll (`screens.waits_for_roll`). A `behind` screen for a rolling
+  man waits where the screener is, outside the lane and with no count running, until his run
+  to the spot takes no more than BACK_LEAD (0.5 s, placeholder) less than the roller's dive
+  there. He then steps in and is set as the roll arrives. There is no three-second
+  exemption: a screener already in the lane goes straight on. The handoff's `behind` screen is
+  set at once and is not affected.
+
+Spain vs plain PnR (deepspots/spain64.py, seeds 0-63, the test's `_roller_lead`):
+
+| | drop landed | drop plain -> Spain (mean ft) | hedge landed | hedge plain -> Spain |
+|---|---|---|---|---|
+| main 9ca0533 | 13/64 | -0.14 -> 0.53 | 17/64 | 2.04 -> 4.68 |
+| branch | 64/64 | 1.30 -> 3.77 | 29/64 | 2.35 -> 9.53 |
+
+Both Spain tests pass, unchanged.
+
+Plain PnR roller rim attempts (deepspots/rollrim.py, 96 duel games; a trip counts once
+"high pick and roll" runs, its roller is role 5). Main: 16 attempts in 141 PnR trips
+(11.35 per 100; 0.31 per 100 trips). Branch: 11 in 162 (6.79; 0.21). Roller shots of any
+kind: 15.60 against 12.35 per 100 PnR trips. The sample is small (16 against 11) and not
+tuned.
+
+Replay seed: seed 7 has one replayable shot. Over seeds 1-24, 3, 5, 6 and 24 have two;
+test_replay uses seed 3. Goldens are regenerated in their own commit.
+
+Suite: 1517 passed, 2 failed. Both failures are in test_lanes and both pass on main 9ca0533,
+so they are new from the rebase onto pass types. They are left for the user.
+- `test_jumped_skip_pass_is_stolen_or_gets_through`: 15 of 20 skips jumped against >= 18.
+- `test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier`: with passing 0.0 there
+  is no read at awareness 0 or 1.
+
+A passing-0.0 skip from the 26 ft top to the 23.5 ft corner takes 20 ticks against main's 19,
+and neither awareness reads it. Probe (deepspots/lanes2.py, which puts each man back at his
+main spot): moving home-1 back to (30.25, 25) gives a read at awareness 1 (tick 8). Also
+moving away-2 to his main sag (19.98, 37.56) gives reads at both awareness levels (10 and 8),
+as on main. So the fixture's skip sits at the edge of where an overhead pass is thrown flat.
+Test changes were not made: moving the fixture's passer alone does not restore the test,
+and moving away-2 too would rebuild main's spots inside the test.
+
+512 on main 9ca0533 (duel games.py 512 6): branch 1.1911 (se .0077), xP 1.1936, 28090 trips,
+against main's 1.1629 / xP 1.1917. Per 100 trips on the branch: BeatenOnBall 107.26,
+Crossed 45.61, BallStripped 1.88, PickedUp 17.01, PassStolen 5.08 (main 5.54), ShotTaken
+100.60, PostedUp 10.51.
