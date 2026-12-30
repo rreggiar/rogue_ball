@@ -53,6 +53,21 @@ def test_screener_sets_beside_the_handlers_defender():
     assert screener.screen_set and screener.position.distance_to(defender.position) < 4.0
 
 
+def test_a_ball_screen_is_set_on_a_guard_sagging_six_feet_off():
+    """User, 2026-12-29: a screen 4 feet out stood in front of a guard 6 feet off the ball,
+    in the air, and he never met it. It is set beside him."""
+    state = _ball_screen(five_out_vs_man())
+    handler, guard = state.player("home-1"), state.player("away-1")
+    rim = state.basket
+    gap = handler.position.distance_to(rim)
+    sag = Point(handler.position.x + (rim.x - handler.position.x) / gap * 6.0,
+                handler.position.y + (rim.y - handler.position.y) / gap * 6.0)
+    state = _with(state, "away-1", position=sag, target=sag)
+    spot = screen_spot(state, state.player("home-5"))
+    assert spot.distance_to(sag) < 3.5
+    assert spot.distance_to(handler.position) > 5.0
+
+
 def test_screen_catches_the_handlers_defender_not_the_screeners():
     state, rng = _ball_screen(five_out_vs_man()), random.Random(0)
     state, _ = _run_until(state, rng, "ScreenSet")
