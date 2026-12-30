@@ -7507,3 +7507,63 @@ That is about 1 se of the difference: no sign the rim cuts or lob plays broke.
 Main is 1.1911 / xP 1.1936. Points are -0.008 (under 1 se of the difference); xP is
 +0.010. Made vs xP: branch -0.0205, main -0.0025. The same made-vs-xP shortfall showed
 on fix/around-catch-spot (-0.026). No mechanism found; not tuned.
+
+### The around throw priced where its type leads him (fix/around-catch-spot, 2026-12-29)
+
+`holder_options` priced an around throw (sim/lanes.py `around`) at `catch_spot` for his
+usual pass, while `around_stolen` and the sim throw it to the lead for its own type
+(`lead_spot(..., kind)`). A lob hangs, so a moving man is led farther for it. Now the
+type is asked first and `catch_spot(state, passer, mate, kind)` leads for it. The miss
+(`miss_odds`), the look and the closeout spot all use that lead. The closeout's timing
+(`closed_out`) still uses the usual pass's flight; not changed. New test
+`test_a_pass_thrown_around_a_read_is_priced_where_that_type_leads_him`. Goldens and the
+replay (seed 3) are unchanged, so there is no goldens commit. Suite 1520 passed, on main
+08e0cb0 (deeper arc spots).
+
+**Launch price against outcome** (ptcost/loss.py + tab.py, 96 games, seeds 0-95;
+"p-steal" = `around_stolen`):
+
+| passes | main 08e0cb0: n, priced, realized | this branch: n, priced, realized |
+|---|---|---|
+| all | 15061, 1.84%, 2.08% | 15113, 1.88%, 2.27% |
+| unread, not misread | 11619, 1.80, 0.98 | 11583, 1.88, 1.18 |
+| around, all | 1241, 1.81, 3.46 | 1308, 1.71, 3.75 |
+| around overhead (p-steal, stolen) | 545, 2.52, 3.67 (2.08, 2.39) | 546, 2.47, 3.48 (2.10, 2.56) |
+| around bounce (p-steal, stolen) | 238, 2.17, 5.04 (2.11, 4.62) | 224, 2.09, 4.02 (2.04, 2.68) |
+| around lob (missed-lost) | 457, 0.76, 2.41 (1.75) | 538, 0.79, 3.90 (3.35) |
+| around lob, receiver moving | 171, 1.30, 5.26 (4.09) | 270, 1.11, 6.67 (5.56) |
+| misread into a read lane | 627, 2.93, 22.33 | 655, 2.86, 21.37 |
+
+Priced at the right spot, lobs come out a little cheaper, so more are thrown (457 ->
+538). But a lob to a moving man still loses about 5% to misses against about 0.4% priced.
+**The gap is in the sim's catch, not the price.** Of 9 missed lobs to moving receivers
+(ptcost/lobmiss.py, seeds 0-47), `meet_run` run to where each really came down put him
+within his reach in 7, yet he ended 3.4-9.5 ft from the ball. The lobs flew 1.1-2.6 s
+to men running at 11-21 ft/s. Either the receiver's run in the sim (`meet_the_ball`, a
+man at the rim running on, or bodies in his way, which `meet_run` leaves out) is not
+the run the price assumes, or the price is missing something; to be found before it is
+priced. Not changed here.
+
+**Overhead steal.** The 3.2% stolen against 2.4% priced (2026-12-29, 9ca0533) did not
+hold up. On 08e0cb0 around overheads are stolen 2.39% against 2.08% priced; here
+2.56% against 2.10%. The moving-receiver split flips between runs (main 1.69 against
+2.67; here 3.72 against 2.47, n ~240). No clear cause, so no fix.
+
+**512** (games.py; se ~.0077 each):
+
+| | trips | pts/trip | xP/trip | PassStolen /100 |
+|---|---|---|---|---|
+| main 08e0cb0 | 28090 | 1.1911 | 1.1936 | 5.08 |
+| around catch spot | 28260 | 1.1681 | 1.1945 | 5.03 |
+
+Per 100 trips, this branch: BeatenOnBall 106.25, Crossed 44.55, BallStripped 1.83,
+PickedUp 16.68, PassStolen 5.03, ShotTaken 100.51, PostedUp 10.12, Sealed 1.85,
+DropStepped 0.73, FacedUp 0.17. Main: BeatenOnBall 107.26, Crossed 45.61, BallStripped
+1.88, PickedUp 17.01, PassStolen 5.08, ShotTaken 100.60, PostedUp 10.51, Sealed 1.90,
+DropStepped 0.81, FacedUp 0.18. I re-ran main and it reproduced 1.1911 / 1.1936.
+
+Points are -0.023 (2.1 se of the difference), but xP a trip is +0.001, and shots,
+steals and trips are within noise. The loss is in made shots against their xP (this
+branch 0.026 under its xP; main 0.0025 under, against about 0.03 under on every 512
+before the deeper spots). No mechanism found, so I read it as shot-outcome noise, not a
+cost of the change. Not tuned.
