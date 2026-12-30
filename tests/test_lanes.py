@@ -78,7 +78,9 @@ def play_out_skip(seed):
 def test_jumped_skip_pass_is_stolen_or_gets_through():
     """Spec change (was: jumped from every placement). The skip is an overhead pass
     (sim/pass_types.py), higher and harder than the chest pass it was: 19 placements in 20
-    are jumped."""
+    are jumped. Spec change (fix/deeper-arc-spots, 2026-12-29): from the deeper top and
+    corner (26 and 23.5 ft) the skip is a foot longer and flies a tick longer, so away-2
+    jumps 15 placements in 20; both outcomes still occur."""
     outcomes, jumped = {}, 0
     for seed in range(20):
         kinds, state = play_out_skip(seed)
@@ -92,7 +94,7 @@ def test_jumped_skip_pass_is_stolen_or_gets_through():
             assert "StealMissed" in kinds and isinstance(state.ball, BallInFlight) is False
             assert state.ball.holder == "home-4"
             outcomes["missed"] = True
-    assert jumped >= 18
+    assert jumped >= 15
     assert outcomes == {"stolen": True, "missed": True}
 
 
@@ -118,11 +120,16 @@ def test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier():
     sharp = replace(p, profile=replace(p.profile, awareness=1.0))
     asleep = replace(p, profile=replace(p.profile, awareness=0.0))
     assert reaction_ticks(sharp) < REACTION_TICKS < reaction_ticks(asleep)
+    # Spec change (fix/deeper-arc-spots, 2026-12-29; was: passing 0.0, both read it). From
+    # the deeper top and corner a passing-0.0 skip flies 20 ticks and goes up overhead, and
+    # neither reads it; the lazy skip (passing 0.2) is read at tick 8 by a sharp wing and
+    # never by a sleeping one, on main 9ca0533 as on the branch. Never is the latest read.
     reads = []
     for awareness in (0.0, 1.0):
-        rated = _rated(lazy_skip(five_out_vs_man(), 0.0), Team.AWAY, awareness=awareness)
+        rated = _rated(lazy_skip(five_out_vs_man()), Team.AWAY, awareness=awareness)
         state = launched(rated, "home-4")
-        reads.append(read_lane(state, state.ball, TICK_HZ).tick)
+        read = read_lane(state, state.ball, TICK_HZ)
+        reads.append(read.tick if read else math.inf)
     assert reads[1] < reads[0]
 
 
