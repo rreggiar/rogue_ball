@@ -11,6 +11,7 @@ from rogue_ball.sim.screens import (
     hold_ticks,
     screen_spot,
     set_screens,
+    waits_for_roll,
 )
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
 from rogue_ball.sim.step import step
@@ -167,3 +168,24 @@ def test_a_poor_screener_leaves_a_seam_over_the_top():
         over = Point(s.x + (h.x - s.x) / 6.0, s.y - (s.y - h.y) / 3.0)  # his top side, in contact
         state = _guard_running(state, over, Point(h.x, s.y + 2.0))
         assert [e.defender for e in catch_on_screens(state)[1]] == held, craft
+
+
+def test_a_back_screen_for_a_roller_waits_outside_the_lane_until_the_roll_comes():
+    """Spain's back screen is timed to the roll (fix/deeper-arc-spots, 2026-12-29): the
+    screener holds outside the lane while the roller is far off, steps in as he comes, and
+    one already in the lane, or screening for a man not rolling, goes straight on."""
+    state = _with(five_out_vs_man(), "home-2", position=Point(12.0, 12.0),
+                  screen_for="home-5", screen_side="behind")
+    far = _with(state, "home-5", position=Point(35.0, 10.0), rolling=True)
+    spot = screen_spot(far, far.player("home-2"))
+    assert waits_for_roll(far, far.player("home-2"), spot)
+    held, _ = set_screens(far)
+    assert held.player("home-2").target == Point(12.0, 12.0)
+    near = _with(far, "home-5", position=Point(spot.x + 4.0, spot.y))
+    nearer = near.player("home-2")
+    assert not waits_for_roll(near, nearer, screen_spot(near, nearer))
+    walking = _with(far, "home-5", rolling=False)
+    assert not waits_for_roll(walking, walking.player("home-2"), spot)
+    inside = _with(far, "home-2", position=Point(12.0, 20.0))
+    stepped_in = inside.player("home-2")
+    assert not waits_for_roll(inside, stepped_in, screen_spot(inside, stepped_in))

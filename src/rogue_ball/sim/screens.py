@@ -40,12 +40,14 @@ Nor is a guard going under it (sim/chase.py): he steps beneath the screener.
 import logging
 import math
 
+from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import FlipScreen
 from rogue_ball.sim.defense import screen_side_angle, showing
 from rogue_ball.sim.events import CommandRejected, Event, Screened, ScreenFlipped, ScreenSet
 from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.gait import run_speed
 from rogue_ball.sim.profile import AVERAGE, edge
 from rogue_ball.sim.state import BallHeld, GameState, Player
 from rogue_ball.sim.vision import sees
@@ -65,6 +67,7 @@ RESET = 3.0  # feet a set ball screen may be off its spot before it is lifted an
 BERTH = 3.0  # feet wide of his screener's hip a handler with no feel for it comes off (`berth`)
 SKEW = math.radians(40.0)  # off square at the worst screener's set, none from an average one up. Placeholder
 TOP_SIDE = 1.0  # feet off the handler toward the screen side: his man there has iced the screen. Placeholder
+BACK_LEAD = 0.5  # placeholder seconds: a back screen for a roller is set this far ahead of him
 
 
 def guarding(state: GameState, player: Player) -> Player | None:
@@ -281,7 +284,9 @@ def set_screens(state: GameState) -> tuple[GameState, list[Event]]:
             s = replace(s, screen_set=False, screen_facing=None)
         if s.screen_for is not None and not s.screen_set:
             spot = screen_spot(state, s)
-            if s.position.distance_to(spot) <= SET_WITHIN:
+            if waits_for_roll(state, s, spot):
+                s = replace(s, target=s.position)
+            elif s.position.distance_to(spot) <= SET_WITHIN:
                 wall = facing(state, s)
                 s = replace(s, screen_set=True, screen_facing=wall, target=s.position,
                             velocity=Point(0.0, 0.0))
@@ -293,6 +298,25 @@ def set_screens(state: GameState) -> tuple[GameState, list[Event]]:
                 s = replace(s, target=spot)
         players.append(s)
     return replace(state, players=tuple(players)), events
+
+
+def waits_for_roll(state: GameState, screener: Player, spot: Point) -> bool:
+    """A back screen for a roller (`behind`, the man he screens for rolling) is timed to the
+    roll: the screener waits where he is, outside the lane and so with no three-second
+    count running, until his run to the spot takes no more than BACK_LEAD less than the
+    roller's dive there at his pace. Then he steps in and is set as the roll arrives, the
+    roller's big turning to chase him into it. Gone at once (Spain vs drop, seed 1,
+    fix/deeper-arc-spots, 2026-12-29), he stood in the lane from tick 90, set at 101 and
+    cleared the lane at 109 (`three_seconds.clear_the_lane`), before the roller came by
+    at 112. One already in the lane goes straight on."""
+    runner = state.player(screener.screen_for)
+    if screener.screen_side != "behind" or not runner.rolling:
+        return False
+    if court.foot_in_paint(screener.position, state.basket):
+        return False
+    mine = screener.position.distance_to(spot) / run_speed(screener)
+    his = runner.position.distance_to(spot) / runner.max_speed
+    return his - mine > BACK_LEAD
 
 
 def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
