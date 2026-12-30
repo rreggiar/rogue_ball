@@ -127,6 +127,20 @@ def test_detour_aims_for_the_shoulder_on_the_side_he_is_already_on():
     assert aim.distance_to(wall.position) > clear
 
 
+def test_a_roller_slips_behind_a_man_crossing_his_lane():
+    """The same wall, but crossing to the low-y side: a roller goes by behind him (high
+    y, the side he is leaving), where anyone else takes the side he is already on. Standing
+    still, the wall is passed as for anyone (fix/deeper-arc-spots, 2026-12-29)."""
+    state = five_out_vs_man()
+    runner = _at(state.player("home-5"), Point(40.0, 25.0), Point(20.0, 25.0))
+    wall = replace(_at(state.player("away-1"), Point(35.0, 25.5)), velocity=Point(-4.0, -6.0))
+    assert detour(runner, (wall,)).y < wall.position.y
+    rolling = replace(runner, rolling=True)
+    assert detour(rolling, (wall,)).y > wall.position.y
+    standing = replace(wall, velocity=Point(0.0, 0.0))
+    assert detour(rolling, (standing,)).y < wall.position.y
+
+
 def test_no_detour_when_the_path_is_clear_or_the_blocker_is_past_the_target():
     state = five_out_vs_man()
     runner = _at(state.player("home-1"), Point(40.0, 25.0), Point(30.0, 25.0))

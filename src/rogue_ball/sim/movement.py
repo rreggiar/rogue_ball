@@ -78,7 +78,14 @@ def _length(v: Point) -> float:
 
 
 def detour(p: Player, opponents: tuple[Player, ...]) -> Point | None:
-    """The shoulder of the nearest opponent blocking p's straight path, or None if clear."""
+    """The shoulder of the nearest opponent blocking p's straight path, or None if clear.
+
+    A roller (`p.rolling`) dives at the rim: a body crossing his lane he slips behind, on
+    the shoulder the man is leaving, so he stays on his line. Going round the front, he
+    chases the man across the floor. Spain vs drop, seed 1 (fix/deeper-arc-spots,
+    2026-12-29): the released guard ran down the lane at (-11, +3.5) ft/s ahead of the
+    roller, who took his front shoulder and was carried out to y 33, wide of the drop big and
+    the back screen. A man not crossing is passed on the side the roller is already on."""
     dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
     length = math.hypot(dx, dy)
     if length < ARRIVE_EPS:
@@ -96,6 +103,9 @@ def detour(p: Player, opponents: tuple[Player, ...]) -> Point | None:
         return None
     clear = p.body.radius + blocker.body.radius + AVOID_MARGIN
     away = -1.0 if blocker_side > 0 else 1.0  # pass on the side p is already on
+    crossing = ux * blocker.velocity.y - uy * blocker.velocity.x  # > 0: moving to p's left
+    if p.rolling and crossing != 0.0:
+        away = -1.0 if crossing > 0 else 1.0  # behind him: the side he is leaving
     return Point(blocker.position.x - uy * clear * away, blocker.position.y + ux * clear * away)
 
 
