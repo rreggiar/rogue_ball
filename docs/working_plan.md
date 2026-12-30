@@ -7237,3 +7237,54 @@ and a bounce off its line runs into the legs (IN_THE_WAY). Candidate fix, for th
 price an around throw at its own type, and charge the chance its placement error carries
 it into the read lane, the read he skirted (e.g. read the lane at the spread's spokes, as
 `miss_odds` does), rather than call it safe. That is a pricing fix, not a tune.
+
+#### The around throw priced as the sim plays it (2026-12-29)
+
+A pass thrown around a read (sim/lanes.py `around`) was priced as his usual pass and
+called safe, so its type's placement error carried it into the hand it skirted unpriced
+(above). Now holder_options asks `around` for the type he will throw (none on a
+misread), and `kept` prices that type: the miss at its placement and flight (`miss_odds`
+takes `kind`), and the steal as the sim plays it (`around_stolen`). That launches the
+pass as `kind`, moves its end to each of the six spokes of the degree-5 rule `miss_odds`
+reads (MISS_SPREAD sd out, a twelfth each; on its aim nobody reads it), runs `read_lane`
+on each, and adds the reader's `steal_chance`. PASS_LOSS is not charged on top: it stands
+in for the lanes an unread pass's error finds, which here are read outright. Nothing is
+fit: no new constant. New test
+`test_a_pass_around_a_read_is_priced_at_the_hands_its_error_carries_it_to` (the
+`guarded_pass` bounce: 5.3% stolen; nothing near the line: 0). Goldens regenerated in
+their own commit. test_replay passes on seed 7. Suite 1517 passed.
+
+**Launch price against outcome** (ptcost/loss.py, 96 games, same seeds; "read" = his
+usual pass's lane is read; before = the table above):
+
+| passes | n | priced lost | realized lost | stolen | before: priced / realized |
+|---|---|---|---|---|---|
+| all | 15586 | 1.77% | 2.16% | 1.67% | 1.81 / 2.32 |
+| unread (not misread) | 12006 | 1.73 | 1.04 | 0.66 | 1.74 / 1.13 |
+| around: overhead | 526 | 2.38 | 3.80 | 3.23 | 1.92 / 4.04 (693) |
+| around: bounce | 257 | 2.71 | 3.50 | 1.95 | 1.81 / 5.19 (366) |
+| around: lob | 482 | 0.80 | 2.07 | 0.62 | 3.07 / 3.94 (355) |
+| around: all | 1266 | 1.85 | 3.08 | 1.97 | 2.18 / 4.31 (1416) |
+| misread into the read lane | 662 | 2.82 | 24.47 | 22.36 | 2.79 / 22.03 (690) |
+
+Around throws now lose 3.08% (stolen 1.97%), against 4.31% (3.67%). There are fewer of
+them, with lobs taking share from bounces and overheads. Still underpriced: an overhead
+around is stolen 3.2% against 2.4% priced. Lobs and bounces lose to misses (1.45%,
+1.56%) that `miss_odds` prices at the usual pass's lead spot (`at` = `catch_spot`), not
+the lead of the type thrown.
+
+**512** (games.py; se ~.0076 each):
+
+| | trips | pts/trip | xP/trip | PassStolen /100 |
+|---|---|---|---|---|
+| main 2e1aed9 (par refit) | 27631 | 1.1717 | 1.2040 | 5.15 |
+| pass types, chest-priced around | 27581 | 1.1573 | 1.1918 | 6.23 |
+| pass types, around priced | 27457 | 1.1629 | 1.1917 | 5.54 |
+
+Per 100 trips: BeatenOnBall 112.25, Crossed 48.23, BallStripped 1.80, PickedUp 17.97,
+PassStolen 5.54, ShotTaken 100.23, PostedUp 11.48, Sealed 2.07, DropStepped 0.86,
+FacedUp 0.17. The gap to main is -0.009 pts/trip (0.8 se of the difference), down from
+-0.014. xP per shot is the same, 1.189 for both (xP/trip / shots a trip). The xP a trip
+lost (-0.012) is possessions that end without a shot: 1.0 fewer shots a 100 trips,
++0.39 of them steals. The rest are lost misses, mostly long overheads and around lobs
+and bounces. Not tuned.
