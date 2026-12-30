@@ -93,12 +93,11 @@
 {"kind": "PassCaught", "tick": 1057, "passer": "home-2", "receiver": "home-1"}
 {"kind": "PlayCalled", "tick": 1058, "team": "home", "play": "spain pick and roll"}
 {"kind": "PlayStepped", "tick": 1058, "play": "spain pick and roll", "step": 1}
-{"kind": "ScreenSet", "tick": 1114, "screener": "home-5", "screened_for": "home-1"}
-{"kind": "DriveStarted", "tick": 1126, "player": "home-1", "target_x": 32.64, "target_y": 28.67}
-{"kind": "Crossed", "tick": 1128, "holder": "home-1", "defender": "away-1"}
-{"kind": "DriveStarted", "tick": 1129, "player": "home-1", "target_x": 32.62, "target_y": 28.69}
-{"kind": "PlayStepped", "tick": 1143, "play": "spain pick and roll", "step": 2}
-{"kind": "Tagged", "tick": 1173, "defender": "away-3", "runner": "home-5"}
-{"kind": "PassStarted", "tick": 1189, "passer": "home-1", "receiver": "home-2", "distance": 6.05, "arrival_tick": 1193, "pass_type": "chest"}
-{"kind": "PassCaught", "tick": 1193, "passer": "home-1", "receiver": "home-2"}
+{"kind": "ScreenSet", "tick": 1113, "screener": "home-5", "screened_for": "home-1"}
+{"kind": "DriveStarted", "tick": 1125, "player": "home-1", "target_x": 32.85, "target_y": 28.52}
+{"kind": "Crossed", "tick": 1127, "holder": "home-1", "defender": "away-1"}
+{"kind": "DriveStarted", "tick": 1129, "player": "home-1", "target_x": 32.8, "target_y": 28.57}
+{"kind": "PlayStepped", "tick": 1142, "play": "spain pick and roll", "step": 2}
+{"kind": "Tagged", "tick": 1170, "defender": "away-3", "runner": "home-5"}
+{"kind": "Tagged", "tick": 1200, "defender": "away-3", "runner": "home-2"}
 {"kind": "Final", "tick": 1200, "home": 3, "away": 5}

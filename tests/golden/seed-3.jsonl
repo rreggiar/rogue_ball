@@ -88,7 +88,7 @@
 {"kind": "BeatenOnBall", "tick": 966, "holder": "away-5", "defender": "home-4"}
 {"kind": "Helped", "tick": 973, "defender": "home-1", "holder": "away-5"}
 {"kind": "Rotated", "tick": 980, "defender": "home-4", "man": "away-3"}
-{"kind": "PassStarted", "tick": 1025, "passer": "away-5", "receiver": "away-3", "distance": 10.95, "arrival_tick": 1031, "pass_type": "chest"}
+{"kind": "PassStarted", "tick": 1025, "passer": "away-5", "receiver": "away-3", "distance": 10.96, "arrival_tick": 1031, "pass_type": "chest"}
 {"kind": "PassCaught", "tick": 1031, "passer": "away-5", "receiver": "away-3"}
 {"kind": "Steered", "tick": 1032, "player": "away-3", "target_x": 85.46, "target_y": 49.0}
 {"kind": "Steered", "tick": 1042, "player": "away-3", "target_x": 86.38, "target_y": 49.0}
@@ -101,8 +101,9 @@
 {"kind": "PassCaught", "tick": 1078, "passer": "away-3", "receiver": "away-5"}
 {"kind": "CutStarted", "tick": 1081, "player": "away-4", "through": false}
 {"kind": "Tagged", "tick": 1098, "defender": "home-2", "runner": "away-4"}
-{"kind": "PassStarted", "tick": 1108, "passer": "away-5", "receiver": "away-4", "distance": 20.44, "arrival_tick": 1119, "pass_type": "chest"}
-{"kind": "PassCaught", "tick": 1119, "passer": "away-5", "receiver": "away-4"}
-{"kind": "ShotTaken", "tick": 1127, "shooter": "away-4", "zone": "rim", "distance": 2.32, "contest": 3.67, "facing_off": 0.0, "probability": 0.642, "made": false, "arrival_tick": 1141, "dunk": false, "fouled": true, "expected": 1.5368}
-{"kind": "ShootingFoul", "tick": 1127, "shooter": "away-4", "defender": "home-4", "ref": "ref-2", "x": 86.0, "y": 24.4}
+{"kind": "Tagged", "tick": 1108, "defender": "home-2", "runner": "away-4"}
+{"kind": "PassStarted", "tick": 1109, "passer": "away-5", "receiver": "away-4", "distance": 20.43, "arrival_tick": 1120, "pass_type": "chest"}
+{"kind": "PassCaught", "tick": 1120, "passer": "away-5", "receiver": "away-4"}
+{"kind": "ShotTaken", "tick": 1128, "shooter": "away-4", "zone": "rim", "distance": 2.45, "contest": 3.67, "facing_off": 0.0, "probability": 0.6362, "made": false, "arrival_tick": 1142, "dunk": false, "fouled": true, "expected": 1.5279}
+{"kind": "ShootingFoul", "tick": 1128, "shooter": "away-4", "defender": "home-4", "ref": "ref-2", "x": 85.9, "y": 24.3}
 {"kind": "Final", "tick": 1200, "home": 3, "away": 2}
