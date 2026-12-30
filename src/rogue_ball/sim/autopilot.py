@@ -663,13 +663,13 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             continue
         if _over_half_court(state, holder, mate):
             continue
-        spot = catch_spot(state, holder, mate)
+        kind = None if misread else around(state, Pass(holder.id, mate.id), TICK_HZ)
+        spot = catch_spot(state, holder, mate, kind)
         look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
         if mate.posting:  # the entry: what he does with it on the block
             look = max(look, post_value(state, mate))
         if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
             going_on = max(going_on, rest + CUT_EDGE)
-        kind = None if misread else around(state, Pass(holder.id, mate.id), TICK_HZ)
         values[Pass(holder.id, mate.id, misread)] = kept(state, holder, mate, spot, harry,
                                                          kind) * max(look, going_on)
     return _with_post_options(state, holder, values)
@@ -1075,11 +1075,15 @@ def _over_half_court(state: GameState, passer: Player, mate: Player) -> bool:
     return has_frontcourt(state) and in_backcourt(state, catch_spot(state, passer, mate).x)
 
 
-def catch_spot(state: GameState, passer: Player, mate: Player) -> Point:
+def catch_spot(state: GameState, passer: Player, mate: Player,
+               kind: PassType | None = None) -> Point:
     """Where `mate` will catch a pass from `passer`: where the passer throws it, his read
     of the run (sim/passing.py `lead_spot`; a roller or cutter catches it nearer the rim,
-    a man standing where he stands)."""
-    return lead_spot(state, passer, mate)
+    a man standing where he stands), led for the flight of the `kind` he throws (default
+    his usual pass). An around lob or bounce, led for the usual pass, was priced short of
+    where it is thrown: lobs lost 1.45% to misses, bounces 1.56%, priced at 0.8% and 2.7%
+    lost all told (96 computer games on 9ca0533, 2026-12-29)."""
+    return lead_spot(state, passer, mate, kind)
 
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:

@@ -1538,6 +1538,26 @@ def test_a_pass_is_priced_where_the_receiver_will_catch_it():
     assert catch_spot(state, passer, sprint).distance_to(rim) == pytest.approx(0.0, abs=1e-9)
 
 
+
+def test_a_pass_thrown_around_a_read_is_priced_where_that_type_leads_him():
+    """A lob hangs: a man running at the rim is led farther along his run for it than for
+    his usual pass, and the pass is priced there (`catch_spot` with the type thrown)."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.autopilot import catch_spot
+    from rogue_ball.sim.pass_types import PassType
+    from rogue_ball.sim.passing import lead_spot
+
+    state = five_out_vs_man()
+    passer, mate = state.player("home-1"), state.player("home-5")
+    rim = state.basket
+    toward = rim.angle_to(mate.position)
+    running = replace(mate, target=rim, velocity=Point(-8.0 * math.cos(toward),
+                                                       -8.0 * math.sin(toward)))
+    usual, lob = catch_spot(state, passer, running), catch_spot(state, passer, running,
+                                                                PassType.LOB)
+    assert lob == lead_spot(state, passer, running, PassType.LOB)
+    assert lob.distance_to(rim) < usual.distance_to(rim)
+
 def test_a_miss_is_worth_less_when_the_team_gets_back():
     """Spec (user, 2026-12-17): the shot's price counts the putback only as far as the
     glass call goes after it."""
