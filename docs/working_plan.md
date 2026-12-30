@@ -7468,3 +7468,5 @@ and moving away-2 too would rebuild main's spots inside the test.
 against main's 1.1629 / xP 1.1917. Per 100 trips on the branch: BeatenOnBall 107.26,
 Crossed 45.61, BallStripped 1.88, PickedUp 17.01, PassStolen 5.08 (main 5.54), ShotTaken
 100.60, PostedUp 10.51.
+
+Lane tests (2026-12-29): from the deeper top and corner the lazy skip flies a tick longer. tests/test_lanes.py now asks 15 of 20 placements jumped (was 18), and the awareness test reads the passing-0.2 skip (sharp wing at tick 8, sleeping wing never, on main 9ca0533 as on the branch) instead of the passing-0.0 one, which goes up overhead and nobody reads. Suite 1519 passed. Points on the 512 rose 0.028/trip on +0.002 xP, so most of the gain is shot-making luck, not looks.
