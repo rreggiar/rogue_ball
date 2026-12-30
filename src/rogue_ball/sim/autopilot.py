@@ -120,7 +120,7 @@ from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
-from rogue_ball.sim.lanes import lane_risk
+from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.movement import rim_run, steer
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
@@ -133,10 +133,12 @@ from rogue_ball.sim.onball import (
     stand_risk,
     trap_pair,
 )
+from rogue_ball.sim.pass_types import PassType
 from rogue_ball.sim.passing import (
     at_the_rim,
     catch_reach,
     flight_ticks,
+    launch_pass,
     lead_spot,
     pass_seconds,
     run_spot,
@@ -163,6 +165,7 @@ from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import (
     BallHeld,
+    BallInFlight,
     BallLoose,
     BallOut,
     BreakDefense,
@@ -666,8 +669,9 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             look = max(look, post_value(state, mate))
         if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
             going_on = max(going_on, rest + CUT_EDGE)
-        values[Pass(holder.id, mate.id, misread)] = kept(state, holder, mate, spot, harry) \
-            * max(look, going_on)
+        kind = None if misread else around(state, Pass(holder.id, mate.id), TICK_HZ)
+        values[Pass(holder.id, mate.id, misread)] = kept(state, holder, mate, spot, harry,
+                                                         kind) * max(look, going_on)
     return _with_post_options(state, holder, values)
 
 
@@ -683,7 +687,7 @@ def freed_by_play(state: GameState, holder: Player, mate: Player) -> bool:
 
 
 def kept(state: GameState, passer: Player, mate: Player, at: Point,
-         harry: float = 1.0) -> float:
+         harry: float = 1.0, kind: PassType | None = None) -> float:
     """The chance a pass from `passer` to `mate` thrown to `at` is not lost, as he knows
     his own arm: not stolen, PASS_LOSS a foot of his placement error (x `harry` if he is
     throwing it out of a stand under pressure, sim/stall.py `harried`); and not missed
@@ -696,15 +700,46 @@ def kept(state: GameState, passer: Player, mate: Player, at: Point,
     every other read (2026-12-28: 76 such swings a 100 trips, 2.1 of them lost). Priced
     as he throws it to `at` (sim/passing.py `thrown_as`, his usual pass: a pass he reads
     a lane on is left out, a misread one goes out as the usual pass) at that type's
-    placement (`thrown_sd`)."""
-    distance = passer.position.distance_to(at)
-    sd = thrown_sd(passer, distance, thrown_as(passer, distance)) * harry
-    return max(0.0, 1.0 - PASS_LOSS * sd) * (1.0 - MISS_LOST * miss_odds(state, passer, mate,
-                                                                          at, harry))
+    placement (`thrown_sd`). A pass thrown around a read (`kind`, sim/lanes.py `around`) is
+    priced as that type, its steal as the sim plays it (`around_stolen`): priced as his
+    usual pass and called safe, such throws were charged 1.8-3.1% and lost 3.9-5.2%, 130 of
+    695 jumped once thrown off their aim (48 computer games on 2e1aed9, 2026-12-29)."""
+    if kind is None:
+        distance = passer.position.distance_to(at)
+        stolen = PASS_LOSS * thrown_sd(passer, distance, thrown_as(passer, distance)) * harry
+    else:
+        stolen = around_stolen(state, passer, mate, kind, harry)
+    return max(0.0, 1.0 - stolen) * (1.0 - MISS_LOST * miss_odds(state, passer, mate, at,
+                                                                  harry, kind))
+
+
+def around_stolen(state: GameState, passer: Player, mate: Player, kind: PassType,
+                  harry: float = 1.0) -> float:
+    """The chance a pass thrown as `kind` around a read is stolen, as the sim plays it: it
+    flies off his aim by his placement error (sim/passing.py `launch_pass`), a defender who
+    can get a hand to where it really goes jumps it (sim/lanes.py `read_lane`) and takes it
+    at his `steal_chance`. Over the error's spread by the degree-5 rule `miss_odds` reads:
+    on its aim nobody reads it (`around` threw it for that), so only the six spokes
+    MISS_SPREAD sd out, a twelfth each, count. In place of PASS_LOSS, which stands in for the
+    lanes an unread pass's error finds without reading them."""
+    thrown, _ = launch_pass(state, Pass(passer.id, mate.id), TICK_HZ, kind=kind)
+    ball = thrown.ball
+    if not isinstance(ball, BallInFlight):
+        return 0.0
+    r = MISS_SPREAD * thrown_sd(passer, ball.start.distance_to(ball.end), kind) * harry
+    stolen = 0.0
+    for a in (math.pi * k / 3.0 for k in range(6)):
+        end = Point(ball.end.x + r * math.cos(a), ball.end.y + r * math.sin(a))
+        flight = flight_ticks(pass_seconds(passer, ball.start.distance_to(end), kind), TICK_HZ)
+        off = replace(ball, end=end, arrival_tick=ball.launch_tick + flight)
+        read = read_lane(replace(thrown, ball=off), off, TICK_HZ)
+        if read is not None:
+            stolen += steal_chance(thrown.player(read.defender), passer) / 12.0
+    return stolen
 
 
 def miss_odds(state: GameState, passer: Player, mate: Player, at: Point,
-              harry: float = 1.0) -> float:
+              harry: float = 1.0, kind: PassType | None = None) -> float:
     """The chance a pass from `passer` thrown to `at` comes down beyond `mate`'s reach, as
     the flight resolves it (sim/passing.py `resolve_flight`): it lands off `at` by the
     passer's placement error, and he goes for where it comes down the moment it is thrown
@@ -717,11 +752,11 @@ def miss_odds(state: GameState, passer: Player, mate: Player, at: Point,
     3-6 ft (96 computer games on main 124a535, 2026-12-29; seed 1 tick 907: backing away
     at 8.6 ft/s, led 4.8 ft the other way, missed by 4.5). Run to where each pass really
     came down, `meet_run` called 80 of 96 misses and no catch a miss (48 games); the rest
-    were bodies in his way, which it leaves out. Thrown as his usual pass to `at`
-    (`thrown_as`): that type's placement and flight."""
+    were bodies in his way, which it leaves out. Thrown as `kind` (default his usual pass
+    to `at`, `thrown_as`): that type's placement and flight."""
     reach = catch_reach(mate)
     distance = passer.position.distance_to(at)
-    kind = thrown_as(passer, distance)
+    kind = kind or thrown_as(passer, distance)
     sd = thrown_sd(passer, distance, kind) * harry
 
     def missed(to: Point) -> tuple[bool, float]:

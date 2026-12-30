@@ -5,6 +5,7 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
+from rogue_ball.sim.autopilot import around_stolen, kept
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.lanes import (
     IN_THE_WAY,
@@ -236,3 +237,18 @@ def test_a_misread_pass_is_thrown_as_his_usual_pass_into_the_read():
     thrown, _ = throw(state, Pass("home-1", "home-2", misread=True), TICK_HZ)
     assert thrown.ball.pass_type is PassType.CHEST
     assert read_lane(thrown, thrown.ball, TICK_HZ) is not None
+
+
+def test_a_pass_around_a_read_is_priced_at_the_hands_its_error_carries_it_to():
+    """A bounce by a defender beside the lane goes by him on its aim, but thrown off it by
+    the passer's placement error it can come into his hands: `around_stolen` charges that,
+    where a pass with no defender near its line pays nothing."""
+    state = guarded_pass(0.5)
+    passer, mate = state.player("home-1"), state.player("home-2")
+    stolen = around_stolen(state, passer, mate, PassType.BOUNCE)
+    assert 0.0 < stolen <= 0.5
+    at = launch_pass(state, Pass("home-1", "home-2"), TICK_HZ, kind=PassType.BOUNCE)[0].ball.end
+    assert kept(state, passer, mate, at, kind=PassType.BOUNCE) <= 1.0 - stolen
+    cleared = replace(state, players=tuple(replace(p, position=Point(12.0, 70.0))
+                                           if p.id == "away-2" else p for p in state.players))
+    assert around_stolen(cleared, passer, mate, PassType.BOUNCE) == 0.0
