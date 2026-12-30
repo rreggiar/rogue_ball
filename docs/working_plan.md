@@ -7588,3 +7588,23 @@ committed. Opponents steered to their current targets: 0 of the 7 called a miss
 off). Opponents carried at their current velocity: 2 of 4 checked called a miss.
 Stopped here, per the brief. Open: either price a body on his line some other way, or
 change the sim's detour or exemption. That is a design call.
+
+#### Rebased onto fix/lob-late-turn (2026-12-29)
+
+Rebased onto fix/lob-late-turn 5a85ac2 (the rim runner breaks off his cut for the lob).
+Suite 1521 passed; goldens unchanged. Price vs realized, 96 games, % of passes lost:
+
+| around, lob, receiver moving | n | priced | realized | stolen | missed-lost |
+|---|---|---|---|---|---|
+| main 08e0cb0 | 171 | 1.30 | 5.26 | 1.17 | 4.09 |
+| this branch on 08e0cb0 | 270 | 1.11 | 6.67 | 1.11 | 5.56 |
+| this branch on fix/lob-late-turn | 258 | 1.10 | 3.88 | 0.39 | 3.49 |
+
+Around, all: 1.71 priced / 3.19 realized (on 08e0cb0, 3.75). The moving-receiver bounce
+row got worse (n 137, 3.38 / 8.76; on 08e0cb0, n 97, 2.38 / 6.19), and the overhead row
+got better (2.44 / 2.18). The rows are small. The lob miss is still about 3 points over
+its price: the bodies on his line, which `meet_run` leaves out (above).
+
+512: 1.1813 (se .0077) / xP 1.2029, trips 28070, PassStolen 4.94. fix/lob-late-turn
+alone is 1.1829 / 1.2034, and main 08e0cb0 is 1.1911 / 1.1936. Made vs xP: -0.0216
+(fix/lob-late-turn -0.0205, main -0.0025).
