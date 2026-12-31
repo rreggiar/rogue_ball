@@ -7801,3 +7801,24 @@ conserved), so the defender backpedals to the rim. A real contain needs propulsi
 fades with speed (a·(1 - v/vmax)) while braking stays at full force. That is a sim-wide
 change to the movement core, and it would recalibrate every gait. It is left for its own
 measured experiment; until then `contain_pace` is the one on-ball rule left.
+
+**Stage 4 in whole games.** 512s (pts/trip, se ~.0077; per 100 trips):
+
+| | pts/trip | xP/trip | BeatenOnBall | BallStripped | PickedUp |
+|---|---|---|---|---|---|
+| stage 3 (main d53545e) | 1.1658 | 1.1867 | 105.3 | 1.85 | 17.5 |
+| momentum beats only (65211e7) | 1.1398 | 1.1781 | 112.5 | 2.13 | 18.2 |
+| + strip geometry (ee94ddb) | 1.1390 | 1.1746 | 113.1 | 2.42 | 17.6 |
+| + drive priced at `ball_in_reach` | 1.1460 | 1.1786 | 113.1 | 2.36 | 17.9 |
+| + BASE_STRIP 0.0145 -> 0.0100 | 1.1674 | 1.1834 | 113.5 | 1.60 | 18.3 |
+
+The momentum beat took .026: a beaten man is a body the driver has to go round, not a
+post he runs past, so drives end farther out (xP -.009) and more duels are fought again
+(BeatenOnBall +7%). `ball_in_reach` averages 1.30 over game duels (6 games, 2048 duel
+ticks: p10 0.85, p50 1.05, p90 1.30, 159 crossing in front): defenders play inside
+GUARD_DISTANCE. The drive option priced the strip at GUARD_DISTANCE; it now prices it where the
+ball is. BASE_STRIP refit to the user-approved 1.64 per 100 (strips.py, the method of
+2026-12-29): 1.60 at 0.0100, inside a se (~.075). Defense's share of knocks 447 / 1416 =
+0.316: STRIP_LOST stays 0.31. Pars re-measured at 0.0100: plain holds pred 1.190 real 1.185
+(se .005), OWN_PAR 1.209, GLASS_PAR 0.146, GLASS_SD 0.781, TRIP_SD 0.552: no refit.
+test_replay's seed moved 3 -> 21. Suite: 1531 passed.

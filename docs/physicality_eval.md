@@ -154,7 +154,9 @@ the hold it waited on. Details: working_plan.md, "Screens as bodies, stage 3".
 balance in contact), a fake's biter is aloft, and the strip odds scale with where the ball is
 (`ball_in_reach`). Beat and strip rates are unchanged on the drive probe. The pickup stays
 dice. The contain stays a pace: it needs a force-velocity propulsion law (propulsion fading
-with speed, braking at full force), a core change left for its own experiment. Details:
+with speed, braking at full force), a core change left for its own experiment. In games the
+momentum beat cost .026 pts/trip; the strip odds were refit to where the ball is (BASE_STRIP
+0.0100) and the 512 ends at 1.1674, level with stage 3. Details:
 working_plan.md, "On-ball as bodies, stage 4".
 
 ## Open
