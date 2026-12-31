@@ -8482,3 +8482,23 @@ refit. Left as rules: three_seconds ARMS_LENGTH (calibrated), stall HARRIED_WITH
 onball REACH (feature/beat-hip-past), inbound PICKUP_RANGE / rebounding GRAB_RANGE and
 REACH_GAIN (loose-ball resolver), passing CATCH_REACH (already body-scaled), hand-off
 exchange REACH 3.5 (choreography between two men).
+
+Review follow-up (on stance-bodies dee317f, 2026-12-31). The two newly failing tests (cut to
+the rim seed 6; pass it on to home-5): the passer reads both passes (`lane_risk` names the
+defender), so the autopilot would not throw them. They were user passes into a read lane, so
+the spec changed: both moved to open passes, with the reason dated in their docstrings.
+`around_stolen` now prices the hold at the ball's own speed, as the sim resolves it.
+
+Threes. 72 games each, xFG3 = mean shot odds by nearest-defender body band <2/<4/<6/6+:
+base dee317f .357/.332/.398/.419 (n 32/615/457/1368), branch .314/.324/.400/.421 (n
+34/625/422/1300). The hand model leaves the three's odds where they were from 2 ft out; the
+earlier .413 -> .358 drop in realized FG3 at 4-6 ft was sampling (here .433 base, .386 branch
+against .398/.400 odds). The steep tight-to-open gap (.33 vs .42 against roughly .33-.34 vs
+.37-.38 in the NBA's closest-defender splits, from memory, not checked) is base's
+CONTESTED_FACTOR and open rates, not the arm. Probe: CONTESTED_FACTOR 0.55 -> 0.70 flattens it
+(.366/.361/.408/.419) but contested 3PA (2-4 ft) rise 625 -> 1027 at the same pts/trip
+(1.222 vs 1.217). Left for the calibration pass with the pars refit.
+
+72 games on dee317f, base / branch, per 100 trips: pts/trip 1.230 / 1.217; ShotBlocked 4.53 /
+4.83; PassStolen 3.32 / 3.46; PassDeflected 0 / 2.97; BallStripped 1.78 / 1.80; LaneJumped
+16.7 / 23.6; block rate on 2PA by nearest wingspan <80/80-86/86+ .076/.104/.121 -> .073/.091/.163.
