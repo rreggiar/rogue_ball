@@ -51,7 +51,9 @@ def test_start_of_possession_lists_shoot_drive_and_four_passes():
     # (onball `drive_beat`), not one duel's roll
     assert options[1].label == "drive at 1: beat 19%, strip 1.0%"
     assert options[2].label == "pull back"
-    assert options[3].label == "shot fake: 1 bites 6%"
+    # spec change (2026-12-31, feature/fake-timing): the set man's odds are his read of the
+    # shot he would jump with (sim/fake.py), not SET_BITE x BASE_BITE: 6% -> 10%
+    assert options[3].label == "shot fake: 1 bites 10%"
     assert options[4].label.startswith("pass to 2: defender ")
     assert options[-1].label == "back-cut 2/3/4/5 (twice: through)"
 

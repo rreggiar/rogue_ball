@@ -107,6 +107,17 @@ def test_a_set_defender_can_bite_on_the_fake_but_less_than_one_unset():
     assert 0.0 < odds(set_man) < odds(flying)
 
 
+def test_a_near_closeout_bites_and_a_far_man_sitting_back_is_not_sold():
+    """A man 12 ft back coming slowly could not get a hand up by the release: he would not
+    jump at the shot, so not at the fake; one flying in from 8 ft is."""
+    state = five_out_vs_man()
+    flying = _wing_catch(_in_front(state, 8.0, 0.0), closing=1.0)
+    back = _wing_catch(_in_front(state, 12.0, 0.0), closing=0.3)
+    assert "away-2" not in [d.id for d in fakeable(back, back.player("home-2"))]
+    assert bite_odds(back, back.player("away-2"), back.player("home-2")) == 0.0
+    assert bite_odds(flying, flying.player("away-2"), flying.player("home-2")) > 0.0
+
+
 def test_a_flying_closeout_bites_more_than_a_slow_one_and_a_gambler_more_than_a_disciplined_one():
     state = five_out_vs_man()
     at = _in_front(state, 8.0, 0.0)
@@ -145,7 +156,7 @@ def test_the_autopilot_prices_a_fake_only_with_a_man_to_sell():
     flying = _wing_catch(_in_front(state, 8.0, 0.0), closing=1.0)
     holder = flying.player("home-2")
     assert fake_value(flying, holder, 1.0) is not None
-    sagging = _wing_catch(_in_front(state, 12.0, 0.0))  # nobody within FAKE_RANGE
+    sagging = _wing_catch(_in_front(state, 12.0, 0.0))  # nobody who would jump at the shot
     sagging = replace(sagging, players=tuple(replace(p, target=p.position)
                                              for p in sagging.players))
     assert fake_value(sagging, sagging.player("home-2"), 1.0) is None
