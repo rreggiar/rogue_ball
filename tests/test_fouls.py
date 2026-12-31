@@ -45,9 +45,12 @@ def _rate(state, pid, **ratings):
         for p in state.players))
 
 
-def _at(feet, defender_off=None):
+def _at(feet, defender_off=None, closing=10.0):
     """home-1 `feet` in front of the rim facing it; away-1 `defender_off` feet goal-side of
-    him (else at half court with the rest)."""
+    him (else at half court with the rest), running at him at `closing` ft/s.
+
+    (2026-12-31, feature/contact-fouls: a foul is a body run into the shooter, sim/contact_fouls.py;
+    a still man on top of him is vertical, so the fouling fixtures give away-1 a run at him.)"""
     s = five_out_vs_man()
     rim = s.basket
     s = _move(s, "home-1", Point(rim.x + feet, rim.y))
@@ -57,6 +60,8 @@ def _at(feet, defender_off=None):
         s = _move(s, f"away-{i}", Point(court.HALF_LENGTH, 5.0 + 8 * i))
     if defender_off is not None:
         s = _move(s, "away-1", Point(rim.x + feet - defender_off, rim.y))
+        s = replace(s, players=tuple(replace(p, velocity=Point(closing, 0.0)) if p.id == "away-1"
+                                     else p for p in s.players))
     return replace(s, ball=BallHeld("home-1"))
 
 
@@ -76,8 +81,21 @@ def test_a_man_on_top_of_the_shooter_fouls_him_and_an_open_shot_is_not_fouled():
     assert shot_odds(_at(3.0), "home-1").foul == 0.0
 
 
-def test_contact_is_likelier_at_the_rim_than_on_a_jumper():
-    assert shot_odds(_at(3.0, 1.0), "home-1").foul > 2 * shot_odds(_at(20.0, 1.0), "home-1").foul
+def test_a_man_who_stays_vertical_or_stops_in_time_does_not_foul():
+    """(2026-12-31, feature/contact-fouls: verticality, from the bodies' runs.)"""
+    assert shot_odds(_at(3.0, 1.0, closing=0.0), "home-1").foul == 0.0
+    assert shot_odds(_at(3.0, 1.0, closing=-5.0), "home-1").foul == 0.0  # giving ground
+    assert shot_odds(_at(3.0, 4.0, closing=4.0), "home-1").foul == 0.0  # stops short
+    assert shot_odds(_at(3.0, 1.0, closing=15.0), "home-1").foul > \
+        shot_odds(_at(3.0, 1.0, closing=5.0), "home-1").foul
+
+
+def test_the_same_contact_fouls_alike_at_the_rim_and_on_a_jumper():
+    """(2026-12-31, feature/contact-fouls: replaces "contact is likelier at the rim than on
+    a jumper", a zone rate. Contact is likelier at the rim because help arrives there late,
+    which is geometry's; the same run into the shooter is the same foul anywhere.)"""
+    assert shot_odds(_at(3.0, 1.0), "home-1").foul == \
+        pytest.approx(shot_odds(_at(20.0, 1.0), "home-1").foul)
 
 
 def test_an_undisciplined_defender_fouls_more_and_a_finisher_draws_more():
