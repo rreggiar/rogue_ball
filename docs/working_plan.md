@@ -8922,3 +8922,20 @@ open level and the shot mix are. The earlier remembered ".32/.34/.36/.38" was wr
 To do with the final par refit: lower OPEN_THREE to the 6+ ft target, check the 4-6 ft
 band, and find why 2-4 ft threes are so common (closeouts arriving, or the shooter's
 price of a contested look).
+After the merge into feature/stance-bodies (bf78e5f), four tests turned red. Causes:
+
+- Post mismatch kicked out to a Pass: `closed_in` (sim/autopilot.py) left a closer short of
+  his spot at full speed, so the shot sweep priced him running through the catcher (home-4
+  foul 0.57, Pass 1.97 over Drive 1.75). Fixed: he brakes to his spot by the arrive rule
+  (speed ≤ √(2·a·d)); foul 0.0 and Pass back under the post options.
+- Back-to-rim gather (1.094 vs 1.221): the old zone-rate foul (0.215) was the margin; the
+  closer ends 2.9 ft off and never touches him. The test now isolates the turn with the
+  defense away (dated docstring).
+- Seals, deny vs not (1 vs 1 over 4 seeds): only the random stream moved, because foul rolls
+  on home-1's bumps happen off the post. Over 256 seeds the counts are 231/47 with the rolls
+  on the game's rng and 240/62 with them on their own; pre-merge reproduces the latter
+  exactly. The helper now uses 16 seeds (12/3).
+- Box-outs (0.062 vs the 0.08 margin, 300 seeds): over 1500 seeds the effect is 0.066
+  here and 0.069 at 0ad4d6a (about 1000 boards each). The 0.087 at 300 seeds before was
+  sampling, and fouls do not touch the boards (BallShot/BallLoose has no holder). Open for
+  the boards owner: the margin is above the effect in both trees.

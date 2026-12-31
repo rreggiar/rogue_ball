@@ -1149,7 +1149,9 @@ def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> Game
     """The defense after `time` seconds of every defender running at `at`, where `shooter`
     will shoot: less his own reaction, at his top speed, to the spot GUARD_DISTANCE off it
     on the rim side, as a defender closes out goal-side (`man_target`), not merely toward
-    him: a man trailing a cutter gets around in front if he has the time."""
+    him: a man trailing a cutter gets around in front if he has the time. One still short of
+    it runs no faster than he can stop there from (sim/movement.py `steer`, the arrive
+    rule), so near it he is braking, not running through the shooter."""
     a = at.angle_to(state.basket)
     goal_side = Point(at.x + GUARD_DISTANCE * math.cos(a), at.y + GUARD_DISTANCE * math.sin(a))
     moved = []
@@ -1162,7 +1164,7 @@ def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> Game
         run = min(p.max_speed * left, gap)
         ux, uy = (goal_side.x - p.position.x) / gap, (goal_side.y - p.position.y) / gap
         there = Point(p.position.x + ux * run, p.position.y + uy * run)
-        speed = p.max_speed if run < gap else 0.0
+        speed = min(p.max_speed, math.sqrt(2.0 * p.acceleration * (gap - run)))
         moved.append(replace(p, position=there, target=there,
                              velocity=Point(ux * speed, uy * speed)))
     return replace(state, players=tuple(moved))

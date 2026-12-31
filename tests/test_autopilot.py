@@ -1321,13 +1321,23 @@ def test_a_shot_still_gathering_is_priced_against_the_closer_coming():
 def test_a_catch_with_his_back_to_the_rim_is_priced_as_he_turns_in_the_gather():
     """He turns to the rim while he gathers and releases facing it (`target_heading`), so a
     catch near the rim with his back to it is priced at the heading he will shoot with:
-    more than his back to it, no more than already facing it."""
+    more than his back to it, no more than already facing it.
+
+    (2026-12-31, feature/contact-fouls: the defense is out of the way, so the gather's turn
+    is all that differs. With it in place, its nearest man closes in during the gather,
+    and "more than his back to it" held only through the old zone-rate foul, 0.215 from a
+    closer who ends 2.9 ft off and never touches him; contact fouls price that 0.)"""
     import math
 
+    from rogue_ball import court
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import holder_options
 
     state = five_out_vs_man()
+    far = {p.id: Point(court.HALF_LENGTH, 5.0 + 8 * int(p.id[-1]))
+           for p in state.team(Team.AWAY)}
+    state = replace(state, players=tuple(replace(p, position=far[p.id], target=far[p.id])
+                                         if p.id in far else p for p in state.players))
     rim = state.basket
     spot = Point(rim.x + 4.0, rim.y)
     away_from_rim = spot.angle_to(rim) + math.pi
