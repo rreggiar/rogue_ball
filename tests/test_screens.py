@@ -9,6 +9,8 @@ from rogue_ball.sim.screens import (
     catch_on_screens,
     end_screen,
     hold_ticks,
+    over_spot,
+    round_spots,
     screen_spot,
     set_screens,
     waits_for_roll,
@@ -199,3 +201,20 @@ def test_a_back_screen_for_a_roller_waits_outside_the_lane_until_the_roll_comes(
     inside = _with(far, "home-2", position=Point(12.0, 20.0))
     stepped_in = inside.player("home-2")
     assert not waits_for_roll(inside, stepped_in, screen_spot(inside, stepped_in))
+
+
+def test_the_way_round_a_screen_is_the_shorter_one_no_body_stands_in():
+    """Stage 5 (route choice): over or under is the defender's technique (sim/chase.py);
+    which side of the screener's body he steps round is the geometry: the shorter way to
+    where he is going, unless a body standing there shuts it (Spain's second screener)."""
+    state = five_out_vs_man()
+    d = _with(state, "away-1", position=Point(30.0, 25.0), velocity=Point(0.0, 0.0)).player("away-1")
+    screener = replace(state.player("home-5"), position=Point(26.0, 25.0), velocity=Point(0.0, 0.0))
+    to = Point(20.0, 28.0)  # beyond the screen, on its high (+y) side
+    near, far = sorted(round_spots(screener, d), key=lambda w: w.y, reverse=True)
+    state = _with(state, "home-5", position=screener.position, velocity=Point(0.0, 0.0))
+    assert over_spot(state, screener, d, to) == near
+    parked = _with(state, "home-4", position=near, velocity=Point(0.0, 0.0))
+    assert over_spot(parked, screener, d, to) == far
+    passing = _with(state, "home-4", position=near, velocity=Point(0.0, 15.0))
+    assert over_spot(passing, screener, d, to) == near  # a man on the move will be gone
