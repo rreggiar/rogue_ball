@@ -3,9 +3,11 @@
 The beat is geometry, not a roll (`hip_beat`): the defender fronting the handler (the
 nearest within REACH with the handler in front of his hips) is beaten the moment the
 handler's hip gets past his (sim/hips.py `hip_past`) while the handler attacks (on the
-move, not retreating). The beaten man is behind, turned the wrong way, carrying the run
-he had, and takes a moment to react (`held_until`, `beaten_ticks`: his awareness) before he
-turns and runs to recover. What gets the hip past
+move, not retreating). The beaten man is behind, his hips set the wrong way, carrying the
+run he had. He reads the beat (`held_until`, `beaten_ticks`: a read on the scale of his read
+of the run, sim/vision.py READ_LAG, by his awareness), then the stance's own body is the
+cost: his hips turn to the chase at their rate (sim/hips.py: a drop step over his lead foot)
+and he runs in his gait once they are round. What gets the hip past
 is the race of bodies: the handler's first step, top speed and cut (sim/dribble.py
 `footwork`: his handle) against the defender's slide and retreat in stance (sim/hips.py),
 from wherever the play left them. A move (a crossover, a sharp redirect: `point`) beats
@@ -102,6 +104,7 @@ from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.stall import stall, standing, stood
 from rogue_ball.sim.stance import REACH
 from rogue_ball.sim.state import BallHeld, Body, BreakDefense, GameState, Player, Trapping
+from rogue_ball.sim.vision import READ_LAG
 
 log = logging.getLogger(__name__)
 
@@ -109,8 +112,8 @@ DUEL_TICKS = 10  # 0.5 s at 20 Hz between duels
 PRESS_DUEL_TICKS = 4  # 0.2 s: a press attacks the ball more often
 ON_THE_MOVE = 2.0  # feet per second: a handler slower than this is not attacking anyone
 REARM = 0.5  # placeholder feet: back this far in front of a beaten man's hips, the handler is fronted again
-BEATEN_TICKS = 10  # 0.5 s a beaten average defender takes no new step (reacting)
 STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
+BEATEN_TICKS = round(READ_LAG * STALL_HZ)  # 3: an average beaten man reads the beat as fast as a run (sim/vision.py)
 
 # Placeholder odds for two average players, and how hard each profile input moves them
 # (`edge` / `tilt` exponents: at the extremes a factor of e**k).
@@ -275,6 +278,8 @@ def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:
 
 
 def beaten_ticks(defender: Player) -> int:
+    """Ticks the beaten man takes to read the beat before he turns: BEATEN_TICKS, shorter
+    the more aware he is. The ground he loses after it is his body's (sim/hips.py)."""
     return max(1, round(BEATEN_TICKS / tilt(defender.profile.awareness, AWARENESS_K)))
 
 
