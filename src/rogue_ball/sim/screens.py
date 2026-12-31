@@ -12,10 +12,9 @@ and held on 3% of used screens. The handler is
 never moved to it; he comes off it when he (or the autopilot) drives (sim/driving.py, off
 his screener's hip: `off_the_hip`). A set ball screen the handler has moved away from (its
 spot more than RESET off, and him not running at it) is lifted and set again where he is
-now: a re-screen. The screen is set once he has braked to a stand on his spot (`set_still`:
-a screener still carrying his run is a moving body for the steps he takes to stop), and he
-stands still, his body a short wall squared across the path he means to block
-(`screen_facing`): square to the screened man's defender, who must go through him to follow his man. A
+now: a re-screen. On arrival the screen is set and the screener stands still, his body a
+short wall squared across the path he means to block (`screen_facing`): square to the
+screened man's defender, who must go through him to follow his man. A
 screener short of an average one's screening and awareness turns it off square, up to
 SKEW, leaving a seam over the top (`facing`). An opponent
 within CONTACT of a set screener whose path (position to target) crosses the wall's line
@@ -359,9 +358,10 @@ def set_screens(state: GameState) -> tuple[GameState, list[Event]]:
             spot = screen_spot(state, s)
             if waits_for_roll(state, s, spot):
                 s = replace(s, target=s.position)
-            elif s.position.distance_to(spot) <= SET_WITHIN and set_still(s):
+            elif s.position.distance_to(spot) <= SET_WITHIN:
                 wall = facing(state, s)
-                s = replace(s, screen_set=True, screen_facing=wall, target=s.position)
+                s = replace(s, screen_set=True, screen_facing=wall, target=s.position,
+                            velocity=Point(0.0, 0.0))
                 log.debug("tick %d %s sets for %s facing %.0f deg (square %.0f)", state.tick,
                           s.id, s.screen_for, math.degrees(wall),
                           math.degrees(square_to(state, s)))
@@ -370,13 +370,6 @@ def set_screens(state: GameState) -> tuple[GameState, list[Event]]:
                 s = replace(s, target=spot)
         players.append(s)
     return replace(state, players=tuple(players)), events
-
-
-def set_still(screener: Player) -> bool:
-    """He has braked to a stand (below STANDING): a screener still carrying his run is a
-    moving body, not a set screen. His own braking onto the spot takes him there
-    (sim/movement.py `steer`: he runs no faster than he can stop on it)."""
-    return math.hypot(screener.velocity.x, screener.velocity.y) < STANDING
 
 
 def waits_for_roll(state: GameState, screener: Player, spot: Point) -> bool:
