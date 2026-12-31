@@ -77,6 +77,8 @@ class Player:
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he takes no new step: reacting to a beat or a fake (sim/movement.py)
     aloft_until: int = 0  # tick until which his feet are off the floor: his run carries him (sim/fake.py)
+    hips: float | None = None  # radians, the way his hips are squared, which way he runs forward; None: with his heading (sim/stance.py)
+    lead: float = 0.0  # his lead foot in stance: +1 right foot forward, -1 left, 0 square (sim/stance.py)
     screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)
     chase: str | None = None  # defense: how he plays his man's off-ball screen (sim/chase.py)
     contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
@@ -96,6 +98,11 @@ class Player:
     sent: bool = False  # offense: running where a play or an alignment call sent him: his part until he gets there (sim/spacing.py)
     body: Body = Body()
     profile: Profile = field(default_factory=Profile)  # skill and mental ratings (sim/profile.py)
+
+    @property
+    def squared(self) -> float:
+        """The way his hips are squared (`hips`), his heading until stance sets them."""
+        return self.heading if self.hips is None else self.hips
 
     @property
     def pull_up(self) -> Point:

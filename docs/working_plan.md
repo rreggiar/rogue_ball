@@ -7892,3 +7892,31 @@ not a mechanic.
 113.1, Crossed 45.9, BallStripped 1.61, PickedUp 18.9, PassStolen 5.17, ShotTaken 100.0 per
 100 trips. Main c841775 1.1674 / xP 1.1834: within noise. No odds changed: no par refit.
 Goldens unchanged. Suite: 1532 passed.
+
+## Stance bodies (feature/stance-bodies, 2026-12-31)
+
+User direction (2026-12-31): if the duel is bodies, model how duels go: foot placement, arms,
+strength, speed, ball handling. The decisive moment of a drive is the driver getting his hip
+past the defender's hip so the defender has to open up and run (user). Slide and backpedal
+speeds relative to the sprint: to be seen (user). The lead foot is the defender's, set by
+geometry and ultimately skill (user).
+
+Why the circle bodies could not contain (stage 4, 13 tries): a body that accelerates the
+same in every direction has no stable "in front, giving ground" state.
+
+Contract (this commit): `Player.hips` (radians; None = with `heading`; read via
+`Player.squared`) and `Player.lead` (+1 right foot forward, -1 left, 0 square).
+
+Workstreams, one branch each off this commit:
+
+- **A, stance gait** (feature/stance-gait): speed and acceleration depend on the run's angle to
+  the hips (forward / slide / backpedal); hips turn at a rate; a defender opens his hips and
+  runs once the driver's hip is past his. Gate: the drive probe (stage4/beat.py) contains at
+  ~4 ft/s with pickups and rim only after a hip is passed, with `hold_ground` off; then
+  `contain_pace`/`hold_ground`/`contained_until` go.
+- **B, lead foot** (feature/stance-lead): the on-ball defender's lead foot from geometry
+  (sideline, baseline, help) and skill; hips open faster to the lead-foot side.
+- **C, handling and strength** (feature/handle-strength): a dribbler's acceleration and turn by
+  his handle; chest-to-chest contact moves the weaker body by strength.
+- **D, the look** (feature/render-stance): render stance, hips, lead foot, slide vs run, the
+  dribble's hand and side (far side from the defender, across the body on a move).
