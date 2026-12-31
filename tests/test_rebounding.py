@@ -27,16 +27,13 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.possession import spot_for
 from rogue_ball.sim.rebounding import (
-    CONTEST_RANGE,
-    GRAB_RANGE,
-    board_weight,
-    can_reach,
     carom,
     crash_boards,
     crashers,
     depth,
     resolve_rebound,
     secure_chance,
+    take_chance,
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import (
@@ -116,8 +113,10 @@ def test_a_carom_goes_out_where_it_touches_the_floor_over_a_line():
 
 
 def test_a_ball_nobody_reaches_stays_loose():
+    """(2026-12-31, feature/loose-hands: GRAB_RANGE is gone; a ball on the floor 4.5 ft off
+    him is beyond his hand, sim/hands.py.)"""
     spot = Point(12.0, 25.0)
-    state = loose_at(place(five_out_vs_man(), home_2=Point(spot.x + GRAB_RANGE + 2, 25.0)), spot)
+    state = loose_at(place(five_out_vs_man(), home_2=Point(spot.x + 4.5, 25.0)), spot)
     after, events = resolve_rebound(state, random.Random(0))
     assert events == [] and after.ball == state.ball
 
@@ -128,34 +127,52 @@ def test_the_ball_is_not_taken_before_it_comes_down():
     assert resolve_rebound(state, random.Random(0)) == (state, [])
 
 
+def first_taker(state, rng, ticks=40):
+    """Who takes the ball, tick by tick, holding everyone where he is."""
+    for k in range(ticks):
+        events = resolve_rebound(replace(state, tick=state.tick + k), rng)[1]
+        if events:
+            return events[0].player
+    return None
+
+
 def board_share(state, spot, player, rolls=2000):
-    """How often `player` gets a ball lying at `spot`."""
+    """How often `player` gets a ball lying at `spot`. (2026-12-31, feature/loose-hands: a
+    hand on it secures it at a chance each tick, not in one roll, so the board is run tick by
+    tick until someone has it.)"""
     rng, state = random.Random(0), loose_at(state, spot)
-    return sum(resolve_rebound(state, rng)[1][0].player == player for _ in range(rolls)) / rolls
+    return sum(first_taker(state, rng) == player for _ in range(rolls)) / rolls
 
 
 def test_reach_and_being_closer_win_more_boards():
+    """(2026-12-31, feature/loose-hands: a ball on the floor is no longer rolled with a
+    "long reach counts as closer" weight; reaching down to it, the big's longer arm is a
+    smaller edge, so the tie is > .5, not > .6.)"""
     spot = Point(12.0, 25.0)
     # teammates, so only reach and distance differ
     tie = place(five_out_vs_man(), home_5=Point(spot.x + 1.5, 25.0),
                 home_1=Point(spot.x - 1.5, 25.0))  # same distance; the big reaches further
-    assert board_share(tie, spot, "home-5") > 0.6
+    assert board_share(tie, spot, "home-5") > 0.5
     nearer = place(five_out_vs_man(), home_1=Point(spot.x + 1.0, 25.0),
                    home_5=Point(spot.x - 4.0, 25.0))
     assert board_share(nearer, spot, "home-1") > 0.6
 
 
 def test_the_defense_wins_an_even_board_more_often():
+    """(2026-12-31, feature/loose-hands: the even board is now the hands sweep with
+    BOARD_EDGE 1.35, not the roll with DEFENSIVE_EDGE 4.5: > .55, not > .6.)"""
     spot = Point(12.0, 25.0)
     even = place(five_out_vs_man(), home_5=Point(spot.x + 1.5, 25.0),
                  away_5=Point(spot.x - 1.5, 25.0))
-    assert board_share(even, spot, "away-5") > 0.6
+    assert board_share(even, spot, "away-5") > 0.55
 
 
-def test_a_player_out_of_contest_range_has_no_chance():
+def test_a_player_out_of_reach_has_no_chance():
+    """(2026-12-31, feature/loose-hands: CONTEST_RANGE is gone; a man 7 ft off the ball has
+    no hand on it.)"""
     spot = Point(12.0, 25.0)
     state = place(five_out_vs_man(), home_5=Point(spot.x + 1.0, 25.0),
-                  away_5=Point(spot.x - CONTEST_RANGE - 1.0, 25.0))
+                  away_5=Point(spot.x - 7.0, 25.0))
     assert board_share(state, spot, "home-5", rolls=200) == 1.0
 
 
@@ -225,23 +242,24 @@ def test_a_defensive_rebound_changes_possession_where_he_stands():
     assert after.player("away-5").position == spot
 
 
-def test_rebounding_motor_and_size_raise_a_contenders_weight():
-    state = five_out_vs_man()
-    spot = Point(RIM.x + 5.0, RIM.y)
-    wing = replace(state.player("home-2"), position=Point(spot.x + 2.0, spot.y))
+def test_rebounding_and_hands_raise_a_contenders_take_on_a_board_hands_alone_on_a_race():
+    """(2026-12-31, feature/loose-hands: no loose ball is rolled by weight and motor any more;
+    a contender's take is his hand on it, by his hands, and on a board his rebounding. Motor
+    gets him there (sim/gait.py), weight holds position (sim/boxout.py).)"""
+    state = loose_at(five_out_vs_man(), Point(RIM.x + 5.0, RIM.y))
+    wing = state.player("home-2")
 
-    def w(p):
-        return board_weight(state, p, spot)
+    def w(s, p):
+        return take_chance(s, p, 0.5)
 
     def rated(**r):
         return replace(wing, profile=replace(wing.profile, **r))
 
-    assert w(rated(rebounding=0.9)) > w(wing) > w(rated(rebounding=0.1))
-    assert w(rated(motor=0.9)) > w(wing) > w(rated(motor=0.1))
-    big = replace(state.player("home-5"), position=wing.position, body=replace(
-        state.player("home-5").body, wingspan_in=wing.body.wingspan_in,
-        height_in=wing.body.height_in))  # heavier only: same reach
-    assert w(big) > w(wing)
+    assert w(state, rated(rebounding=0.9)) > w(state, wing) > w(state, rated(rebounding=0.1))
+    assert w(state, rated(hands=0.9)) > w(state, wing) > w(state, rated(hands=0.1))
+    race = replace(state, ball=replace(state.ball, stripped_by="away-2", stripped_from="home-1"))
+    assert w(race, rated(rebounding=0.9)) == w(race, wing)
+    assert w(race, rated(hands=0.9)) > w(race, wing)
 
 
 def path_ball(state, path):
@@ -249,14 +267,15 @@ def path_ball(state, path):
 
 
 def test_a_ball_on_its_path_is_taken_at_a_jump_only_once_he_has_read_it():
-    """sim/rebounding.py `can_reach`: right off the rim the ball is over his standing reach;
-    a jump gets him there only after his reaction time."""
+    """(2026-12-31, feature/loose-hands: `can_reach` is gone, `depth` is the reach.) Right
+    off the rim the ball is over his standing reach; a jump gets him there only after his
+    reaction time."""
     falling_from_rim = BallPath(RIM, (Arc(0.0, RIM.x + 2.0, RIM.y, 10.0, 0.0, 0.0, 0.0),))
     state = place(five_out_vs_man(), away_5=Point(RIM.x + 2.0, RIM.y))
     ball = path_ball(state, falling_from_rim).ball
     big = state.player("away-5")
-    assert not can_reach(big, ball, 0.0)
-    assert can_reach(big, ball, 1.0)
+    assert depth(big, ball, 0.0) == 0.0
+    assert depth(big, ball, 1.0) > 0.0
 
 
 def _dropping(state, at, tick):
@@ -353,9 +372,11 @@ def test_a_block_out_of_bounds_keeps_what_was_left_on_the_shot_clock():
 
 
 def stripped_ball(state, at, out=None, **ball):
-    """home-1 stripped by away-1 at `at`: the ball lying there (or gone out at `out`)."""
+    """home-1 stripped by away-1 at `at`: the ball lying there (or gone out at `out`).
+    (2026-12-31, feature/loose-hands: a man takes a strip only once he has read it, so it
+    came loose a second before, at tick -15.)"""
     path = BallPath(RIM, (Arc(0.0, at.x, at.y, 0.0, 0.0, 0.0, 0.0),), 0.0, out)
-    loose = BallLoose(at, at, 0, 1, path=path, stripped_by="away-1", stripped_from="home-1")
+    loose = BallLoose(at, at, -15, 1, path=path, stripped_by="away-1", stripped_from="home-1")
     return replace(state, tick=5, ball=replace(loose, **ball), shot_clock_ends=200)
 
 
@@ -387,3 +408,35 @@ def test_a_strip_out_of_bounds_is_off_the_stripper():
     assert events == [KnockedOut(5, "home", "away-1")]
     assert after.offense is Team.HOME and isinstance(after.ball, BallDead)
     assert after.shot_clock_next == (200 - 5) / 20
+
+
+def test_a_chaser_runs_to_meet_a_rolling_ball_ahead_of_it():
+    """(2026-12-31, feature/loose-hands: a chaser runs to where his run first gets him to the
+    ball on its path, `meet_spot`, not to where it is.) A ball rolling away from him at 10
+    ft/s is met ahead of where it is now, and a ball rolling to him is met short of him."""
+    from rogue_ball.sim.rebounding import meet_spot
+
+    at = Point(30.0, 25.0)
+    state = place(five_out_vs_man(), away_2=Point(24.0, 25.0))
+    away_from = BallPath(RIM, (Arc(0.0, at.x, at.y, BALL_RADIUS, 10.0, 0.0, 0.0),), 0.0, None)
+    ball = BallLoose(at, at, 0, 1, path=away_from, stripped_by="away-1", stripped_from="home-1")
+    spot = meet_spot(state, state.player("away-2"), ball)
+    assert spot.x > at.x + 1.0
+    toward = BallPath(RIM, (Arc(0.0, at.x, at.y, BALL_RADIUS, -10.0, 0.0, 0.0),), 0.0, None)
+    spot = meet_spot(state, state.player("away-2"), replace(ball, path=toward))
+    assert 24.0 < spot.x < at.x
+
+
+def test_a_missed_pass_flies_on_past_the_receiver_on_a_path():
+    """(2026-12-31, feature/loose-hands: a pass nobody caught carries on, at its speed and
+    height there, falling and rolling, sim/passing.py `missed_path`, not a fixed 8 ft roll.)"""
+    from rogue_ball.sim.pass_types import PassType
+    from rogue_ball.sim.passing import rolled
+    from rogue_ball.sim.state import BallInFlight
+
+    pass_ = BallInFlight("home-1", "home-2", Point(40.0, 25.0), Point(30.0, 25.0), 0, 10,
+                         pass_type=PassType.CHEST)
+    ball = rolled(pass_, RIM, 10, 20)
+    assert ball.passed_by == "home-1" and ball.path is not None
+    assert ball.end.x < 30.0  # on past him, the way it was going
+    assert ball.arrival_tick > 10

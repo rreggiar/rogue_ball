@@ -248,18 +248,20 @@ def test_a_loose_pass_rolled_over_a_line_is_out_off_the_passer():
 
 
 def test_a_loose_pass_is_a_race_without_the_defensive_edge():
+    """(2026-12-31, feature/loose-hands: the race is no longer rolled by `board_weight`; a
+    hand on it takes it at `take_chance`, the same for both teams. He takes it once he has
+    read it, so the pass came loose a second ago.)"""
     from rogue_ball.sim.events import LooseBallRecovered
-    from rogue_ball.sim.rebounding import board_weight
+    from rogue_ball.sim.rebounding import take_chance
     from rogue_ball.sim.state import BallLoose
 
     state = five_out_vs_man()
     d = state.player("away-2")
-    ball = BallLoose(d.position, d.position, state.tick, state.tick + 1, passed_by="home-1")
+    ball = BallLoose(d.position, d.position, state.tick - 20, state.tick + 1, passed_by="home-1")
     loose = replace(state, ball=ball)
     o = state.player("home-2")
-    assert board_weight(loose, d, d.position) == pytest.approx(
-        board_weight(loose, replace(o, position=d.position, body=d.body,
-                                    profile=d.profile), d.position))
+    assert take_chance(loose, d, 0.5) == pytest.approx(
+        take_chance(loose, replace(o, position=d.position, body=d.body, profile=d.profile), 0.5))
     result = step(loose, [], random.Random(0))
     got = [e for e in result.events if isinstance(e, LooseBallRecovered)]
     assert got and got[0].player == "away-2" and not got[0].offensive
