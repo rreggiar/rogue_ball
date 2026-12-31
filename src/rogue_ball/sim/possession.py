@@ -25,7 +25,7 @@ def _slot(p: Player) -> int:
 def fresh(p: Player) -> Player:
     """A player with nothing left over from the last possession (screens, routes, reads)."""
     return replace(p, route=(), screen_for=None, screen_set=False, rolling=False,
-                   held_until=0, aloft_until=0, contained_until=0, contain_pace=0.0, screened_by=(), man_seen=None, unseen_ticks=0,
+                   held_until=0, aloft_until=0, drop_step=None, spin_read=None, screened_by=(), man_seen=None, unseen_ticks=0,
                    man_run=Point(0.0, 0.0), fronted_by=(),
                    assignment=None, posting=False, sent=False, inside=None)
 

@@ -14,8 +14,13 @@ from wherever the play left them. A move (a crossover, a sharp redirect: `point`
 a man only if the handler's cut turns him faster than the defender's slide can follow.
 
 While the ball is held by a handler on the move (faster than ON_THE_MOVE) and an opponent is
-goal side of him within REACH, that defender also duels him every so often: one roll for
-the touches guarding the ball produces, and a fourth outcome that comes of staying in front:
+within REACH, that defender also duels him every so often: one roll for the touches
+guarding the ball produces, and a fourth outcome that comes of staying in front. Each
+touch needs what it physically takes. A strip is the hand's: any man within REACH, from
+any side, at odds scaled by how near his hand the ball is (`ball_in_reach`). A pickup is
+the body's: only a man in front of the handler at that tick (`body_in_front`) can stand him up;
+one beside or behind him can only reach. The duel is the body in front's (`_guard`) if
+there is one, else the nearest hand's (`_reacher`):
 
 - strip (reward): the defender knocks the ball loose (sim/carom.py `knocked_loose`); the
   race for it decides whose it is (sim/rebounding.py), a steal if the defense gets it.
@@ -55,8 +60,9 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 
 Standing on the ball (sim/stall.py): a holder who stands past the stall count's start is
 not let be. His man, on him, goes at the ball on a schedule that tightens with the stall
-(`press_standing`): the strip odds, and the pickup odds if he has been dribbling. No beat
-and no containment: he is not attacking anyone.
+(`press_standing`): the strip odds, and, from in front of him, the pickup odds if he has been
+dribbling; from behind (a post defender on a posting man's back) it is only a dig at the
+ball. No beat and no containment: he is not attacking anyone.
 
 A move (`point`) also puts the ball across in front of the defender for its next duel
 (`ball_in_reach`): against an average arm at GUARD_DISTANCE it is about twice as near his hand
@@ -169,8 +175,8 @@ def _burst(p: Player) -> float:
 
 
 def ball_defender(state: GameState) -> Player | None:
-    """The opponent guarding the ball: goal side of a moving handler, within REACH, not
-    still reacting; the nearest such one."""
+    """The opponent guarding the ball: in front of a moving handler (`body_in_front`), within
+    REACH, not still reacting; the nearest such one."""
     ball = state.ball
     if not isinstance(ball, BallHeld):
         return None
@@ -180,14 +186,27 @@ def ball_defender(state: GameState) -> Player | None:
     return _guard(state, holder)
 
 
+def body_in_front(d: Player, holder: Player) -> bool:
+    """`d`'s body is in front of `holder` now: face to face, the handler in front of d's
+    hips (not `hip_past`) and d in front of the handler's. A man he has gone by, beside or
+    behind him, is not in his way."""
+    return hip_ahead(d, holder) > 0.0 and hip_ahead(holder, d) > 0.0
+
+
+def _reacher(state: GameState, holder: Player) -> Player | None:
+    """The nearest opponent within REACH of `holder`, from any side, not still reacting:
+    the hand that can get at the ball."""
+    hands = [d for d in state.team(holder.team.opponent)
+             if d.position.distance_to(holder.position) <= REACH and d.held_until <= state.tick]
+    return min(hands, key=lambda d: d.position.distance_to(holder.position), default=None)
+
+
 def _guard(state: GameState, holder: Player) -> Player | None:
-    """The nearest opponent goal side of `holder` within REACH, his hip not past
-    (`hip_past`), not still reacting."""
-    rim = state.basket
+    """The nearest opponent within REACH in front of `holder` (`body_in_front`), not still
+    reacting: the body that can stop him."""
     guards = [d for d in state.team(holder.team.opponent)
               if d.position.distance_to(holder.position) <= REACH
-              and d.position.distance_to(rim) < holder.position.distance_to(rim)
-              and not hip_past(d, holder)
+              and body_in_front(d, holder)
               and d.held_until <= state.tick]
     return min(guards, key=lambda d: d.position.distance_to(holder.position), default=None)
 
@@ -267,7 +286,7 @@ def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:
     """How much nearer the defender's hand the ball is than in the duel the odds are
     priced at (`duel_odds`: a protected dribble against an average arm GUARD_DISTANCE off):
     the multiple on the strip odds. The dribble is DRIBBLE_OUT from the handler's body, on
-    his far side from the defender, or crossing in front of him on a move (`in_front`); his
+    his far side from the defender, or crossing in front of him on a move (`body_in_front`); his
     hand is out at his reach (sim/common_fouls.py `reach`: half his wingspan), so a long
     man gets to a ball a short one cannot."""
     out = holder.body.radius + DRIBBLE_OUT
@@ -334,8 +353,9 @@ def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
     more in front of his hips, and himself in front of the handler's (face to face: a man
     chasing from behind is not in his way, and his hips turning as he trails is no beat),
     is fronting him (`Player.fronted_by`): his own man, and in a trap both trappers. When
-    the handler's hip gets past one's (`hip_past`) while he attacks (on the move, not
-    retreating), that man is beaten; past both trappers, he has split the trap. Past one
+    the handler's hip gets past one's (`hip_past`), or he goes by him beside him (the man
+    behind the handler's hips), while he attacks (on the move, not retreating), that man
+    is beaten; past both trappers, he has split the trap. Past one
     by less than REARM back the other way, he is not in front of him again: a hip
     flickering on the line is one beat."""
     ball = state.ball
@@ -351,9 +371,9 @@ def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
         d = state.player(front)
         if d.position.distance_to(holder.position) > REACH:
             continue
-        if not hip_past(d, holder):
+        if not hip_past(d, holder) and hip_ahead(holder, d) > 0.0:
             still.append(front)
-        elif attacking:
+        elif attacking:  # past his hip, or gone by beside him: the handler's hips past his
             state = _update(state, replace(d, held_until=state.tick + beaten_ticks(d)))
             events.append(BeatenOnBall(state.tick, holder.id, d.id))
     new = [d for d in state.team(holder.team.opponent)
@@ -378,12 +398,15 @@ def _duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]
     pair = trap_pair(state)
     if pair is not None:
         return trap_duel(state, rng, *pair)
-    defender = ball_defender(state)
-    if defender is None:
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or _speed(state.player(ball.holder)) < ON_THE_MOVE:
         return press_standing(state, rng)
-    if state.player(state.ball.holder).posting:
+    holder = state.player(ball.holder)
+    if holder.posting:
         return state, []  # a posting handler's duel is the back-down (sim/post.py)
-    holder = state.player(state.ball.holder)
+    defender = _guard(state, holder) or _reacher(state, holder)
+    if defender is None:
+        return state, []
     every = duel_every(state, holder, defender)
     if state.tick % every and holder.dueled_by == defender.id:
         return state, []
@@ -409,7 +432,7 @@ def _duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]
         state, knocked = knocked_loose(state, holder.id, defender.id, rng)
         return state, [*moves, *knocked]
     pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip)
-    if to_rim <= PICKUP_WITHIN and roll < odds.strip + pickup:
+    if to_rim <= PICKUP_WITHIN and body_in_front(defender, holder) and roll < odds.strip + pickup:
         stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [*moves, PickedUp(state.tick, holder.id, defender.id)]
@@ -425,15 +448,16 @@ def stand_risk(state: GameState, holder: Player, seconds: float) -> float:
     """The chance he loses the ball standing on it `seconds` more, as `press_standing`
     would come for him: the stall growing from where it is (sim/stall.py), a reach-in
     every `duel_every` / stall ticks by the man on him, each a strip the defense comes
-    up with (`DuelOdds.lost`) or, with a live dribble that has been used, a pickup costing DEAD_LOSS. Nobody on
-    him (`_guard`), nothing. What the holder weighs a stand against moving it on
+    up with (`DuelOdds.lost`) or, with a live dribble that has been used and the man in front
+    of him (`body_in_front`), a pickup costing DEAD_LOSS. Nobody on him, nothing. What the holder weighs a stand against moving it on
     (sim/autopilot.py, sim/endgame.py)."""
-    defender = _guard(state, holder)
+    defender = _guard(state, holder) or _reacher(state, holder)
     if defender is None or seconds <= 0.0 or holder.posting:
         return 0.0
     odds = duel_odds(defender, holder)
     ball = state.ball
-    dead = odds.pickup * DEAD_LOSS if ball.dribbled and not ball.picked_up else 0.0
+    live = ball.dribbled and not ball.picked_up and body_in_front(defender, holder)
+    dead = odds.pickup * DEAD_LOSS if live else 0.0
     per_duel = odds.lost + dead
     every = duel_every(state, holder, defender) / STALL_HZ  # seconds between duels at a full stall
     ticks = stood(state) or 0
@@ -449,9 +473,10 @@ def stand_risk(state: GameState, holder: Player, seconds: float) -> float:
 
 def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     """A holder standing on the ball (sim/stall.py) is challenged by his man, once he is
-    on him (REACH, goal side), every `duel_every` / stall ticks of his stand: a reach-in
-    takes it at the duel's strip odds; if he has been dribbling, the dig makes him pick it
-    up at its pickup odds, wherever he is. He is not attacking, so nobody is beaten and
+    on him (REACH, the man in front if any, else the nearest hand), every `duel_every` /
+    stall ticks of his stand: a reach-in takes it at the duel's strip odds; if he has been
+    dribbling and the man is in front of him (`body_in_front`), the dig makes him pick it up at
+    its pickup odds, wherever he is. He is not attacking, so nobody is beaten and
     nobody contains him."""
     ball = state.ball
     ticks = stood(state)
@@ -461,7 +486,7 @@ def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, lis
     level = stall(state, STALL_HZ)
     if level == 0.0 or not standing(state, holder):
         return state, []
-    defender = _guard(state, holder)
+    defender = _guard(state, holder) or _reacher(state, holder)
     if defender is None:
         return state, []
     every = max(1, round(duel_every(state, holder, defender) / level))
@@ -473,7 +498,8 @@ def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, lis
               holder.id, level)
     if roll < odds.strip:
         return knocked_loose(state, holder.id, defender.id, rng)  # off the presser's hand
-    if ball.dribbled and not ball.picked_up and roll < odds.strip + odds.pickup:
+    if ball.dribbled and not ball.picked_up and body_in_front(defender, holder) \
+            and roll < odds.strip + odds.pickup:
         state = replace(state, ball=replace(ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
     return state, []
