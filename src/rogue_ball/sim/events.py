@@ -450,7 +450,7 @@ class ShotTaken(Event):
     shooter: str
     zone: str
     distance: float
-    contest: float  # feet to the nearest defender
+    contest: float  # feet from the nearest defender's hand to the ball (shooting.contest_distance)
     facing_off: float  # degrees between shooter heading and the rim
     probability: float
     made: bool  # rolled at release; revealed by ShotMade / ShotMissed on arrival

@@ -81,7 +81,7 @@ COMPUTER = USER.opponent
 BIG_SLOT = 5  # the screener in the ball-screen plays; the computer's big guards him
 DEFENDING = ("awareness", "on_ball_d", "discipline", "hands", "motor", "rebounding")
 DRILL_ALIGNMENT = "mid screen left"  # the first drill's set; the user may call another
-OPEN_FROM = 8.0  # feet of contest: an open look (as in harness.py)
+OPEN_FROM = 5.0  # feet of contest: an open look (as in harness.py)
 RESET_SECONDS = 1.5  # after the possession ends, before the next drill loads
 
 
@@ -241,7 +241,7 @@ class Tally:
 
     runs: int = 0
     points: int = 0
-    open: int = 0  # shots with the nearest defender at least OPEN_FROM feet away
+    open: int = 0  # shots with the nearest hand at least OPEN_FROM feet off the ball
     contested: int = 0
     fouls: int = 0  # shooting fouls on the user's shooter; each ends the drill
 

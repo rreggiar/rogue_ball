@@ -66,11 +66,12 @@ def carom(state: GameState, shot: BallShot | BallFreeThrow, rng: random.Random,
 
 
 def swatted(shooter: Point, blocker: Point, rim: Point, reach: float, jumper: float,
-            rng: random.Random, tick_hz: int) -> tuple[BallPath, int, Point]:
-    """A shot from `shooter` blocked by a man at `blocker` (`reach`, `jumper`: see
+            rng: random.Random, tick_hz: int,
+            release: float | None = None) -> tuple[BallPath, int, Point]:
+    """A shot from `shooter` blocked by a man at `blocker` (`reach`, `jumper`, `release`: see
     ball_path.off_the_block): its path, and when (ticks after the block) and where an
     average man could first take it (`comes_down`)."""
-    path = replace(off_the_block(shooter, rim, blocker, reach, jumper, rng), hz=tick_hz)
+    path = replace(off_the_block(shooter, rim, blocker, reach, jumper, rng, release), hz=tick_hz)
     down, end = comes_down(path)
     return path, down, end
 

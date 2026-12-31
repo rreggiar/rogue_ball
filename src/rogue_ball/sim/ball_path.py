@@ -423,13 +423,15 @@ def off_the_rim(shot_from: Point, rim: Point, rng: random.Random,
 
 
 def off_the_block(shot_from: Point, rim: Point, blocker: Point, reach: float, jumper: float,
-                  rng: random.Random) -> BallPath:
+                  rng: random.Random, release: float | None = None) -> BallPath:
     """A shot from `shot_from` at `rim` (`jumper` of the way from a finish to a jumper)
     blocked by a man at `blocker` who can reach `reach` feet off the shooter: its path off
-    his hand (t = 0) to rest or out of bounds. See the module notes."""
+    his hand (t = 0) to rest or out of bounds. `release`: feet up it left the shooter's
+    hand (default the shot's own, ARRIVALS). See the module notes."""
     shot_from = in_front(shot_from, rim)
     distance = shot_from.distance_to(rim)
-    release, angle = arrival(jumper)
+    usual, angle = arrival(jumper)
+    release = usual if release is None else release
     across, down = entry(distance, RIM_HEIGHT - release, angle)
     rise = -down + G * max(distance, 1.0) / across  # up, as it leaves his hand
     a = shot_from.angle_to(rim) if distance > 0 else 0.0
