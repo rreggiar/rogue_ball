@@ -13,7 +13,9 @@ not meet him). A step fires when its trigger holds: `start` at once, `screen_set
 is set, `screen_used` once the player he screens for has come level with him (no farther
 from the rim) or has picked up his dribble short of it, or, for a ball screen, has driven
 by it, set or not (rejected) (the screen is spent: the play
-moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before,
+moves on and the screener becomes his outlet), or, for a screen behind (Spain's back
+screen, set for the roller's defender's run after him), once that defender has got by it
+or the roll is over (`_got_by`), `after` once enough seconds have passed since the step before,
 `arrived` once that role has reached where he was sent (ARRIVED), `handed_off` once that
 role has handed the ball off and the receiver has turned the corner. A `handoff` action sends
 the receiver at the ball handler (sim/handoff.py); handing it over stays the caller's.
@@ -61,7 +63,7 @@ from rogue_ball.sim.offscreens import come_off
 from rogue_ball.sim.plays import PlayAction, Trigger
 from rogue_ball.sim.possession import slot_spot, to_spots
 from rogue_ball.sim.post import apply_post_up
-from rogue_ball.sim.screens import ball_screen, end_screen
+from rogue_ball.sim.screens import ball_screen, end_screen, guarding
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, RunningPlay
 
@@ -212,9 +214,22 @@ def _screen_used(state: GameState, screener: Player) -> bool:
         return False
     if screener.screen_at is not None:  # off the ball: he has rubbed off the screener
         return runner.position.distance_to(screener.position) <= RUB_OFF
+    if screener.screen_side == "behind":  # for the runner's defender, on his way after him
+        return _got_by(state, screener, runner)
     if isinstance(ball, BallHeld) and ball.picked_up and ball.holder == screener.screen_for:
         return True
     return level
+
+
+def _got_by(state: GameState, screener: Player, runner: Player) -> bool:
+    """A screen behind (the rim side of the runner's defender) is set for that defender's
+    run after him, not for the runner, who is by it at once: it is spent once the defender
+    has got by it, no farther from the rim than the screener (round it, or held on it and
+    then round), or once the runner is not rolling, the roll it was set to free over."""
+    defender = guarding(state, runner)
+    rim = state.basket
+    return not runner.rolling or defender is None \
+        or defender.position.distance_to(rim) <= screener.position.distance_to(rim)
 
 
 def _came_off(state: GameState, runner: Player) -> bool:

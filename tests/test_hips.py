@@ -139,3 +139,39 @@ def test_beaten_over_his_lead_foot_he_opens_up_slower_than_to_his_back_foot():
     assert 0.0 < turned[0] < turned[1] < turned[2]
     rate = five_out_vs_man().player("away-1").turn_rate
     assert turned[1] == pytest.approx(HIP_TURN * rate * DT)
+
+
+def waiting_for_the_kick(three, awareness):
+    """home-2 standing on his spot behind the arc, eyes on home-1 with the ball, hips with
+    his eyes; his three and awareness as given. His hips after two seconds."""
+    state = five_out_vs_man()
+    one, p = state.player("home-1"), state.player("home-2")
+    eyes = p.position.angle_to(one.position)
+    p = replace(p, heading=eyes, hips=eyes, target=p.position, velocity=Point(0.0, 0.0),
+                profile=replace(p.profile, three=three, awareness=awareness))
+    state = replace(state, ball=BallHeld(one.id),
+                    players=tuple(p if o.id == p.id else o for o in state.players))
+    for _ in range(round(2.0 / DT)):
+        state = replace(update_hips(state, DT), tick=state.tick + 1)
+    p = state.player(p.id)
+    return abs(wrap_angle(p.position.angle_to(state.basket) - p.squared)), p.heading == eyes
+
+
+def test_a_shooter_waiting_for_the_ball_sets_his_feet_to_the_rim_by_his_skill():
+    """Spot-up feet (feature/spot-up-feet): eyes stay on the ball, hips turn toward the rim,
+    the better and more aware shooter all the way, the poor and unaware one hardly."""
+    good, eyes_kept = waiting_for_the_kick(0.85, 0.85)
+    average, _ = waiting_for_the_kick(0.5, 0.5)
+    poor, _ = waiting_for_the_kick(0.15, 0.15)
+    assert eyes_kept
+    assert good == pytest.approx(0.0, abs=1e-6)
+    assert good < average < poor
+
+
+def test_a_defender_on_his_spot_squares_to_his_eyes():
+    """Only the team with the ball sets its feet to the rim (feature/spot-up-feet)."""
+    state = five_out_vs_man()
+    d = state.player("away-2")
+    d = replace(d, hips=d.heading, target=d.position, velocity=Point(0.0, 0.0))
+    state = replace(state, players=tuple(d if o.id == d.id else o for o in state.players))
+    assert update_hips(state, DT).player(d.id).squared == pytest.approx(d.heading)

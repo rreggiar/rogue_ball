@@ -326,11 +326,13 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
 
 def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
     """The beat (module docstring): every defender within REACH with the handler REARM or
-    more in front of his hips is fronting him (`Player.fronted_by`): his own man, and in a
-    trap both trappers. When the handler's hip gets past one's (`hip_past`) while he
-    attacks (on the move, not retreating), that man is beaten; past both trappers, he has
-    split the trap. Past one by less than REARM back the other way, he is not in front of
-    him again: a hip flickering on the line is one beat."""
+    more in front of his hips, and himself in front of the handler's (face to face: a man
+    chasing from behind is not in his way, and his hips turning as he trails is no beat),
+    is fronting him (`Player.fronted_by`): his own man, and in a trap both trappers. When
+    the handler's hip gets past one's (`hip_past`) while he attacks (on the move, not
+    retreating), that man is beaten; past both trappers, he has split the trap. Past one
+    by less than REARM back the other way, he is not in front of him again: a hip
+    flickering on the line is one beat."""
     ball = state.ball
     if not isinstance(ball, BallHeld) or ball.picked_up:
         return state, []
@@ -351,7 +353,8 @@ def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
             events.append(BeatenOnBall(state.tick, holder.id, d.id))
     new = [d for d in state.team(holder.team.opponent)
            if d.id not in holder.fronted_by and d.held_until <= state.tick
-           and d.position.distance_to(holder.position) <= REACH and hip_ahead(d, holder) >= REARM]
+           and d.position.distance_to(holder.position) <= REACH and hip_ahead(d, holder) >= REARM
+           and hip_ahead(holder, d) > 0.0]
     front = tuple(sorted([*still, *(d.id for d in new)],
                          key=lambda i: state.player(i).position.distance_to(holder.position)))
     if front != holder.fronted_by:

@@ -265,7 +265,7 @@ def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
     if screener.rolling and coverage in (Coverage.DROP, Coverage.ICE):
         return drop_spot(state, defender, screener)
     if screener.rolling and coverage is Coverage.HEDGE and isinstance(state.ball, BallHeld) \
-            and not guard_back(state):  # he shows until the guard is over the screen
+            and not guard_over(state):  # he shows until the guard is over the screen
         return goal_side(read_point(state, defender, state.player(state.ball.holder)),
                          state.basket, GUARD_DISTANCE)
     if screener.screen_for is None:
@@ -316,6 +316,19 @@ def guard_back(state: GameState) -> bool:
     return (guard is not None and guard.held_until <= state.tick
             and guard.position.distance_to(holder.position) <= BACK_IN_FRONT
             and guard.position.distance_to(rim) < holder.position.distance_to(rim))
+
+
+def guard_over(state: GameState) -> bool:
+    """The handler's own defender is over the screen: back in front of him (`guard_back`),
+    or free of it and on his hip within BACK_IN_FRONT, chasing (`chasing`: off a live
+    screen he trails rather than cut across the roll to get in front, so a show waiting for
+    him to get goal side waits out the roll)."""
+    holder = state.player(state.ball.holder)
+    guard = _on(state, holder.id)
+    return guard_back(state) or (
+        guard is not None and guard.held_until <= state.tick
+        and guard.position.distance_to(holder.position) <= BACK_IN_FRONT
+        and chasing(state, guard, holder))
 
 
 def ball_side(state: GameState, holder: Player, screener: Player) -> float:

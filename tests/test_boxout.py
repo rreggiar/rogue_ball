@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -6,11 +7,10 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim import boxout
-from rogue_ball.sim.boxout import beat_chance, box_out
+from rogue_ball.sim.boxout import box_out, sealed
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.contact import separate
 from rogue_ball.sim.events import BoxedOut, Rebound
-from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallLoose, BallShot, BoxingOut, Glass, GlassCalls
 from rogue_ball.sim.step import step
@@ -32,13 +32,15 @@ def shot_up(state, glass=Glass.BALANCE):
     return replace(state, ball=ball, glass=GlassCalls(home=glass))
 
 
-def test_the_man_guarding_a_crasher_gets_between_him_and_the_rim(monkeypatch):
-    monkeypatch.setattr(boxout, "BEAT_CHANCE", 1e-9)
+def test_the_man_guarding_a_crasher_gets_between_him_and_the_rim():
+    """(2026-12-31, feature/geometric-boards: no roll at the start; the box-out is not held
+    until the boxer gets there and seals him.)"""
     big = Point(RIM.x + 10.0, 30.0)
     state = shot_up(place(five_out_vs_man(), home_1=Point(RIM.x + 24.0, 25.0), home_5=big,
                           away_5=Point(RIM.x + 8.0, 34.0)))
-    after, events = box_out(state, random.Random(0))
-    assert BoxedOut(0, "away-5", "home-5", True) in events
+    after, events = box_out(state)
+    assert BoxingOut("away-5", "home-5", False) in after.boxing
+    assert not [e for e in events if e.defender == "away-5"]
     spot, boxer, man = after.player("away-5").target, after.player("away-5"), after.player("home-5")
     assert spot.distance_to(RIM) < big.distance_to(RIM)
     assert spot.distance_to(big) == pytest.approx(boxer.body.radius + man.body.radius)  # touching
@@ -47,7 +49,7 @@ def test_the_man_guarding_a_crasher_gets_between_him_and_the_rim(monkeypatch):
 def test_nobody_boxes_out_a_safety():
     state = shot_up(place(five_out_vs_man(), home_1=Point(RIM.x + 24.0, 25.0),
                           home_2=Point(RIM.x + 10.0, 30.0), away_2=Point(RIM.x + 8.0, 34.0)))
-    after, _ = box_out(state, random.Random(0))
+    after, _ = box_out(state)
     assert all(b.man != "home-2" for b in after.boxing)  # balance: the 2 gets back
 
 
@@ -57,15 +59,33 @@ def test_a_defender_releasing_for_the_break_boxes_nobody():
                   away_1=Point(RIM.x + 8.0, 33.0), away_4=Point(RIM.x + 3.0, 22.0))
     state = replace(state, ball=BallLoose(RIM, spot, -10, 5),
                     boxing=(BoxingOut("away-1", "home-5", True),))
-    after, _ = box_out(state, random.Random(0))
+    after, _ = box_out(state)
     assert all(b.defender != "away-1" for b in after.boxing)  # the 1 is the outlet man
 
 
-def test_crashers_with_motor_and_rebounding_beat_more_box_outs():
-    average = five_out_vs_man().player("home-5")
-    eager = replace(average, profile=Profile(rebounding=0.8, motor=0.8))
-    assert beat_chance(average, average) == pytest.approx(boxout.BEAT_CHANCE)
-    assert beat_chance(eager, average) > beat_chance(average, average) + 0.15
+def test_a_boxer_seals_a_man_behind_his_hips_until_the_man_gets_his_own_by():
+    """(2026-12-31, feature/geometric-boards: a box-out is beaten by the geometry, not by a
+    BEAT_CHANCE roll on his rebounding and motor.)"""
+    state = place(five_out_vs_man(), home_5=Point(RIM.x + 10.0, 25.0),
+                  away_5=Point(RIM.x + 8.0, 25.0))
+    man = replace(state.player("home-5"), heading=math.pi)  # both watch the rim
+    boxer = replace(state.player("away-5"), heading=math.pi)
+    assert sealed(boxer, man, held=False)  # touching, his back to him
+    assert not sealed(replace(boxer, heading=0.0), man, held=False)  # facing him: no seal
+    touching = boxer.body.radius + man.body.radius
+    off = replace(man, position=Point(RIM.x + 8.0 + touching + boxout.SEAL_GAP + 0.1, 25.0))
+    assert not sealed(boxer, off, held=True)  # off him
+    beside = replace(man, position=Point(RIM.x + 8.3, 27.0))
+    assert sealed(boxer, beside, held=True)  # at his side, not by him: still held
+    by = replace(man, position=Point(RIM.x + 7.0, 27.0))
+    assert not sealed(boxer, by, held=True)  # his hips past the boxer's: beaten
+    boxing = (BoxingOut("away-5", "home-5", False),)
+    on = replace(state, ball=shot_up(state).ball, boxing=boxing, glass=GlassCalls(home=Glass.BALANCE),
+                 players=tuple(man if p.id == man.id else boxer if p.id == boxer.id else p
+                               for p in state.players))
+    after, events = box_out(on)
+    assert BoxedOut(0, "away-5", "home-5", True) in events
+    assert BoxingOut("away-5", "home-5", True) in after.boxing
 
 
 def test_a_boxer_with_his_back_to_his_man_holds_him():
@@ -99,10 +119,10 @@ def _offensive_share(seeds: int) -> float:
 
 
 @pytest.mark.slow
-def test_a_held_box_out_keeps_crashers_off_the_glass(monkeypatch):
-    monkeypatch.setattr(boxout, "BEAT_CHANCE", 1e-9)
-    held = _offensive_share(300)
-    monkeypatch.setattr(boxout, "BEAT_CHANCE", 1.0 - 1e-9)
-    beaten = _offensive_share(300)
-    # 600 seeds: .25 held, .42 beaten
-    assert beaten > held + 0.08
+def test_box_outs_keep_crashers_off_the_glass(monkeypatch):
+    """(2026-12-31, feature/geometric-boards: box-outs against none, not held against beaten
+    rolls; the board is whoever's hands the ball comes to.)"""
+    boxed = _offensive_share(300)
+    monkeypatch.setattr(boxout, "BOX_REACH", 0.0)
+    unboxed = _offensive_share(300)
+    assert unboxed > boxed + 0.08

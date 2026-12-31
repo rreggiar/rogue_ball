@@ -25,6 +25,7 @@ from rogue_ball.court import Point
 from rogue_ball.render.figure import Figure, Joint
 from rogue_ball.sim.events import (
     Backcourt,
+    Charge,
     DefensiveThreeSeconds,
     Event,
     OutOfBounds,
@@ -93,6 +94,10 @@ def call_for(event: Event, state: GameState, start: float) -> Call | None:
             spot = _spot(event, state, event.defender)
             signals = (Signal.WHISTLE, Signal.FIST, Signal.CHOP)
             label = f"SHOOTING FOUL  {_who(event.defender)}"
+        case Charge():
+            spot = _spot(event, state, event.holder)
+            signals = (Signal.WHISTLE, Signal.FIST)
+            label = f"CHARGE  {_who(event.holder)}"
         case OutOfBounds() | Backcourt():
             spot = state.player(event.player).position
             ref = _nearest(state.crew, spot)

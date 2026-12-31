@@ -5,14 +5,14 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball import court
-from rogue_ball.sim.facing import turn_toward, wrap_angle
+from rogue_ball.court import Point
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import ShotTaken
+from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.fouls import line
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.court import Point
 from rogue_ball.sim.state import BallAtLine, BallHeld, BallInFlight
-from rogue_ball.sim.step import DT, step
+from rogue_ball.sim.step import DT, TICK_HZ, step
 
 
 @pytest.mark.parametrize("a, expected", [(0, 0), (math.pi, -math.pi), (3 * math.pi / 2, -math.pi / 2),
@@ -141,9 +141,10 @@ def test_a_corner_catch_and_shoot_is_squared_to_the_rim():
     while isinstance(state.ball, BallInFlight):
         state = step(state, [], rng).state
     assert isinstance(state.ball, BallHeld) and state.ball.holder == "home-4"
-    # the log's catch was shot-ready (released 8 ticks on); an unready gather (sim/gather.py)
-    # is long enough to turn the whole way round
-    state = replace(state, ball=replace(state.ball, ready=True))
+    # the log's catch released 8 ticks on; a longer gather (sim/gather.py) is long enough
+    # to turn the whole way round (2026-12-31, feature/body-gather: the gather is a time
+    # from his body at the catch, no longer a ready flag)
+    state = replace(state, ball=replace(state.ball, gather=8 / TICK_HZ))
     result = step(state, [Shoot("home-4")], rng)
     for _ in range(20):  # through the gather (sim/gather.py)
         taken = [e for e in result.events if isinstance(e, ShotTaken)]

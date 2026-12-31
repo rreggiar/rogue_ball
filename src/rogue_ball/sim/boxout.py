@@ -1,38 +1,40 @@
 """Box-outs: on a miss, a defender gets between a crasher and the ball and holds him off.
 
-While a shot is up or the ball is loose (not off a free throw: there the lane spots are
-already inside), each of the shooting team's crashers draws a box-out. While the shot is
+While a shot is up or the ball is loose off the rim (a free throw's too, from the lane
+spots), each of the shooting team's crashers draws a box-out. While the shot is
 up the crashers are the glass call's (sim/glass.py); once the ball is loose they are the
 men still going for it (sim/rebounding.py `crashers`). The box-out comes from the
 defender guarding him if that defender is within BOX_REACH of him, else from the nearest
 free defender within BOX_REACH who is near the paint (BOX_PAINT of the rim). A defender
 who releases for the break (rebounding.release_targets) boxes nobody: that is the trade.
 
-When the box-out starts, the crasher may beat it. An average crasher against an average
-defender beats it BEAT_CHANCE of the time; the odds tilt by his rebounding and motor
-against the defender's (BEAT_K each). A held box-out puts the defender on his man's ball
-side (the rim while the shot is up, the landing spot once it is loose), touching him, until
-the ball comes down, met where the crasher is going rather than chased (`box_spot`). Body
-contact does the holding (sim/contact.py), by weight: he cannot run through the defender,
-only around him. A beaten box-out leaves the defender to his read of the carom. Either
-way the position shows up in the board roll (sim/rebounding.py) as grab distance and
-nothing else. Once the ball is down, the boxers go for it.
+No roll decides it. Every boxer runs for his man's ball side (the rim while the shot is
+up, the landing spot once it is loose), touching him, met where the crasher is going
+rather than chased (`box_spot`), until the ball comes down. He seals him (`held`) when
+he touches him (within SEAL_GAP) with the man behind the line through his hips (sim/hips.py
+`hip_past`): his back to him, watching the ball. The seal holds until the man gets his own
+hips past the boxer's or comes off him. A sealed man meets him by
+braced weight (sim/contact.py): he cannot run through him, only around. Until the
+boxer gets there, or once the crasher gets his hips by on his way round, the
+boxer has his back to a man he is not holding: he is bumped aside as blind and the
+crasher runs on. Beating a box-out is that geometry: the boxer's legs (sliding with his
+hips to the ball, sim/hips.py `in_gait`) against the crasher's run and the boxer's
+weight and strength against his. BoxedOut marks each seal and each beat. Where the
+bodies end up is the board (sim/rebounding.py). Once the ball is down, the boxers go
+for it.
 """
-
-import random
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import BoxedOut, Event
 from rogue_ball.sim.glass import glass_roles
-from rogue_ball.sim.profile import edge
+from rogue_ball.sim.hips import hip_past
 from rogue_ball.sim.rebounding import crashers, release_targets
 from rogue_ball.sim.state import BallLoose, BallShot, BoxingOut, GameState, Player
 
 BOX_REACH = 8.0  # feet from a crasher: a defender this close can box him out
 BOX_PAINT = 16.0  # feet from the rim: a defender this close boxes out a crasher he is not guarding
-BEAT_CHANCE = 0.25  # an average crasher beats an average box-out this often
-BEAT_K = 1.5  # rebounding, and motor, his against the defender's: odds x0.22 to x4.5 at the extremes
+SEAL_GAP = 0.5  # feet between bodies within which a boxer is still on his man (an arm bar)
 
 
 def _crashing(state: GameState) -> list[Player]:
@@ -44,12 +46,14 @@ def _crashing(state: GameState) -> list[Player]:
     return [p for p in state.team(state.offense) if p.id in going]
 
 
-def beat_chance(man: Player, defender: Player) -> float:
-    """How often `man` beats `defender`'s box-out."""
-    odds = BEAT_CHANCE / (1.0 - BEAT_CHANCE)
-    odds *= edge(man.profile.rebounding, defender.profile.rebounding, BEAT_K)
-    odds *= edge(man.profile.motor, defender.profile.motor, BEAT_K)
-    return odds / (1.0 + odds)
+def sealed(defender: Player, man: Player, held: bool) -> bool:
+    """`defender` has `man` sealed: touching him (within SEAL_GAP) with him behind his hips.
+    A seal he `held` holds until the man gets his own hips past him (`hip_past` the other
+    way) or off him."""
+    gap = defender.position.distance_to(man.position) - defender.body.radius - man.body.radius
+    if gap > SEAL_GAP:
+        return False
+    return not hip_past(man, defender) if held else hip_past(defender, man)
 
 
 def _boxer(state: GameState, man: Player, free: list[Player]) -> Player | None:
@@ -77,11 +81,11 @@ def box_spot(man: Player, defender: Player, ball: Point) -> Point:
     return Point(at.x + (ball.x - at.x) * f, at.y + (ball.y - at.y) * f)
 
 
-def box_out(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """Keep, start and hold the box-outs (after the targets for the miss are set)."""
+def box_out(state: GameState) -> tuple[GameState, list[Event]]:
+    """Keep, start and hold the box-outs (after the targets for the miss are set): each
+    boxer is `sealed` or not by where the bodies are; BoxedOut marks each change."""
     ball = state.ball
-    live = isinstance(ball, BallShot) or (isinstance(ball, BallLoose) and not ball.free_throw
-                                           and not ball.race)
+    live = isinstance(ball, BallShot) or (isinstance(ball, BallLoose) and not ball.race)
     if not live:
         return (replace(state, boxing=()) if state.boxing else state), []
     crashing = {p.id for p in _crashing(state)}
@@ -89,7 +93,6 @@ def box_out(state: GameState, rng: random.Random) -> tuple[GameState, list[Event
     kept = [b for b in state.boxing if b.man in crashing and b.defender not in releasing]
     taken = {b.defender for b in kept}
     boxed = {b.man for b in kept}
-    events: list[Event] = []
     unboxed = [p for p in state.team(state.offense) if p.id in crashing and p.id not in boxed]
     for man in sorted(unboxed, key=lambda p: p.position.distance_to(state.basket)):
         free = [d for d in state.team(state.offense.opponent)
@@ -97,16 +100,21 @@ def box_out(state: GameState, rng: random.Random) -> tuple[GameState, list[Event
         defender = _boxer(state, man, free)
         if defender is None:
             continue
-        held = rng.random() >= beat_chance(man, defender)
-        kept.append(BoxingOut(defender.id, man.id, held))
+        kept.append(BoxingOut(defender.id, man.id, False))
         taken.add(defender.id)
-        events.append(BoxedOut(state.tick, defender.id, man.id, held))
-    state = replace(state, boxing=tuple(kept))
+    events: list[Event] = []
+    boxing = []
+    for b in kept:
+        held = sealed(state.player(b.defender), state.player(b.man), b.held)
+        if held != b.held:
+            events.append(BoxedOut(state.tick, b.defender, b.man, held))
+        boxing.append(BoxingOut(b.defender, b.man, held))
+    state = replace(state, boxing=tuple(boxing))
     if isinstance(ball, BallLoose) and state.tick >= ball.arrival_tick:
         return state, events  # the ball is down: the boxers go for it
     toward = ball.end
     spots = {b.defender: box_spot(state.player(b.man), state.player(b.defender), toward)
-             for b in kept if b.held}
+             for b in boxing}
     players = tuple(replace(p, target=spots[p.id], route=()) if p.id in spots else p
                     for p in state.players)
     return replace(state, players=players), events

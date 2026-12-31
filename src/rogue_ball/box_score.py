@@ -11,7 +11,8 @@ Only what the event stream records is counted:
   TO                             PassStolen (the passer), BallStripped (the holder),
                                  ShotClockViolation (the holder), FiveSeconds (the inbounder),
                                  ThreeSeconds (the man in the lane), OutOfBounds and
-                                 Backcourt (the holder), LooseBallRecovered by the
+                                 Backcourt (the holder), Charge (the holder),
+                                 LooseBallRecovered by the
                                  defense (the passer of the loose pass)
 """
 
@@ -23,6 +24,7 @@ from rogue_ball.sim.events import (
     Assisted,
     Backcourt,
     BallStripped,
+    Charge,
     Event,
     FiveSeconds,
     FreeThrow,
@@ -100,7 +102,7 @@ class BoxScore:
                 return self._credit(defender, stl=1)._credit(passer, to=1)
             case BallStripped(defender=defender, holder=holder):
                 return self._credit(defender, stl=1)._credit(holder, to=1)
-            case ShotClockViolation(holder=holder):
+            case ShotClockViolation(holder=holder) | Charge(holder=holder):
                 return self._credit(holder, to=1)
             case ThreeSeconds(player=player) | OutOfBounds(player=player) | Backcourt(player=player):
                 return self._credit(player, to=1)

@@ -28,25 +28,30 @@ any paint board (PAINT_BOARD). Once he goes, he keeps going. The rest have other
   3 leak for their corner lanes at the other end; anyone else stays with the scheme,
   between his man and the rim.
 
-Once the ball is down and someone who can reach it is within GRAB_RANGE of where it is,
-the board is rolled among everyone within CONTEST_RANGE who can reach it. Each contender's weight halves every DIST_HALF feet of grab
-distance (a long reach counts as being closer). A defender's weight is multiplied by
-DEFENSIVE_EDGE, which stands for the inside position the defense holds on a shot beyond
-what its box-outs (sim/boxout.py) win on the floor. With it a balanced glass call gives
-the offense .19 of live misses (512 games); the NBA's is about a quarter (see
-docs/working_plan.md, rebound pursuit). A missed free throw gets FREE_THROW_EDGE instead: there the defense
-really stands inside, on the low lane spots (sim/fouls.py), with no edge at all the offense
-got .139 of them, with 1.15 .107 (1024 games); the NBA's is .118 (2022-23, team rebounds
-included). Statistics rather than a footrace: a pure race made one early
-crasher win a third of all misses. A contender's weight is also scaled by his body weight
-against an average body (boxing out), and by his rebounding and motor ratings
-(sim/profile.py); all three are 1.0 for an average player.
+A miss is the board: whoever's hands it comes to. Each tick it is playable, anyone with a
+hand on it (`depth`: his arm, half his wingspan, from his shoulder, his shoulder up as far
+as his vertical once he has read it) tries to secure it, the deeper inside his reach the
+surer, by his rebounding and hands (`secure_chance`); one of those who do gets it, the
+surer the likelier. Taken on the run, he pulls up. So position is the bodies': who is
+under it, in front (sim/boxout.py), long and up when it comes down. A defender's chance is
+multiplied by BOARD_EDGE, the inside position the bodies do not yet carry, a residual fit
+to the NBA (docs/working_plan.md, geometric boards): about a quarter of live misses, and
+.10-.12 off a missed free throw, where the defense stands on the low lane spots
+(sim/fouls.py) and boxes out from them. (It replaced a roll among everyone within
+CONTEST_RANGE with DEFENSIVE_EDGE 4.5, FREE_THROW_EDGE 1.15 off free throws.)
+
+A block is still rolled: once it is down and someone who can reach it is within
+GRAB_RANGE of where it is, the board is rolled among everyone within CONTEST_RANGE who can
+reach it. Each contender's weight halves every DIST_HALF feet of grab distance (a long
+reach counts as being closer), is scaled by his body weight against an average body and by
+his rebounding and motor ratings (sim/profile.py; all 1.0 for an average player), and a
+defender's is multiplied by DEFENSIVE_EDGE.
 
 An offensive rebound keeps the possession and the rest of the offense spreads out again;
 a defensive rebound changes possession where the rebounder stands.
 
 A loose pass (BallLoose `passed_by`, sim/passing.py) is a race, not a board: it is on the
-floor, so whoever comes within GRAB_RANGE of the ball as it rolls is in the roll, nobody
+floor, so whoever comes within GRAB_RANGE of the ball as it rolls is in the block's roll, nobody
 holds inside position on it (no DEFENSIVE_EDGE), and nobody boxes out. The nearest man on
 each team goes for it, and anyone it is rolling to (`goes_for_it`); the rest stay with
 their jobs. A defender who gets it is a turnover (LooseBallRecovered).
@@ -58,6 +63,7 @@ running (sim/shot_clock.py); out of bounds it is off the stripper, the offense's
 """
 
 import logging
+import math
 import random
 
 from rogue_ball.court import FOOT, Point, keep_inside
@@ -80,7 +86,7 @@ from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import BASKETS
-from rogue_ball.sim.shooting import jump_reach
+from rogue_ball.sim.shooting import jump_reach, vertical
 from rogue_ball.sim.shot_clock import dead_ball_kept, dead_ball_turnover, remaining
 from rogue_ball.sim.state import (
     BallHeld,
@@ -95,17 +101,19 @@ from rogue_ball.sim.state import (
 DROP_FROM = 0.5  # of the carom's flight: from here on it is coming down within reach
 PATH_RANGE = 6.0  # feet from where the carom comes down (`path_distance`): an average man this close goes for it
 PAINT_BOARD = 10.0  # feet from the rim: a carom this short is the bigs' to contest
-GRAB_RANGE = 2.5  # feet: once an average-reach player is this close, the board is decided
+GRAB_RANGE = 2.5  # feet: once an average-reach player is this close to a race, it is decided
 CHASE_LEAD = 0.3  # seconds: once it is down, the chasers run to where it will be this soon
-CONTEST_RANGE = 6.0  # feet: grab distance within which a player is in the roll
-DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight
-DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier: balanced glass -> .19 ORB
-FREE_THROW_EDGE = 1.15  # the same off a missed free throw, the lane spots already inside
+CONTEST_RANGE = 6.0  # feet: grab distance within which a player is in a race's roll
+DIST_HALF = 1.5  # feet of grab distance that halve a contender's weight in a race
+DEFENSIVE_EDGE = 4.5  # a defender's weight multiplier on a blocked shot
 REACH_GAIN = 1.0  # feet of grab distance per foot of reach over average
 AVERAGE_REACH = Body().reach
 AVERAGE_WEIGHT = Body().weight_lb
 REBOUNDING_K = 1.0
 MOTOR_K = 0.5
+HANDS_K = 1.0  # hands rating: securing a ball he has a hand on, x0.61 worst .. x1.65 best
+BOARD_EDGE = 1.35  # a defender's secure chance on a miss: the inside position the bodies do
+#   not yet carry (none: .290 live ORB over 64 games, .125 off free throws; 1.35: .243, .101)
 LEAKERS = (2, 3)  # slots that leak for the corner lanes on a push (breaks.CORNER_LANE)
 
 
@@ -191,6 +199,33 @@ def can_reach(p: Player, ball: BallLoose, t: float) -> bool:
     return path.height(t) - BALL_RADIUS <= (jump_reach(p) / 12 if read else p.body.reach)
 
 
+def depth(p: Player, ball: BallLoose, t: float) -> float:
+    """How deep inside his reach the ball on its path is at time `t`: 1 at his shoulder, 0
+    at his fingertips or beyond (0 too if it is not playable). His hand reaches an arm (half
+    his wingspan) from his shoulder (his standing reach less his arm), and once he has had
+    his reaction time to read it his shoulder rises as far as he needs, up to his vertical
+    (the hand sphere of sim/hands.py on feature/arms-envelope; fold into it there)."""
+    path = ball.path
+    if not path.playable(t):
+        return 0.0
+    x, y, z = path.at(t)
+    arm = p.body.wingspan_in / 24.0
+    shoulder = p.body.reach - arm
+    read = t >= path.clear + reaction_ticks(p, path.hz) / path.hz
+    lift = vertical(p) / 12.0 if read else 0.0
+    out = math.hypot(x - p.position.x, y - p.position.y)
+    up = max(0.0, z - shoulder - lift)
+    off = max(0.0, math.hypot(out, up) - BALL_RADIUS)
+    return max(0.0, 1.0 - off / arm)
+
+
+def secure_chance(p: Player, depth_in: float) -> float:
+    """How often, each tick, `p` secures a ball `depth_in` inside his reach: the deeper,
+    the surer, by his rebounding and hands (HANDS_K)."""
+    return min(1.0, depth_in * tilt(p.profile.rebounding, REBOUNDING_K)
+               * tilt(p.profile.hands, HANDS_K))
+
+
 def crash_boards(state: GameState) -> GameState:
     """While the ball is loose (after the scheme has set targets): send the crashers to the
     landing spot, the shooting team's other men back, and release the defending team's."""
@@ -220,8 +255,7 @@ def board_weight(state: GameState, p: Player, spot: Point) -> float:
         * tilt(p.profile.motor, MOTOR_K)
     if p.team is state.offense or (isinstance(state.ball, BallLoose) and state.ball.race):
         return weight
-    free_throw = isinstance(state.ball, BallLoose) and state.ball.free_throw
-    return weight * (FREE_THROW_EDGE if free_throw else DEFENSIVE_EDGE)
+    return weight * DEFENSIVE_EDGE
 
 
 def out_of_bounds(state: GameState, at: Point) -> tuple[GameState, list[Event]]:
@@ -266,8 +300,9 @@ def _kept(state: GameState, dead: Point, spot: Point) -> GameState:
 
 
 def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """Once the ball is down and someone is within GRAB_RANGE, roll the board among
-    everyone within CONTEST_RANGE."""
+    """A miss off the rim is the board (`_board`): whoever's hands it comes to. A race or a
+    block (or a ball with no path) is rolled once it is down and someone is within
+    GRAB_RANGE, among everyone within CONTEST_RANGE."""
     ball = state.ball
     if not isinstance(ball, BallLoose):
         return state, []
@@ -276,6 +311,8 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
         t = ball.path.since(state.tick, ball.launch_tick)
         if ball.path.out is not None and t >= ball.path.out:
             return out_of_bounds(state, ball.path.point(ball.path.out))
+        if not race and ball.blocked_by is None:
+            return _board(state, ball, t, rng)
     if not (race or state.tick >= ball.arrival_tick):
         return state, []
     at = ball_position(state) if race or ball.path is not None else ball.end
@@ -285,8 +322,32 @@ def resolve_rebound(state: GameState, rng: random.Random) -> tuple[GameState, li
     contenders = [p for p in can if grab_distance(p, at) <= CONTEST_RANGE]
     weights = [board_weight(state, p, at) for p in contenders]
     rebounder = rng.choices(contenders, weights=weights)[0]
-    if ball.path is not None:  # he gathers it where he is: he had been running on after it
-        rebounder = replace(rebounder, target=rebounder.position, route=())
+    # he gathers it where he is: he had been running on after it
+    return _gathered(state, rebounder, rebounder.position if ball.path is not None else None)
+
+
+def _board(state: GameState, ball: BallLoose, t: float,
+           rng: random.Random) -> tuple[GameState, list[Event]]:
+    """A miss off the rim, each tick it is playable: everyone with a hand on it (`depth`)
+    tries to secure it (`secure_chance`); if any does, it is his, the surer hands the
+    likelier among several."""
+    hands = [(p, secure_chance(p, d) * (1.0 if p.team is state.offense else BOARD_EDGE))
+             for p in state.players if (d := depth(p, ball, t)) > 0.0]
+    if not hands:
+        return state, []
+    missed = math.prod(1.0 - s for _, s in hands)
+    if rng.random() < missed:
+        return state, []
+    rebounder = rng.choices([p for p, _ in hands], weights=[s for _, s in hands])[0]
+    return _gathered(state, rebounder, rebounder.pull_up)  # taken on the run, he pulls up
+
+
+def _gathered(state: GameState, rebounder: Player,
+              stop: Point | None) -> tuple[GameState, list[Event]]:
+    """`rebounder` has the loose ball, and stops at `stop` if given: the offense keeps it
+    and spreads out, or the defense has it and the possession changes."""
+    if stop is not None:
+        rebounder = replace(rebounder, target=stop, route=())
         state = replace(state, players=tuple(rebounder if p.id == rebounder.id else p
                                              for p in state.players))
     offensive = rebounder.team is state.offense
