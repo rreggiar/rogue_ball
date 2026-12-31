@@ -130,12 +130,15 @@ def test_shot_without_ball_rejected():
 
 
 def test_misses_go_to_both_kinds_of_rebound():
+    """(2026-12-31, feature/geometric-boards: a miss out of bounds, a team rebound, is
+    skipped. It happened on the base too (seeds 8, 19, 35, over the backboard), but both
+    kinds were seen first; without the box-out roll the seeds draw other caroms.)"""
     # a big near the rim gives the offense a chance at the board (from five-out it has none)
     inside = move(five_out_vs_man(), "home-5", Point(court.LEFT_RIM.x + 5.0, 21.0))
     seen = set()
     for seed in range(200):
         state, events = run_shot(seed, state=inside)
-        if events[0].made:
+        if events[0].made or not any(isinstance(e, Rebound) for e in events):
             continue
         kinds = [type(e) for e in events[1:] if not isinstance(e, BoxedOut)]  # box-outs interleave
         board = next(e for e in events if isinstance(e, Rebound))

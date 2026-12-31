@@ -8559,3 +8559,85 @@ Suite (12G, -n 4): 2 failed, 1571 passed: golden seed-1 (regenerated below) and 
 navigator (also fails on 76f694d; not fixed).
 Open: navigator; Spain vs switch is worse than plain (-2.07); fewer beats (70.7 -> 64.6)
 may need a REST_PAR/OWN_PAR/GOOD_LOOK refit.
+
+### Geometric boards (feature/geometric-boards, 2026-12-31)
+
+The rebounding hold lifted: box-outs and the board on a miss now come from the bodies.
+
+- Box-out (sim/boxout.py): no BEAT_CHANCE roll. Every boxer runs to his box spot and
+  watches the ball (sim/facing.py). He holds while his man is on him (within SEAL_GAP
+  0.5 ft) and behind his hips (hips.hip_past). He is beaten when the man's hips get by.
+  Held seals meet at braced weight (sim/contact.py). Missed free throws are now boxed
+  out from the lane spots.
+- Board (sim/rebounding.py): each tick the ball is playable, anyone with a hand on it
+  tries to secure it. A hand on it means `depth`: arm = wingspan/2 from the shoulder,
+  plus the vertical once he has read the carom. The chance is depth x rebounding x hands
+  (`secure_chance`), and one of those who secure it gets it. Caught on the run, he pulls
+  up. FREE_THROW_EDGE is gone. DEFENSIVE_EDGE (4.5) stays only for the block's roll.
+  Races are unchanged.
+- Residual: BOARD_EDGE 1.35 multiplies a defender's secure chance. It is the inside
+  position the bodies do not yet carry.
+
+NBA targets:
+
+- ORB% by season (data/raw game.csv, read-only, regular season), 2017-2022: .223 .229
+  .225 .222 .232 .240.
+- FT-miss ORB, 2022-23 pbp (n 5707): .096 by player only, .118 with team rebounds.
+
+Measured (pairs._Game, 12-minute computer games; scratchpad boards/boards.py and
+boards/ftmiss.py):
+
+| | base 22f29af, 64 g | no edge, 64 g | BOARD_EDGE 1.35, 64 g |
+|---|---|---|---|
+| live-miss ORB | .169 (n 1633) | .290 (n 1754) | .256 (n 1712) |
+| FT-miss ORB, probe (n ~1175) | .240 | .125 | .101 (.099 with team rebounds) |
+| pts/trip | 1.182 (3734 trips) | 1.230 | 1.205 (3679 trips) |
+| box-outs at ball down per miss | 0.53 | | 1.06 |
+| of those, geometric seal (in front, within 1 ft) | .499 | | .548 |
+
+- An earlier 64-game run at 1.35, before the pull-up, gave .243 live ORB and 1.209
+  pts/trip. The two runs differ by about 1 SE (.0105).
+- Box-out events per live miss: 2.51 sealed, 0.70 beaten (base roll: 3.26 held, 1.23 beaten).
+- ORBs by a boxed man: 417 of 439. Of those, 124 were sealed then got loose, 81 were
+  beaten by the hip, and 212 were never sealed (the boxer was late or off him).
+- By glass call, live ORB (n): crash .368 (476), balance .303 (862), back .008 (374).
+  Base 64 g: .266 (440), .192 (796), .015 (397).
+
+Crash by roster rebounding tercile (team mean rating):
+
+| | low | mid | high |
+|---|---|---|---|
+| 1.35 run, 64 g | .375 (n 96) | .367 (237) | .364 (143) |
+| pre-pull-up run | .310 (n 100) | .385 (208) | .414 (116) |
+| base, 64 g | .200 (n 80) | .251 (195) | .315 (165) |
+
+The tercile gradient is not settled at n ~100-240 per cell (SE about .04-.05).
+
+Rebound share / ORB share of that group's rebounds, 1.35 run:
+
+| | share | ORB share |
+|---|---|---|
+| slot 1 | .118 | .220 |
+| slot 2 | .130 | .248 |
+| slot 3 | .158 | .179 |
+| slot 4 | .278 | .304 |
+| slot 5 | .317 | .251 |
+| height <76 | .158 | .239 |
+| height 76-79 | .203 | .222 |
+| height 79-82 | .271 | .256 |
+| height 82+ | .368 | .266 |
+
+Open:
+
+- Live ORB is .256 against an NBA .22-.24. The FT-miss ORB of .10 is on target.
+- Pars: the odds changed. REST_PAR, OWN_PAR, GOOD_LOOK, GLASS_PAR and GLASS_SD need a
+  refit. Not refit here; that waits for the post-wave 512.
+- BOARD_EDGE is a rule standing in for position, the inside position the box-out does
+  not yet win. The largest ORB source is "never sealed": boxers who do not get to
+  their man in time.
+- Rebounding and motor do not yet set the boxer's reaction or effort. Ability enters
+  through goes_for_it range, the sprint (motor), the read (awareness), contact
+  (strength, weight) and secure_chance (rebounding, hands).
+- `depth` duplicates the arm model on feature/arms-envelope (sim/hands.py: arm,
+  shoulder, lift_at). Fold it in at that merge.
+- Blocks still go to the roll with DEFENSIVE_EDGE. Loose balls follow the arms envelope.

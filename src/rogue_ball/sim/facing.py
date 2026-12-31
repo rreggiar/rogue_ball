@@ -38,7 +38,8 @@ def target_heading(state: GameState, player: Player) -> float:
     his man; off the
     ball he keeps ball and remembered man both in view ("pistols") if he can, else watches
     the man if he remembers him nearer the rim than himself (a wing ahead of him on the
-    break, a cutter already past), else the ball. A defender who has lost his man for `glance_after` ticks turns to find him.
+    break, a cutter already past), else the ball. A man boxing out (sim/boxout.py) watches
+    the ball: his back is to the man he is holding. A defender who has lost his man for `glance_after` ticks turns to find him.
     Everyone else watches the ball. A pass in the air is watched where it is headed: eyes
     read the flight, so a defender sees the man it is thrown to if he turns that way in
     time (user log momentum.jsonl 4892: a pass flew past home-5 to the man behind him he
@@ -62,6 +63,8 @@ def target_heading(state: GameState, player: Player) -> float:
         return player.position.angle_to(state.basket)
     if isinstance(state.ball, BallOut) and state.ball.inbounder == player.id:
         return player.position.angle_to(state.player(state.ball.receiver).position)
+    if any(b.defender == player.id for b in state.boxing):
+        return look_at(player, ball)  # boxing out: his back to his man, eyes on the ball
     if plays_man(state, player):
         man = state.player(player.assignment).position
         if holder == player.assignment or player.chase is not None:
