@@ -8439,3 +8439,28 @@ pars need a refit; not refit here.
 Open: a spot-up shooter's hips follow his eyes (hips.py `hips_target`), so nobody waits with
 his feet to the rim and his eyes on the ball; that would cut the turn for a set shooter and
 is a hips.py change, left for its owner.
+Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
+once, after the waves merge, with a 512.
+
+### Screen set without the velocity snap (feature/screen-set-snap, 2026-12-31)
+
+Done: the wall's `jumped`/`goes_under` exemptions are gone; a trapping or under guard meets
+the screener only if his path crosses the wall. 48 games (scr_games-style, pool 6): identical
+to base (per 100 trips ScreenSet 21.0, Screened 6.9, Switched 12.5, CameOff 3.6; 0 catches of
+an under or trapping guard either way), so the exemptions were dead weight.
+
+Open: the snap itself (`velocity=Point(0, 0)` at the set) stays. Base sets at 6.64 ft/s
+(571/587 sets at or above STANDING), 6.30 ft from the man; screener moving at 37/192 catches.
+Setting only once braked below STANDING (881c0b2, reverted in 0f67510), 48 games: ScreenSet
+19.3, Screened 6.5, at-set speed 2.48 (0/532 fast), moving at 6/179 catches, pts/trip 1.208 vs
+1.165. Screens hold, but the Spain back screen breaks (spain_back_screen_catches, spain_frees
+drop-1.5 and hedge-0.5, switching_takes_most): home-2 chases a spot beside a moving away-5 and
+never stands. Tried, all failing a Spain test:
+- plant on the spot once within SET_WITHIN: Screened 5.5 (24 games), Spain still fails;
+- plant + set within 2*SET_WITHIN: hedge edge 3.61 -> 0.76, switch -2.94 -> 4.05 (8 seeds);
+- + `waits_for_roll` timed to a stand (accelerate, brake) and the off-ball spot led by the
+  defender's velocity over that time: only back_screen_catches fails; 48 games ScreenSet 19.8,
+  Screened 7.2, moving 5/203. Seed 1: he is set at 116 (base 110) and walls away-5 at 121, but
+  three-seconds clears him from the lane at 122 first. Diff: scratchpad snapprobe/lead_variant.diff.
+Next: the late arrival is the cause; start the back screener's run earlier from the roll's
+timing instead of patching the lane clear.
