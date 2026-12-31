@@ -8232,3 +8232,14 @@ Open: guard range from wingspan; `press_favour`/`stop_odds` on the old beaten od
 the trap's split and the post's beat still roll; the stagger/shade of the stance (item 1)
 was not built. The sweep is steep enough that the handle effect is almost a switch above
 0.65.
+
+Suite (16G, -n 4, before the goldens): 10 failed, 1558 passed. The 4 goldens (regenerated
+next). New against base: test_driving `test_a_quick_guard_beats_a_slow_big_off_the_dribble`
+(the guard-sized defender is never got past dead on, so no arrivals to average) and
+`test_help_covers_the_slow_bigs_beaten_drive` (open arrivals 16 under help vs 19 kept home;
+spec wants 5 fewer); test_hips `test_a_defender_square_in_front_holds_a_driver_to_his_backpedal`
+(the driver now goes round the scripted guard and gets out of his stance);
+test_offscreens `test_the_chosen_cutter_runs_the_cut_on_his_side[floppy]`; test_playrunner
+`test_spain_frees_the_roller_more_than_the_plain_pick_and_roll[hedge-0.5]` (9.2 vs 10.8 + 0.5)
+and `test_a_switching_defense_takes_most_of_spains_edge`. The base's handoff navigator and
+`test_a_roller_clears_out_after_the_pick_and_roll` pass here.
