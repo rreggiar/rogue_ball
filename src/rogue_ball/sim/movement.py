@@ -51,6 +51,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
+from rogue_ball.sim.dribble import dribbling, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.gait import JOG, RECOVER_FROM, RUN, run_speed
 from rogue_ball.sim.hips import BACKPEDAL, STANCE_BACK, in_gait, in_stance
@@ -230,6 +231,22 @@ def _into_bodies(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
     return v
 
 
+def _cut_to(v: Point, dvx: float, dvy: float, most: float) -> tuple[float, float]:
+    """The change of velocity (dvx, dvy) to `v` with the part that turns or stops his run
+    cut to `most`; the part that speeds him up along it is free (the dribble costs the cut,
+    not the burst: sim/dribble.py `footwork`). A man standing still has no run to turn."""
+    s = _length(v)
+    if s == 0.0:
+        return dvx, dvy
+    ux, uy = v.x / s, v.y / s
+    gain = max(dvx * ux + dvy * uy, 0.0)
+    rx, ry = dvx - gain * ux, dvy - gain * uy
+    r = math.hypot(rx, ry)
+    if r > most:
+        rx, ry = rx / r * most, ry / r * most
+    return gain * ux + rx, gain * uy + ry
+
+
 def free_spot(p: Player, spot: Point, bodies: tuple[Player, ...]) -> Point:
     """`spot`, or, if one of the `bodies` stands on it (nearer than their summed radii), the
     nearest place to it he can stand: that body's edge on the spot's side (his own side if
@@ -248,7 +265,8 @@ def free_spot(p: Player, spot: Point, bodies: tuple[Player, ...]) -> Point:
 
 
 def steer(p: Player, dt: float, inside: bool = False,
-          bodies: tuple[Player, ...] = (), back: float = BACKPEDAL) -> tuple[Point, Point]:
+          bodies: tuple[Player, ...] = (), back: float = BACKPEDAL,
+          cut: float = 1.0) -> tuple[Point, Point]:
     """Next (position, velocity): head for the target, slowing for his route's next turn,
     or to stop at its end (beside a body standing on it: `free_spot`), stepping round the
     `bodies` he sees coming (`anticipate`) and
@@ -256,25 +274,27 @@ def steer(p: Player, dt: float, inside: bool = False,
     lines (`inside`), the target is kept INSIDE_LINES inside them and he runs
     at no line faster than he can stop short of it (`_short_of_lines`), braking for it
     before turning. He runs in his gait (sim/hips.py `in_gait`), backpedalling at `back`
-    of his pace."""
+    of his pace. Only `cut` of his acceleration turns or stops his run (`_cut_to`: a
+    dribbler's handle), so he brakes at that share for his stop and the lines."""
     target = free_spot(p, p.target, bodies)
     target = court.keep_inside(target, INSIDE_LINES) if inside else target
     dx, dy = target.x - p.position.x, target.y - p.position.y
     dist = math.hypot(dx, dy)
-    max_dv = p.acceleration * dt
-    if dist <= ARRIVE_EPS and _length(p.velocity) <= max_dv:
+    max_dv, brake = p.acceleration * dt, p.acceleration * cut
+    if dist <= ARRIVE_EPS and _length(p.velocity) <= brake * dt:
         return target, Point(0.0, 0.0)
     # fastest speed from which the player can still brake to a stop within `dist`
-    speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
+    speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * brake * dist))
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
     desired = _into_bodies(p, anticipate(p, desired, bodies, target), bodies)
     desired = in_gait(p.squared, desired, p.max_speed, back)
     braked, going = desired, p.velocity
     if inside:
-        braked = _short_of_lines(p.position, desired, p.acceleration, dt)
-        going = _short_of_lines(p.position, p.velocity, p.acceleration, dt)
+        braked = _short_of_lines(p.position, desired, brake, dt)
+        going = _short_of_lines(p.position, p.velocity, brake, dt)
     dvx, dvy = _within(braked.x - p.velocity.x, braked.y - p.velocity.y, max_dv,
                        going.x != p.velocity.x, going.y != p.velocity.y)
+    dvx, dvy = _cut_to(p.velocity, dvx, dvy, brake * dt)
     vel = Point(p.velocity.x + dvx, p.velocity.y + dvy)
     pos = Point(min(max(p.position.x + vel.x * dt, -court.BASELINE_APRON),
                     court.LENGTH + court.BASELINE_APRON),
@@ -411,7 +431,8 @@ def update_movement(state: GameState, dt: float) -> GameState:
     the man's gait (sim/hips.py: slower across and backward than ahead of his hips, and
 backward slower still for the ball's defender in stance).
     A real burst goes at his pace (`bursting`), a man with no job jogs (`jogging`), and
-    every other job runs (sim/gait.py).
+    every other job runs (sim/gait.py). A dribbler turns and stops his run with only his
+    handle's share of his acceleration (sim/dribble.py `footwork`).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
@@ -446,7 +467,9 @@ backward slower still for the ball's defender in stance).
             mover = replace(mover, target=way, route=(p.target, *p.route))
         bodies = in_the_way(state, p)
         back = STANCE_BACK if in_stance(state, p) is not None else BACKPEDAL
-        pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies, back=back)
+        cut = footwork(p) if dribbling(state, p) else 1.0
+        pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies, back=back,
+                         cut=cut)
         if p.contained_until > state.tick:
             pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
                                    p.acceleration, dt)

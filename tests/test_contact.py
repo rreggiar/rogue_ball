@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -6,7 +7,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive
-from rogue_ball.sim.contact import BLIND_MASS, separate
+from rogue_ball.sim.contact import BLIND_MASS, STRENGTH_K, separate
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
@@ -249,3 +250,34 @@ def test_a_handler_comes_off_his_ball_screener_without_going_through_him():
                        - handler.body.radius - screener.body.radius)
     assert max(beyond) > 2.0
     assert min(closest) >= -1e-6
+
+
+def _strong(state, pid, strength):
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, strength=strength), body=ARCHETYPES[2].body)
+        if p.id == pid else p for p in state.players))
+
+
+def test_the_stronger_of_two_like_bodies_gives_less_of_the_overlap():
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.0, 25.0))
+    state = _facing(state, "away-1", Point(40.0, 25.0))
+    state = _strong(_strong(state, "home-1", 0.8), "away-1", 0.2)
+    after = separate(state)
+    strong = after.player("home-1").position.distance_to(state.player("home-1").position)
+    weak = after.player("away-1").position.distance_to(state.player("away-1").position)
+    assert strong < weak
+    assert weak / strong == pytest.approx(math.exp(STRENGTH_K * 0.6))
+
+
+@pytest.mark.parametrize("still", [0.2, 0.8])
+def test_a_driver_into_a_stronger_man_keeps_less_of_his_run(still):
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.0, 25.0))
+    state = _facing(_strong(_strong(state, "home-1", 0.5), "away-1", still), "away-1",
+                    Point(40.0, 25.0))
+    state = replace(state, players=tuple(
+        replace(p, velocity=Point(10.0, 0.0)) if p.id == "home-1" else p
+        for p in state.players))
+    after = separate(state)
+    kept = after.player("home-1").velocity.x
+    mass = {0.2: math.exp(-0.3 * STRENGTH_K), 0.8: math.exp(0.3 * STRENGTH_K)}[still]
+    assert kept == pytest.approx(10.0 / (1.0 + mass))  # momentum shared by braced mass

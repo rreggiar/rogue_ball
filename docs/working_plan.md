@@ -8101,3 +8101,71 @@ Games (stance_eval/scr_games.py, per 100 trips): 24 games base 1.168 pts/trip, B
 92.5, PickedUp 16.8 -> 1.223, 84.8, 16.4; 72 games base 1.191, 94.5, 16.6 -> 1.207, 92.8,
 16.7 (the 24-game gap is noise). Suite: 1556 passed; failing are the 4 goldens, the handoff
 navigator and the two Spain tests, as on the base.
+
+### C, handling and strength: built (feature/handle-cut, 2026-12-31)
+
+Rebuilt from feature/handle-strength (off ad53b5d, before the gait) onto stance-bodies.
+
+- **Strength** (cherry-picked 15a03d4, unchanged): `Profile.strength` (appended, size loading
+  0.6; ratings column STR); a braced body meets a man with `braced_mass` = weight x
+  tilt(strength, STRENGTH_K 1.0, placeholder): x0.74 at 0.2, x1.35 at 0.8. A set screener's
+  STANCE multiplies it; an unbraced man (blind, or `held_until`) stays at BLIND_MASS x weight.
+- **The dribble costs the cut, not the burst** (agreed with the user). The first try
+  (077fe2a) cut a dribbler's whole acceleration to his handle's share and failed six tests,
+  all on a guard's straight-line burst. Now `steer` takes `cut`, the share of his
+  acceleration that can turn or stop his run (`_cut_to`): the part of the step's change of
+  velocity that speeds him up along his run is free, the rest (across it, or against it) is
+  held to `cut` x acceleration, and he plans his stop and the lines at that braking. Standing
+  still he has no run to turn. `update_movement` passes sim/dribble.py `footwork` for a man on
+  a live dribble (FOOTWORK 0.7 x tilt(handle, FOOTWORK_K 1.0), capped at 1: 0.52 at 0.2, 0.95
+  at 0.8, all of it from 0.86; both placeholders), 1 for everyone else. The rating sets the
+  body: a better handle cuts sharper and stops shorter on the dribble.
+
+Movement only (slot-1 guard, tests/test_movement.py scenes): sliding past a spot he stops on
+from 14 ft/s, and seconds to turn a 12 ft/s run 80 degrees toward a target at 90. The burst
+from a stand (4 ticks) is the same at every handle and without the ball.
+
+| | overshoot ft | 80 degree turn s |
+|---|---|---|
+| no ball | 3.15 | 0.50 |
+| handle 0.2 | 6.40 | 0.90 |
+| handle 0.5 | 4.65 | 0.70 |
+| handle 0.8 | 3.36 | 0.50 |
+
+Drive probe (stage4/beat.py, 400 reps; handler's handle dosed by bench `Dose`; "off": every
+dribbler at `cut` 1, which reproduces the base exactly at avg):
+
+| handle | KnockedLoose | PickedUp | beaten | rim | timeout | post-beat gap ft | ground gained ft |
+|---|---|---|---|---|---|---|---|
+| avg, off (= base) | 26 | 86 | 270 | 5 | 13 | 3.79 | 14.60 |
+| avg | 26 | 86 | 268 | 7 | 13 | 3.29 | 12.63 |
+| low, off | 59 | 167 | 162 | 5 | 7 | 3.56 | 9.73 |
+| low | 59 | 166 | 163 | 5 | 7 | 3.06 | 5.54 |
+| high, off | 2 | 7 | 388 | 2 | 1 | 4.55 | 19.46 |
+| high | 2 | 7 | 388 | 2 | 1 | 4.50 | 19.42 |
+
+Who beats whom is still the duel's dice by handle; the cut shows after the beat, as the driver
+turns his run for the rim: a poor handle swings wide and gains 4.2 ft less in 1.5 s, an elite
+one loses nothing. Strength does not move the drive probe (bodies do not touch in it, see
+feature/handle-strength).
+
+24 games (stance_eval/scr_games.py, PYTHONHASHSEED=0), per 100 trips:
+
+| | trips | pts/trip | ScreenSet | Screened | Switched | BeatenOnBall | PickedUp |
+|---|---|---|---|---|---|---|---|
+| stance-bodies (base) | - | 1.168 | 21.1 | 7.4 | 11.9 | 92.5 | 16.8 |
+| + strength, cut off | 1435 | 1.203 | 21.4 | 6.7 | 11.6 | 88.9 | 17.8 |
+| + strength + cut | 1407 | 1.193 | 19.8 | 6.4 | 12.2 | 92.0 | 18.9 |
+
+Tests: the six that failed on feature/handle-strength pass (test_driving, test_playrunner
+handler-gets-a-step, test_screens, test_transition). Reseeded (games picked for having the
+thing in them): test_assists seed 1 -> 3 (seed 1 made no basket; assisted share over seeds
+0-15 44/63 = .70 before, 34/47 = .72 after) and test_replay seed 21 -> 2 (seed 21's home made
+no call). New failure, left open: test_playrunner
+`test_a_roller_clears_out_after_the_pick_and_roll` (seed 0): the roller, walled under the rim
+by his man and the tagger, is called for three seconds before he steps out. Over seeds 0-19 it
+clears 19 times on the base, 8 here; but seeds share the opening, and by the handler's handle
+(seeds 0-9) it is 10/10 at 0.3, 4 at 0.5, 9 at 0.6, 7 at 0.7, 9 at 0.8: not monotonic in the
+cut, so a marginal three-second escape the handler's path tips, not a cost of the cut itself.
+Suite (after the goldens): 1567 passed; failing are the roller test above and the handoff
+navigator (already failing on stance-bodies); the two Spain tests failing on the base pass.

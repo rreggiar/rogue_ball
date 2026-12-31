@@ -8,9 +8,11 @@ opponents, meet along the line between them:
   and slows, and neither stops dead. Velocity across the line (sliding off) is untouched.
 - The overlap is undone in proportion to each one's inverse mass: the lighter gives more.
 
-Mass is body weight. The force is each player's own steering (sim/movement.py `steer`): next
-tick he accelerates back toward where he wants to go within his acceleration, so a stronger
-push takes longer to recover from and a bigger body is harder to move.
+Mass is body weight, made heavier or lighter by his strength (`braced_mass`, STRENGTH_K): a
+strong man holds his ground against a heavier weak one and moves a man he leans on. The force
+is each player's own steering (sim/movement.py `steer`): next tick he accelerates back toward
+where he wants to go within his acceleration, so a stronger push takes longer to recover from
+and a bigger body is harder to move.
 
 Some bodies are immovable for a contact (infinite mass): they take no velocity and give no
 ground, and the other takes all of both.
@@ -43,12 +45,14 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.driving import INSIDE_LINES
-from rogue_ball.sim.profile import AVERAGE, edge
+from rogue_ball.sim.profile import AVERAGE, edge, tilt
 from rogue_ball.sim.state import GameState, Player, Team
 from rogue_ball.sim.vision import sees
 
 SEPARATE_PASSES = 32  # a squeeze against a planted player halves its overlap each pass
 STANCE = 3.0  # placeholder: a set screener braced meets a man with this many times his weight
+STRENGTH_K = 1.0  # placeholder: strength against the league: he meets a man with x0.74 his
+#   weight at 0.2, x1.35 at 0.8
 STANCE_K = 2.0  # his screening against an average one's moves it x0.55 to x1.8 (as SCREEN_K)
 BLIND_MASS = 0.3 / 0.7  # share of his weight an unbraced (blind) defender meets a man with:
 #   an even man running into a still one he cannot see keeps 0.7 of his speed into him
@@ -93,16 +97,22 @@ def _blind(defender: Player, man: Player, offense: Team, tick: int,
             and not sees(defender, man.position))
 
 
+def braced_mass(p: Player) -> float:
+    """The mass `p` meets a man with, braced: his weight by his strength (STRENGTH_K)."""
+    return p.body.weight_lb * tilt(p.profile.strength, STRENGTH_K)
+
+
 def _inverse_mass(p: Player, other: Player, tick: int, offense: Team,
                   boxing: frozenset[tuple[str, str]]) -> float:
-    """1 / the mass `p` meets `other` with: a braced screener's stance, BLIND_MASS of his
-    weight if he is blind to him or caught off balance (`held_until`: beaten, faked, still
-    reacting), else his weight."""
-    if p.screen_set:  # set and braced: his stance is his strength (`STANCE`)
-        return 1.0 / (p.body.weight_lb * STANCE * edge(p.profile.screening, AVERAGE, STANCE_K))
-    unbraced = p.held_until > tick or _blind(p, other, offense, tick, boxing)
-    mass = p.body.weight_lb * (BLIND_MASS if unbraced else 1.0)
-    return 1.0 / mass
+    """1 / the mass `p` meets `other` with: a braced screener's stance on his `braced_mass`,
+    BLIND_MASS of his weight if he is blind to him or caught off balance (`held_until`:
+    beaten, faked, still reacting: no base for his strength to work from), else his
+    `braced_mass`."""
+    if p.screen_set:  # set and braced: his stance multiplies his strength (`STANCE`)
+        return 1.0 / (braced_mass(p) * STANCE * edge(p.profile.screening, AVERAGE, STANCE_K))
+    if p.held_until > tick or _blind(p, other, offense, tick, boxing):
+        return 1.0 / (p.body.weight_lb * BLIND_MASS)
+    return 1.0 / braced_mass(p)
 
 
 def _against_the_line(p: Player, away: Point, overlap: float) -> bool:
@@ -123,13 +133,13 @@ def _resolve(a: Player, b: Player, tick: int, offense: Team,
     overlap = reach - gap
     wa = _inverse_mass(a, b, tick, offense, boxing)
     wb = _inverse_mass(b, a, tick, offense, boxing)
-    if wa == wb == 0.0:  # both planted: they meet by weight
-        wa, wb = 1.0 / a.body.weight_lb, 1.0 / b.body.weight_lb
+    if wa == wb == 0.0:  # both planted: they meet braced
+        wa, wb = 1.0 / braced_mass(a), 1.0 / braced_mass(b)
     a_wall = _against_the_line(a, Point(-n.x, -n.y), overlap * wa / (wa + wb))
     b_wall = _against_the_line(b, n, overlap * wb / (wa + wb))
     if a_wall != b_wall:  # the line backs him: the other gives it all, planted or not
-        wa, wb = ((0.0, wb or 1.0 / b.body.weight_lb) if a_wall
-                  else (wa or 1.0 / a.body.weight_lb, 0.0))
+        wa, wb = ((0.0, wb or 1.0 / braced_mass(b)) if a_wall
+                  else (wa or 1.0 / braced_mass(a), 0.0))
     a_gives, b_gives = overlap * wa / (wa + wb), overlap * wb / (wa + wb)
     closing = (a.velocity.x - b.velocity.x) * n.x + (a.velocity.y - b.velocity.y) * n.y
     j = max(closing, 0.0) / (wa + wb)  # the impulse that leaves them moving together on n

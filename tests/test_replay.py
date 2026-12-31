@@ -19,7 +19,7 @@ from rogue_ball.snapshot import SNAPSHOT_EVERY, roster, snapshot
 
 @pytest.fixture(scope="module")
 def game_log(tmp_path_factory):
-    """Seed 21: its home shots include ones after a held ball, not off a catch-and-finish,
+    """Seed 2: its home shots include ones after a held ball, not off a catch-and-finish,
     so they can be replayed. The seed is only a game with replayable shots in it, and
     which seeds have them moves with the sim (seed 3's had none once defenders met a pass
     at its catch, sim/defense.py `read_man`; seed 1's had none once throw-ins came from
@@ -32,9 +32,11 @@ def game_log(tmp_path_factory):
     two; seed 7's had one from the deeper arc spots, fix/deeper-arc-spots: of seeds 1-24, 3,
     5, 6 and 24 have two; seed 3's had none once a beaten defender braked on his run instead
     of freezing and strips went with where the ball is, refactor/onball-as-bodies: of seeds
-    1-24 only 21 has two)."""
+    1-24 only 21 has two; seed 21's home made no call once the dribble cost the cut, not the
+    burst, feature/handle-cut, 2026-12-31: of seeds 1-24, 2, 7 and 20 have three, 3, 18 and
+    22 two)."""
     path = tmp_path_factory.mktemp("replay") / "game.jsonl"
-    rng, roster_rng = random.Random(21), random.Random(21)
+    rng, roster_rng = random.Random(2), random.Random(2)
     state = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng), roster_rng)
     computers = [Computer(t) for t in Team]
     with path.open("w") as f:
