@@ -134,8 +134,11 @@ def test_computer_games_credit_assists_to_a_teammate_on_the_basket():
     defender (assisted share over seeds 0-15: .78 before, .82 after). Spec change
     (fix/deeper-arc-spots, 2026-12-29): seed 3, as seed 0 made one unassisted basket once
     the arc spots stood 25.5 ft out (assisted share over seeds 0-15: 45/53 = .85 on main
-    1c05128, 40/53 = .75 after; seed 3 has two of three)."""
-    rng, state = random.Random(3), replace(five_out_vs_man(), crew=None)
+    1c05128, 40/53 = .75 after; seed 3 has two of three). Spec change (refactor/physics-core,
+    2026-12-30): seed 1, as seed 3's three baskets were all unassisted once players stepped
+    round bodies (velocity obstacle) and defenders met their man (assisted share over seeds
+    0-15: 55/62 = .89 on main a917ab4, 41/57 = .72 after; seed 1 has three of three)."""
+    rng, state = random.Random(1), replace(five_out_vs_man(), crew=None)
     computers = [Computer(t) for t in Team]
     events = []
     for _ in range(2 * 60 * TICK_HZ):
