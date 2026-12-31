@@ -8169,3 +8169,66 @@ clears 19 times on the base, 8 here; but seeds share the opening, and by the han
 cut, so a marginal three-second escape the handler's path tips, not a cost of the cut itself.
 Suite (after the goldens): 1567 passed; failing are the roller test above and the handoff
 navigator (already failing on stance-bodies); the two Spain tests failing on the base pass.
+
+### The beat is the hip getting past (feature/beat-hip-past, 2026-12-31)
+
+The drive's beat is no longer a duel roll. `onball.hip_beat` tracks the defender fronting
+the handler (the nearest within REACH with the handler REARM in front of his hips,
+`Player.fronted_by`) and emits BeatenOnBall the tick the handler's hip passes his while
+attacking. The beaten man is then held for his reaction (`beaten_ticks`, awareness); the
+duel keeps only the strip and pickup rolls. What decides the race:
+
+- handler: first step, top speed, the dribble's cut (`dribble.footwork`, handle). A held-up
+  driver now steers round a man giving ground in front of him (`movement._contact_time`):
+  before this the two moved together and he never tried to get round.
+- on_ball_d sets the stance body, each a tilt around today's value (STANCE_K 0.6,
+  placeholder): slide share and stance retreat (`hips.stance_gait`), stance hip turn
+  (`update_hips`), and the read of the handler's run (`vision.read_run`: a lag of
+  READ_LAG 0.1 s at average, READ_K 2.0 → 0.18 s at 0.2, 0.055 s at 0.8). A longer read
+  ahead was tried first and rejected: the read is U-shaped (avg/avg beaten 97% at 0 s,
+  80% at 0.1, 50% at 0.25, 88% at 0.4; 40 jittered drives each), so "reads farther" is
+  not "defends better"; a shorter lag is.
+- wingspan: the strip's ball distance is now from his hand (half his wingspan,
+  `common_fouls.reach`), priced against an average arm; the squared wingspan ratio on the
+  strip odds is gone. The guard range (REACH, STANCE_WITHIN) is still a fixed 4 ft.
+- moves: `move_odds`, `sold`, CROSS_BEATEN, CROSS_K, SOLD_SHARE are removed; a move still
+  emits Crossed and puts the ball in front for the strip.
+- pricing: `onball.drive_beat` replaces the two-duel beaten share in `drive_value` and
+  the options label: DRIVE_BEAT 0.19 at even (the old priced level, kept so the pars hold),
+  log-odds slope DRIVE_BEAT_K 8 per point of handle minus on_ball_d (from the sweep below),
+  times the burst² and unset edges. The post keeps its rolled beat.
+  `press_favour` and `stop_odds` still rank by `duel_odds.beaten` (open).
+
+Measured (8G/16G caps; sweep = `beat_hp/sweep.py`, the drive scene with the defender's
+start jittered ±3 ft across, ±1.5 ft deep, 80 drives per pair):
+
+| handle:obd | 0.2:.5 | .35:.5 | .5:.5 | .65:.5 | .8:.5 | .5:.2 | .5:.35 | .5:.65 | .5:.8 | .8:.8 | .2:.2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| beaten % | 52.5 | 63.8 | 65.0 | 96.2 | 100 | 98.8 | 91.2 | 57.5 | 40.0 | 85.0 | 85.0 |
+
+Monotone both ways. Steep above average handle and below average on_ball_d. Without the
+jitter the scene is one geometry per pair and each pair is 0 or 100%. The stage-4
+`beat.py` 400 (dead-on, all average) now gives 0 beats: KnockedLoose 65, PickedUp 232,
+rim 41, timeout 62 (base: 26 / 86 / beaten 270 / rim 5 / timeout 13). Dead on, an
+average driver cannot get round an average defender.
+
+24 games (PYTHONHASHSEED=0), per 100 trips:
+
+| step | trips | pts/trip | BeatenOnBall | PickedUp |
+|---|---|---|---|---|
+| base 76f694d | — | 1.168 | 92.5 | 16.8 |
+| hip beat only | 1384 | 1.164 | 95.0 | 16.2 |
+| + stance slide/retreat | 1351 | 1.174 | 91.0 | 19.8 |
+| + go round, hip turn, read lag, reaction | 1446 | 1.174 | 84.4 | 16.6 |
+| + drive_beat pricing | 1443 | 1.184 | 85.7 | 17.5 |
+| + arm reach strip | 1461 | 1.175 | 85.6 | 16.1 |
+
+Refit: the priced beat level is unchanged at even, but its slope on handle minus on_ball_d
+is now 8 (log-odds) against `duel_odds`' SKILL_K 2, and discipline no longer enters.
+pts/trip moved +0.007 and drive choices will shift by matchup, so REST_PAR/OWN_PAR/
+GOOD_LOOK should be refit (not done here).
+
+Open: guard range from wingspan; `press_favour`/`stop_odds` on the old beaten odds;
+the trap's split and the post's beat still roll; the stagger/shade of the stance (item 1)
+was not built. The sweep is steep enough that the handle effect is almost a switch above
+0.65.
