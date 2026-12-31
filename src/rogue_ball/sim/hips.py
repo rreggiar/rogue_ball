@@ -69,11 +69,17 @@ def in_gait(hips: float, v: Point, top: float, back: float = BACKPEDAL) -> Point
     return Point(ahead * cx - across * cy, ahead * cy + across * cx)
 
 
-def hip_past(defender: Player, man: Player) -> bool:
-    """`man` is on the far side of the line through `defender`'s hips: past him."""
+def hip_ahead(defender: Player, man: Player) -> float:
+    """Feet `man` is in front of the line through `defender`'s hips (his chest's side);
+    0 or less: past him."""
     h = defender.squared
     return ((man.position.x - defender.position.x) * math.cos(h)
-            + (man.position.y - defender.position.y) * math.sin(h)) <= 0.0
+            + (man.position.y - defender.position.y) * math.sin(h))
+
+
+def hip_past(defender: Player, man: Player) -> bool:
+    """`man` is on the far side of the line through `defender`'s hips: past him."""
+    return hip_ahead(defender, man) <= 0.0
 
 
 def in_stance(state: GameState, p: Player) -> Player | None:

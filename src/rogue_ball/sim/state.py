@@ -84,6 +84,7 @@ class Player:
     contained_until: int = 0  # offense: tick until which his post defender holds his back-down (sim/post.py)
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while held (sim/post.py); a drive's contain is the bodies' (sim/hips.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
+    fronted_by: str | None = None  # offense: the defender in front of his hip, who is beaten when it gets past (sim/onball.py `hip_beat`)
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)

@@ -149,8 +149,9 @@ class _Lowest(random.Random):
 
 def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     """Strip exposure is time on the ball: the scheduled duel carries it. A meeting adds
-    a contest (beaten, contained) but no extra strip roll, so defenders trading the ball
-    don't multiply the strips."""
+    a contest (contained, picked up) but no extra strip roll, so defenders trading the ball
+    don't multiply the strips. (2026-12-31, feature/beat-hip-past: the beat is no longer a
+    roll but his hip passed (`hip_beat`): the meeting's lowest roll now only contains him.)"""
     state, defender, holder = pair
     toward = state.basket
     holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
@@ -159,7 +160,7 @@ def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     players = tuple({holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players)
     met = replace(state, tick=DUEL_TICKS * 3 + 3, players=players)
     _, events = duel(met, _Lowest())
-    assert [e.kind for e in events] == ["BeatenOnBall"]
+    assert "KnockedLoose" not in [e.kind for e in events]
     scheduled = replace(state, tick=DUEL_TICKS * 3, players=players)
     _, events = duel(scheduled, _Lowest())
     assert events[0].kind == "KnockedLoose"  # spec: a strip knocks it loose (sim/carom.py)
@@ -225,9 +226,10 @@ def driving_into(pair, from_rim=15.0):
 
 
 def pickup_seed(state):
-    """A seed whose first roll lands in the pickup band of this duel."""
+    """A seed whose first roll lands in the pickup band of this duel. (2026-12-31,
+    feature/beat-hip-past: no beaten band before it: the beat is geometry, `hip_beat`.)"""
     odds = duel_odds(state.player("away-1"), state.player("home-1"))
-    low = odds.strip + odds.beaten
+    low = odds.strip
     return next(s for s in range(1000) if low <= random.Random(s).random() < low + odds.pickup)
 
 

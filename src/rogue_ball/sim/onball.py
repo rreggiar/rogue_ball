@@ -1,15 +1,21 @@
 """On-ball defense: the handler's defender can contain him, strip him, or get beaten.
 
+The beat is geometry, not a roll (`hip_beat`): the defender fronting the handler (the
+nearest within REACH with the handler in front of his hips) is beaten the moment the
+handler's hip gets past his (sim/hips.py `hip_past`) while the handler attacks (on the
+move, not retreating). Nothing then holds the beaten man: he is behind, turned the wrong
+way, carrying the run he had, and has to turn and run to recover. What gets the hip past
+is the race of bodies: the handler's first step, top speed and cut (sim/dribble.py
+`footwork`: his handle) against the defender's slide and retreat in stance (sim/hips.py),
+from wherever the play left them. A move (a crossover, a sharp redirect: `point`) beats
+a man only if the handler's cut turns him faster than the defender's slide can follow.
+
 While the ball is held by a handler on the move (faster than ON_THE_MOVE) and an opponent is
-goal side of him within REACH, that defender duels him every so often. One roll, three
-outcomes, the risk / reward / miss of guarding the ball, and a fourth that comes of staying
-in front:
+goal side of him within REACH, that defender also duels him every so often: one roll for
+the touches guarding the ball produces, and a fourth outcome that comes of staying in front:
 
 - strip (reward): the defender knocks the ball loose (sim/carom.py `knocked_loose`); the
   race for it decides whose it is (sim/rebounding.py), a steal if the defense gets it.
-- beaten (miss): the defender is caught reacting for a moment (`held_until`): no new step,
-  he brakes on the run he had (sim/movement.py) and is off balance in contact (sim/contact.py),
-  so the handler goes by him, round or through, free of any containment he was under.
 - picked up: a drive stopped within PICKUP_WITHIN of the rim, where he has committed to
   it, ends with the handler stopping his dribble (farther out he just resets). The deeper
   he is contained, the less room he has to keep it alive: the pickup odds grow to
@@ -20,7 +26,7 @@ in front:
 - contained (the rest): nothing happens; the defender stays in front. The contain is the
   bodies' (sim/hips.py): square to the driving line he slides with the handler, who cannot
   run through him and so gains ground only as fast as the defender backpedals. He can
-  probe, pull up or kick, and the next duel can still beat the defender.
+  probe, pull up or kick, and the bodies can still beat the defender.
 
 Calls set how often a duel happens; the players' profiles set who wins it and by how much
 (sim/profile.py):
@@ -28,9 +34,9 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - incidence: every DUEL_TICKS, or PRESS_DUEL_TICKS while a full-court press is on the ball
   in the offense's backcourt; a defender with more motor attacks the ball more often. A
   defender new to the ball (one the handler has not just dueled, such as help arriving in
-  front of a drive) duels when he meets it, off the schedule. That meeting can beat,
-  contain or pick him up, but not strip him: strip exposure is time on the ball, carried
-  by the scheduled duels, so defenders trading the ball don't multiply the strips.
+  front of a drive) duels when he meets it, off the schedule. That meeting can contain or
+  pick him up, but not strip him: strip exposure is time on the ball, carried by the
+  scheduled duels, so defenders trading the ball don't multiply the strips.
 - strip odds: the defender's hands and length against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more. Those are
   the odds at a protected dribble against a man GUARD_DISTANCE off; the duel scales them by
@@ -38,32 +44,21 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   ball crossing in front on a move, more; a man sagged off, less.
 - pickup odds: on-ball defense against the handler's handle; a composed handler keeps
   his dribble alive more.
-- beaten odds: burst (first step x top speed) and handle against on-ball defense; a
-  gambler gets beaten more, and so does a defender not set (sim/readiness.py), up to
-  1 + UNSET_BEATEN times as often. In the post (a handler inside the short zone, backing down),
-  weight and finishing take the place of burst and handle: size and touch win there.
+- `duel_odds` still prices a beat (burst and handle against on-ball defense; in the post,
+  weight and finishing) for the post duel, the trap's split and the autopilot's pricing;
+  the drive's beat itself is `hip_beat`'s.
 - retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
   giving the ground himself, so he is neither contained nor blowing by anyone.
-- a beaten defender reacts longer if he is slow to react (awareness).
 
 Standing on the ball (sim/stall.py): a holder who stands past the stall count's start is
 not let be. His man, on him, goes at the ball on a schedule that tightens with the stall
 (`press_standing`): the strip odds, and the pickup odds if he has been dribbling. No beat
 and no containment: he is not attacking anyone.
 
-A move: a handler on the move pointed CROSS_TURN or more off where he was headed (a
-crossover, a between-the-legs, a sharp redirect: `point`, by a Steer or a Drive) puts his
-next duel, if it comes within one duel's time, to his handle. His beaten odds rise CROSS_BEATEN times, by his handle against the
-defender's on-ball D (CROSS_K): a great handle wrong-foots his man, a poor one barely moves
-him. The ball crosses in front of the defender (`ball_in_reach`): against a man at
-GUARD_DISTANCE it is about three times nearer his hand than a protected dribble. The move costs what the turn costs: speed (movement.py), the ground a
-straight drive would have made. The duel's schedule is the cap: changing direction more
-often does not roll more often. And a move only works on a man who bit: the bonus is in
-proportion to how far the defender is sold (`sold`), his momentum along the run the handler
-just left, out to SOLD_SHARE of his top speed. A man sliding with a long drive is wrong-footed
-by the cross; a man the handler has wiggled at every tenth of a second has not moved off his
-spot and is not (user, steering_2.jsonl: rapid h/k toggles beat 17 of 21 duels). A drive
-from a stand at a faced-up man (sim/driving.py) is a move with no run to sell: its full bonus.
+A move (`point`) also puts the ball across in front of the defender for its next duel
+(`ball_in_reach`): against a man at GUARD_DISTANCE it is about three times nearer his hand
+than a protected dribble. The move costs what the turn costs: speed (movement.py), the
+ground a straight drive would have made.
 
 Trapped (sim/trap.py: the trapper and another defender both within REACH), the duel is a
 trap duel, moving or standing, on the trapper's schedule, from both defenders' odds:
@@ -91,19 +86,21 @@ from rogue_ball.sim.events import (
     Event,
     PickedUp,
 )
+from rogue_ball.sim.hips import hip_ahead, hip_past
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.stall import stall, standing, stood
+from rogue_ball.sim.stance import REACH
 from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player, Trapping
 
 log = logging.getLogger(__name__)
 
 DUEL_TICKS = 10  # 0.5 s at 20 Hz between duels
 PRESS_DUEL_TICKS = 4  # 0.2 s: a press attacks the ball more often
-REACH = 4.0  # feet: a defender this close, goal side, is guarding the ball
 ON_THE_MOVE = 2.0  # feet per second: a handler slower than this is not attacking anyone
+REARM = 0.5  # placeholder feet: back this far in front of a beaten man's hips, the handler is fronted again
 BEATEN_TICKS = 10  # 0.5 s a beaten average defender takes no new step (reacting)
 STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
 
@@ -176,11 +173,13 @@ def ball_defender(state: GameState) -> Player | None:
 
 
 def _guard(state: GameState, holder: Player) -> Player | None:
-    """The nearest opponent goal side of `holder` within REACH, not still reacting."""
+    """The nearest opponent goal side of `holder` within REACH, his hip not past
+    (`hip_past`), not still reacting."""
     rim = state.basket
     guards = [d for d in state.team(holder.team.opponent)
               if d.position.distance_to(holder.position) <= REACH
               and d.position.distance_to(rim) < holder.position.distance_to(rim)
+              and not hip_past(d, holder)
               and d.held_until <= state.tick]
     return min(guards, key=lambda d: d.position.distance_to(holder.position), default=None)
 
@@ -334,8 +333,47 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
     return state, []
 
 
+def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
+    """The beat (module docstring): the nearest defender within REACH with the handler
+    REARM or more in front of his hips is the one fronting him (`Player.fronted_by`); when
+    the handler's hip gets past his (`hip_past`) while he attacks (on the move, not
+    retreating), that defender is beaten. Past him by less than REARM back the other way,
+    he is not in front again: a hip flickering on the line is one beat."""
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or ball.picked_up:
+        return state, []
+    holder = state.player(ball.holder)
+    if holder.posting:
+        return state, []  # a posting handler's duel is the back-down (sim/post.py)
+    events: list[Event] = []
+    front = holder.fronted_by
+    if front is not None:
+        d = state.player(front)
+        if d.position.distance_to(holder.position) > REACH:
+            front = None
+        elif hip_past(d, holder):
+            front = None
+            if _speed(holder) >= ON_THE_MOVE and not retreating(state, holder):
+                events.append(BeatenOnBall(state.tick, holder.id, d.id))
+    if front is None:
+        near = [d for d in state.team(holder.team.opponent)
+                if d.position.distance_to(holder.position) <= REACH
+                and d.held_until <= state.tick and hip_ahead(d, holder) >= REARM]
+        man = min(near, key=lambda d: d.position.distance_to(holder.position), default=None)
+        front = None if man is None else man.id
+    if front != holder.fronted_by:
+        state = _update(state, replace(holder, fronted_by=front))
+    return state, events
+
+
 def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """Run the on-ball duel on duel ticks; see the module docstring."""
+    """The beat (`hip_beat`), then the on-ball duel on duel ticks; see the module docstring."""
+    state, beats = hip_beat(state)
+    state, events = _duel(state, rng)
+    return state, [*beats, *events]
+
+
+def _duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     pair = trap_pair(state)
     if pair is not None:
         return trap_duel(state, rng, *pair)
@@ -357,7 +395,6 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     in_front = holder.moved_at is not None and state.tick - holder.moved_at <= every
     if in_front:
         if not retreating(state, holder):
-            odds = move_odds(odds, defender, holder)
             moves = [Crossed(state.tick, holder.id, defender.id)]
         state = _update(state, replace(holder, moved_at=None, moved_from=None))  # one duel per move
         holder = state.player(holder.id)
@@ -370,12 +407,8 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if roll < odds.strip:
         state, knocked = knocked_loose(state, holder.id, defender.id, rng)
         return state, [*moves, *knocked]
-    if roll < odds.strip + odds.beaten:
-        reacting = replace(defender, held_until=state.tick + beaten_ticks(defender))
-        beaten = [*moves, BeatenOnBall(state.tick, holder.id, defender.id)]
-        return _update(state, reacting), beaten
-    pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
-    if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
+    pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip)
+    if to_rim <= PICKUP_WITHIN and roll < odds.strip + pickup:
         stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [*moves, PickedUp(state.tick, holder.id, defender.id)]
