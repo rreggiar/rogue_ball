@@ -8064,3 +8064,40 @@ Back cuts (test_pressure): a first try without the moving spot had pack 7.69 > p
 (packed defenders backpedalled after cutters); with it press 5.63 > pack 4.81 as before.
 Suite: 1552 passed; failing are the goldens plus the handoff navigator and two Spain tests
 (already failing on stance-bodies); test_carrying now passes.
+
+### Lead foot turns the hips (feature/lead-foot-turn, 2026-12-31)
+
+`update_hips` and `opens_up` turn at HIP_TURN x `hip_turn_rate` (sim/stance.py): over the
+lead foot (drop step) x(1 - 0.3 |lead|), to the back foot (quick open) x(1 + 0.3 |lead|).
+Only the ball's guard has a lead, so everyone else is unchanged. Test: beaten to his right,
+right foot up opens slowest, left foot up fastest (tests/test_hips.py).
+
+Drive probe (stage4/beat.py copy, 400 per row), defender on_ball_d low/avg/high, base -> this:
+
+| scene | on_ball_d | mean lead in stance | beaten | PickedUp | rim | hip-past s | gap 1.5 s |
+|---|---|---|---|---|---|---|---|
+| top | low | 0.01 | 391 = | 6 = | 0 = | 0.65 = | 4.51 = |
+| top | avg | 0.03 | 270 = | 86 = | 5 = | 1.72 = | 3.79 = |
+| top | high | 0.05 | 154 = | 194 = | 7 = | 2.09 = | 3.46 / 3.45 |
+| left wing | low | 0.20 | 391 = | 6 = | 0 = | 0.64 / 0.62 | 3.13 / 3.01 |
+| left wing | avg | 0.42 | 267 = | 89 = | 19 = | 1.75 / 1.64 | 3.05 / 3.16 |
+| left wing | high | 0.76 | 143 = | 207 = | 17 = | 2.16 / 2.18 | 2.85 / 3.07 |
+
+On-ball D does not come back through the foot. Why, from the geometry:
+
+- At the top with even help the pull across is about nil: he plays square at any rating.
+- In stance his hips square to the rim-to-handler line, which turns at the handler's lateral
+  speed over ~25 ft (about 15 deg/s), far below his turn rate (300 deg/s): the rate never
+  binds before the hip is past, so the foot cannot move the moment of the beat. Beaten,
+  pickup and rim are set by the onball rolls before any of it.
+- After the beat the turn does bind, but a straight drive at the rim from the wing goes over
+  the lead foot (the side "taken away", away from the sideline): 177 of 219 hip-pasts at avg.
+  A fuller stagger makes the drop step slower, so a better defender loses a little more
+  ground (high: gap 2.85 -> 3.07 ft). Nothing in the geometry yet makes the lead-foot side
+  harder to get to (no shade of the body toward it), so "takes it away" is only a label.
+- The handler does not read the lead foot (nothing outside sim/stance.py reads `lead`).
+
+Games (stance_eval/scr_games.py, per 100 trips): 24 games base 1.168 pts/trip, BeatenOnBall
+92.5, PickedUp 16.8 -> 1.223, 84.8, 16.4; 72 games base 1.191, 94.5, 16.6 -> 1.207, 92.8,
+16.7 (the 24-game gap is noise). Suite: 1556 passed; failing are the 4 goldens, the handoff
+navigator and the two Spain tests, as on the base.
