@@ -7853,3 +7853,8 @@ Against a hedge the 2 stands in the way of the guard recovering and of the roll.
 keeps its beside-the-lane shape: it beats the plain roll under every coverage. Stacking
 works only if the 2 leaves before the roll, which is a play-design question for the user,
 not a mechanic.
+
+512 (route choice at 294b78d): 1.1644 (se .0077) / xP 1.1864, trips 27850; BeatenOnBall
+113.1, Crossed 45.9, BallStripped 1.61, PickedUp 18.9, PassStolen 5.17, ShotTaken 100.0 per
+100 trips. Main c841775 1.1674 / xP 1.1834: within noise. No odds changed: no par refit.
+Goldens unchanged. Suite: 1532 passed.

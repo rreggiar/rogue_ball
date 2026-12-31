@@ -159,6 +159,14 @@ momentum beat cost .026 pts/trip; the strip odds were refit to where the ball is
 0.0100) and the 512 ends at 1.1674, level with stage 3. Details:
 working_plan.md, "On-ball as bodies, stage 4".
 
+**Stage 5 result (2026-12-31).** Over, under or lock stays the defender's strategy
+(`chase.pick`); it sets where he is going, and the way round the screener's body is the
+shorter free side (`screens.over_spot`), so a second screener or a parked body shuts a side.
+512 1.1644 vs 1.1674: within noise. Spain retried off the geometry: the stacked shape
+still loses (the 2 starts behind the roller and arrives after he meets the drop big), so
+Spain keeps its beside-the-lane shape, which beats the plain roll under every coverage.
+Stacking would need the 2 to leave before the roll: a play-design call for the user.
+
 ## Open
 
 - What causes the 6.8 non-hold jerks per player-minute (target flips vs. `separate`'s velocity
@@ -168,4 +176,5 @@ working_plan.md, "On-ball as bodies, stage 4".
 - docs/overview.md opens "statistical simulation over physics"; the standard now says
   geometry and physics shape every action, with statistics in the ratings that set the
   bodies. The overview is the user's to reword.
-- The parked Spain-stack code (fix/screen-contact worktree, uncommitted) waits for stage 3.
+- Stacked Spain (park/spain-stack) measured again at stage 5 and still loses; timing the 2 earlier is the user's call.
+- Contain by bodies needs a force-velocity propulsion law (stage 4): its own experiment.
