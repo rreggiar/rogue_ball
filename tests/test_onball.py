@@ -6,6 +6,7 @@ import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, Pass, PullBack, SetBreakDefense, Steer
+from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.events import CommandRejected, Crossed, PickedUp
 from rogue_ball.sim.onball import (
     BASE_BEATEN,
@@ -14,9 +15,11 @@ from rogue_ball.sim.onball import (
     BEATEN_TICKS,
     CONTAIN_PACE,
     DEEP_PICKUP,
+    DRIBBLE_OUT,
     DUEL_TICKS,
     PICKUP_WITHIN,
     PRESS_DUEL_TICKS,
+    ball_in_reach,
     beaten_ticks,
     contain_pace,
     deep_pickup,
@@ -337,10 +340,22 @@ def test_a_move_puts_the_duel_to_the_handle(pair):
     good, poor = rated(holder, handle=0.8), rated(holder, handle=0.2)
     gain = {h.profile.handle: move_odds(duel_odds(defender, h), defender, h).beaten
             / duel_odds(defender, h).beaten for h in (good, poor)}
-    risk = {h.profile.handle: move_odds(duel_odds(defender, h), defender, h).strip
-            / duel_odds(defender, h).strip for h in (good, poor)}
     assert gain[0.8] > 2.0 > gain[0.2]  # a great handle wrong-foots his man, a poor one barely
-    assert risk[0.2] > risk[0.8] > 1.0  # and the ball out front costs the poor handle more
+
+
+def test_the_strip_goes_with_where_the_ball_is(pair):
+    """Spec change (2026-12-30, stage 4 on-ball as bodies): a move tripled the strip odds,
+    more for a poor handle (a rule). Now the ball's place does it: crossing in front of the
+    defender it is nearer his hand than a protected dribble, the more so the tighter he is,
+    and a man sagged off reaches it less. The handle's own risk is `duel_odds`, everywhere."""
+    _, defender, holder = pair
+    at = lambda gap: replace(defender, position=Point(holder.position.x - gap, holder.position.y))
+    out = holder.body.radius + DRIBBLE_OUT
+    assert ball_in_reach(at(GUARD_DISTANCE), holder, False) == pytest.approx(1.0)
+    assert ball_in_reach(at(GUARD_DISTANCE), holder, True) \
+        == pytest.approx((GUARD_DISTANCE + out) / (GUARD_DISTANCE - out))
+    assert ball_in_reach(at(2.5), holder, True) > ball_in_reach(at(3.5), holder, True) > 1.0
+    assert ball_in_reach(at(6.0), holder, False) < 1.0
 
 
 def test_a_move_beats_only_a_defender_who_bit_on_the_run_it_left(pair):
@@ -356,8 +371,6 @@ def test_a_move_beats_only_a_defender_who_bit_on_the_run_it_left(pair):
     assert move_odds(duel_odds(square, crossing), square, crossing).beaten == base
     assert move_odds(duel_odds(sliding, crossing), sliding, crossing).beaten \
         == move_odds(duel_odds(sliding, holder), sliding, holder).beaten > 2.0 * base
-    assert move_odds(duel_odds(square, crossing), square, crossing).strip \
-        > duel_odds(square, crossing).strip  # the ball out in front is still a risk
 
 
 def test_a_move_is_spent_on_the_next_duel_and_goes_stale_after_one_duel_time(pair):
