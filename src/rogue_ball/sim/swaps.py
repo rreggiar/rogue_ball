@@ -40,7 +40,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import Event, MatchedUp, SwappedBack, Switched
 from rogue_ball.sim.exposure import exposure, pass_time
 from rogue_ball.sim.gait import chase_speed
-from rogue_ball.sim.gather import READY_GATHER
+from rogue_ball.sim.gather import RELEASE
 from rogue_ball.sim.matchups import called_man, fit, fits_crossed
 from rogue_ball.sim.mismatch import CROSSED
 from rogue_ball.sim.possession import in_frontcourt
@@ -135,13 +135,13 @@ def deal_cost(state: GameState, defender: Player, man: Player) -> float:
     from the ball goes however far apart the men, but one beside it leaves them open (user
     log cutfix.jsonl, 2026-12-24: a call sent two defenders 22 and 29 ft beside the ball,
     and a cutter dunked). A new man the ball would reach before him, and before a ready
-    shooter's release (`gather.READY_GATHER`), he cannot take yet: however good the fit,
+    shooter's release (`gather.RELEASE`), he cannot take yet: however good the fit,
     the trade waits (user log playing02.jsonl, tick 6549: two calls sent defenders 30 and
     36 ft across a live ball, and the skip beat the big to the corner)."""
     gap = defender.position.distance_to(man.position)
     run = gap / chase_speed(defender, gap)  # as he will go there (sim/gait.py)
     live = not isinstance(state.ball, BallDead | BallOut | BallAtLine)  # an inbound waits
-    if live and man.id != defender.assignment and run > pass_time(state, man) + READY_GATHER:
+    if live and man.id != defender.assignment and run > pass_time(state, man) + RELEASE:
         return math.inf
     return fit(state, defender, man) + run * exposure(state, man)
 

@@ -169,7 +169,10 @@ def test_a_pass_beyond_his_reach_is_loose_and_rolls_on():
 
 def test_a_ball_behind_a_runner_ends_his_run_and_he_is_not_shot_ready():
     """Spec change (stage 1b, docs/physicality_eval.md): his run ends, but not in one
-    tick: he keeps his speed on the catch and pulls up (`Player.pull_up`)."""
+    tick: he keeps his speed on the catch and pulls up (`Player.pull_up`). (2026-12-31,
+    feature/body-gather: shot-ready is his body at the catch, no roll: led on a run at the
+    rim and squared to it he is ready; reaching back he sheds that run first. Away from
+    the rim, as here, he sheds it either way.)"""
     from rogue_ball.court import Point
     from rogue_ball.sim.gather import ready_up
     from rogue_ball.sim.passing import resolve_flight
@@ -183,14 +186,16 @@ def test_a_ball_behind_a_runner_ends_his_run_and_he_is_not_shot_ready():
     caught = after.player("home-2")
     assert caught.velocity == p.velocity and caught.target == p.pull_up and not caught.route
 
-    class Lucky(random.Random):
-        def random(self):
-            return 0.0
-
-    assert not ready_up(after, Lucky()).ball.ready
-    ahead = Point(p.position.x + 2.0 * math.cos(a), p.position.y + 2.0 * math.sin(a))
-    led, _ = resolve_flight(_arriving(state, ahead), TICK_HZ)
-    assert not led.ball.reached_back and ready_up(led, Lucky()).ball.ready
+    assert not ready_up(after).ball.ready
+    at_rim = _running(five_out_vs_man(), "home-2", state.basket, speed=12.0)
+    q = at_rim.player("home-2")
+    a = q.position.angle_to(state.basket)
+    q = replace(q, heading=a)
+    at_rim = replace(at_rim, players=tuple(q if o.id == q.id else o for o in at_rim.players))
+    for off, ready in ((-2.0, False), (2.0, True)):
+        ball = Point(q.position.x + off * math.cos(a), q.position.y + off * math.sin(a))
+        held, _ = resolve_flight(_arriving(at_rim, ball), TICK_HZ)
+        assert held.ball.reached_back is not ready and ready_up(held).ball.ready is ready
 
 
 def test_the_receiver_comes_to_the_ball_unless_led_in_stride_at_the_rim():

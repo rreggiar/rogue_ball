@@ -1300,7 +1300,9 @@ def test_a_shot_ready_catch_is_read_at_once():
 
 def test_a_shot_still_gathering_is_priced_against_the_closer_coming():
     """Caught a moment ago, his shot goes up after the gather: the nearest defender runs at
-    him meanwhile, so the shot is worth less than it looks where everyone stands now."""
+    him meanwhile, so the shot is worth less than it looks where everyone stands now.
+    (2026-12-31, feature/body-gather: the gather is a time from his body, not a ready
+    flag; this catch is given a long one, as the old unready gather.)"""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import holder_options
 
@@ -1309,7 +1311,7 @@ def test_a_shot_still_gathering_is_priced_against_the_closer_coming():
     off = replace(state.player("away-1"), position=Point(holder.position.x - 10.0, holder.position.y))
     state = replace(state, players=tuple(off if p.id == "away-1" else p for p in state.players))
     gathered = replace(state, ball=BallHeld("home-1", caught=state.tick - 100))
-    fresh = replace(state, ball=BallHeld("home-1", caught=state.tick, ready=False))
+    fresh = replace(state, ball=BallHeld("home-1", caught=state.tick, gather=0.8))
     shoot = Shoot("home-1")
     rng = random.Random(0)
     assert (holder_options(fresh, holder, rng)[shoot]
@@ -1336,7 +1338,7 @@ def test_a_catch_with_his_back_to_the_rim_is_priced_as_he_turns_in_the_gather():
                     ball=BallHeld("home-5", caught=caught, ready=False))
         return holder_options(s, me, random.Random(0))[Shoot("home-5")]
 
-    gathering = state.tick  # just caught: UNREADY_GATHER to turn
+    gathering = state.tick  # just caught: his gather turns him (sim/gather.py)
     back_turned = shoot_value(away_from_rim, gathering)
     square = shoot_value(spot.angle_to(rim), gathering)
     assert back_turned > shoot_value(away_from_rim, state.tick - 100)  # gathered: no turn left
