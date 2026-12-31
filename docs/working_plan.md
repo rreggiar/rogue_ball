@@ -8206,3 +8206,56 @@ Rebounding hold lifted (user, 2026-12-31): box-outs, boards and loose balls go g
 augmented by ability, and DEFENSIVE_EDGE / FREE_THROW_EDGE shrink or go as position carries
 them, fit to NBA ORB%. Box-out and boards start now; loose balls follow the arms envelope.
 Pars refit once, after the waves merge, with a 512.
+## Pace and intention (feature/pace-intention, 2026-12-31)
+
+User (2026-12-31): "players should move with pace and intention when they are running a play or
+getting into alignments -- this can also be determined in part by an effort attribute"; on build
+76f694d (log stance04.jsonl): "4 was taking too long to get to his spot and thus couldn't run
+offense I wanted". Measured there: home-4 (14.4 ft/s, motor 0.60) more than 4 ft off his spot 53%
+of the half court, moving at a median 8.5 ft/s: the no-job jog (0.6 x pace).
+
+What changed (sim/gait.py, sim/movement.py `deadline`, `gait_shares`):
+- On time: a man the offense's action needs goes at the share of his pace that gets him there
+  in time (`on_time`: dist / eta, at least his run, at most his pace). The clock is the play's
+  and the floor's: the running play's next step waits on him (its trigger is his role): now; it
+  waits on seconds (`after`): those seconds; bringing the ball up (held short of SETTLED_WITHIN),
+  the handler's time to get there at the speed he is closing on the rim; once the ball is up, a
+  man going to a spot of the shape (free, or sent by an alignment call or a relocation, not by
+  the play) more than A_STEP (3 ft, placeholder) off it: now. Within a step he drifts at a jog.
+  A man with a job nothing waits on runs it, as before.
+- A defender chasing a man on time keeps up: he goes at the man's share if it is more.
+- Effort: motor tilts the jog and the run (`effort`, EFFORT_K 0.3 placeholder: x0.86 to x1.16);
+  `run_speed` (race estimates) and the autopilot's meet-the-pass projection read the tilted run.
+- The pin-down's cutter, with his screener now on time, rubbed past him at 3.26 ft and never
+  read the screen (READ_AT 3.0): READ_AT is now the play's own RUB_OFF (3.5 ft), one distance
+  for "come off the screen".
+- hips.py `opens_up` untouched: it prices the turn at his pace, and the long moves that were
+  jogged now go at it, so the mismatch the brief suspected is mostly gone (long moves > 15 ft
+  are 84% run hips-open, 13% slide).
+
+Measured (pace_eval/pace.py 24 games, home4.py 12, plays.py 36, scr_games.py 72; base 76f694d
+vs this branch, same seeds; trajectories diverge, so these are independent samples):
+
+| | base | pace-intention |
+|---|---|---|
+| live time <1 / 1-6 / 6-11.6 / 11.6-16 / >16 ft/s | 21.3 / 22.1 / 26.3 / 17.8 / 12.4% | 21.6 / 21.8 / 22.8 / 17.7 / 16.1% |
+| HC set-up: all four off-ball within 2 ft, median (p75) | 3.70 s (5.30) | 2.75 s (4.30) |
+| HC off-ball > 4 ft off spot, all / bigs | 41% / 48% | 36% / 45% |
+| speed while off spot, median | 9.4 ft/s | 12.1 ft/s |
+| user roster's home-4: > 4 ft off spot; speed while off median | 55%; 8.6 ft/s | 45%; 11.6 ft/s |
+| plays with a screen set; call to set, median | 41%; 2.20 s | 37%; 2.15 s |
+| pts/trip (72 games, ~4300 trips) | 1.180 | 1.208 |
+| ScreenSet / Screened per 100 trips (72 games) | 20.8 / 6.7 | 19.4 / 6.1 |
+| BeatenOnBall / PickedUp per 100 trips (72 games) | 93.6 / 16.9 | 92.4 / 16.2 |
+
+The base check of home-4 reproduces the user's log (55% vs 53%, 8.6 vs 8.5 ft/s). He is still
+off his spot 45% of the time: of that, 47% is free re-aligning (now at his pace), 28% cut routes
+and 19% plays' sends, which run. Time above 11.6 ft/s rises 30 -> 34% of live time; the tracking
+quoted in sim/gait.py is ~6%, so the sim was already far above it before this branch. The >16
+band's rise is mostly pushes (pushing ticks among offense men far from their spot 42 -> 57%),
+not explained here. pts/trip +0.028 is about one standard error; race estimates read the
+effort-tilted run and the off-screen read distance moved, so the decision pars may need a refit
+(not refit here).
+
+Suite: 1570 passed; failing only the 4 goldens (regenerated last) and the handoff navigator
+(already failing on stance-bodies).

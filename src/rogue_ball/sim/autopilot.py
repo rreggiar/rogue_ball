@@ -107,7 +107,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gait import RUN, run_speed
+from rogue_ball.sim.gait import run_share, run_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -147,6 +147,7 @@ from rogue_ball.sim.passing import (
     thrown_sd,
 )
 from rogue_ball.sim.periods import game_seconds_left
+from rogue_ball.sim.playrunner import RUB_OFF
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.post import (
@@ -347,7 +348,11 @@ def relocation(state: GameState, team: Team) -> Relocate | None:
     return Relocate(mate.id)
 
 
-READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
+# Feet from his screener: a cutter reads his man as he gets this near, at the screen: as near
+# as the play counts him come off it (sim/playrunner.py RUB_OFF). It was 3.0, a knife edge:
+# with screeners on time (feature/pace-intention, 2026-12-31) the pin-down's cutter rubbed
+# past his screener at 3.26 ft, 1.2 ft of daylight between the bodies, and never read it.
+READ_AT = RUB_OFF
 CUTTER_LANDS = (25.0, 50.0)  # feet from the rim, degrees off the baseline line: where a pin-down frees him
 STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
 
@@ -793,7 +798,7 @@ def meet_run(state: GameState, mate: Player, at: Point, ticks: int) -> tuple[Poi
             return at, left
         top = p.max_speed * (sprint_multiple(p) if pushing(state) else 1.0
                              if rim_run(state, p) or p.position.distance_to(p.target)
-                             > run_speed(p) * left else RUN)
+                             > run_speed(p) * left else run_share(p))
         position, velocity = steer(replace(p, max_speed=top), dt, inside=True)
         p = replace(p, position=position, velocity=velocity)
     return p.position, 0.0
