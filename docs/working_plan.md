@@ -7816,6 +7816,11 @@ gives, so a contained handler's pace is however fast his defender backs off. Dri
 | GRIP 1.7 | 0 | 0 | 61 | 1.7 |
 | GRIP 2.0 | 0 | 0 | 70 | 1.4 |
 | force-velocity push (gain a·(1 - v/top), turns and braking at full a) + backpedal + `cut_off` | 103 | 18 | 0 | 6.8 |
+| dribble footwork 0.7 (a dribbler has 70% of his acceleration) + backpedal + `cut_off` | 0 | 0 | 111 | 1.3 |
+| same, footwork 0.5 | 0 | 26 | 79 | 1.1 |
+| footwork 0.7, `cut_off` always back to guard depth | 37 | 47 | 0 | 8.2 |
+| footwork 0.7, slide caps the retreat toward the rim | 97 | 40 | 0 | 9.0 |
+| footwork 0.7, his man gives `contain_pace` under a push | 96 | 13 | 0 | 6.6 |
 | base (`hold_ground`), per 200 | 2 | 37 | 15 | 4.1 |
 
 Traces (stage4/fv_trace.py): the handler steps round to the defender's shoulder at 7 ft/s
@@ -7825,6 +7830,10 @@ chest. The force-velocity law, the fix named above, makes it worse: the driver's
 enough that fading push barely touches it, while the defender loses some of his recovery. Friction does not give a dial: under ~1.5 the handler slips by, over it he is pinned in
 a standstill that never reaches the pickup. Two causes stand: the defender has no lateral edge
 in a duel he won (the dice say contained, the bodies race level), and the force law (above).
+The dribbler's footwork (exp/dribble-edge) is the one lever that wins the sideways race: at
+0.7 no drive reaches the rim. But every way to let the contained handler gain ground flips
+the duel back to slipping by (rows below it): the space has two states, a standstill and a
+driver who gets round, and no setting between them that gives a 4 ft/s contain with pickups.
 `contain_pace` stays.
 
 **Stage 4 in whole games.** 512s (pts/trip, se ~.0077; per 100 trips):
