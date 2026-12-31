@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -29,7 +30,7 @@ from rogue_ball.sim.onball import (
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, BallInFlight, BreakDefense, Team
-from rogue_ball.sim.step import step
+from rogue_ball.sim.step import TICK_HZ, step
 
 
 def rated(player, **ratings):
@@ -282,12 +283,24 @@ def test_the_deeper_a_contained_drive_the_likelier_the_pickup(pair):
     assert pickups(PICKUP_WITHIN - 1.0) < pickups(6.0)
 
 
-def test_a_forced_pickup_kills_the_dribble_and_stops_him(pair):
+def test_a_forced_pickup_kills_the_dribble_and_brakes_him_to_a_stop(pair):
+    """Spec change (stage 1b, docs/physicality_eval.md): no stop is instant. Picked up at
+    10 ft/s he brakes at his acceleration, never faster, and comes to rest within his
+    braking distance (`Player.pull_up`), then takes no more steps."""
     state, events = picking_up(pair)
     assert events == [PickedUp(state.tick, "home-1", "away-1")]
     assert state.ball == BallHeld("home-1", picked_up=True)
-    after = step(state, [], random.Random(0)).state
-    assert after.player("home-1").position == state.player("home-1").position
+    start = state.player("home-1")
+    brake = start.acceleration / TICK_HZ
+    rest = start.position.distance_to(start.pull_up)
+    speeds = [math.hypot(start.velocity.x, start.velocity.y)]
+    for _ in range(TICK_HZ):
+        state = step(state, [], random.Random(0)).state
+        v = state.player("home-1").velocity
+        speeds.append(math.hypot(v.x, v.y))
+    assert all(0.0 <= a - b <= brake + 1e-9 for a, b in zip(speeds, speeds[1:]))
+    assert speeds[1] > 0.0 and speeds[-1] == 0.0
+    assert state.player("home-1").position.distance_to(start.position) <= rest + 0.5
 
 
 def test_with_his_dribble_picked_up_he_can_only_pass_or_shoot(pair):

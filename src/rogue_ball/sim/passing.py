@@ -226,8 +226,8 @@ def at_the_rim(state: GameState, p: Player) -> bool:
 
 def caught_run(state: GameState, p: Player) -> Player:
     """The catcher's run after the catch: a run at the rim goes on (a cutter finishes it
-    instead of heading back out); any other ends where he catches it. With the ball, where
-    he goes is his handler's call, the user's keys or the computer's (sim/carrying.py)
+    instead of heading back out); any other pulls up from where he catches it
+    (`Player.pull_up`). With the ball, where he goes is his handler's call, the user's keys or the computer's (sim/carrying.py)
     (user, 2026-12-23: the handler should no longer run himself to his alignment spot)."""
     if at_the_rim(state, p):
         return replace(p, route=())
@@ -282,8 +282,9 @@ def behind_him(receiver: Player, at: Point) -> bool:
 
 
 def reached_back(p: Player) -> Player:
-    """A catch reaching back for a ball behind him: his run is over."""
-    return replace(p, target=p.position, route=(), velocity=Point(0.0, 0.0))
+    """A catch reaching back for a ball behind him: his run is over; he pulls up
+    (`Player.pull_up`)."""
+    return replace(p, target=p.pull_up, route=())
 
 
 def rolled(ball: BallInFlight, tick: int, tick_hz: int) -> BallLoose:

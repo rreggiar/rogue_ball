@@ -7,13 +7,15 @@ with his confidence, READY_K on the log-odds per rating each. A ready catch gath
 READY_GATHER, an unready one in UNREADY_GATHER, from the catch.
 
 A Shoot inside the gather is not refused: he is committed (`gather_shot`). His dribble is
-gone, he stands, and the shot is released when the gather is done (`release`), against the
+gone, he brakes to a stop where his momentum lets him (`Player.pull_up`; sim/movement.py),
+and the shot is released when the gather is done (`release`), against the
 defense as it is then: a closeout that runs while he gathers is in the contest. A man who
 caught it going at the rim inside SHORT_WITHIN (a cutter, a roller) does not stand: he
 gathers in his steps to the rim, as a layup is taken (`in_stride`), and releases where
 they take him (`stride_spot`), so the defender running with him does not catch up to a man
-stopped dead. Same rule
-for both teams: a human pressing shoot on the catch waits for the gather like the computer.
+pulling up. A jumper released before he has come to rest is a shot on the move
+(sim/shooting.py `moving_factor`). Same rule for both teams: a human pressing shoot on the
+catch waits for the gather like the computer.
 Only a catch off a pass gathers; a holder who has had the ball past his gather, a
 rebounder or a man off the dribble, shoots at once.
 
@@ -160,7 +162,7 @@ def gather_shot(state: GameState, cmd: Shoot, rng: random.Random,
     if stride:
         gathering = replace(shooter, target=spot, route=())
     else:
-        gathering = replace(shooter, target=shooter.position, route=(), velocity=Point(0.0, 0.0))
+        gathering = replace(shooter, target=shooter.pull_up, route=())
     players = tuple(gathering if p.id == shooter.id else p for p in state.players)
     shot_at = state.tick + round(left * tick_hz)
     return replace(state, players=players, ball=replace(ball, picked_up=True, shot_at=shot_at,

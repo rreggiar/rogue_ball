@@ -205,11 +205,11 @@ def exchange(state: GameState, rng: random.Random) -> tuple[GameState, list[Even
             state, knocked = knocked_loose(state, receiver.id, crowd.id, rng)
             return state, [bobbled, *knocked]
         state = replace(state, ball=BallHeld(receiver.id))
-        state = _set(state, receiver.id, target=receiver.position, route=(), velocity=Point(0.0, 0.0))
+        state = _set(state, receiver.id, target=receiver.pull_up, route=())
         return state, [bobbled]
     state = replace(state, ball=BallHeld(receiver.id, caught=state.tick))
     state = _set(state, giver.id, screen_for=receiver.id, screen_side="behind", screen_set=True,
-                 handed_off=True, target=giver.position, route=(), velocity=Point(0.0, 0.0))
+                 handed_off=True, target=giver.pull_up, route=())
     state = _set(state, giver.id, screen_facing=facing(state, state.player(giver.id)))
     log.debug("tick %d: %s hands off to %s", state.tick, giver.id, receiver.id)
     return state, [HandedOff(state.tick, giver.id, receiver.id)]

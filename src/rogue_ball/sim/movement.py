@@ -291,8 +291,11 @@ def passed(p: Player) -> bool:
 
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
-    A player held on a screen (or beaten on the ball), or a handler who has picked up his
-    dribble, does not move, unless he is gathering a shot in stride (`gather.in_stride`); a pushing offense and
+    A player held on a screen (or beaten on the ball) does not move. A handler who has
+    picked up his dribble, unless he is gathering a shot in stride (`gather.in_stride`),
+    takes no step but the ones that stop him: he brakes at his acceleration, his target
+    where he is each tick, and comes to rest his braking distance on (`Player.pull_up`,
+    v^2 / 2a: 5.5 ft for a slot-1 guard at 17.5 ft/s). A stop is never instant. A pushing offense and
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a contained handler gains ground
     toward the rim only as fast as his defender gives it (`hold_ground`, `onball`).
@@ -309,9 +312,11 @@ def update_movement(state: GameState, dt: float) -> GameState:
     burst = bursting(state, dt)
     players = []
     for p in state.players:
-        if p.held_until > state.tick or p.id == stopped:
+        if p.held_until > state.tick:
             players.append(replace(p, velocity=Point(0.0, 0.0)))
             continue
+        if p.id == stopped:  # no step but the ones that stop him: he brakes where he is
+            p = replace(p, target=p.position, route=())
         sprints = p.team in sprint or running_back(state, p) or recovering(state, p)
         top = p.max_speed * (sprint_multiple(p) if sprints else 1.0 if p.id in burst
                              else JOG if jogging(state, p, cast) else RUN)

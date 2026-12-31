@@ -12,7 +12,8 @@ in front:
 - picked up: a drive stopped within PICKUP_WITHIN of the rim, where he has committed to
   it, ends with the handler stopping his dribble (farther out he just resets). The deeper
   he is contained, the less room he has to keep it alive: the pickup odds grow to
-  1 + DEEP_PICKUP times at the rim (`deep_pickup`), so a contained drive stalls short of it. He stands
+  1 + DEEP_PICKUP times at the rim (`deep_pickup`), so a contained drive stalls short of it. He
+  brakes to a stop (sim/movement.py: no step but the ones that stop him), then stands
   (pivoting) and can only pass or shoot (`BallHeld.picked_up`), with the shot clock
   running; a catch is a new dribble.
 - contained (the rest): the defender stays in front; until the next duel the handler
@@ -326,7 +327,7 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
             events.append(BeatenOnBall(state.tick, holder.id, d.id))
         return state, events
     if roll < odds.strip + odds.beaten + odds.pickup:
-        stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
+        stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, trapper.id)]
     held = replace(holder, contained_until=state.tick + duel_every(state, holder, trapper),
@@ -380,7 +381,7 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
         return _update(state, frozen), beaten
     pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
     if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
-        stopped = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
+        stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [*moves, PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)

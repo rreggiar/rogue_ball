@@ -167,7 +167,9 @@ def test_a_pass_beyond_his_reach_is_loose_and_rolls_on():
     assert [type(e) for e in events] == [PassCaught] and caught.ball.holder == "home-2"
 
 
-def test_a_ball_behind_a_runner_stops_him_and_he_is_not_shot_ready():
+def test_a_ball_behind_a_runner_ends_his_run_and_he_is_not_shot_ready():
+    """Spec change (stage 1b, docs/physicality_eval.md): his run ends, but not in one
+    tick: he keeps his speed on the catch and pulls up (`Player.pull_up`)."""
     from rogue_ball.court import Point
     from rogue_ball.sim.gather import ready_up
     from rogue_ball.sim.passing import resolve_flight
@@ -178,7 +180,8 @@ def test_a_ball_behind_a_runner_stops_him_and_he_is_not_shot_ready():
     behind = Point(p.position.x - 2.0 * math.cos(a), p.position.y - 2.0 * math.sin(a))
     after, _ = resolve_flight(_arriving(state, behind), TICK_HZ)
     assert after.ball.reached_back
-    assert after.player("home-2").velocity == Point(0.0, 0.0)
+    caught = after.player("home-2")
+    assert caught.velocity == p.velocity and caught.target == p.pull_up and not caught.route
 
     class Lucky(random.Random):
         def random(self):

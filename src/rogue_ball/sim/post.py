@@ -221,7 +221,7 @@ def drop_step(state: GameState, holder: Player, rng: random.Random) -> tuple[Gam
         state = _update(_update(state, spun), frozen)
         return state, [DropStepped(state.tick, holder.id, defender.id, won=True),
                        BeatenOnBall(state.tick, holder.id, defender.id)]
-    stood = replace(holder, target=holder.position, route=(), velocity=Point(0.0, 0.0))
+    stood = replace(holder, target=holder.pull_up, route=())
     state = replace(_update(state, stood), ball=replace(state.ball, picked_up=True))
     return state, [DropStepped(state.tick, holder.id, defender.id, won=False),
                    PickedUp(state.tick, holder.id, defender.id)]
