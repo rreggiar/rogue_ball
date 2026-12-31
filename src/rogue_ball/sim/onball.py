@@ -225,7 +225,7 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
 
 
 DRIVE_BEAT = 0.19  # placeholder: the share of drives an even matchup beats its man, as the two-duel price had it
-DRIVE_BEAT_K = 8.0  # measured: logit slope of the drive's beat on handle minus on-ball D (docs/working_plan.md)
+DRIVE_BEAT_K = 4.0  # measured: logit slope of the drive's beat on handle minus on-ball D (docs/working_plan.md)
 
 
 def drive_beat(defender: Player, holder: Player) -> float:
