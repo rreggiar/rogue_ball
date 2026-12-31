@@ -8815,3 +8815,12 @@ the first step now fires at a man nearly square (base went straight within SQUAR
 Reading `route[-1]` when there is a route passes the iso test (probed, not committed);
 the reject test then fails its own target-at-the-rim assertion, a spec question: the
 reject's drive now steps past his man first.
+
+Follow-up (after merging feature/stance-bodies at bf78e5f). hip_beat keeps `fronted_by` as
+every defender face to face in front of the hip (the Spain fix's `hip_ahead(holder, d) > 0`
+on each newcomer). The play reads an attack from where the run ends (`driving.path_end`:
+the route's last waypoint, else the target), in the `attack` trigger and `_screen_used`;
+the reject test asserts the run's end is at the rim (dated spec change). Full suite (12G,
+-n 4): 1583 passed, 9 failed: the 4 goldens (regenerated next), test_handoff navigator, and
+test_boxout crashers, test_post seal and mismatch, test_autopilot back-to-the-rim catch,
+all four failing on bf78e5f itself.
