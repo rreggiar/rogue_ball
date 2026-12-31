@@ -32,18 +32,47 @@ def shot_up(state, glass=Glass.BALANCE):
     return replace(state, ball=ball, glass=GlassCalls(home=glass))
 
 
+def read_it(state, *ids):
+    """The shot has been up long enough for `ids` to read it, and they face the shooter."""
+    shooter = state.player("home-1").position
+    players = tuple(replace(p, heading=p.position.angle_to(shooter)) if p.id in ids else p
+                    for p in state.players)
+    late = max(boxout.read_ticks(state.player(i)) for i in ids)
+    return replace(state, players=players, tick=state.tick + late)
+
+
 def test_the_man_guarding_a_crasher_gets_between_him_and_the_rim():
     """(2026-12-31, feature/geometric-boards: no roll at the start; the box-out is not held
-    until the boxer gets there and seals him.)"""
+    until the boxer gets there and seals him. 2026-12-31, feature/boxer-reaction: he boxes
+    once he has read the shot, so the shot has been up his read time.)"""
     big = Point(RIM.x + 10.0, 30.0)
     state = shot_up(place(five_out_vs_man(), home_1=Point(RIM.x + 24.0, 25.0), home_5=big,
                           away_5=Point(RIM.x + 8.0, 34.0)))
-    after, events = box_out(state)
+    after, events = box_out(read_it(state, "away-5"))
     assert BoxingOut("away-5", "home-5", False) in after.boxing
     assert not [e for e in events if e.defender == "away-5"]
     spot, boxer, man = after.player("away-5").target, after.player("away-5"), after.player("home-5")
     assert spot.distance_to(RIM) < big.distance_to(RIM)
     assert spot.distance_to(big) == pytest.approx(boxer.body.radius + man.body.radius)  # touching
+
+
+def test_a_boxer_boxes_out_once_he_has_read_the_shot():
+    big = Point(RIM.x + 10.0, 30.0)
+    state = shot_up(place(five_out_vs_man(), home_1=Point(RIM.x + 24.0, 25.0), home_5=big,
+                          away_5=Point(RIM.x + 8.0, 34.0)))
+    up = read_it(state, "away-5")
+    assert not box_out(replace(up, tick=up.tick - 1))[0].boxing  # still reading it
+    blind = tuple(replace(p, heading=p.heading + math.pi) if p.id == "away-5" else p
+                  for p in up.players)
+    assert not box_out(replace(up, players=blind))[0].boxing  # he has not seen it go up
+    assert box_out(up)[0].boxing
+
+
+def test_a_good_rebounder_reads_the_miss_sooner():
+    boxer = five_out_vs_man().player("away-5")
+    good = replace(boxer, profile=replace(boxer.profile, rebounding=0.8))
+    poor = replace(boxer, profile=replace(boxer.profile, rebounding=0.2))
+    assert boxout.read_ticks(good) < boxout.read_ticks(boxer) < boxout.read_ticks(poor)
 
 
 def test_nobody_boxes_out_a_safety():
