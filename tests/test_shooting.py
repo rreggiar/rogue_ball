@@ -654,3 +654,20 @@ def test_a_longer_wingspan_reaches_higher_over_the_rim():
     big = five_out_vs_man().player("home-5")
     long = replace(big, body=replace(big.body, wingspan_in=big.body.wingspan_in + 2.0))
     assert lift_over_rim(long) - lift_over_rim(big) == pytest.approx(1.0)
+
+
+def test_long_arms_block_more_and_from_farther():
+    """(2026-12-31, feature/arms-envelope) A block needs the shot's early flight in his hand
+    at the top of his jump (sim/hands.py): from the same spot a long big gets more of it
+    than a guard, and still gets a hand to it a step farther off, where the guard cannot."""
+    from rogue_ball.sim.shooting import blocks
+
+    rim = court.LEFT_RIM
+
+    def odds(slot, feet):
+        s = _contested_at(6.0, {"away-1": (slot, Point(rim.x + 6.0 - feet, rim.y))})
+        return blocks(s, "home-1").get("away-1", 0.0)
+
+    assert odds(5, 3.0) > odds(1, 3.0) > 0.0
+    far = next(f for f in (x / 4 for x in range(8, 40)) if odds(1, f) == 0.0)
+    assert odds(5, far) > 0.0
