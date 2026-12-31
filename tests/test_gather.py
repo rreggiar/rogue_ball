@@ -2,24 +2,20 @@ import math
 import random
 from dataclasses import replace
 
+from rogue_ball.court import Point
 from rogue_ball.sim.commands import Pass, Shoot
 from rogue_ball.sim.events import CommandRejected, ShotTaken
-from rogue_ball.sim.gather import (
-    READY_GATHER,
-    READY_SHARE,
-    UNREADY_GATHER,
-    ready_odds,
-)
+from rogue_ball.sim.gather import gathering_left, release_seconds, turn_seconds
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld
 from rogue_ball.sim.step import TICK_HZ, step
 
 
-def caught(ready, at=None):
-    """home-2 has just caught it (this tick), ready or not."""
+def caught(gather=None, at=None):
+    """home-2 has just caught it (this tick), gathering in `gather` seconds (None: his body's)."""
     state = five_out_vs_man()
-    return replace(state, ball=BallHeld("home-2", caught=state.tick if at is None else at, ready=ready))
+    return replace(state, ball=BallHeld("home-2", caught=state.tick if at is None else at, gather=gather))
 
 
 def shot_tick(state, rng=None):
@@ -36,13 +32,13 @@ def shot_tick(state, rng=None):
 
 
 def test_a_shot_on_the_catch_waits_for_the_gather():
-    for ready, gather in ((True, READY_GATHER), (False, UNREADY_GATHER)):
-        state = caught(ready)
+    for gather in (0.3, 0.9):
+        state = caught(gather)
         assert shot_tick(state) == state.tick + math.ceil(gather * TICK_HZ)
 
 
 def test_a_shot_after_the_gather_goes_up_at_once():
-    state = caught(False, at=-2 * TICK_HZ)
+    state = caught(0.9, at=-2 * TICK_HZ)
     assert shot_tick(state) == state.tick + 1
 
 
@@ -53,31 +49,52 @@ def test_a_holder_off_the_dribble_shoots_at_once():
 
 
 def test_a_gathering_shooter_is_committed():
-    state = step(caught(False), [Shoot("home-2")], random.Random(0)).state
+    state = step(caught(0.9), [Shoot("home-2")], random.Random(0)).state
     assert state.ball.shot_at is not None and state.ball.picked_up
     events = step(state, [Pass("home-2", "home-1")], random.Random(0)).events
     assert any(isinstance(e, CommandRejected) for e in events)
 
 
-def test_an_average_catcher_is_ready_at_the_share_and_skill_and_confidence_raise_it():
-    state = caught(False)
-    assert math.isclose(ready_odds(state, "home-2"), READY_SHARE)
+def _caught_as(heading_off=0.0, velocity=Point(0.0, 0.0), **ratings):
+    """home-2 catching where he stands, his hips `heading_off` radians off the rim, moving
+    at `velocity`, with `ratings`."""
+    state = caught()
+    me = state.player("home-2")
+    h = me.position.angle_to(state.basket) + heading_off
+    me = replace(me, heading=h, hips=None, velocity=velocity, profile=Profile(**ratings))
+    return replace(state, players=tuple(me if p.id == "home-2" else p for p in state.players))
 
-    def with_profile(**ratings):
-        players = tuple(replace(p, profile=Profile(**ratings)) if p.id == "home-2" else p
-                        for p in state.players)
-        return ready_odds(replace(state, players=players), "home-2")
 
-    assert with_profile(three=0.9) > READY_SHARE  # home-2 stands behind the arc
-    assert with_profile(confidence=0.9) > READY_SHARE
-    assert with_profile(three=0.1, confidence=0.1) < READY_SHARE
+def test_the_gather_is_his_body_at_the_catch():
+    """(2026-12-31, feature/body-gather: the shot-ready roll is gone.) Set and square to
+    the rim, he only releases; side on or back to it, he turns his hips first; running
+    across, he brakes first; running into his shot costs nothing."""
+    def gather(state):
+        return gathering_left(state, TICK_HZ)
+
+    set_square = _caught_as()
+    me = set_square.player("home-2")
+    release = release_seconds(set_square, me)
+    assert math.isclose(gather(set_square), math.ceil(release * TICK_HZ) / TICK_HZ)
+    side_on, back_to = _caught_as(math.pi / 2), _caught_as(math.pi)
+    assert gather(set_square) < gather(side_on) < gather(back_to)
+    assert math.isclose(turn_seconds(back_to, back_to.player("home-2")), math.pi / me.turn_rate)
+    a = me.position.angle_to(set_square.basket)
+    across = _caught_as(velocity=Point(-12.0 * math.sin(a), 12.0 * math.cos(a)))
+    assert gather(across) >= release + 12.0 / me.acceleration - 1.0 / TICK_HZ
+    into = _caught_as(velocity=Point(8.0 * math.cos(a), 8.0 * math.sin(a)))
+    assert gather(into) == gather(set_square)
+
+
+def test_a_better_shooter_releases_quicker():
+    """home-2 stands behind the arc: his three sets his release."""
+    assert (gathering_left(_caught_as(three=0.9), TICK_HZ) < gathering_left(_caught_as(), TICK_HZ)
+            < gathering_left(_caught_as(three=0.1), TICK_HZ))
 
 
 def _catching_on_the_move(speed):
     """home-2 has just caught it 10 ft out, running straight at the rim at `speed` ft/s."""
-    from rogue_ball.court import Point
-
-    state = caught(False)
+    state = caught()
     rim = state.basket
     at = Point(rim.x + 10.0, rim.y)
     a = at.angle_to(rim)
@@ -95,7 +112,7 @@ def test_a_man_caught_going_at_the_rim_gathers_in_his_steps_to_it():
     start = state.player("home-2").position.distance_to(state.basket)
     state = step(state, [Shoot("home-2")], random.Random(0)).state
     assert state.ball.stride
-    for _ in range(math.ceil(UNREADY_GATHER * TICK_HZ) - 2):
+    for _ in range(state.ball.shot_at - state.tick - 1):
         state = step(state, [], random.Random(0)).state
     gone = state.player("home-2").position.distance_to(state.basket)
     assert CUT_STOP - 0.5 <= gone < start - 3.0
@@ -106,7 +123,7 @@ def test_a_man_caught_standing_still_gathers_where_he_stands():
     before = state.player("home-2").position
     state = step(state, [Shoot("home-2")], random.Random(0)).state
     assert not state.ball.stride
-    for _ in range(math.ceil(UNREADY_GATHER * TICK_HZ) - 2):
+    for _ in range(state.ball.shot_at - state.tick - 1):
         state = step(state, [], random.Random(0)).state
     assert state.player("home-2").position == before
 
@@ -125,9 +142,7 @@ def test_a_man_caught_on_a_run_away_from_the_rim_brakes_through_his_gather_and_s
     """Stage 1b (docs/physicality_eval.md): a shot on the catch from a run across the
     floor is not in stride; he pulls up at his acceleration, never faster, comes to rest
     within his braking distance, and the shot still goes."""
-    from rogue_ball.court import Point
-
-    state = caught(False)
+    state = caught()
     rim = state.basket
     at = Point(rim.x + 22.0, rim.y - 8.0)
     me = replace(state.player("home-2"), position=at, target=Point(at.x, at.y + 20.0),
