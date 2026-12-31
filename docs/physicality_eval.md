@@ -129,9 +129,8 @@ his own man). 512: 1.1620 (se .0076) against main's 1.1835; rim shots 28.2 per 1
 ft contest (main 28.5 / 4.40); contacts 6.46 per player-minute. Measurements and dropped
 attempts in docs/working_plan.md. Next: refit the decision pars, then stage 2.
 
-The non-hold jerks (Open, below) were mostly target flips meeting `separate`'s velocity
-removal; with contact conserving momentum the removal is gone, and what remains is real
-contact (coljerk3 by pair kind).
+`separate`'s velocity removal is gone (contact conserves momentum). The share of non-hold
+jerks from target flips (Open, below) is not yet measured on the new core.
 
 ## Open
 
