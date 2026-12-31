@@ -155,13 +155,18 @@ def hips_target(state: GameState, p: Player) -> float:
 
 def update_hips(state: GameState, dt: float) -> GameState:
     """Turn everyone's hips toward `hips_target` at HIP_TURN of his turn rate that way
-    (`hip_turn_rate`: slower over a lead foot, faster to the back foot)."""
+    (`hip_turn_rate`: slower over a lead foot, faster to the back foot); in stance, tilted
+    by his on-ball D (STANCE_K): a good on-ball defender's hips stay square to a run
+    turning across him."""
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.aloft_until > state.tick:
             players.append(p)
             continue
         target = hips_target(state, p)
-        hips = turn_toward(p.squared, target, HIP_TURN * hip_turn_rate(p, target) * dt)
+        rate = HIP_TURN * hip_turn_rate(p, target)
+        if in_stance(state, p) is not None:
+            rate *= tilt(p.profile.on_ball_d, STANCE_K)
+        hips = turn_toward(p.squared, target, rate * dt)
         players.append(replace(p, hips=hips))
     return replace(state, players=tuple(players))
