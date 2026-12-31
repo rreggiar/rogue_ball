@@ -8386,3 +8386,113 @@ with the roller already ahead, held for his reaction, and the back screen has no
 catch; plain 13.0 ft vs Spain 10.1 (a help tag ends Spain's roll sooner), switch 0.1 vs
 hedge -2.5. And the base's own failure, test_handoff's navigator.
 
+
+### Trap split and first step from the body (feature/split-and-first-step, 2026-12-31)
+
+The split is no roll. `hip_beat` keeps every defender in front of the handler's hip
+(`Player.fronted_by`): his own man, and in a trap both trappers, the trapper now in stance
+on the man he traps (`in_stance`) and reading his run (`update_memory`, `trap.read_ball`).
+The handler's hip past a man while he attacks beats that man and holds him for his
+reaction; past both trappers he has split it. TRAP_SPLIT is gone; `trap_odds` prices a
+strip and a pickup only. Whether he fits through is the bodies': no step through a body.
+
+The drive's first step (`driving.first_step`, was `open_shoulder`'s fixed 35 degrees and
+6 ft) goes past the nearest man in front along the line that clears his body (tangent to
+the two radii) to a body's width past him, on the side with the more time to spare
+(`head_start`): the man's stance slide that way with his hips where they are, then the
+turn over his lead foot (the drop step, slower) or to his back foot, against the driver's
+run. A side whose line runs through another defender's body is not taken. Square and feet
+even, straight. A first try that stepped level beside him ran the driver into his body
+(even-matchup beat share 20%, sweep below); stepping to level at his hip on the tangent,
+29%; a body's width past him, 64%.
+
+Pricing: `press_favour` and `stop_odds` read `drive_beat` (stop_odds' post side is a
+back-down's DRIVE_DUELS duels); a trapped drive is priced by `trap_odds`' strip and
+`drive_beat` against both trappers multiplied. DRIVE_BEAT and DRIVE_BEAT_K are not refit.
+
+Measured (this branch, 1f0319e for the sweep and side probes):
+
+Beat share, `beat_hp/sweep.py 80 3` (jittered 3 ft), base 57f9030 vs this branch:
+
+| handle:on-ball D | base | first_step |
+|---|---|---|
+| .2:.5 | 51.2% | 27.5% |
+| .5:.5 | 61.2% | 63.8% |
+| .8:.5 | 88.8% | 97.5% |
+| .5:.2 | 88.8% | 97.5% |
+| .5:.8 | 32.5% | 20.0% |
+| .8:.8 | 48.8% | 41.2% |
+| .2:.2 | 78.8% | 80.0% |
+
+Ratings now spread the race more (the side choice pays the better handle twice: the
+pick and the cut). DRIVE_BEAT_K 4 was fit on base; the slope is steeper here.
+
+First-step side vs the guard's lead foot, 24 games (`split/gside.py`, beaten within 45
+ticks of the launch by the man stepped past):
+
+| side | drives | beaten |
+|---|---|---|
+| his lead foot's | 190 | 32.1% |
+| his back foot's | 91 | 24.2% |
+| square (abs lead < 0.2) | 743 | 34.3% |
+
+The brief expected the back foot to win more. In this sim it does not, by design of
+`hip_turn_rate` (sim/stance.py: the lead foot takes its side away only in where it sends
+him; going by it makes him drop-step, the slow turn, "attack the lead foot"), and the
+race picks the lead foot's side 2 to 1. Back-foot drives are the ones the hips and the
+angle gave; they still lose more. If the back foot should win, `hip_turn_rate`'s sign is
+the thing to change, not `first_step`. On the single-man drive scene (`split/side.py`
+200, lead near 0 there): the side `head_start` picks is beaten 52.5%, a forced side
+either way 27-29%.
+
+Trap scene (`split/trap_scene.py 40 0.5`, the 1 driving into a set trap, away-1 3 ft in
+front, the trapper 2 ft off at phi; "split" crossed the line between the two trappers'
+bodies and got past both hips, "round" past both without crossing it). Split %:
+
+| handle | phi 30 (gap -0.36 ft) | 60 (0.66) | 90 (1.61) | 120 (2.36) |
+|---|---|---|---|---|
+| 0.2 | 0 | 0 | 2.5 | 2.5 |
+| 0.5 | 5.0 | 0 | 12.5 | 7.5 |
+| 0.8 | 12.5 | 7.5 | 32.5 | 57.5 |
+
+On-ball D of both trappers at handle 0.8: 0.2 gives 32.5% (phi 90) and 10% (phi 120,
+where the 1 alone is beaten 21 of 40); 0.8 gives 2.5% both. The gap is at the start; the
+trappers move, so a start overlap opens. Through the gap the room left between their
+bodies less his width was never below -0.03 ft (one tick's tolerance; mean 0.72-0.84 ft):
+he only goes through where he fits. Unit tests: a gap too tight on the side the race
+picks sends the first step the other way, and the hip past both holds both
+(tests/test_trap.py).
+
+`beat.py` 400 dead on: beaten 0, KnockedLoose 65, PickedUp 229, rim 47, timeout 59 (as
+base).
+
+24 games (PYTHONHASHSEED=0, `split/games.py`), per 100 trips:
+
+| run | trips | pts/trip | BeatenOnBall | PickedUp | KnockedLoose | Trapped |
+|---|---|---|---|---|---|---|
+| base 57f9030 | 1435 | 1.187 | 70.7 | 13.8 | 4.6 | 0.0 |
+| this branch | 1472 | 1.201 | 86.8 | 14.1 | 4.3 | 1.4 |
+| base, all blitz | 1400 | 1.191 | 90.6 | 14.8 | | 9.9 |
+| this branch, all blitz | 1408 | 1.200 | 93.3 | 15.5 | 5.0 | 9.0 |
+
+pts/trip is within a standard error (about 0.027) of base. Default games now trap (20 in
+24 games, from 0): the stopper and coverage reads see the new prices. Trap outcomes per
+100 trips, all blitz: base passed 8.29, shot 1.14, beat one 0.21, split 0.07, pickup
+0.07, strip 0.07 (138 traps); this branch passed 7.74, beat one 0.85, shot 0.14, split
+0.07, pickup 0.07, other 0.14 (127 traps). The trapped handler mostly passes out before
+any race; splits in games stay rare.
+
+Odds-bearing: REST_PAR, OWN_PAR and GOOD_LOOK need a refit, and DRIVE_BEAT/DRIVE_BEAT_K
+against this branch's sweep. Not refit here.
+
+Full suite (16G, -n 4): 1570 passed, 9 failed. The 4 goldens (regenerated next). Known
+on base 57f9030: test_handoff navigator, test_playrunner Spain-vs-hedge 0.5 and roller
+clears out. New, both play code, left for fix/spain-after-hip-beat:
+`test_the_iso_ends_once_he_drives` and
+`test_the_handler_can_reject_a_ball_screen_and_drive_before_it_is_set`. The play reads a
+drive from the handler's `target` near the rim (playrunner `attack` trigger and
+`_screen_used`); a drive with a first step targets the step and routes on to the rim, and
+the first step now fires at a man nearly square (base went straight within SQUARE).
+Reading `route[-1]` when there is a route passes the iso test (probed, not committed);
+the reject test then fails its own target-at-the-rim assertion, a spec question: the
+reject's drive now steps past his man first.
