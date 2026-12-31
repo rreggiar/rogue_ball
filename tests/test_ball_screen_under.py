@@ -52,14 +52,18 @@ def test_a_ball_screen_read_is_over_or_under_never_a_top_lock():
 def test_a_sharp_guard_goes_under_for_a_man_who_cannot_shoot_and_the_screen_misses_him():
     """Spec change (refactor/physics-core, 2026-12-30): the under spot within 0.01 ft, not
     equal; the handler shaving the screen nudges the screener a hair after the guard's
-    target is set that tick (0.0007 ft at tick 79), and he steps back onto his spot."""
+    target is set that tick (0.0007 ft at tick 79), and he steps back onto his spot.
+    Spec change 2026-12-31, feature/stance-gait: within 0.02 ft. In the stance gait the
+    screener is still settling onto his spot when the read starts (0.017 ft off it, 0.8 ft/s
+    at tick 71), so the spot he moves is 0.015 ft from the one the guard set that tick; the
+    guard's target still follows the screener's body."""
     window = list(_screen_window(Coverage.DROP, shooter=0.0))
     assert window
     for state, _ in window:
         guard = state.player("away-1")
         assert guard.chase == "under"
         if guard.held_until <= state.tick:
-            assert guard.target.distance_to(chase.under_spot(state, state.player("home-5"))) < 0.01
+            assert guard.target.distance_to(chase.under_spot(state, state.player("home-5"))) < 0.02
     _, events = window[-1]
     assert _screened(events, "away-1") == []
 
