@@ -8779,6 +8779,48 @@ Open:
 - The change is odds-bearing (pts/trip 1.245 to 1.263, about 1.3 SE). REST_PAR, OWN_PAR, GOOD_LOOK and
   the glass pars need the refit (not done here).
 
+### Crashers read the miss (feature/crasher-read, 2026-12-31)
+
+Crashers now read the miss the same way boxers do: the read is sim/miss_read.py
+`has_read`/`read_ticks`, moved out of sim/boxout.py. send_to_glass (sim/glass.py) points a
+crasher at his crash spot only once he sees the ball and has had his read time since the
+release. Until then he keeps his target. Nobody on either side starts on the launch tick.
+Safeties still head back at the release.
+
+Measured on boards.py over 192 games, base 31e0a7c (= feature/boxer-reaction final) against
+this build. FT is ftmiss.py over 1200 seeds.
+
+| | base 31e0a7c | crasher read |
+|---|---|---|
+| live-miss ORB | .276 (n 5419) | .252 (n 5361) |
+| FT-miss ORB, ftmiss | .108 (n 1176) | .108 (n 1176) |
+| pts/trip | 1.263 (11350) | 1.251 (11562) |
+| crash / balance / back ORB | .450 / .294 / .011 | .414 / .263 / .011 |
+| crash ORB by tercile low / mid / high | .436 / .435 / .472 | .395 / .403 / .436 |
+| BoxedOut held / beaten per live miss | 2.60 / 1.15 | 2.48 / 1.02 |
+
+- Tercile cells are n 430-590. The +.04 low-to-high gradient is about 1.3 SE.
+- FT is unchanged: lane men on both sides have watched the free throw.
+- Live ORB is .252, still above the NBA's .22-.24. BOARD_EDGE stays at 1.35: lowering it
+  raises ORB. READ_K is not fitted (1.0).
+
+Where the seal is made, tried twice and dropped (192 games each):
+
+1. Once sealed, the boxer drives back into his man (target his man's position): live ORB
+   .302, FT ORB .426 (n 197), seals beaten 1.97 per miss (from 1.02), held at ball down .32.
+2. Once sealed, the boxer holds his ground (target his own position): live ORB .298, FT ORB
+   .382 (n 233), beaten 1.79 per miss, held at ball down .31.
+
+In both, a boxer who stops following his man's ball side loses him: the man slides round
+the planted body. Before either, a trace of sealed crashers who got the board (32 games,
+76 ORBs) put the seal 3.6 ft from the landing spot and 6.4 ft from the rim. The carom came
+down 4.7 ft from the rim, about 10 ft up, within the crasher's reach over the boxer's back
+(depth .17 against .08).
+
+Open: keeping a sealed man off the ball needs the boxer to keep his ball side while he
+moves the man back. That means the contact push (sim/contact.py) working for the boxer,
+not a fixed target. Not done.
+
 ### Fouls from contact (feature/contact-fouls, 2026-12-31)
 
 Fouls are the contacts the bodies make, judged by who ran into whom (sim/contact_fouls.py);
