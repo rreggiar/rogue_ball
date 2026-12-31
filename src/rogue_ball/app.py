@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pygame
 
-from rogue_ball import alignment_search, command_menu
+from rogue_ball import alignment_search, command_menu, quit_confirm
 from rogue_ball.alignment_search import AlignmentSearch
 from rogue_ball.box_score import BoxScore, box_table
 from rogue_ball.clock import FixedStepClock, MenuPause, pause_on_timeout
@@ -40,6 +40,7 @@ from rogue_ball.options import (
     play_options,
 )
 from rogue_ball.playbyplay import describe
+from rogue_ball.quit_confirm import QUESTION, ConfirmQuit
 from rogue_ball.ratings import legend, ratings_table
 from rogue_ball.render.camera import Camera, look_at
 from rogue_ball.render.clock_hud import game_clock_text
@@ -182,6 +183,10 @@ def main(argv: list[str] | None = None) -> None:
                 if ev.type != pygame.KEYDOWN:
                     continue
                 name = key_name(pygame.key.name(ev.key), ev.unicode)
+                if isinstance(search, ConfirmQuit):
+                    answer = quit_confirm.press(search, name)
+                    search, running = answer.asking, not answer.quit
+                    continue
                 if isinstance(search, OpenMenu):
                     pressed = command_menu.press(search, menu_root(search, state), name)
                     search, action = pressed.menu, pressed.action
@@ -206,7 +211,7 @@ def main(argv: list[str] | None = None) -> None:
                 elif isinstance(action, SearchAlignments):
                     search = AlignmentSearch()
                 elif isinstance(action, Quit):
-                    running = False
+                    search = ConfirmQuit()  # asks first: escape also backs out of menus
                 elif isinstance(action, ToggleCallouts):
                     show_callouts = not show_callouts
                 elif isinstance(action, ToggleRatings):
@@ -286,7 +291,8 @@ def main(argv: list[str] | None = None) -> None:
                       ratings=(ratings_table(state, USER_TEAM)
                                if overview and show_ratings else None),
                       ratings_legend=legend(ratings_key),
-                      box_score=box_table(box, state) if show_box else ())
+                      box_score=box_table(box, state) if show_box else (),
+                      confirm=QUESTION if isinstance(search, ConfirmQuit) else "")
             camera = camera.follow(look_at(state), elapsed)
             effects.observe(session.prev, state, sim_clock.alpha)
             screen = pygame.display.get_surface()  # resized with the window
