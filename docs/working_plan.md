@@ -7802,6 +7802,29 @@ fades with speed (a·(1 - v/vmax)) while braking stays at full force. That is a 
 change to the movement core, and it would recalibrate every gait. It is left for its own
 measured experiment; until then `contain_pace` is the one on-ball rule left.
 
+**Three more contain tries (2026-12-31, exp/force-velocity, reverted).** Finding first: the
+handler never pushes his defender: `_into_bodies` lets him close no faster than the body ahead
+gives, so a contained handler's pace is however fast his defender backs off. Drive probe
+(stage4/beat.py, 200 reps, `hold_ground` off in every row):
+
+| try | rim | PickedUp | timeout | contained ft/s |
+|---|---|---|---|---|
+| stance backpedal: the ball's man backs off no faster than `contain_pace` | 85 | 22 | 0 | 9.7 |
+| + `cut_off`: he steps across onto the line to the rim, not back along it | 85 | 33 | 0 | 6.3 |
+| + contact friction GRIP 1.0 (sideways speed lost per unit of push) | 77 | 16 | 0 | 6.2 |
+| GRIP 1.4 | 60 | 16 | 0 | 4.4 |
+| GRIP 1.7 | 0 | 0 | 61 | 1.7 |
+| GRIP 2.0 | 0 | 0 | 70 | 1.4 |
+| base (`hold_ground`), per 200 | 2 | 37 | 15 | 4.1 |
+
+Traces (stage4/fv_trace.py): the handler steps round to the defender's shoulder at 7 ft/s
+sideways, the defender keeps up but half a body behind, and once hip to hip they run to the
+rim together; the backpedal cap never binds because the handler is beside him, not in his
+chest. Friction does not give a dial: under ~1.5 the handler slips by, over it he is pinned in
+a standstill that never reaches the pickup. Two causes stand: the defender has no lateral edge
+in a duel he won (the dice say contained, the bodies race level), and the force law (above).
+`contain_pace` stays.
+
 **Stage 4 in whole games.** 512s (pts/trip, se ~.0077; per 100 trips):
 
 | | pts/trip | xP/trip | BeatenOnBall | BallStripped | PickedUp |

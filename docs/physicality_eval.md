@@ -177,4 +177,5 @@ Stacking would need the 2 to leave before the roll: a play-design call for the u
   geometry and physics shape every action, with statistics in the ratings that set the
   bodies. The overview is the user's to reword.
 - Stacked Spain (park/spain-stack) measured again at stage 5 and still loses; timing the 2 earlier is the user's call.
-- Contain by bodies needs a force-velocity propulsion law (stage 4): its own experiment.
+- Contain by bodies (stage 4): eight tries fail (working_plan.md). It needs the won duel to give the defender a lateral edge, and/or a force-velocity propulsion law; both change the movement core. User call whether to open that.
+- Stage 2 (single intent) was skipped on a measurement, not on the user's say: confirm, or ask for the fold anyway.
