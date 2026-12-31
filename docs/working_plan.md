@@ -8563,6 +8563,67 @@ test_assists seed 3 made one unassisted basket on the merge d44c928, before the 
 passes on both parents. It moves to seed 11 (assisted 58/74 = .78 on 5e85e08, 47/62 = .76 on
 the branch).
 
+### The duel by what each touch needs (feature/post-bodies-duel, 2026-12-31)
+
+A post defender who read the drop step wrong slid a body's width off the line. The on-ball
+duel still stood the spinner up or stripped him, because its guard was any man within REACH
+nearer the rim. Two earlier tries tightened that guard test (fronted_by or face to face; then
+also nearer the rim). Both left the spinner free but raised perimeter pickups, from 10.3 to
+15.6 and to 13.1 per 100 trips. The duel is now split by what each touch physically needs
+(sim/onball.py):
+
+- Pickup (the body stops the ball): only a man whose body is in front of the handler at
+  that tick (`body_in_front`). That means face to face: the handler in front of his hips,
+  and he in front of the handler's. A man beside or behind can only reach.
+- Strip (the hand gets the ball): any man within REACH, from any side (`_reacher`), at the
+  odds `ball_in_reach` already scales by how near his hand the ball is. A post defender on
+  a posting man's back still digs, and a trailer still pokes.
+- The duel is the man in front if there is one, else the nearest hand. `press_standing` and
+  `stand_risk` follow the same split: pressing from behind is a strip try, never a pickup.
+- The beat (`hip_beat`): a man in `fronted_by` whom the handler goes by beside him, with the
+  handler's hips past his, is beaten (BeatenOnBall), the same as one whose hip line he
+  crosses. Help keys off the beat. Before, that man stayed listed (stale) until his own hip
+  line was crossed.
+
+NBA reference: play-by-play (Kaggle, data/raw, read with `python3 -I`), regular seasons,
+possessions from game.csv (FGA + 0.44 FTA - OREB + TOV). Per 100 team possessions:
+
+| season | games | Lost Ball, stolen | Bad Pass, stolen | all steals | turnovers |
+|---|---|---|---|---|---|
+| 2018-19 | 1122 | 2.53 | 4.92 | 7.45 | 13.70 |
+| 2019-20 | 963 | 2.63 | 4.78 | 7.41 | 14.06 |
+| 2020-21 | 988 | 2.61 | 4.83 | 7.44 | 13.58 |
+| 2021-22 | 1113 | 2.64 | 4.86 | 7.50 | 13.60 |
+| 2022-23 | 1106 | 2.56 | 4.57 | 7.13 | 13.76 |
+| all | 5292 | 2.59 | 4.79 | 7.39 | 13.73 |
+
+Lost Ball without a steal is 0.04 and Bad Pass without a steal is 0.05.
+
+Sim, 48 games, per 100 trips, 9b66227 / this branch:
+- BallStripped (the defense comes up with a strip; the NBA's Lost Ball with a steal): 1.83
+  / 2.63, against 2.59.
+- KnockedLoose (any strip, whoever recovers): 3.90 / 5.68.
+- PassStolen: 3.10 / 3.56, against 4.79 (not this change's).
+- BeatenOnBall: 68.1 / 114.5. Same man re-beaten within 2 s: 0.8% / 1.4% of beats, so the
+  rise is men gone by beside, not flicker.
+- PickedUp: 10.45 / 13.40. There is no NBA counterpart.
+- pts/trip: 1.288 / 1.249.
+
+Drop-step scenes (40 reps), price against wins: even .28 / .25, stopper .20 / .18, skilled v
+poor D .37 / .43, poor reader .95 / .88, sharp .17 / .13, gambler .31 / .25. A wrong read now
+loses only to a poke by the slid man (about 1 in 40), which the price leaves out. The half
+width stands.
+
+The pts/trip rise at the post-bodies merge (d44c928, 1.222 to 1.285 at 24 games; 1.234 to
+1.296 at 96) is not the post game: post trips are flat. It is non-post above-the-break
+threes, at 0.93 to 1.03 points per shot. Over 96 games, 5e85e08 / d44c928: contest at release
+5.77 / 5.97 ft, priced make chance .341 / .342, made .314 / .340. The prices match. 5e85e08
+made .027 under its own price (about 2.8 se), so the rise is mostly that run's dice.
+
+test_three_seconds: seed 0 now draws two duel rolls before the ref's whistle roll, where it
+drew one, and the call is missed. It moves to seed 3. The change is odds-bearing: refit the
+pars.
+
 ## The gather from the body (feature/body-gather, 2026-12-31)
 
 Geometry audit item 6. On the base a catch rolled shot-ready (READY_SHARE 0.6, tilted by skill
