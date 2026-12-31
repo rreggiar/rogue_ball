@@ -8464,3 +8464,53 @@ never stands. Tried, all failing a Spain test:
   three-seconds clears him from the lane at 122 first. Diff: scratchpad snapprobe/lead_variant.diff.
 Next: the late arrival is the cause; start the back screener's run earlier from the roll's
 timing instead of patching the lane clear.
+
+## Spot-up feet (feature/spot-up-feet, 2026-12-31)
+
+User: "spot-up shooters should have feet set to the rim, and that positioning and readiness is
+based on skill". On the base a man standing on his spot squared his hips to his eyes, on the
+passer, so a set catch-and-shoot paid a ~60 deg hip turn in the gather. Now `hips_target`'s
+off-ball path squares to `set_hips` (sim/hips.py): for a man off the ball on the team that
+has it (held by a teammate or a pass in the air) and on his spot (within SET_WITHIN 3 ft of
+his target), his eyes turned toward the rim by his `spot_up` share: SPOT_SET 0.6 for an
+average man, tilted by his skill at the shot from where he stands (ZONE_SKILL) and his
+awareness (SPOT_K 1.5 each), at most 1. His eyes stay on the ball; the hips turn at the usual
+HIP_TURN x `hip_turn_rate`, so how early he is set is the same body. `opens_up` weighs
+running open against going there squared to `set_hips`. Off his spot (relocating, cutting,
+a play's part) nothing changes: a first cut without SET_WITHIN kept a pin-down cutter's
+feet to the rim on his way up off the screen, so he slid wide of it and never read it
+(test_offscreens, test_autopilot cutter tests failed). Defenders, screeners, post men, the
+holder: unchanged. The gather (sim/gather.py) is unchanged: it reads his hips at the catch.
+
+24 computer games each (seeds 0-23, spotup_eval/cs.py; base 4a17cf3). Set catch = < 3 ft from
+his spot and < 3 ft/s; band = his skill at the shot from there; C&S = shot within 2 s of the
+catch, no dribble, released < 3 ft/s:
+
+| | base | spot-up feet |
+|---|---|---|
+| trips; pts/trip | 1495; 1.209 | 1552; 1.217 |
+| gather mean, all catches; shot-ready | 0.566 s; 50% | 0.420 s; 83% |
+| set catch hip off rim, median: skill <.4 / .4-.6 / >=.6 | 78 / 64 / 91 deg (n 321/1266/1024) | 52 / 33 / 26 deg (n 335/1380/1081) |
+| set catch turn: same bands | 0.32 / 0.28 / 0.33 s | 0.20 / 0.14 / 0.10 s |
+| set catch gather: same bands | 0.61 / 0.55 / 0.57 s | 0.46 / 0.37 / 0.31 s |
+| C&S set gather: same bands | 0.51 / 0.44 / 0.46 s (n 47/487/412) | 0.42 / 0.36 / 0.35 s (n 45/468/510) |
+| C&S set contest at release: same bands | 7.2 / 9.8 / 8.2 ft | 9.2 / 10.2 / 9.2 ft |
+| C&S set 3P% | .404 (690) | .401 (793) |
+| C&S share of shots | 71.4% | 73.5% |
+
+On the base the hip angle had no skill order (good shooters sit in the corners and wings, far
+round from the ball); now it falls with skill, and the poor shooter still pays about two thirds
+of his old turn. Contests at release gain 0.4-2 ft (the low band is n 45); 3P% and pts/trip are
+flat within noise (pts/trip SE of the difference ~0.04 at 24 games); the gain shows mostly as
+more catch-and-shoot (793 vs 690 set C&S threes), as more catches are shot-ready for the Reader.
+
+Hips > 90 deg off the eyes (spotup_eval/drift2.py, 12 games x 3000 ticks, halfcourt, ball held),
+base -> branch: offense set on his spot (< 3 ft, < 3 ft/s) 3.0% -> 7.8%; offense moving within
+8 ft of his spot 30.2% -> 37.7% (shuffling on it with his feet to the rim, or just off it with
+his hips still turning back); relocating >= 8 ft 30.8% -> 30.4%; defense 11.1% -> 11.6% (code
+unchanged there: a different sample of games); all 13.7% -> 15.8%.
+
+Odds-bearing: the mean gather falls 0.57 -> 0.42 s and shot-ready rises 50% -> 83%, which moves
+the Reader's cadence and contests; the decision pars need a refit, and RELEASE (fit so the mean
+gather stayed 0.56 s on a body that never set its feet) should be looked at with them; neither
+is refit here. SPOT_SET, SPOT_K and SET_WITHIN are placeholders.
