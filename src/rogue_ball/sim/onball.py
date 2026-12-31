@@ -127,12 +127,9 @@ MOTOR_K = 1.0  # incidence
 AWARENESS_K = 1.0  # recovery from a beat
 UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times as often
 CROSS_TURN = 60.0  # degrees between where he was headed and where he is pointed: a move
-CROSS_BEATEN = 2.0  # placeholder: a move by an even handle doubles his beaten odds
-CROSS_K = 3.0  # handle vs on-ball D on the move's beaten odds: x1.1 at 0.3 vs 0.5, x3.6 at 0.7
 DRIBBLE_OUT = 0.5  # placeholder: feet the dribble is out from the handler's body
 FINGERTIP = 0.5  # feet: the nearest the ball comes to a defender's hand (body to body)
 AVERAGE_ARM = Body().wingspan_in / 24.0  # feet: an average man's reach (sim/common_fouls.py `reach`)
-SOLD_SHARE = 0.5  # placeholder: a defender carried this share of his top speed along the run left is fully sold
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
 TRAP_PICKUP = 1.5  # x their pickup odds summed
@@ -256,33 +253,6 @@ def point(holder: Player, target: Point, tick: int) -> Player:
     if turned and _speed(holder) >= ON_THE_MOVE:
         return replace(holder, target=target, moved_at=tick, moved_from=Point(ax / a, ay / a))
     return replace(holder, target=target)
-
-
-def sold(defender: Player, holder: Player) -> float:
-    """0..1: how far `defender` bit on the run `holder`'s move turned off (the module
-    docstring). His speed along the part of the old heading the new one gave up, against
-    SOLD_SHARE of his top speed; 1 for a move from a stand."""
-    old = holder.moved_from
-    if old is None:
-        return 1.0
-    nx, ny = holder.target.x - holder.position.x, holder.target.y - holder.position.y
-    n = math.hypot(nx, ny)
-    if n == 0.0:
-        return 0.0
-    gx, gy = old.x - nx / n, old.y - ny / n  # the part of the old run given up
-    g = math.hypot(gx, gy)
-    if g == 0.0:
-        return 0.0
-    along = (defender.velocity.x * gx + defender.velocity.y * gy) / g
-    return min(1.0, max(0.0, along / (SOLD_SHARE * defender.max_speed)))
-
-
-def move_odds(odds: DuelOdds, defender: Player, holder: Player) -> DuelOdds:
-    """A duel on a move (see the module docstring): the beat is the handle's, as far as
-    the defender was sold. The strip is the ball's: it crosses in front of him (`ball_in_reach`)."""
-    full = CROSS_BEATEN * edge(holder.profile.handle, defender.profile.on_ball_d, CROSS_K)
-    beaten = min(odds.beaten * (1.0 + (full - 1.0) * sold(defender, holder)), 1.0 - odds.strip)
-    return replace(odds, beaten=beaten, pickup=min(odds.pickup, 1.0 - odds.strip - beaten))
 
 
 def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:

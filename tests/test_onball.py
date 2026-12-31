@@ -14,7 +14,6 @@ from rogue_ball.sim.onball import (
     BASE_STRIP,
     BEATEN_TICKS,
     DEEP_PICKUP,
-    DRIBBLE_OUT,
     DUEL_TICKS,
     PICKUP_WITHIN,
     PRESS_DUEL_TICKS,
@@ -25,7 +24,6 @@ from rogue_ball.sim.onball import (
     duel_every,
     duel_odds,
     in_post,
-    move_odds,
     point,
 )
 from rogue_ball.sim.setup import five_out_vs_man
@@ -314,12 +312,10 @@ def test_a_hard_redirect_on_the_move_is_a_move_and_a_drift_or_a_standing_turn_is
     assert point(replace(running, velocity=Point(0.0, 0.0)), across, 7).moved_at is None
 
 
-def test_a_move_puts_the_duel_to_the_handle(pair):
-    _, defender, holder = pair
-    good, poor = rated(holder, handle=0.8), rated(holder, handle=0.2)
-    gain = {h.profile.handle: move_odds(duel_odds(defender, h), defender, h).beaten
-            / duel_odds(defender, h).beaten for h in (good, poor)}
-    assert gain[0.8] > 2.0 > gain[0.2]  # a great handle wrong-foots his man, a poor one barely
+# spec change 2026-12-31, feature/beat-hip-past: a move no longer multiplies rolled beaten
+# odds (`move_odds`, `sold`, by handle and how far the man bit): the beat is the hip
+# getting past (`hip_beat`), and a move gets it there only if the handle's cut turns
+# faster than the defender's slide and read follow (docs/working_plan.md, the sweep).
 
 
 def test_the_strip_goes_with_where_the_ball_is(pair):
@@ -339,21 +335,6 @@ def test_the_strip_goes_with_where_the_ball_is(pair):
     assert ball_in_reach(at(5.5), holder, True) > ball_in_reach(at(6.0), holder, True)
     assert ball_in_reach(at(6.0), holder, False) < 1.0
     assert ball_in_reach(long(6.0), holder, False) > ball_in_reach(at(6.0), holder, False)
-
-
-def test_a_move_beats_only_a_defender_who_bit_on_the_run_it_left(pair):
-    """User log steering_2.jsonl: rapid h/k toggles beat 17 of 21 duels. A man wiggled at
-    has not moved off his spot, so the move has nothing to wrong-foot."""
-    _, defender, holder = pair
-    holder = rated(holder, handle=0.8)
-    left, right = Point(0.0, -1.0), Point(holder.position.x, holder.position.y + 20.0)
-    crossing = replace(holder, target=right, moved_from=left)  # was going left, now right
-    base = duel_odds(defender, crossing).beaten
-    square = replace(defender, velocity=Point(0.0, 0.0))
-    sliding = replace(defender, velocity=Point(0.0, -0.5 * defender.max_speed))  # with the run
-    assert move_odds(duel_odds(square, crossing), square, crossing).beaten == base
-    assert move_odds(duel_odds(sliding, crossing), sliding, crossing).beaten \
-        == move_odds(duel_odds(sliding, holder), sliding, holder).beaten > 2.0 * base
 
 
 def test_a_move_is_spent_on_the_next_duel_and_goes_stale_after_one_duel_time(pair):

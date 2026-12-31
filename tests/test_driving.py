@@ -257,7 +257,7 @@ def _sagged(state, feet: float):
 
 def test_a_drive_out_of_a_face_up_starts_with_a_move():
     """Spec (iso refine, 2026-12-18): sized up, his first step is a move on his man (onball
-    `move_odds`); a man sagged off out of reach gives him no one to wrong-foot."""
+    `point`); a man sagged off out of reach gives him no one to wrong-foot."""
     state = five_out_vs_man()
     assert faced_up(state, state.player("home-1"))
     after = step(state, [Drive("home-1")], random.Random(0)).state
