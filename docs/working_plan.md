@@ -7920,3 +7920,26 @@ Workstreams, one branch each off this commit:
   his handle; chest-to-chest contact moves the weaker body by strength.
 - **D, the look** (feature/render-stance): render stance, hips, lead foot, slide vs run, the
   dribble's hand and side (far side from the defender, across the body on a move).
+
+### B, lead foot: built (feature/stance-lead)
+
+`sim/stance.py`, staged by `set_lead` after `start_dribble`, before `update_movement`.
+
+- `ball_guard(state)`: the nearest opponent within onball REACH of a holder whose dribble is
+  alive (not `picked_up`). Not required goal side: a beaten man keeps his feet until he turns.
+- `choose_lead(state, defender) -> float`: help (HELP_PULL, mean unit line from the handler
+  to each teammate), the sidelines and the baseline (LINE_PULL, 0 at LINE_SPAN ft out to
+  full on the line) pull on the handler; the pull across his line to the rim is the side
+  given up. Lead = -(pull to the defender's right) x LEAD_GAIN x tilt(on_ball_d, LEAD_K),
+  clipped to [-1, 1]. Even help at the top: square.
+- Convention (basketball: "inside foot up, force baseline"; "attack the lead foot"): the
+  lead foot is up on the side **taken away**; the back foot's side is given up. This flips
+  the foot labels in the original brief; the dynamics are the same (he forces the handler
+  to the side his hips open to fastest).
+- `hip_turn_rate(p, toward) -> float`: `turn_rate x (1 - DROP_STEP x lead x side)`, side +1
+  turning to his right: slower turning over the lead foot (the drop step), faster to the back
+  foot. `run_side(p, heading) -> float`: +1 a run straight out to his right of his hips,
+  -1 left, 0 ahead or back. Both read `Player.squared`. A turn to exactly behind is read as
+  to his left (`math.remainder`): the caller should pick the direction.
+- Placeholders: HELP_PULL 1.0, LINE_PULL 1.0, LINE_SPAN 10 ft, LEAD_GAIN 1.5, LEAD_K 2.0,
+  DROP_STEP 0.3. Nothing reads `lead` until A calls `hip_turn_rate`: goldens unchanged.
