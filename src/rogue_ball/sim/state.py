@@ -65,6 +65,7 @@ class Player:
     assignment: str | None = None  # defenders: the offensive player they guard
     man_seen: Point | None = None  # man defenders: where they last saw their man
     unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
+    man_run: Point = Point(0.0, 0.0)  # man defenders: his man's velocity as he reads it, lagging it (sim/vision.py)
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
     screen_for: str | None = None  # offense: the teammate he is screening for
     screen_side: str = "right"  # left / right of the screened player as he faces the rim,

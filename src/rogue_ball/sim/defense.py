@@ -492,7 +492,8 @@ def chasing(state: GameState, defender: Player, man: Player) -> bool:
 
 def read_man(state: GameState, defender: Player, man: Player) -> Point:
     """Where the defender guards his man from. On the ball, READ_AHEAD seconds along the
-    handler's run while he sees him: he reads the hips and keeps pace instead of chasing.
+    handler's run (as he reads it, lagging: sim/vision.py `read_run`) while he sees him: he
+    reads the hips and keeps pace instead of chasing.
     Off the ball in the break, LANE_READ_AHEAD along the lane he sees him run: he beats
     him to the corner instead of trailing him into it. Otherwise off the ball, where he
     last saw him: ball-watching is what lets a back-cut beat him. A pass to his man, in
@@ -507,8 +508,9 @@ def read_man(state: GameState, defender: Player, man: Player) -> Point:
     if defender.man_seen is None or defender.unseen_ticks > 0:
         return defender.man_seen or man.position
     ahead = READ_AHEAD if on_ball else LANE_READ_AHEAD if state.transition else 0.0
-    return Point(min(max(man.position.x + man.velocity.x * ahead, 0.0), court.LENGTH),
-                 min(max(man.position.y + man.velocity.y * ahead, 0.0), court.WIDTH))
+    run = defender.man_run if on_ball else man.velocity  # on the ball, his read of the run
+    return Point(min(max(man.position.x + run.x * ahead, 0.0), court.LENGTH),
+                 min(max(man.position.y + run.y * ahead, 0.0), court.WIDTH))
 
 
 def _on(state: GameState, man_id: str | None) -> Player | None:
