@@ -122,6 +122,7 @@ from rogue_ball.sim import referees
 from rogue_ball.sim.ball_path import RIM_HEIGHT, G, arrival, entry, in_front
 from rogue_ball.sim.carom import carom, swatted
 from rogue_ball.sim.commands import Shoot
+from rogue_ball.sim.contact_fouls import air_window, shot_fouls
 from rogue_ball.sim.events import (
     CallMissed,
     CommandRejected,
@@ -167,11 +168,6 @@ DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a 
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
-FOUL_AT = {"rim": 0.47, "short": 0.30, "mid": 0.14, "corner3": 0.03, "three": 0.03}  # fouled
-# share of shots with a man on top of the shooter (closeness 1); fit so computer games foul
-# rim .22, short .15, mid .05, three .012 of attempts (NBA 2022-23: .21/.14/.05/.011)
-FOUL_K = 1.0  # discipline: x1.65 for the least disciplined defender ... x0.61 the most
-DRAW_K = 0.5  # finishing, near the rim: x0.78 ... x1.28
 FINISH_THROUGH_K = 1.0  # finishing: what a contest costs at the rim, as CONFIDENCE_K
 ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "three",
               "three": "three"}
@@ -226,8 +222,8 @@ class ShotOdds:
     block: float = 0.0  # that it is blocked, when he does not dunk through the contest
     poster: float = 0.0  # chance he dunks through the contest (see the module docstring)
     poster_make: float = 0.0  # that it goes in if he does
-    foul: float = 0.0  # that it is fouled, if not blocked (see the module docstring)
-    fouler: str | None = None  # who would foul him: the defender contesting hardest
+    foul: float = 0.0  # that it is fouled, if not blocked (sim/contact_fouls.py `shot_fouls`)
+    fouler: str | None = None  # who would foul him: the defender whose hand hits him hardest
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
@@ -467,11 +463,12 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
     block = block_odds(state, shooter_id)
     poster_make = min(DUNK_RATE, max(MIN_RATE, dunk_rate * others)) if poster else 0.0
     probability = (1.0 - poster) * p * (1.0 - block) + poster * poster_make
-    draw = tilt(shooter.profile.finishing, DRAW_K) ** (1.0 - jumper_share(zone, distance))
-    foul = min(1.0, FOUL_AT[zone] * closeness(contest)
-               * tilt(nearest.profile.discipline, -FOUL_K) * draw)
+    by = shot_fouls(state, shooter_id, air_window(vertical(shooter)),
+                    1.0 - jumper_share(zone, distance))
+    foul = 1.0 - math.prod(1.0 - p for p in by.values())
+    fouler = max(by, key=by.get) if by else nearest.id
     return ShotOdds(zone, distance, three, contest, off, probability, dunk, block, poster,
-                    poster_make, foul, nearest.id)
+                    poster_make, foul, fouler)
 
 
 def blocks(state: GameState, shooter_id: str) -> dict[str, float]:

@@ -128,6 +128,18 @@ class ShootingFoul(Event):
 
 
 @dataclass(frozen=True)
+class Charge(Event):
+    """An offensive foul: `holder` ran into `defender`, who was set (sim/contact_fouls.py).
+    The ball goes over."""
+
+    holder: str
+    defender: str
+    ref: str | None = None  # the calling referee (sim/referees.py); None: no crew
+    x: float | None = None  # feet: where he saw it
+    y: float | None = None
+
+
+@dataclass(frozen=True)
 class FreeThrow(Event):
     shooter: str
     made: bool

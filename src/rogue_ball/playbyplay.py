@@ -13,6 +13,7 @@ from rogue_ball.sim.events import (
     BeatenOnBall,
     BreakDefenseSet,
     CallMissed,
+    Charge,
     CommandRejected,
     CommonFoul,
     CoverageSet,
@@ -125,6 +126,8 @@ def describe(event: Event, clock: str | None = None) -> str | None:
                     f"{event.shots}")
         case ShootingFoul():
             text = f"shooting foul on {who(event.defender)}, {who(event.shooter)} to the line"
+        case Charge():
+            text = f"charge on {who(event.holder)}, {who(event.defender)} takes it: turnover"
         case FreeThrow(made=True):
             text = (f"{who(event.shooter)} makes the free throw: "
                     f"home {event.home}, away {event.away}")

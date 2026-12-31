@@ -34,7 +34,9 @@ from rogue_ball.sim.rebounding import (
     carom,
     crash_boards,
     crashers,
+    depth,
     resolve_rebound,
+    secure_chance,
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import (
@@ -255,6 +257,51 @@ def test_a_ball_on_its_path_is_taken_at_a_jump_only_once_he_has_read_it():
     big = state.player("away-5")
     assert not can_reach(big, ball, 0.0)
     assert can_reach(big, ball, 1.0)
+
+
+def _dropping(state, at, tick):
+    """A miss dropping straight down at `at` from rim height, `tick` ticks off the rim."""
+    path = BallPath(RIM, (Arc(0.0, at.x, at.y, RIM_HEIGHT, 0.0, 0.0, 0.0),))
+    return replace(path_ball(state, path), tick=tick)
+
+
+def test_a_miss_is_whoevers_hands_it_comes_to():
+    """(2026-12-31, feature/geometric-boards: a miss is no longer rolled among everyone
+    within CONTEST_RANGE with a DEFENSIVE_EDGE: it goes to a man with a hand on it, the
+    deeper inside his reach the surer.)"""
+    at = Point(RIM.x + 3.0, RIM.y)
+    under = place(five_out_vs_man(), home_2=at, home_3=Point(at.x + 2.5, at.y))  # teammates
+    rng = random.Random(0)
+    got = [resolve_rebound(_dropping(under, at, 12), rng)[1] for _ in range(400)]
+    takers = [e[0].player for e in got if e]
+    assert takers.count("home-2") > 2 * takers.count("home-3")  # the man under it, mostly
+    away = place(five_out_vs_man(), home_2=Point(at.x + 6.0, at.y))
+    assert resolve_rebound(_dropping(away, at, 12), rng) == (_dropping(away, at, 12), [])
+
+
+def test_a_long_arm_and_a_jump_reach_a_miss_deeper():
+    """`depth`: wingspan reaches farther out and higher; a jump only after his read."""
+    state = place(five_out_vs_man(), home_2=Point(RIM.x + 3.0, RIM.y))
+    ball = _dropping(state, Point(RIM.x + 5.0, RIM.y), 8).ball
+    wing = state.player("home-2")
+    long = replace(wing, body=replace(wing.body, wingspan_in=wing.body.wingspan_in + 6.0))
+    assert depth(long, ball, 0.4) > depth(wing, ball, 0.4) > 0.0
+    high = _dropping(state, Point(RIM.x + 3.0, RIM.y), 0).ball
+    assert depth(wing, high, 0.0) == 0.0  # at the rim, over his standing reach
+    assert depth(wing, high, 0.4) > 0.0  # read and jumping
+
+
+def test_rebounding_and_hands_secure_a_ball_he_has_a_hand_on():
+    wing = five_out_vs_man().player("home-2")
+
+    def rated(**r):
+        return replace(wing, profile=replace(wing.profile, **r))
+
+    assert secure_chance(rated(rebounding=0.9), 0.5) > secure_chance(wing, 0.5) \
+        > secure_chance(rated(rebounding=0.1), 0.5)
+    assert secure_chance(rated(hands=0.9), 0.5) > secure_chance(wing, 0.5) \
+        > secure_chance(rated(hands=0.1), 0.5)
+    assert secure_chance(wing, 0.8) > secure_chance(wing, 0.3)
 
 
 def test_a_miss_out_of_bounds_is_the_other_teams_ball_and_a_team_rebound():

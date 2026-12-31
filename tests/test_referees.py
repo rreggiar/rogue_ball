@@ -140,12 +140,16 @@ def test_a_missed_count_still_running_is_caught_late():
 
 
 def _fouled_layup(state):
-    """home-1 3 ft in front of the rim, away-1 on top of him, nobody else near."""
+    """home-1 3 ft in front of the rim, away-1 on top of him running into him, nobody else
+    near. (2026-12-31, feature/contact-fouls: a still man on top of him is vertical, no foul;
+    the foul is his run into the shooter, sim/contact_fouls.py.)"""
     rim = state.basket
     state = _at(state, "home-1", Point(rim.x + 3.0, rim.y))
     for i in range(1, 6):
         state = _at(state, f"away-{i}", Point(court.HALF_LENGTH, 5.0 + 8 * i))
     state = _at(state, "away-1", Point(rim.x + 2.0, rim.y))
+    state = replace(state, players=tuple(replace(p, velocity=Point(10.0, 0.0))
+                                         if p.id == "away-1" else p for p in state.players))
     return replace(state, ball=BallHeld("home-1"))
 
 
