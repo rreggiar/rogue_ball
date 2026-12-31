@@ -132,6 +132,18 @@ attempts in docs/working_plan.md. Next: refit the decision pars, then stage 2.
 `separate`'s velocity removal is gone (contact conserves momentum). The share of non-hold
 jerks from target flips (Open, below) is not yet measured on the new core.
 
+## Stage 2 measured: not needed (2026-12-30)
+
+The premise was that physics would fight targets flipping between the ~40 stages. Within a
+tick only the last writer's target reaches `update_movement`, so the chain itself cannot make
+a body jerk; only flips across ticks can. Probe (scratchpad intent/writers.py, 24 computer
+games, off-ball players on a live ball, 2027 player-minutes): targets jump > 3 ft 27.95 times
+per player-minute, mostly `update_defense_targets` re-reading a moved ball (10.1); a jump
+undone by a different stage on the next tick (flicker) 1.08 per player-minute, the largest
+`get_back` <-> `update_defense_targets` at 0.27 (transition role thresholds:
+`behind_the_play`, the protector pick, intent/flip.py). The fold into one decision would
+move code without changing behavior, so it is skipped; stage 3 goes on the current chain.
+
 ## Open
 
 - What causes the 6.8 non-hold jerks per player-minute (target flips vs. `separate`'s velocity
