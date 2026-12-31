@@ -24,7 +24,15 @@ His hips turn at HIP_TURN of his turn rate, by his lead foot (`update_hips`), to
   goes with his man, so a man cutting away faster than he can backpedal makes him open up. The ball's defender
   goes this way too once the handler's hip is past his own (`hip_past`: the handler is
   on the rim side of the line through his hips): the race is long, so he opens up and
-  runs. A man standing on his spot squares to his eyes.
+  runs. A man standing on his spot squares to his eyes, except:
+- a shooter waiting for the ball (`spot_up`: off the ball on the team that has it, or has
+  it in the air to a teammate): standing or shuffling on his spot, he sets his feet toward
+  the rim while his eyes stay on the ball, so a catch there needs less of a turn (sim/gather.py
+  `turn_seconds`). How far toward the rim, from his eyes, is his skill at the shot from
+  there (ZONE_SKILL, sim/shooting.py) and his awareness (reading that it may come):
+  SPOT_SET for an average man, tilted by each (SPOT_K); a good shooter who reads it sits
+  square to the rim and stays there as the ball moves round, a poor or unaware one drifts
+  with his eyes and pays the turn on the catch. Running to his spot he opens up as anyone.
 
 A man still reacting (`held_until`) or off his feet (`aloft_until`) turns nothing.
 
@@ -46,8 +54,9 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.profile import tilt
+from rogue_ball.sim.shooting import ZONE_SKILL, zone_at
 from rogue_ball.sim.stance import hip_turn_rate
-from rogue_ball.sim.state import BallHeld, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player
 from rogue_ball.sim.vision import plays_man
 
 SLIDE = 0.7  # placeholder: share of his pace running across his hips
@@ -56,6 +65,8 @@ STANCE_BACK = 0.18  # placeholder: the same in a defensive stance (fit: the cont
 STANCE_K = 0.6  # placeholder: on_ball_d's tilt on his slide and his retreat in stance
 HIP_TURN = 1.0  # placeholder: share of his turn rate his hips turn at
 STANCE_WITHIN = 4.0  # placeholder: feet: the ball's defender this close to the handler is in stance
+SPOT_SET = 0.6  # placeholder: share of the way from his eyes to the rim an average shooter sets his feet waiting for the ball
+SPOT_K = 1.5  # placeholder: per rating of his shot skill from his spot, and of his awareness, on SPOT_SET
 SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
@@ -121,21 +132,45 @@ def gait_speed(hips: float, toward: float, top: float) -> float:
     return speed
 
 
-def opens_up(p: Player, drift: Point = Point(0.0, 0.0)) -> bool:
+def opens_up(p: Player, drift: Point = Point(0.0, 0.0), squared: float | None = None) -> bool:
     """Turning his hips to his run gets him to his target sooner than going there squared
-    to his eyes: the turn's time plus a run at full pace, against a slide or backpedal.
+    to `squared` (his eyes, by default): the turn's time plus a run at full pace, against a
+    slide or backpedal.
     A target moving at `drift` (a man defender's goes with his man) is closed on only as
     fast as he outruns it along the way: a man running away faster than he can backpedal
     or slide is never caught squared up, so he opens up and runs."""
     dist = p.position.distance_to(p.target)
     run = p.position.angle_to(p.target)
     away = drift.x * math.cos(run) + drift.y * math.sin(run)
-    squared_closing = gait_speed(p.heading, run, p.max_speed) - away
+    squared_closing = gait_speed(p.heading if squared is None else squared, run, p.max_speed) - away
     if squared_closing <= 0.0:
         return True
     open_closing = p.max_speed - away
     turn = abs(wrap_angle(run - p.squared)) / (HIP_TURN * hip_turn_rate(p, run))
     return turn + dist / open_closing < dist / squared_closing
+
+
+def spot_up(state: GameState, p: Player) -> float:
+    """The share of the way from his eyes to the rim `p` sets his feet, waiting for the
+    ball: 0 unless his team has it (held by a teammate, or a pass in the air); else
+    SPOT_SET tilted by his skill at the shot from where he stands and his awareness
+    (SPOT_K), at most all the way."""
+    ball = state.ball
+    if p.team is not state.offense or not isinstance(ball, BallHeld | BallInFlight) \
+            or (isinstance(ball, BallHeld) and ball.holder == p.id):
+        return 0.0
+    skill = getattr(p.profile, ZONE_SKILL[zone_at(p.position, state.basket)[0]])
+    return min(1.0, SPOT_SET * tilt(skill, SPOT_K) * tilt(p.profile.awareness, SPOT_K))
+
+
+def set_hips(state: GameState, p: Player) -> float:
+    """Where `p` squares his hips standing or shuffling on his spot: his eyes, turned
+    toward the rim by his `spot_up` share."""
+    share = spot_up(state, p)
+    if share <= 0.0:
+        return p.heading
+    to_rim = p.position.angle_to(state.basket)
+    return wrap_angle(p.heading + share * wrap_angle(to_rim - p.heading))
 
 
 def hips_target(state: GameState, p: Player) -> float:
@@ -148,9 +183,10 @@ def hips_target(state: GameState, p: Player) -> float:
     if p.screen_set and p.screen_facing is not None:
         return wrap_angle(p.screen_facing + math.pi)
     drift = state.player(p.assignment).velocity if plays_man(state, p) else Point(0.0, 0.0)
-    if p.position.distance_to(p.target) >= SAME_SPOT and opens_up(p, drift):
+    squared = set_hips(state, p)
+    if p.position.distance_to(p.target) >= SAME_SPOT and opens_up(p, drift, squared):
         return p.position.angle_to(p.target)
-    return p.heading
+    return squared
 
 
 def update_hips(state: GameState, dt: float) -> GameState:
