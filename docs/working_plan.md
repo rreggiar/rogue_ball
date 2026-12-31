@@ -8130,3 +8130,5 @@ by his man and the tagger, is called for three seconds before he steps out. Over
 clears 19 times on the base, 8 here; but seeds share the opening, and by the handler's handle
 (seeds 0-9) it is 10/10 at 0.3, 4 at 0.5, 9 at 0.6, 7 at 0.7, 9 at 0.8: not monotonic in the
 cut, so a marginal three-second escape the handler's path tips, not a cost of the cut itself.
+Suite (after the goldens): 1567 passed; failing are the roller test above and the handoff
+navigator (already failing on stance-bodies); the two Spain tests failing on the base pass.
