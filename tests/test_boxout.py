@@ -78,7 +78,10 @@ def test_a_boxer_with_his_back_to_his_man_holds_him():
     held = separate(replace(state, boxing=(BoxingOut("away-5", "home-5", True),)))
     gave_blind = blind.player("away-5").position.distance_to(boxer_at)
     gave_held = held.player("away-5").position.distance_to(boxer_at)
-    assert gave_held == pytest.approx(gave_blind / 2)  # equal bodies: half, not all of it
+    man, boxer = state.player("home-5"), state.player("away-5")
+    overlap = man.body.radius + boxer.body.radius - 1.5
+    assert gave_held == pytest.approx(overlap / 2)  # equal bodies: half
+    assert gave_blind > gave_held  # unbraced, he is bumped back
 
 
 def _offensive_share(seeds: int) -> float:

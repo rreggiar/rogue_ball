@@ -6,7 +6,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive
-from rogue_ball.sim.contact import BLIND_KEEP, separate
+from rogue_ball.sim.contact import BLIND_MASS, separate
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
@@ -63,13 +63,41 @@ def test_sliding_off_a_man_does_not_run_him_over_a_line():
     assert one.velocity.y <= can_stop + 1e-9
 
 
-def test_contact_removes_velocity_into_the_opponent_only():
-    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.5, 25.0))
+def _momentum(players):
+    return Point(sum(p.body.weight_lb * p.velocity.x for p in players),
+                 sum(p.body.weight_lb * p.velocity.y for p in players))
+
+
+def test_a_head_on_contact_conserves_momentum_and_leaves_them_moving_together():
+    state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_5=Point(41.5, 25.0))
+    state = _facing(state, "away-5", Point(40.0, 25.0))
+    state = replace(state, players=tuple(
+        replace(p, velocity=Point(10.0, 4.0)) if p.id == "home-1"
+        else replace(p, velocity=Point(-6.0, 0.0)) if p.id == "away-5" else p
+        for p in state.players))
+    before = (state.player("home-1"), state.player("away-5"))
+    after = separate(state)
+    a, b = after.player("home-1"), after.player("away-5")
+    assert _momentum((a, b)).x == pytest.approx(_momentum(before).x)
+    assert _momentum((a, b)).y == pytest.approx(_momentum(before).y)
+    assert a.velocity.x == pytest.approx(b.velocity.x)  # inelastic along the line
+    assert a.velocity.y == pytest.approx(4.0) and b.velocity.y == pytest.approx(0.0)  # slide kept
+
+
+def test_a_heavy_runner_pushes_a_light_still_man_and_slows_neither_stopping():
+    state = five_out_vs_man()
+    heavy, light = state.player("home-5"), state.player("away-1")
+    assert heavy.body.weight_lb > light.body.weight_lb
+    state = _place(state, home_5=Point(40.0, 25.0), away_1=Point(41.8, 25.0))
     state = _facing(state, "away-1", Point(40.0, 25.0))
     state = replace(state, players=tuple(
-        replace(p, velocity=Point(10.0, 4.0)) if p.id == "home-1" else p for p in state.players))
-    v = separate(state).player("home-1").velocity
-    assert v.x == pytest.approx(0.0) and v.y == pytest.approx(4.0)
+        replace(p, velocity=Point(12.0, 0.0)) if p.id == "home-5" else p for p in state.players))
+    after = separate(state)
+    runner, pushed = after.player("home-5"), after.player("away-1")
+    share = heavy.body.weight_lb / (heavy.body.weight_lb + light.body.weight_lb)
+    assert runner.velocity.x == pytest.approx(12.0 * share) and runner.velocity.x > 6.0
+    assert pushed.velocity.x == pytest.approx(runner.velocity.x)  # carried along
+    assert pushed.position.x - 41.8 > 40.0 - runner.position.x  # the lighter gives more
 
 
 def _blind_bump():
@@ -80,17 +108,27 @@ def _blind_bump():
         replace(p, velocity=Point(10.0, 4.0)) if p.id == "home-1" else p for p in state.players))
 
 
+def _blind_share(before):
+    """The man's share of the momentum along the line: the blind defender meets him with
+    BLIND_MASS of his weight."""
+    m, d = before.player("home-1").body.weight_lb, before.player("away-1").body.weight_lb
+    return m / (m + BLIND_MASS * d)
+
+
 def test_a_man_bumps_past_a_defender_who_cannot_see_him_losing_some_speed():
-    v = separate(_blind_bump()).player("home-1").velocity
-    assert v.x == pytest.approx(10.0 * BLIND_KEEP) and v.y == pytest.approx(4.0)
+    before = _blind_bump()
+    v = separate(before).player("home-1").velocity
+    assert v.x == pytest.approx(10.0 * _blind_share(before)) and v.y == pytest.approx(4.0)
 
 
-def test_a_defender_who_cannot_see_his_man_gives_all_the_ground():
+def test_a_defender_who_cannot_see_his_man_gives_most_of_the_ground():
     before = _blind_bump()
     after = separate(before)
-    assert after.player("home-1").position == before.player("home-1").position
     man, d = after.player("home-1"), after.player("away-1")
     assert man.position.distance_to(d.position) == pytest.approx(man.body.radius + d.body.radius)
+    gave = d.position.distance_to(before.player("away-1").position)
+    overlap = man.body.radius + d.body.radius - 1.5
+    assert gave == pytest.approx(overlap * _blind_share(before))
 
 
 def test_a_screened_defender_walls_a_man_he_cannot_see():
@@ -99,21 +137,23 @@ def test_a_screened_defender_walls_a_man_he_cannot_see():
     assert separate(state).player("home-1").velocity.x == pytest.approx(0.0)
 
 
-def test_teammates_do_not_collide():
+def test_teammates_collide():
     state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), home_5=Point(40.5, 25.0))
     after = separate(state)
-    assert after.player("home-1").position == Point(40.0, 25.0)
+    a, b = after.player("home-1"), after.player("home-5")
+    assert a.position.distance_to(b.position) == pytest.approx(a.body.radius + b.body.radius)
 
 
-def test_no_opponents_overlap_through_a_play():
+def test_no_one_overlaps_through_a_play():
+    """Opponents or teammates: Spain stacks three offensive bodies near the ball."""
     state, rng = five_out_vs_man(), random.Random(0)
     commands = [CallPlay(Team.HOME, load_playbook()["spain pick and roll"])]
     for _ in range(140):
         state, commands = step(state, commands, rng).state, []
-        for o in state.team(Team.HOME):
-            for d in state.team(Team.AWAY):
-                assert o.position.distance_to(d.position) >= \
-                    o.body.radius + d.body.radius - 1e-6, (state.tick, o.id, d.id)
+        for i, a in enumerate(state.players):
+            for b in state.players[i + 1:]:
+                assert a.position.distance_to(b.position) >= \
+                    a.body.radius + b.body.radius - 1e-6, (state.tick, a.id, b.id)
 
 
 def test_driver_goes_around_a_planted_defender_not_through_him():

@@ -1,31 +1,39 @@
-"""Body contact: players take up room on the floor.
+"""Body contact: players take up room on the floor, and running into one is a collision.
 
-After everyone moves, any two opponents closer than the sum of their body radii are pushed
-apart along the line between them; each gives ground in proportion to the other's weight,
-so the lighter player moves more. A player held on a screen is planted and gives none.
-The part of each one's velocity driving into the other
-is removed, so a player cannot run through an opponent, only slide off him.
+After everyone moves, any two players closer than the sum of their body radii, teammates or
+opponents, meet along the line between them:
 
-The exception is a defender just beaten on the ball (frozen, sim/onball.py) and the handler
-who beat him: the handler goes by. For as long as the defender is frozen the two do not
-collide, so a beat is not a wall that the driver must steer around (nor one he shoves ahead
-of him).
+- Their velocities along that line become one (a perfectly inelastic collision), weighted by
+  mass, so momentum is conserved: a man running into a lighter, still man carries him along
+  and slows, and neither stops dead. Velocity across the line (sliding off) is untouched.
+- The overlap is undone in proportion to each one's inverse mass: the lighter gives more.
 
-A defender who cannot see the offensive man he touches (`sees`: his back to him, say, a
-help man watching the ball) has no guarding position against him: he is bumped aside and
-gives all the overlap, and the offensive man slides past, keeping BLIND_KEEP of his speed
-into him (the bump) instead of none. The exception is the man he is holding on a box-out
-(sim/boxout.py): his back is to him on purpose, and they push by weight. A screened (held) defender is still planted, and a
-screener has no bump: his contact is the screen, which may not move.
+Mass is body weight. The force is each player's own steering (sim/movement.py `steer`): next
+tick he accelerates back toward where he wants to go within his acceleration, so a stronger
+push takes longer to recover from and a bigger body is harder to move.
 
-A line is a wall to a push: a man whose share of the overlap would push him nearer a
-sideline or baseline than INSIDE_LINES, the room players keep from them (sim/movement.py),
-has his back to it and gives none; the other gives it all. Otherwise a scrum under the
-rim would shove a rebounder to the baseline faster than he can stop there (sim/bounds.py
-makes a holder pay for a foot over).
+Some bodies are immovable for a contact (infinite mass): they take no velocity and give no
+ground, and the other takes all of both.
 
-Teammates do not collide yet: plays route the ball-handler straight past his screener's
-spot, and spacing between teammates is a later concern.
+- A player held on a screen (`held_until`) is planted. If both are planted they meet by
+  weight.
+- A line backs a man up: one whose share of the overlap would push him nearer a sideline or
+  baseline than INSIDE_LINES, the room players keep from them (sim/movement.py), has his back
+  to it and is immovable; the other gives it all. Otherwise a scrum under the rim would shove
+  a rebounder to the baseline faster than he can stop there (sim/bounds.py makes a holder pay
+  for a foot over). Nor does a contact leave a man running at the nearer line, on either
+  axis, faster than both his run at it before and what he can stop from short of it
+  (`_no_faster_out`).
+
+A defender who cannot see the offensive man he touches (`sees`: his back to him, say, a help
+man watching the ball) is not braced against him: he meets him with BLIND_MASS of his weight,
+is bumped aside and the offensive man runs on past. The exception is the man he is holding on
+a box-out (sim/boxout.py): his back is to him on purpose, and they meet by weight. A screener
+is never bumped this way: his contact is the screen.
+
+The defender just beaten on the ball (frozen, sim/onball.py) and the handler who beat him do
+not collide while the defender is frozen: the handler goes by, so a beat is not a wall that
+the driver must steer around (nor one he shoves ahead of him).
 """
 
 import math
@@ -38,7 +46,8 @@ from rogue_ball.sim.state import BallHeld, GameState, Player, Team
 from rogue_ball.sim.vision import sees
 
 SEPARATE_PASSES = 32  # a squeeze against a planted player halves its overlap each pass
-BLIND_KEEP = 0.7  # share of his speed into a defender who cannot see him that a man keeps
+BLIND_MASS = 0.3 / 0.7  # share of his weight an unbraced (blind) defender meets a man with:
+#   an even man running into a still one he cannot see keeps 0.7 of his speed into him
 
 
 def _unit(a: Point, b: Point) -> Point:
@@ -49,26 +58,10 @@ def _unit(a: Point, b: Point) -> Point:
     return Point((b.x - a.x) / d, (b.y - a.y) / d)
 
 
-def _without_push(p: Player, n: Point, keep: float = 0.0) -> Point:
-    """`p`'s velocity with its component along `n` (toward the opponent) cut to `keep` of
-    it. Sliding off him does not speed his run at the nearer line on either axis past
-    what he can stop from short of it (`_no_faster_out`)."""
-    v = p.velocity
-    into = v.x * n.x + v.y * n.y
-    if into <= 0.0:
-        return v
-    cut = into * (1.0 - keep)
-    slid = Point(v.x - n.x * cut, v.y - n.y * cut)
-    at, a = p.position, p.acceleration
-    return Point(_no_faster_out(v.x, slid.x, at.x, court.LENGTH, a),
-                 _no_faster_out(v.y, slid.y, at.y, court.WIDTH, a))
-
-
 def _no_faster_out(before: float, after: float, at: float, across: float, a: float) -> float:
-    """`after`, the velocity on one axis after sliding off a man at `at` on a floor
-    `across` long, unless it runs at the nearer line faster than both his run at it
-    `before` and the speed he can stop from INSIDE_LINES short of it: then the faster
-    of those two."""
+    """`after`, the velocity on one axis after a contact at `at` on a floor `across` long,
+    unless it runs at the nearer line faster than both his run at it `before` and the
+    speed he can stop from INSIDE_LINES short of it: then the faster of those two."""
     low = at < across / 2
     out = -1.0 if low else 1.0
     room = (at if low else across - at) - INSIDE_LINES
@@ -76,6 +69,13 @@ def _no_faster_out(before: float, after: float, at: float, across: float, a: flo
     if after * out <= max(before * out, can_stop):
         return after
     return out * max(before * out, can_stop)
+
+
+def _kept_in(p: Player, v: Point) -> Point:
+    """`v`, `p`'s velocity after a contact, with no faster run at a line (`_no_faster_out`)."""
+    at, a = p.position, p.acceleration
+    return Point(_no_faster_out(p.velocity.x, v.x, at.x, court.LENGTH, a),
+                 _no_faster_out(p.velocity.y, v.y, at.y, court.WIDTH, a))
 
 
 def _blind(defender: Player, man: Player, offense: Team, tick: int,
@@ -89,13 +89,14 @@ def _blind(defender: Player, man: Player, offense: Team, tick: int,
             and not sees(defender, man.position))
 
 
-def _shares(a: Player, b: Player, tick: int) -> tuple[float, float]:
-    """Fractions of the overlap each gives up: by the other's weight; a held player none."""
-    a_held, b_held = a.held_until > tick, b.held_until > tick
-    if a_held != b_held:
-        return (0.0, 1.0) if a_held else (1.0, 0.0)
-    wa, wb = a.body.weight_lb, b.body.weight_lb
-    return wb / (wa + wb), wa / (wa + wb)
+def _inverse_mass(p: Player, other: Player, tick: int, offense: Team,
+                  boxing: frozenset[tuple[str, str]]) -> float:
+    """1 / the mass `p` meets `other` with: none (immovable) if he is planted, a share of
+    his weight if he is blind to him, else his weight."""
+    if p.held_until > tick:
+        return 0.0
+    mass = p.body.weight_lb * (BLIND_MASS if _blind(p, other, offense, tick, boxing) else 1.0)
+    return 1.0 / mass
 
 
 def _against_the_line(p: Player, away: Point, overlap: float) -> bool:
@@ -113,23 +114,31 @@ def _going_by(a: Player, b: Player, tick: int, holder: str | None) -> bool:
 
 def _resolve(a: Player, b: Player, tick: int, offense: Team,
              boxing: frozenset[tuple[str, str]] = frozenset()) -> tuple[Player, Player]:
+    """The collision of overlapping `a` and `b`: see the module docstring."""
     reach = a.body.radius + b.body.radius
     gap = a.position.distance_to(b.position)
     if gap >= reach:
         return a, b
     n = _unit(a.position, b.position)
     overlap = reach - gap
-    a_bumps, b_bumps = _blind(b, a, offense, tick, boxing), _blind(a, b, offense, tick, boxing)
-    a_share, b_share = (0.0, 1.0) if a_bumps else (1.0, 0.0) if b_bumps else _shares(a, b, tick)
-    a_wall = _against_the_line(a, Point(-n.x, -n.y), overlap * a_share)
-    b_wall = _against_the_line(b, n, overlap * b_share)
-    if a_wall != b_wall:
-        a_share, b_share = (0.0, 1.0) if a_wall else (1.0, 0.0)
-    a_gives, b_gives = overlap * a_share, overlap * b_share
+    wa = _inverse_mass(a, b, tick, offense, boxing)
+    wb = _inverse_mass(b, a, tick, offense, boxing)
+    if wa == wb == 0.0:  # both planted: they meet by weight
+        wa, wb = 1.0 / a.body.weight_lb, 1.0 / b.body.weight_lb
+    a_wall = _against_the_line(a, Point(-n.x, -n.y), overlap * wa / (wa + wb))
+    b_wall = _against_the_line(b, n, overlap * wb / (wa + wb))
+    if a_wall != b_wall:  # the line backs him: the other gives it all, planted or not
+        wa, wb = ((0.0, wb or 1.0 / b.body.weight_lb) if a_wall
+                  else (wa or 1.0 / a.body.weight_lb, 0.0))
+    a_gives, b_gives = overlap * wa / (wa + wb), overlap * wb / (wa + wb)
+    closing = (a.velocity.x - b.velocity.x) * n.x + (a.velocity.y - b.velocity.y) * n.y
+    j = max(closing, 0.0) / (wa + wb)  # the impulse that leaves them moving together on n
+    va = Point(a.velocity.x - n.x * j * wa, a.velocity.y - n.y * j * wa)
+    vb = Point(b.velocity.x + n.x * j * wb, b.velocity.y + n.y * j * wb)
     a = replace(a, position=Point(a.position.x - n.x * a_gives, a.position.y - n.y * a_gives),
-                velocity=_without_push(a, n, BLIND_KEEP if a_bumps else 0.0))
+                velocity=_kept_in(a, va))
     b = replace(b, position=Point(b.position.x + n.x * b_gives, b.position.y + n.y * b_gives),
-                velocity=_without_push(b, Point(-n.x, -n.y), BLIND_KEEP if b_bumps else 0.0))
+                velocity=_kept_in(b, vb))
     return a, b
 
 
@@ -138,8 +147,8 @@ def _overlap(a: Player, b: Player) -> bool:
 
 
 def separate(state: GameState) -> GameState:
-    """Push overlapping opponents apart: passes in player order, up to SEPARATE_PASSES,
-    until none overlap (one pass can push a player back into someone planted)."""
+    """Resolve every overlapping pair (`_resolve`): passes in player order, up to
+    SEPARATE_PASSES, until none overlap (one pass can push a player back into someone)."""
     players = list(state.players)
     holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     boxing = frozenset((b.defender, b.man) for b in state.boxing if b.held)
@@ -148,8 +157,7 @@ def separate(state: GameState) -> GameState:
         for i in range(len(players)):
             for j in range(i + 1, len(players)):
                 a, b = players[i], players[j]
-                if b.team is a.team or not _overlap(a, b) \
-                        or _going_by(a, b, state.tick, holder):
+                if not _overlap(a, b) or _going_by(a, b, state.tick, holder):
                     continue
                 players[i], players[j] = _resolve(a, b, state.tick, state.offense, boxing)
                 moved = True
