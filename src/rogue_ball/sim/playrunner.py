@@ -13,7 +13,9 @@ not meet him). A step fires when its trigger holds: `start` at once, `screen_set
 is set, `screen_used` once the player he screens for has come level with him (no farther
 from the rim) or has picked up his dribble short of it, or, for a ball screen, has driven
 by it, set or not (rejected) (the screen is spent: the play
-moves on and the screener becomes his outlet), `after` once enough seconds have passed since the step before,
+moves on and the screener becomes his outlet), or, for a screen behind (Spain's back
+screen, set for the roller's defender's run after him), once that defender has got by it
+or the roll is over (`_got_by`), `after` once enough seconds have passed since the step before,
 `arrived` once that role has reached where he was sent (ARRIVED), `handed_off` once that
 role has handed the ball off and the receiver has turned the corner. A `handoff` action sends
 the receiver at the ball handler (sim/handoff.py); handing it over stays the caller's.
