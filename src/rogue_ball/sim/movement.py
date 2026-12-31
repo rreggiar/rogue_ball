@@ -135,10 +135,13 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...], stop: Point) -> 
 def _off_the_cone(p: Player, v: Point, o: Player, now: Point) -> Point:
     """`v` kept out of the cone of velocities that would carry p into `o` (relative to o,
     the directions within the angle his reach subtends; a half-plane once they are that
-    close): unchanged if it already misses, else turned onto the cone's edge on the side
-    his momentum (`now`) is taking him, the least change that clears, at the speed he
-    wants if that edge allows it. A man alongside only stops closing and slides along;
-    one dead ahead is gone round just wide enough."""
+    close): unchanged if it already misses, else turned onto the cone's edge nearer it (on
+    his momentum's side if he wants to go dead at o), the least change that clears, at the
+    speed he wants if that edge allows it. A man alongside only stops closing and slides along;
+    one dead ahead is gone round just wide enough. A man on the move steers round p too,
+    so each takes half the dodge: the cone's apex sits midway between their velocities
+    (reciprocal velocity obstacle), else both swerve the whole way and shadow each other
+    off their spots. A man standing still does not dodge, so p takes it all."""
     speed = _length(v)
     rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
     r = math.hypot(rx, ry)
@@ -147,18 +150,19 @@ def _off_the_cone(p: Player, v: Point, o: Player, now: Point) -> Point:
     ax, ay = rx / r, ry / r  # toward o
     reach = p.body.radius + o.body.radius  # touching: where `free_spot` lets him stand
     half = math.asin(reach / r) if r > reach else math.pi / 2
-    wx, wy = v.x - o.velocity.x, v.y - o.velocity.y  # what he wants, relative to o
+    moving = o.velocity.x != 0.0 or o.velocity.y != 0.0
+    ox, oy = ((now.x + o.velocity.x) / 2, (now.y + o.velocity.y) / 2) if moving \
+        else (o.velocity.x, o.velocity.y)  # the cone's apex
+    wx, wy = v.x - ox, v.y - oy  # what he wants, relative to the apex
     w = math.hypot(wx, wy)
     if w < 1e-9 or math.acos(max(-1.0, min(1.0, (wx * ax + wy * ay) / w))) >= half:
         return v
-    mx, my = now.x - o.velocity.x, now.y - o.velocity.y  # where momentum takes him
-    cross = ax * my - ay * mx
-    if abs(cross) < 1e-9:  # dead on: the side his wish leans to, left for a tie
-        cross = ax * wy - ay * wx
+    cross = ax * wy - ay * wx  # the edge nearer his wish: the least change
+    if abs(cross) < 1e-9:  # wished dead on: the side his momentum takes him, left for a tie
+        cross = ax * (now.y - oy) - ay * (now.x - ox)
     turn = half if cross >= 0.0 else -half
     ex = ax * math.cos(turn) - ay * math.sin(turn)  # the cone's edge on that side
     ey = ax * math.sin(turn) + ay * math.cos(turn)
-    ox, oy = o.velocity.x, o.velocity.y
     b = ox * ex + oy * ey
     disc = b * b - (ox * ox + oy * oy) + speed * speed
     along = -b + math.sqrt(disc) if disc >= 0.0 else -1.0  # along the edge at his speed
