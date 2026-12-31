@@ -62,13 +62,20 @@ def read_run(p: Player, man: Player) -> Point:
 def update_memory(state: GameState) -> GameState:
     """Man defenders refresh `man_seen` and their read of his run (`read_run`) only while
     their man is in view, or rolling to the rim (the roll is what a screener's defender
-    watches)."""
+    watches). A trapper (sim/trap.py) reads the run of the ball he traps instead: his
+    eyes are on it."""
+    trap = state.trapping
     players = []
     for p in state.players:
         if plays_man(state, p):
             man = state.player(p.assignment)
-            if p.man_seen is None or man.rolling or sees(p, man.position):
-                p = replace(p, man_seen=man.position, unseen_ticks=0, man_run=read_run(p, man))
+            seen = p.man_seen is None or man.rolling or sees(p, man.position)
+            if trap is not None and trap.trapper == p.id:
+                p = replace(p, man_run=read_run(p, state.player(trap.holder)))
+            elif seen:
+                p = replace(p, man_run=read_run(p, man))
+            if seen:
+                p = replace(p, man_seen=man.position, unseen_ticks=0)
             else:
                 p = replace(p, unseen_ticks=p.unseen_ticks + 1)
         elif p.man_seen is not None:

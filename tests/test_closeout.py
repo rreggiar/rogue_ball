@@ -1,8 +1,10 @@
-"""The closeout angle, the drive by the open shoulder, and the shot fake."""
+"""The closeout angle, the drive's first step, and the shot fake."""
 
 import math
 import random
 from dataclasses import replace
+
+import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, FakeShot, action_to_command
@@ -17,7 +19,7 @@ from rogue_ball.sim.defense import (
     help_side,
     man_targets,
 )
-from rogue_ball.sim.driving import SHOULDER_STEP, open_shoulder
+from rogue_ball.sim.driving import _off_segment, first_step
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.onball import beaten_ticks
 from rogue_ball.sim.setup import five_out_vs_man
@@ -76,20 +78,59 @@ def test_a_defender_on_his_man_is_not_closing_out():
     assert not closing_out(state, state.player("away-2"), state.player("home-2"))
 
 
+def _squared(state, lead: float = 0.0, turned: float = 0.0):
+    """away-2 in stance: hips squared out from the rim at home-2 (sim/hips.py), turned
+    `turned` radians more (counterclockwise), his lead foot `lead`."""
+    hips = state.basket.angle_to(state.player("home-2").position) + turned
+    return replace(state, players=tuple(replace(p, hips=hips, lead=lead) if p.id == "away-2"
+                                        else p for p in state.players))
+
+
 def test_the_drive_goes_by_the_open_shoulder_of_a_man_off_the_line():
-    """A defender in front off the driver's line to the rim: the first step goes by the
-    other shoulder, SHOULDER_STEP feet, then downhill. A square one: straight."""
+    """A defender in front off the driver's line to the rim: the first step goes past him
+    on the side toward the line (the shorter run), along the line that just clears his
+    body, then downhill. A square one, feet even: straight. (2026-12-31,
+    feature/split-and-first-step: the step is the geometry of his body and the rim line,
+    not SHOULDER_STEP feet SHOULDER_TURN off the line.)"""
     state = five_out_vs_man()
-    left = _wing_catch(_in_front(state, 8.0, 30.0))
-    step_to = open_shoulder(left, left.player("home-2"))
-    man = left.player("home-2").position
+    left = _squared(_wing_catch(_in_front(state, 8.0, 30.0)))
+    driver, man = left.player("home-2"), left.player("away-2")
+    step_to = first_step(left, driver)
     assert step_to is not None
-    assert abs(step_to.distance_to(man) - SHOULDER_STEP) < 1e-6
-    assert _side(man, left.basket, step_to) < 0.0  # right: away from him
-    square = _wing_catch(_in_front(state, 8.0, 0.0))
-    assert open_shoulder(square, square.player("home-2")) is None
+    width = man.body.radius + driver.body.radius
+    assert _off_segment(man.position, driver.position, step_to) == pytest.approx(width)
+    assert step_to.distance_to(left.basket) < man.position.distance_to(left.basket)
+    assert _side(driver.position, man.position, step_to) < 0.0  # right of him: toward the line
+    square = _squared(_wing_catch(_in_front(state, 8.0, 0.0)))
+    assert first_step(square, square.player("home-2")) is None
     driven = step(left, [Drive("home-2")], random.Random(0)).state.player("home-2")
     assert driven.target == step_to and len(driven.route) == 1
+
+
+@pytest.mark.parametrize("lead", [1.0, -1.0])
+def test_square_in_front_the_first_step_attacks_his_lead_foot(lead):
+    """Dead on and square, the side his lead foot is up on is the one he drop-steps to turn
+    and run with (sim/stance.py `hip_turn_rate`): the first step goes there. His right
+    (lead +1) is the driver's left."""
+    state = _squared(_wing_catch(_in_front(five_out_vs_man(), 8.0, 0.0)), lead=lead)
+    driver = state.player("home-2")
+    step_to = first_step(state, driver)
+    assert step_to is not None
+    assert math.copysign(1.0, _side(driver.position, state.basket, step_to)) == lead
+
+
+@pytest.mark.parametrize("turned", [0.3, -0.3])
+def test_square_in_front_the_first_step_goes_the_side_his_hips_are_turned_from(turned):
+    """Dead on, his hips turned off square: going the side his chest is turned away from
+    has him sliding partly back over his heels, the slow way in stance, and turning the
+    farther round after: the first step goes there."""
+    state = _squared(_wing_catch(_in_front(five_out_vs_man(), 8.0, 0.0)), turned=turned)
+    driver, man = state.player("home-2"), state.player("away-2")
+    step_to = first_step(state, driver)
+    assert step_to is not None
+    chest = Point(math.cos(man.squared), math.sin(man.squared))
+    off = Point(step_to.x - man.position.x, step_to.y - man.position.y)
+    assert chest.x * off.x + chest.y * off.y < 0.0  # behind the line his chest faces
 
 
 def test_a_set_defender_can_bite_on_the_fake_but_less_than_one_unset():

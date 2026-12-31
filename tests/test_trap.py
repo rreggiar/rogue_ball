@@ -9,13 +9,14 @@ from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import Computer, OffensiveCoach
 from rogue_ball.sim.commands import SetDouble
 from rogue_ball.sim.defense import DROP_DEPTH, tag_spot
+from rogue_ball.sim.driving import first_step
 from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.onball import (
     TRAP_PICKUP,
-    TRAP_SPLIT,
     TRAP_STRIP,
     duel,
     duel_odds,
+    hip_beat,
     trap_odds,
 )
 from rogue_ball.sim.plays import load_playbook
@@ -111,14 +112,16 @@ def test_the_trap_ends_when_the_ball_leaves():
 
 
 def test_trap_odds_add_both_defenders():
+    """(2026-12-31, feature/split-and-first-step: the split is no roll; it is the hip
+    getting past both trappers, `hip_beat`, so the trap duel prices no beat.)"""
     state = screen_for_the_ball()
     holder, other, trapper = (state.player(i) for i in ("home-1", "away-1", "away-5"))
     a, b = duel_odds(other, holder), duel_odds(trapper, holder)
     odds = trap_odds(other, trapper, holder)
     assert odds.strip == pytest.approx((a.strip + b.strip) * TRAP_STRIP)
-    assert odds.beaten == pytest.approx(min(a.beaten, b.beaten) * TRAP_SPLIT)
+    assert odds.beaten == 0.0
     assert odds.pickup == pytest.approx((a.pickup + b.pickup) * TRAP_PICKUP)
-    assert odds.strip > a.strip and odds.beaten < a.beaten
+    assert odds.strip > a.strip
 
 
 def trapped(picked_up=False):
@@ -148,16 +151,53 @@ def outcomes(state, seeds=400):
             # feature/beat-hip-past: he notes who is in front of his hip, `hip_beat`.)
             holder = after.player("home-1")
             assert replace(after, players=tuple(
-                replace(p, fronted_by=None) if p.id == holder.id else p
+                replace(p, fronted_by=()) if p.id == holder.id else p
                 for p in after.players)) == state
     return seen
 
 
 def test_a_standing_handler_far_out_is_trapped_into_every_outcome():
     """Standing still, 25 ft from the rim: no ordinary duel would fire, the trap does, and
-    it can make him pick up out there."""
+    it can make him pick up out there. (2026-12-31, feature/split-and-first-step: no split
+    from the duel: a split is his hip getting past both, and standing he is past no one.)"""
     seen = outcomes(trapped())
-    assert set(seen) == {"strip", "split", "pickup", "contained"}
+    assert set(seen) == {"strip", "pickup", "contained"}
+
+
+def _split_scene(trapper_y, lead=-1.0):
+    """The trap at the top: away-1 3 ft in front of the 1, hips squared out at him, his
+    lead foot `lead` (-1: the side to his left, toward away-5, is the one to attack);
+    away-5 beside him `trapper_y` ft up the court's width."""
+    state = _place(trapped(), away_1=Point(27.0, 25.0), away_5=Point(27.0, trapper_y))
+    return replace(state, players=tuple(
+        replace(p, hips=0.0, lead=lead if p.id == "away-1" else 0.0)
+        if p.id in ("away-1", "away-5") else p for p in state.players))
+
+
+def test_a_trap_too_tight_for_his_body_is_not_split_and_a_gap_is():
+    """The split is a body fitting through: the first step to the side the race gives
+    (away-5's) runs past away-5 when the line there clears his body, and goes the other
+    way when away-5 stands on it. (2026-12-31, feature/split-and-first-step.)"""
+    wide, tight = _split_scene(31.0), _split_scene(29.5)
+    assert first_step(wide, wide.player("home-1")).y > 25.0  # between them
+    assert first_step(tight, tight.player("home-1")).y < 25.0  # round away-1 instead
+
+
+def test_past_both_trappers_hips_he_has_split_the_trap():
+    """On the move with his hip past both trappers' hips, both are beaten and held for
+    their reaction: the split, the same beat as by one man (`hip_beat`). Past only
+    away-1, only away-1. (2026-12-31, feature/split-and-first-step.)"""
+    state = _place(_split_scene(27.5), home_1=Point(25.0, 26.0))
+    state = replace(state, players=tuple(
+        replace(p, velocity=Point(-15.0, 0.0), fronted_by=("away-1", "away-5"))
+        if p.id == "home-1" else p for p in state.players))
+    after, events = hip_beat(state)
+    assert {e.defender for e in events if e.kind == "BeatenOnBall"} == {"away-1", "away-5"}
+    assert all(after.player(d).held_until > state.tick for d in ("away-1", "away-5"))
+    one = _place(state, away_5=Point(24.0, 27.5))
+    after, events = hip_beat(one)
+    assert {e.defender for e in events if e.kind == "BeatenOnBall"} == {"away-1"}
+    assert after.player("home-1").fronted_by == ("away-5",)
 
 
 def test_with_his_dribble_picked_up_a_trapped_handler_can_only_be_stripped():

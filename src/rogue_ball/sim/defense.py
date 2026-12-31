@@ -481,7 +481,7 @@ def help_side(state: GameState, defender: Player, man: Player) -> float:
 def closeout_spot(state: GameState, defender: Player, man: Player, spot: Point) -> Point:
     """Where a defender closing out on the ball runs: his spot turned CLOSEOUT_ANGLE about
     `man`, away from the side his help is on (`help_side`). He takes away the side with no
-    help, so the open shoulder runs the shooter at it (sim/driving.py `open_shoulder`)."""
+    help, so the open shoulder runs the shooter at it (sim/driving.py `first_step`)."""
     turn = -CLOSEOUT_ANGLE * help_side(state, defender, man)
     dx, dy = spot.x - man.position.x, spot.y - man.position.y
     c, s = math.cos(turn), math.sin(turn)

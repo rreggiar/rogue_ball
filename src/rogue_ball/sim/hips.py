@@ -3,7 +3,7 @@
 A man runs forward fastest. Across his hips (a slide) he goes no faster than SLIDE of his
 pace, back over his heels (a backpedal) no faster than BACKPEDAL of it upright, STANCE_BACK
 of it in a defensive stance (low and wide, he gives up the retreat to stay square and
-ready to slide: the ball's defender in stance, `in_stance`). In stance his slide and his
+ready to slide: the ball's defender in stance, `in_stance`, and a trapper on him). In stance his slide and his
 retreat are his on-ball D's (`stance_gait`): a good on-ball defender's feet keep pace with
 a run across him and back at him, a poor one's fall behind it. Each part of his run
 is its own limit, so a man giving ground still slides across at his full slide (`in_gait`,
@@ -112,9 +112,14 @@ def hip_past(defender: Player, man: Player) -> bool:
 
 
 def in_stance(state: GameState, p: Player) -> Player | None:
-    """The handler, if `p` guards him within STANCE_WITHIN with him not past his hip."""
+    """The handler, if `p` guards him (his man, or the man he traps: sim/trap.py) within
+    STANCE_WITHIN with him not past his hip."""
     ball = state.ball
-    if not isinstance(ball, BallHeld) or p.assignment != ball.holder:
+    if not isinstance(ball, BallHeld):
+        return None
+    trap = state.trapping
+    traps = trap is not None and trap.trapper == p.id and trap.holder == ball.holder
+    if p.assignment != ball.holder and not traps:
         return None
     man = state.player(ball.holder)
     if man.position.distance_to(p.position) > STANCE_WITHIN or hip_past(p, man):
