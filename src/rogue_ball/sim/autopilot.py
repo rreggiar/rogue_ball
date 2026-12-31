@@ -124,8 +124,8 @@ from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.movement import rim_run, steer
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
-    BASE_BEATEN,
     BASE_STRIP,
+    DRIVE_BEAT,
     DUEL_TICKS,
     ON_THE_MOVE,
     ball_in_reach,
@@ -133,6 +133,7 @@ from rogue_ball.sim.onball import (
     duel_odds,
     in_post,
     stand_risk,
+    trap_odds,
     trap_pair,
 )
 from rogue_ball.sim.pass_types import PassType
@@ -926,7 +927,8 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     """A drive's worth: against the nearest defender not frozen, the share stripped over
     DRIVE_DUELS duels (`duel_odds`, the strip as near as the ball is to his hand:
     `ball_in_reach`) and, of the rest, the share that beats him (`drive_beat`, the bodies'
-    race as measured) is worth the better of the look at the drive's
+    race as measured; trapped, `trap_odds`' strip and the race won against both trappers,
+    the split) is worth the better of the look at the drive's
     end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
@@ -946,9 +948,13 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
         ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
         beat, lost = ends * odds.beaten / decided, ends * odds.lost / decided
     else:
+        trap = trap_pair(state)
+        if trap is not None:  # the split: his hip past both trappers (sim/onball.py)
+            odds = trap_odds(*trap, holder)
         stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
         lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
-        beat = (1.0 - stripped) * drive_beat(defender, holder)
+        past = [defender] if trap is None else list(trap)
+        beat = (1.0 - stripped) * math.prod(drive_beat(d, holder) for d in past)
     first = None if set_ball_screen(state, holder) else first_step(state, holder)
     first = first or holder.position
     stop = drive_target(first, state.basket)
@@ -1743,10 +1749,11 @@ def press_matchup(state: GameState, team: Team) -> tuple[Player, Player]:
 
 def press_favour(state: GameState, team: Team) -> float:
     """How `team`'s press would fare on the ball (`press_matchup`): (strip odds / average) /
-    (beaten odds / average) in that on-ball duel. 1.0 for average players built alike."""
+    (beat share / average) in that on-ball duel, the beat the bodies' race (`drive_beat`
+    over DRIVE_BEAT, its even matchup). 1.0 for average players built alike."""
     picker, handler = press_matchup(state, team)
     odds = duel_odds(picker, handler)
-    return (odds.strip / BASE_STRIP) / (odds.beaten / BASE_BEATEN)
+    return (odds.strip / BASE_STRIP) / (drive_beat(picker, handler) / DRIVE_BEAT)
 
 
 def break_lean(weights: dict[BreakDefense, float], state: GameState,
@@ -2056,11 +2063,13 @@ def _slot_of(player_id: str) -> int:
 
 
 def stop_odds(defender: Player, man: Player) -> float:
-    """`man`'s odds of beating `defender` in an on-ball duel by his better way at him: off
-    the dribble (burst, handle against on-ball D) or in the post (weight, finishing against
-    on-ball D), with `defender` set (`onball.duel_odds`). Lower is better for the defense."""
+    """`man`'s odds of beating `defender` by his better way at him, with `defender` set: off
+    the dribble, the bodies' race on a drive (`drive_beat`: burst, handle against on-ball
+    D), or in the post, a back-down's DRIVE_DUELS rolled duels (`onball.duel_odds`: weight,
+    finishing against on-ball D). Lower is better for the defense."""
     set_up = replace(defender, target=defender.position, velocity=Point(0.0, 0.0))
-    return max(duel_odds(set_up, man).beaten, duel_odds(set_up, man, post=True).beaten)
+    post = 1.0 - (1.0 - duel_odds(set_up, man, post=True).beaten) ** DRIVE_DUELS
+    return max(drive_beat(set_up, man), post)
 
 
 def guarding_now(state: GameState, team: Team, man: Player) -> Player:
