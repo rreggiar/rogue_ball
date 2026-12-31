@@ -8386,3 +8386,56 @@ with the roller already ahead, held for his reaction, and the back screen has no
 catch; plain 13.0 ft vs Spain 10.1 (a help tag ends Spain's roll sooner), switch 0.1 vs
 hedge -2.5. And the base's own failure, test_handoff's navigator.
 
+
+## The gather from the body (feature/body-gather, 2026-12-31)
+
+Geometry audit item 6. On the base a catch rolled shot-ready (READY_SHARE 0.6, tilted by skill
+and confidence) and gathered in 0.4 s or 0.8 s. Now `ready_up` (sim/gather.py) reads his body at
+the catch: the hip turn to the rim from `Player.squared`, at HIP_TURN x `hip_turn_rate`
+(hips.py, stance.py, reused unchanged), and the braking of the speed not carrying him into his
+shot (`brake_seconds`: velocity less his run at the rim, over his acceleration; all of it if he
+reached back), together (`set_seconds` = the longer); then the release, RELEASE 0.27 s for an
+average shooter, x0.78 best .. x1.28 worst by his skill at the shot from there (ZONE_SKILL,
+RELEASE_K 0.5). `BallHeld.gather` stores the seconds; `ready` (the Reader acts on the catch)
+is now setting within the release. RELEASE was fit once so the mean gather stays at the old
+0.56 s (first pass at 0.35 gave 0.636). Confidence no longer speeds the gather; it stays on the
+contest. swaps.py's "before a ready shooter's release" reads RELEASE.
+
+Probe (gather_eval/probe.py: home-2 behind the arc, defender 12 ft off toward the rim, Shoot
+on the catch; base rolls, so every case is the same coin there):
+
+| catch | base release | branch release | branch contest |
+|---|---|---|---|
+| set, facing the rim | 0.80 s (roll; mean 0.56) | 0.30 s | 14.0 ft |
+| set, side on (90 deg) | same | 0.60 s | 9.9 ft |
+| set, back to the rim | same | 0.95 s | 3.8 ft |
+| running across, 12 ft/s | same | 0.75 s | 7.3 ft |
+| running into it, 8 ft/s | same | 0.30 s | 12.1 ft |
+| running away, 10 ft/s | same | 0.95 s | 5.2 ft |
+
+Games (gather_eval/cs.py, 48 computer games = seeds 0-47 in two 24-game runs, base 1f9230c vs
+branch; catch-and-shoot = a shot within 2 s of a catch with no dribble; "moving" = released
+at 3 ft/s or more):
+
+| | base | body-gather |
+|---|---|---|
+| trips; pts/trip | 2895; 1.202 | 2913; 1.178 |
+| gather mean; p10 / p50 / p90 | 0.555; 0.40 / 0.40 / 0.80 | 0.562; 0.32 / 0.52 / 0.83 |
+| catches shot-ready (Reader acts at once) | 61% | 51% |
+| catch-and-shoot share of shots | 67.1% | 70.3% |
+| C&S contest at release, gather <0.45 / 0.45-0.6 / 0.6-0.8 / >0.8 s | 8.46 / - / - / 5.73 ft | 10.11 / 6.64 / 4.41 / 4.16 ft |
+| 3P% C&S set; C&S moving; not C&S | .414 (1247); .458 (48); .392 (125) | .389 (1413); .322 (59); .304 (115) |
+| mean gather: caught >3 ft from his spot (9%); at >=8 ft/s (20%); <3 ft/s | 0.582; 0.576; 0.544 | 0.575; 0.550; 0.560 |
+
+The contest now falls with the gather (10 ft quick, 4 ft slow), where the roll split it only in
+two. On average a man caught on the move is no slower than one standing: most catches on the
+run are with his hips along it and toward the rim, and a man standing has his hips with his
+eyes on the passer, so his turn is the usual cost (8 games: median turn 0.22 s, about 60 deg; it is the longer of the two on 75% of catches). The slow
+4 (running across or away to his spot when the ball comes) is the 0.75-0.95 s rows. pts/trip
+-0.024 is under one standard error of the difference (~0.03); the 3P% moves are 1-2 standard
+errors each. Odds-bearing (gather time moves contests and the Reader's cadence): the decision
+pars need a refit; not refit here.
+
+Open: a spot-up shooter's hips follow his eyes (hips.py `hips_target`), so nobody waits with
+his feet to the rim and his eyes on the ball; that would cut the turn for a set shooter and
+is a hips.py change, left for its owner.
