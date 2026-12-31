@@ -58,5 +58,7 @@ def dribbling(state: GameState, p: Player) -> bool:
 
 def footwork(p: Player) -> float:
     """The share of his acceleration `p` can turn or stop his run with on the dribble, by
-    his handle (FOOTWORK)."""
-    return min(1.0, FOOTWORK * tilt(p.profile.handle, FOOTWORK_K))
+    his handle (FOOTWORK); on a drop step (sim/post.py), by his post skill: the spin is
+    post footwork."""
+    skill = p.profile.post if p.drop_step is not None else p.profile.handle
+    return min(1.0, FOOTWORK * tilt(skill, FOOTWORK_K))

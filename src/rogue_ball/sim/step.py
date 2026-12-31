@@ -86,7 +86,16 @@ from rogue_ball.sim.periods import run_game_clock
 from rogue_ball.sim.pickup import apply_pickup_call
 from rogue_ball.sim.playrunner import advance_play, apply_play_call
 from rogue_ball.sim.possession import apply_alignment_call
-from rogue_ball.sim.post import apply_post_move, apply_post_up, post_duel, seal, update_posts
+from rogue_ball.sim.post import (
+    apply_post_move,
+    apply_post_up,
+    back_down,
+    post_duel,
+    read_spin,
+    seal,
+    spun,
+    update_posts,
+)
 from rogue_ball.sim.rebounding import crash_boards, resolve_rebound
 from rogue_ball.sim.referees import move_crew
 from rogue_ball.sim.relocate import launch_relocate
@@ -161,7 +170,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
             events.extend(faked)
             continue
         if isinstance(cmd, PostMove):
-            state, moved = apply_post_move(state, cmd, rng)
+            state, moved = apply_post_move(state, cmd)
             events.extend(moved)
             continue
         if isinstance(cmd, Drive):
@@ -227,8 +236,12 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(steal_events)
     state, duel_events = duel(state, rng)
     events.extend(duel_events)
-    for post_phase in (post_duel, seal):
-        state, post_events = post_phase(state, rng)
+    state, post_events = post_duel(state, rng)
+    events.extend(post_events)
+    state, post_events = read_spin(state, rng)
+    events.extend(post_events)
+    for post_phase in (spun, seal):
+        state, post_events = post_phase(state)
         events.extend(post_events)
     state, flight_events = resolve_flight(state, TICK_HZ)
     events.extend(flight_events)
@@ -284,7 +297,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = start_dribble(state)
     state = set_lead(state)
     state = update_hips(state, DT)
-    moved = update_movement(state, DT)
+    moved = back_down(update_movement(state, DT), DT)
     state = separate(moved)
     state, body_events = body_fouls(moved, state, rng, TICK_HZ)
     events.extend(body_events)

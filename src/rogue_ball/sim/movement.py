@@ -130,7 +130,8 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...], stop: Point) -> 
     prediction puts him, so no side is a rule. Everyone moving does this, so two players
     closing share the dodge. A defender does not swerve round the man he guards: that is
     the body he means to meet (`separate` takes the contact), as a screener heads at the
-    defender he means to hit (`in_the_way`)."""
+    defender he means to hit (`in_the_way`), and a man posting up backs into the man on
+    him and spins round him on his body (sim/post.py)."""
     speed = _length(v)
     if speed == 0.0:
         return v
@@ -138,6 +139,8 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...], stop: Point) -> 
     reading = _reading_time(p, now, stop)
     coming = sorted((t, i) for i, o in enumerate(bodies)
                     if o.id != p.assignment  # the man he guards: he means to meet him
+                    and not ((p.posting or p.drop_step is not None)  # nor a post man
+                             and o.team is not p.team)  # the man on him, backing in or spinning
                     and (t := time_to_contact(p, now, o)) is not None and t < reading)
     for _, i in reversed(coming):
         v = _off_the_cone(p, v, bodies[i], now)
@@ -324,28 +327,6 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
                       or o.assignment != p.screen_for))
 
 
-def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration: float,
-                dt: float) -> tuple[Point, Point]:
-    """A held post-up's step from `start`: his velocity toward `rim` cut to `pace`, the
-    ground the back-down gains (sim/post.py); across the floor or away from the rim he is
-    free, but not over a line (`_short_of_lines`: cutting his run at the rim can turn it
-    outward). Only the post uses it, until strength in contact moves the back-down onto
-    the bodies as sim/hips.py moved the drive's contain."""
-    to_rim = rim.distance_to(start)
-    if to_rim == 0.0:
-        return start, Point(0.0, 0.0)
-    ux, uy = (rim.x - start.x) / to_rim, (rim.y - start.y) / to_rim
-    excess = vel.x * ux + vel.y * uy - pace
-    if excess > 0.0:
-        vel = _short_of_lines(start, Point(vel.x - excess * ux, vel.y - excess * uy),
-                              acceleration, dt)
-    pos = Point(min(max(start.x + vel.x * dt, -court.BASELINE_APRON),
-                    court.LENGTH + court.BASELINE_APRON),
-                min(max(start.y + vel.y * dt, -court.SIDELINE_APRON),
-                    court.WIDTH + court.SIDELINE_APRON))
-    return pos, vel
-
-
 def recovering(state: GameState, p: Player) -> bool:
     """`p` is a defender over RECOVER_FROM from his spot: he sprints to it, unless he is
     ahead of the ball in transition (`ahead_of_play`)."""
@@ -370,7 +351,8 @@ def _bursting_offense(state: GameState, p: Player, dt: float) -> bool:
     ball = state.ball
     if isinstance(ball, BallInFlight) and ball.receiver == p.id:
         return rim_run(state, p) or _misses_at_a_run(state, p, ball, dt)
-    if isinstance(ball, BallHeld) and ball.holder == p.id and p.moved_at is not None:
+    if isinstance(ball, BallHeld) and ball.holder == p.id and (
+            p.moved_at is not None or p.drop_step is not None):  # a move, or the spin (sim/post.py)
         return True
     return (p.rolling or p.came_off is not None or using_screen(state, p)
             or rim_run(state, p))
@@ -500,8 +482,9 @@ def update_movement(state: GameState, dt: float) -> GameState:
     where he is each tick, and comes to rest his braking distance on (`Player.pull_up`,
     v^2 / 2a: 5.5 ft for a slot-1 guard at 17.5 ft/s). A stop is never instant. A pushing offense and
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
-    (harder with more motor); a man backing down in the post gains ground toward the rim
-    only at the pace his back-down wins (`hold_ground`, sim/post.py). Every step runs in
+    (harder with more motor); a man backing down in the post closes on the man on his back
+    only as fast as that man gives (`_into_bodies`; the push is sim/post.py `back_down`).
+    Every step runs in
     the man's gait (sim/hips.py: slower across and backward than ahead of his hips, and
 backward slower still for the ball's defender in stance).
     A real burst goes at his pace (`bursting`), a man the action needs on time goes as fast
@@ -539,9 +522,6 @@ backward slower still for the ball's defender in stance).
         cut = footwork(p) if dribbling(state, p) else 1.0
         pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies, back=back,
                          cut=cut, slide=slide)
-        if p.contained_until > state.tick:
-            pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
-                                   p.acceleration, dt)
         p = replace(p, position=pos, velocity=vel)
         if p.route and passed(p):
             p = replace(p, target=p.route[0], route=p.route[1:])

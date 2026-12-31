@@ -34,6 +34,7 @@ from rogue_ball.sim.state import (
 )
 
 GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
+LEAN = 0.5  # placeholder feet a man playing the post body on leans into him (`body_on`)
 READ_AHEAD = 0.25  # seconds: the on-ball defender guards where the ball handler is going
 LANE_READ_AHEAD = 1.0  # seconds: in the break, an off-ball defender guards where his man runs
 # Ball-you-man sag: beyond SAG_START feet from the ball, a defender slides toward the help
@@ -399,7 +400,9 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
     to shoulder, waiting for men still 60-73 ft out (user log move.jsonl tick 6754: away
     at x 31.9-33.1 with the ball at 44 ft), to be beaten in one line. The man the team
     denies is played out while he is off the ball. The help loads only as the ball comes
-    up (`ball_threat`): with it in the backcourt each plays his man straight up.
+    up (`ball_threat`): with it in the backcourt each plays his man straight up. A man
+    posting up (sim/post.py) is played body on, goal side and touching him, unless his
+    team denies him: then he is fronted or three-quartered, on his line to the ball.
     """
     ball = ball_position(state)
     load = ball_threat(state)
@@ -428,6 +431,13 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             seen = waiting_point(state, d, man, seen)
         targets[d.id] = coverage or man_target(
             seen, ball, state.basket, pressure, help_depth(state, d) * load)
+        if coverage is None and man.id != denied(state, d.team):
+            if man.posting:
+                targets[d.id] = body_on(state, d, man)
+            elif man.drop_step is not None and man.drop_step[0] == d.id:
+                # read right, he plays him body on round the spin; unread, he still leans
+                # where he was; read wrong, he is committed to the other side (sim/post.py)
+                targets[d.id] = body_on(state, d, man) if d.spin_read == man.drop_step[2] else d.target
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
         # his man's pickup point; a deny plays him out only while he is off the ball;
@@ -437,6 +447,13 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             depth += stalled * max(0.0, man.position.distance_to(state.basket) - depth)
             targets[d.id] = no_deeper(targets[d.id], state.basket, depth)
     return targets
+
+
+def body_on(state: GameState, defender: Player, man: Player) -> Point:
+    """Where a man defender plays a post man (sim/post.py): chest on his back, goal side,
+    leaning LEAN into him. He reads him by touch, not ahead along his run: he gives only
+    the ground he is pushed off, and follows him off his chest."""
+    return goal_side(man.position, state.basket, defender.body.radius + man.body.radius - LEAN)
 
 
 def waiting_point(state: GameState, defender: Player, man: Player, seen: Point) -> Point:

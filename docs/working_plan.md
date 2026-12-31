@@ -8387,6 +8387,243 @@ catch; plain 13.0 ft vs Spain 10.1 (a help tag ends Spain's roll sooner), switch
 hedge -2.5. And the base's own failure, test_handoff's navigator.
 
 
+## Post from bodies (feature/post-bodies, 2026-12-31)
+
+User (2026-12-31): "actions would then work from the geometry instead of needing their own rules,
+augmented by player ability". The post game was dice and a freeze (seal odds, gain odds and a
+`contained_until` / `contain_pace` hold on the back-down, drop-step odds). Now:
+
+- Back-down (sim/post.py `back_down_pace`, `back_down`): the post man drives with LEVERAGE x his
+  `braced_mass` tilted by post (LEAN_K) against the defender's `braced_mass` tilted by on-ball D
+  (BRACE_K); the pair gives ground at BACKPEDAL x his pace x (1 - brace / drive), only while
+  touching. `hold_ground`, `contain_pace`, `contained_until` and BACK_PACE are gone. The defender
+  plays him body on (sim/defense.py `body_on`: goal side, LEAN into him, read by touch, not
+  ahead). A posting driver takes no open shoulder and does not swerve round the man on him.
+- Seal (`seal`, `seal_spot`): the post man puts his body on his man's line to the ball; touching
+  there and `screens.blocks` true, he is sealed. Fronting / three-quartering stay the deny call.
+- Drop step (`drop_step`, `hip_spot`, `spun`): no longer posting, he runs round the man's hip
+  (`spin_side`), bursting; the beat is `onball.hip_beat` (hip past). Post skill tilts the spin's
+  hip turn (hips.py SPIN_K) and its cut (dribble.py `footwork`); the defender keeps leaning where
+  he was for his read lag (defense.py `spin_unread`).
+- Pricing: the autopilot and the options menu read `back_down_pace` and `drop_beat`.
+
+Scenes (post_eval/scene.py, 20 reps a row; base 57f9030 40 reps): back-down ft/s
+
+| matchup | base | branch |
+|---|---|---|
+| big v big even | 1.07 | 1.68 |
+| big v guard (switch) | 1.75 | 3.06 |
+| big v wing | 1.30 | 2.31 |
+| strong v weak big | 1.07 | 3.03 (rim) |
+| weak v strong big | 1.06 | 0.25 |
+| skilled big v big | 2.04 | 2.52 |
+| big v stopper | 0.80 | 0.48 |
+| guard v big | 0.92 | 0.33 |
+
+No pickups or strips on 2 s of back-down in either.
+
+24 games (post_eval/post_games.py, PYTHONHASHSEED=0, same seeds; trajectories diverge):
+
+| | base 57f9030 | branch |
+|---|---|---|
+| trips; pts/trip | 1435; 1.187 | 1444; 1.229 |
+| PostedUp / Sealed / DropStepped per 100 trips | 8.0 / 1.3 / 0.3 | 8.2 / 0.6 / 0.5 |
+| drop step won / lost per 100 | 0.1 / 0.2 | 0.0 / 0.5 |
+| post touches per 100 | 6.3 | 6.8 |
+| touch outcomes per 100: shot / pass / face up / turnover | 3.69 / 1.74 / 0.07 / 0.07 | 3.81 / 1.80 / 0.21 / 0.21 |
+| pts/trip on post trips (n) | 1.375 (80) | 1.471 (87) |
+| post pts/trip by weight ratio 0.9-1.1 / 1.1-1.3 / >=1.3 | 1.12 (32) / 1.72 (18) / 1.54 (28) | 1.44 (27) / 1.32 (22) / 1.50 (36) |
+| game back-down ft/s by braced ratio 0.9-1.1 / 1.1-1.3 / >=1.3 | 0.85 / 2.29 / 2.19 | 3.41 / 3.26 / 4.36 |
+
+Game back-down ft/s counts all posting-dribble ground toward the rim (backing into room
+included), on 7-20 s per bin: thin. Post samples are small (n 80-87); the pts/trip gap is
+within noise.
+
+Open:
+- The drop step never beats a body-on defender (scenes: 0 of 20 in every matchup, including
+  post 0.9 v on-ball D 0.2; games 0.0 won per 100). Traces: the defender on the inside track
+  slides (SLIDE x pace) and re-centres on the man's line to the rim as fast as the spin goes
+  round him; hip_ahead stays at the bodies' radius sum. Tried and reverted: a fixed hip spot, a
+  per-tick hip spot, a deeper or a flat hip spot, hips open to the spin, a burst, a top-side
+  shade (TOP_SIDE 10-30 deg: beats only for post 0.9 v D 0.2 and lets every back-down slide by).
+  Needs a decision on what the defender gives up to a spin (a post stance / lead foot, his lean
+  off a back-down). tests/test_post.py `test_a_drop_step_spins_past_his_man_or_stands_him_up`
+  fails on it. `drop_beat` (DROP_BEAT 0.3) is an unfitted placeholder that overprices the move.
+- Odds-bearing: the decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) need a refit; not done here.
+
+After the merge of feature/stance-bodies at bf78e5f (2026-12-31): the defender's lean off a
+back-down, the drop-step fix the coordinator proposed, failed twice and is not committed.
+- Attempt 1: while braced, the defender carries a velocity into the post man (LEAN_SPEED x
+  his commit, on-ball D tilting it down; post drive tilting it up). Scenes: 0 drop beats in every
+  matchup. Back-down ground moved (even 2.16 ft/s; stopper 2.38, up from 0.48, as the trade
+  meant). Trace: the lean (1.6 ft/s into the man at tick 19) is gone the tick the spin starts.
+  `separate` (sim/contact.py) turns his velocity round, to (-0.44, -0.83), as the bodies
+  part, and steering has him braking by the next tick. The momentum never carries him.
+- Attempt 2 (probe only): the unread defender keeps running 3 ft on past his old spot.
+  Scenes: 0-2 beats of 10 per matchup, not ordered by ratings. Skilled post v poor D beat 0;
+  weak post v strong D beat 2. The beat comes from the spin's geometry, not from his lean.
+- So the lean cannot survive contact resolution as it stands. Momentum through `separate`
+  needs a decision on contact.py, which other agents own: does a parting body keep the velocity
+  it had into the contact? DROP_BEAT stays an unfitted 0.3.
+- Sealed: off-ball posting ticks at the block in 12 games, branch (base 57f9030). Posting
+  3875 (1917), at the block 586 (469), a man on his back 385 (182), touching 186 (31), touching
+  and blocking 101. Base sealed on 0.25 of duel ticks with a man on his back. The branch seals on
+  the 26% of those ticks where the bodies actually block. Most of the rest are post men at the
+  block whose man is beside or in front (201 ticks; 52 within 3 ft) and so is no post defender.
+  The rate tracks the geometry; it is not a bug. 24 games, bf78e5f v branch: Sealed 1.9 v 1.4.
+- 24 games after the merge, bf78e5f v branch: pts/trip 1.223 v 1.259. PostedUp 16.8 v 16.9.
+  DropStepped won/lost 0.4/0.2 v 0.0/0.8. Post trips pts/trip 1.363 (n 102) v 1.726 (n 117).
+  That last gap is large and odds-bearing: refit the pars.
+- Inherited from bf78e5f (they fail there too): test_post mismatch kick-out, test_boxout
+  crashers, test_autopilot back-to-rim catch, test_handoff navigator.
+- Contact (2026-12-31): `separate` (sim/contact.py `_resolve`) only touches overlapping pairs, and
+  only their closing velocity on the line between them: a mass-weighted inelastic collision.
+  The defender's reversal on the spin tick is the post man's first spin step, 3.2 ft/s straight
+  into him: the hip spot is beside the defender, and the drop step saw no body to go round
+  (`anticipate` skipped the man on him). Tried, one each, with lean attempt 1, and reverted: the
+  spinner going round him (`anticipate` on during a drop step), and a contact that only cancels
+  each body's own closing speed with no push passed on. Scenes: 0 beats of 20 in every matchup,
+  either way. The no-push contact also kills the lean, which is closing speed while they touch,
+  and every push the docstring relies on (screens, box-outs, a beaten man bumped aside). Not kept.
+- Post-trip points after the touch, 24 games, bf78e5f v branch, per post trip: kick-outs 0.353 v
+  0.838 (44 v 58 shots, 11 v 27 made, 3 v 12 fouled). The post man's own shots: rim 0.343 v
+  0.197, short 0.294 v 0.350. Second chances 0.255 v 0.231. Episodes the post man ends himself
+  (Synergy-style post-ups): PPP 1.255 (n 47) v 1.302 (n 53); NBA is about 0.9-1.0. The rise in
+  post trips' points is the kick-out, not the back-down. Both runs score the post man's own
+  ending high. Samples are small. Probe: scratchpad post_eval/post_points.py.
+
+### Square, commit on a read (feature/post-bodies, 2026-12-31)
+
+User decisions (2026-12-31), after the shade failed twice:
+1. Square, commit on a read. Through the back-down the defender stays body on and square,
+   with no shade: the back-down is the committed one. When the post man starts a move, the
+   defender reads it after his read lag, then commits and slides to that side. The drop step
+   wins when he reads late or reads (or guesses) the wrong side. The machinery is the
+   perimeter beat's: the vision read lag (READ_LAG, READ_K), the beaten hold and `hip_beat`.
+2. Skill buys a faster, truer read, not a bigger commitment. On-ball D and awareness shorten
+   the read lag and raise the chance he reads the right side. A low-discipline defender may
+   guess a side as the move starts, before the read; a drop step to the other side beats it.
+
+Built (sim/post.py `read_spin`, `cut_off`, `read_lag`, `misread`, `gamble`; `Player.spin_read`):
+- Read lag: READ_LAG / (tilt(on-ball D, READ_K) x tilt(awareness, READ_K)). That is 0.15 s
+  even, 0.50 s at 0.2/0.2 and 0.05 s at 0.8/0.8.
+- Wrong side: SPIN_MISREAD 0.25 / (tilt(on-ball D) x tilt(awareness)), MISREAD_K 1, capped at
+  a coin flip. A gambler guesses at once, a coin flip, with chance GAMBLE 0.1 x
+  tilt(discipline, -2). All three are placeholders.
+- Committed right, he plays the man body on round the spin (sim/defense.py). Committed wrong,
+  he slides a body's width across his line to the rim, at his depth (`cut_off`), and stays
+  there until the drop step ends. Unread, he keeps the spot he had.
+- Spinner: he goes round the man's hip while the man is on his way to the rim (screens.py
+  `blocks`), and straight to it once he is not (`spun`).
+- Won (`DropStepped`) means either of two things: the man is off his way to the rim and
+  farther from it than he is, or `hip_beat` has beaten him. A wrong-side defender ends up
+  over 4 ft away (REACH), so `hip_beat` never fronts him. The spin is simply free, and that
+  is what wins.
+- DROP_BEAT is gone. `drop_beat` prices the same race: gamble/2 + (1 - gamble) x (misread +
+  (1 - misread) x late). Late means read lag + slide over half a body's width (from a
+  standstill, at his stance slide) > the spin (the longer of his run to the hip spot and his
+  hip turn, SPIN_K). The half width is fitted on the scenes: at full width, every even
+  matchup priced late while the scenes contained them.
+
+Scenes (read_scene.py, 40 reps; drop step at tick 20 after a back-down). Columns: price, then
+won of 40, then read right (won), then read wrong (won):
+- even big v big: .28, 7, 29 (0), 11 (7)
+- big v guard: .28, 9, 27 (0), 13 (9)
+- v stopper (on-ball D .9): .20, 4, 32 (0), 8 (4)
+- skilled big v poor big (D .2): .37, 15, 21 (0), 19 (15)
+- poor reader (D .2, awareness .2): .95, 34, 17 (16 late), 18 (18)
+- sharp reader (.8/.8): .17, 3, 35 (0), 5 (3)
+- gambler (discipline .1): .31, 8, 24 (0), 14 (8)
+
+Every wrong read that lost was stood up or stripped by the on-ball duel's dice (onball.py
+`_duel`: a PickedUp or KnockedLoose by the slid-away man, still within REACH and goal side).
+That is why each price runs above the scene rate. Fronting him there (`fronted_by`) is
+onball.py's call, not this branch's.
+
+Post skill does not change the outcome. The spin's run (0.66 s) outlasts its hip turn
+(0.50-0.74 s by post skill) only at the extremes, and no read in these scenes falls in that
+window.
+
+Back-down unchanged (ft/s): even 1.68, big v guard 3.06, strong v weak 3.03, weak v strong
+0.25, v stopper 0.48, guard v big 0.33.
+
+24 games (post_games.py, post_points.py). Columns: stance-bodies 5e85e08 / merge d44c928
+(the branch before the read) / branch:
+- pts/trip: 1.222 / 1.285 / 1.297
+- PostedUp per 100 trips: 20.4 / 18.0 / 16.8
+- Sealed: 2.7 / 2.1 / 2.1
+- DropStepped won/lost: 0.5/0.3 / 0.1/0.7 / 0.1/0.5
+- post trips pts/trip (n): 1.216 (153) / 1.259 (147) / 1.153 (131)
+- post-man-ended PPP (n): 1.219 (73) / 1.203 (74) / 1.071 (56)
+
+Drop steps are rare in games (0.6 per 100 trips), so these samples are small. The change is
+odds-bearing (the autopilot's drop-step price changed): refit the pars.
+
+test_assists seed 3 made one unassisted basket on the merge d44c928, before the read. It
+passes on both parents. It moves to seed 11 (assisted 58/74 = .78 on 5e85e08, 47/62 = .76 on
+the branch).
+
+### The duel by what each touch needs (feature/post-bodies-duel, 2026-12-31)
+
+A post defender who read the drop step wrong slid a body's width off the line. The on-ball
+duel still stood the spinner up or stripped him, because its guard was any man within REACH
+nearer the rim. Two earlier tries tightened that guard test (fronted_by or face to face; then
+also nearer the rim). Both left the spinner free but raised perimeter pickups, from 10.3 to
+15.6 and to 13.1 per 100 trips. The duel is now split by what each touch physically needs
+(sim/onball.py):
+
+- Pickup (the body stops the ball): only a man whose body is in front of the handler at
+  that tick (`body_in_front`). That means face to face: the handler in front of his hips,
+  and he in front of the handler's. A man beside or behind can only reach.
+- Strip (the hand gets the ball): any man within REACH, from any side (`_reacher`), at the
+  odds `ball_in_reach` already scales by how near his hand the ball is. A post defender on
+  a posting man's back still digs, and a trailer still pokes.
+- The duel is the man in front if there is one, else the nearest hand. `press_standing` and
+  `stand_risk` follow the same split: pressing from behind is a strip try, never a pickup.
+- The beat (`hip_beat`): a man in `fronted_by` whom the handler goes by beside him, with the
+  handler's hips past his, is beaten (BeatenOnBall), the same as one whose hip line he
+  crosses. Help keys off the beat. Before, that man stayed listed (stale) until his own hip
+  line was crossed.
+
+NBA reference: play-by-play (Kaggle, data/raw, read with `python3 -I`), regular seasons,
+possessions from game.csv (FGA + 0.44 FTA - OREB + TOV). Per 100 team possessions:
+
+| season | games | Lost Ball, stolen | Bad Pass, stolen | all steals | turnovers |
+|---|---|---|---|---|---|
+| 2018-19 | 1122 | 2.53 | 4.92 | 7.45 | 13.70 |
+| 2019-20 | 963 | 2.63 | 4.78 | 7.41 | 14.06 |
+| 2020-21 | 988 | 2.61 | 4.83 | 7.44 | 13.58 |
+| 2021-22 | 1113 | 2.64 | 4.86 | 7.50 | 13.60 |
+| 2022-23 | 1106 | 2.56 | 4.57 | 7.13 | 13.76 |
+| all | 5292 | 2.59 | 4.79 | 7.39 | 13.73 |
+
+Lost Ball without a steal is 0.04 and Bad Pass without a steal is 0.05.
+
+Sim, 48 games, per 100 trips, 9b66227 / this branch:
+- BallStripped (the defense comes up with a strip; the NBA's Lost Ball with a steal): 1.83
+  / 2.63, against 2.59.
+- KnockedLoose (any strip, whoever recovers): 3.90 / 5.68.
+- PassStolen: 3.10 / 3.56, against 4.79 (not this change's).
+- BeatenOnBall: 68.1 / 114.5. Same man re-beaten within 2 s: 0.8% / 1.4% of beats, so the
+  rise is men gone by beside, not flicker.
+- PickedUp: 10.45 / 13.40. There is no NBA counterpart.
+- pts/trip: 1.288 / 1.249.
+
+Drop-step scenes (40 reps), price against wins: even .28 / .25, stopper .20 / .18, skilled v
+poor D .37 / .43, poor reader .95 / .88, sharp .17 / .13, gambler .31 / .25. A wrong read now
+loses only to a poke by the slid man (about 1 in 40), which the price leaves out. The half
+width stands.
+
+The pts/trip rise at the post-bodies merge (d44c928, 1.222 to 1.285 at 24 games; 1.234 to
+1.296 at 96) is not the post game: post trips are flat. It is non-post above-the-break
+threes, at 0.93 to 1.03 points per shot. Over 96 games, 5e85e08 / d44c928: contest at release
+5.77 / 5.97 ft, priced make chance .341 / .342, made .314 / .340. The prices match. 5e85e08
+made .027 under its own price (about 2.8 se), so the rise is mostly that run's dice.
+
+test_three_seconds: seed 0 now draws two duel rolls before the ref's whistle roll, where it
+drew one, and the call is missed. It moves to seed 3. The change is odds-bearing: refit the
+pars.
+
 ## The gather from the body (feature/body-gather, 2026-12-31)
 
 Geometry audit item 6. On the base a catch rolled shot-ready (READY_SHARE 0.6, tilted by skill

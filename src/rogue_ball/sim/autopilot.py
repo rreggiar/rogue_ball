@@ -152,14 +152,7 @@ from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.playrunner import RUB_OFF
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
-from rogue_ball.sim.post import (
-    BACK_PACE,
-    can_post,
-    drop_odds,
-    gain_odds,
-    post_defender,
-    post_spot,
-)
+from rogue_ball.sim.post import back_down_pace, can_post, drop_beat, post_defender, post_spot
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
@@ -1205,7 +1198,7 @@ def _can_drive(state: GameState, holder: Player) -> bool:
             and holder.target.distance_to(rim) > DRIVE_STOP + 0.5)
 
 
-POST_DECISIONS = DECISION_EVERY / DUEL_TICKS  # back-down duels until his next read
+POST_DECISIONS = DECISION_EVERY / DUEL_TICKS  # strip duels on the block until his next read
 POST_DEFENDER_GAP = 3.0  # feet: where his man plays him on the block, goal side (a read's guess)
 # `post_value` runs ahead of what a post touch realizes: catch values 1.2 / 1.4 / 1.75
 # realized 1.31 / 1.35 / 1.51 pts a trip (1,146 touches, 96 computer games 2026-12-18), and
@@ -1222,10 +1215,10 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
 
     - the post shot (`Shoot`): `shot_value`; sim/shooting.py prices the hook or turnaround.
     - back down (`Drive`, dribble alive, more than DRIVE_FROM out): the look from where he
-      expects to be at his next read, POST_DECISIONS duels of `gain_odds` x BACK_PACE each,
-      his man given the same ground, kept if the ball is (the duel's strip, priced at
-      the share the defense comes up with: `DuelOdds.lost`).
-    - drop step (dribble alive): `drop_odds` of a loose drive past his man, priced as
+      expects to be at his next read, his man moved at `back_down_pace` (the bodies'
+      push, sim/post.py) until then and given the same ground, kept if the ball is
+      (POST_DECISIONS strips, priced at the share the defense comes up with: `DuelOdds.lost`).
+    - drop step (dribble alive): `drop_beat` of a loose drive past his man, priced as
       `loose_drive_value` prices one (the look at the rim, the rest of the defense closed
       in and his man frozen, mapped to what loose drives realize), else the post shot,
       picked up.
@@ -1239,7 +1232,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
     if not state.ball.picked_up and defender is not None:
         out = holder.position.distance_to(rim)
         if out > DRIVE_FROM:
-            gain = POST_DECISIONS * gain_odds(holder, defender) * BACK_PACE * DUEL_TICKS / TICK_HZ
+            gain = back_down_pace(holder, defender) * DECISION_EVERY / TICK_HZ
             closer = short_of(holder.position, rim, max(DRIVE_FROM, out - gain))
             given = short_of(defender.position, rim, max(
                 0.0, defender.position.distance_to(rim) - out + closer.distance_to(rim)))
@@ -1254,7 +1247,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
         spun = {holder.id: replace(holder, posting=False), defender.id: defender}
         past = replace(closed, players=tuple(spun.get(p.id, p) for p in closed.players))
         loose = LOOSE_BASE + LOOSE_SLOPE * value_at(past, holder.id, stop)  # as `loose_drive_value`
-        p = drop_odds(holder, defender)
+        p = drop_beat(state, holder, defender)
         values[PostMove(holder.id, "drop step")] = p * loose + (1 - p) * shot
     faced = replace(holder, posting=False)
     unposted = replace(state, players=tuple(faced if p.id == holder.id else p for p in state.players))

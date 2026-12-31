@@ -105,7 +105,8 @@ def test_the_press_raises_how_often_the_ball_is_attacked_in_the_backcourt(pair):
 
 def test_a_contain_leaves_the_bodies_to_hold_him(pair):
     """Spec change 2026-12-31, feature/stance-gait: a contain sets no pace on the handler;
-    the defender square in front of him holds him in (sim/hips.py, tests/test_hips.py)."""
+    the defender square in front of him holds him in (sim/hips.py, tests/test_hips.py).
+    (2026-12-31, feature/post-bodies: `contained_until` is gone with the post contain.)"""
     state, defender, holder = pair
     toward = state.basket
     holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
@@ -117,7 +118,7 @@ def test_a_contain_leaves_the_bodies_to_hold_him(pair):
     after, events = duel(state, random.Random(0))
     assert events == [] and after.ball == state.ball
     held = after.player(holder.id)
-    assert held.dueled_by == defender.id and held.contained_until == 0
+    assert held.dueled_by == defender.id
 
 
 def test_a_defender_new_to_the_ball_duels_when_he_meets_it(pair):

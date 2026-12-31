@@ -69,7 +69,7 @@ from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.offscreens import READS
 from rogue_ball.sim.onball import drive_beat, duel_odds, in_post
 from rogue_ball.sim.pickup import pickups_text
-from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
+from rogue_ball.sim.post import back_down_pace, can_post, drop_beat, post_defender
 from rogue_ball.sim.shooting import shot_odds
 from rogue_ball.sim.state import BallHeld, BallOut, FoulCall, GameState, Player, Team
 from rogue_ball.sim.step import TICK_HZ
@@ -121,7 +121,7 @@ def post_choices(state: GameState, holder_id: str) -> list[tuple[Action, str]]:
         return [] if can_post(state, holder) is not None else [(PostUpHere(), "post up")]
     defender = post_defender(state, holder)
     drop = "drop step" if defender is None else \
-        f"drop step on {defender.id.split('-')[1]}: {drop_odds(holder, defender):.0%}"
+        f"drop step on {defender.id.split('-')[1]}: {drop_beat(state, holder, defender):.0%}"
     return [(MakePostMove("drop step"), drop), (MakePostMove("face up"), "face up")]
 
 
@@ -130,7 +130,7 @@ def _back_down_label(state: GameState, holder_id: str) -> str:
     defender = post_defender(state, holder)
     if defender is None:
         return "back down"
-    return (f"back down {defender.id.split('-')[1]}: step {gain_odds(holder, defender):.0%}, "
+    return (f"back down {defender.id.split('-')[1]}: {back_down_pace(holder, defender):.1f} ft/s, "
             f"strip {duel_odds(defender, holder, post=True).strip:.1%}")
 
 

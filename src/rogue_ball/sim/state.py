@@ -82,8 +82,8 @@ class Player:
     lead: float = 0.0  # his lead foot in stance: +1 right foot forward, -1 left, 0 square (sim/stance.py)
     screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)
     chase: str | None = None  # defense: how he plays his man's off-ball screen (sim/chase.py)
-    contained_until: int = 0  # offense: tick until which his post defender holds his back-down (sim/post.py)
-    contain_pace: float = 0.0  # feet per second: his speed toward the rim while held (sim/post.py); a drive's contain is the bodies' (sim/hips.py)
+    drop_step: tuple[str, int, float] | None = None  # offense: (his man, tick, side) of a drop step not yet past or stood up (sim/post.py)
+    spin_read: float | None = None  # defense: the side (+1/-1, sim/post.py `spin_side`) he has committed to on his man's drop step; None: not yet
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
     fronted_by: tuple[str, ...] = ()  # offense: the defenders in front of his hip, each beaten when it gets past (sim/onball.py `hip_beat`)
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
