@@ -37,8 +37,8 @@ two bodies already in contact) is a hit, and who was where decides whose:
   backing into his defender, which sim/post.py plays): play on; the contact is all there is.
 
 One whistle a tick at most: the hardest hit. Reach-ins (a hand into the handler's body on
-a strip) wait for the strip to be a hand path (sim/onball.py): the hook is here, a hand
-envelope meeting the body before the ball.
+a strip) and hand contact at the rim wait: the hook is here, a defender's hand envelope
+(sim/hands.py `hand_gap`) meeting the handler's body or the shooter's arm before the ball.
 
 FOUL_SPEED, BLOCK_SPEED and CHARGE_SPEED are fit to the NBA's free-throw rate and charges
 (docs/working_plan.md, "Fouls from contact").

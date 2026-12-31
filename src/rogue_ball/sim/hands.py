@@ -1,6 +1,7 @@
 """Hands: where a man can get a hand to the ball, read from his body.
 
-One model for every arm in the sim: a block, a contest, a hand in a passing lane, a hand-off.
+One model for every arm in the sim: a block, a contest, a hand in a passing lane, a hand-off,
+a hand on a rebound (sim/rebounding.py `depth`).
 
 His arm (`arm`) is half his wingspan, chest to fingertips. His shoulder (`shoulder`) is his
 standing reach (Body.reach, 0.8 x height + 0.5 x wingspan) less his arm: 0.8 x his height,
@@ -21,6 +22,10 @@ How far his hand is from a ball (`hand_gap`), how deep inside his reach it is (`
 his shoulder, 0 at his fingertips) and how far out his hand gets at a height (`reach_at`) are
 all the same sphere. Where it is the geometry that gives a man the chance, his ratings set
 whether he makes the play (the callers' odds).
+
+Hand fouls are not built. Their hook is this sphere: a defender's hand meets the shooter's
+arm or the handler's body where `hand_gap` to it is 0 before it is 0 to the ball
+(sim/contact_fouls.py; today it whistles body contact only).
 
 His vertical (`vertical`) is a standing, gathered jump, the half court's: AVERAGE_VERTICAL
 at AVERAGE_HEIGHT, a little less per inch taller (VERTICAL_PER_INCH, the combine's slope),
@@ -101,9 +106,13 @@ def hand_gap(p: Player, out: float, z: float, lift: float = 0.0, step: float = 0
     return max(0.0, _off_shoulder(p, out, z, lift, step) - arm(p))
 
 
-def depth(p: Player, out: float, z: float, lift: float = 0.0, step: float = 0.0) -> float:
-    """How deep inside his reach that ball is: 1 at his shoulder, 0 at his fingertips or beyond."""
-    return max(0.0, 1.0 - _off_shoulder(p, out, z, lift, step) / arm(p))
+def depth(
+    p: Player, out: float, z: float, lift: float = 0.0, step: float = 0.0, ball: float = 0.0
+) -> float:
+    """How deep inside his reach that ball is: 1 at his shoulder, 0 at his fingertips or
+    beyond; `ball`: its radius, when it is his fingertips on its near side that count."""
+    off = max(0.0, _off_shoulder(p, out, z, lift, step) - ball)
+    return max(0.0, 1.0 - off / arm(p))
 
 
 def reach_at(p: Player, z: float, lift: float = 0.0, step: float = 0.0) -> float:

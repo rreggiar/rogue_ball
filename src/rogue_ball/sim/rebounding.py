@@ -68,6 +68,7 @@ import random
 
 from rogue_ball.court import FOOT, Point, keep_inside
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim import hands
 from rogue_ball.sim.ball_path import BALL_RADIUS
 from rogue_ball.sim.breaks import corner_lane, outlet_man, outlet_spot_at
 from rogue_ball.sim.carom import carom  # noqa: F401  (made here before sim/carom.py)
@@ -81,12 +82,12 @@ from rogue_ball.sim.events import (
     TeamRebound,
 )
 from rogue_ball.sim.glass import BIGS, back_targets, glass_roles
+from rogue_ball.sim.hands import jump_reach, vertical
 from rogue_ball.sim.inbound import nearest_line_spot
 from rogue_ball.sim.possession import change_possession, spot_for
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import BASKETS
-from rogue_ball.sim.shooting import jump_reach, vertical
 from rogue_ball.sim.shot_clock import dead_ball_kept, dead_ball_turnover, remaining
 from rogue_ball.sim.state import (
     BallHeld,
@@ -204,19 +205,15 @@ def depth(p: Player, ball: BallLoose, t: float) -> float:
     at his fingertips or beyond (0 too if it is not playable). His hand reaches an arm (half
     his wingspan) from his shoulder (his standing reach less his arm), and once he has had
     his reaction time to read it his shoulder rises as far as he needs, up to his vertical
-    (the hand sphere of sim/hands.py on feature/arms-envelope; fold into it there)."""
+    (the hand sphere of sim/hands.py)."""
     path = ball.path
     if not path.playable(t):
         return 0.0
     x, y, z = path.at(t)
-    arm = p.body.wingspan_in / 24.0
-    shoulder = p.body.reach - arm
     read = t >= path.clear + reaction_ticks(p, path.hz) / path.hz
     lift = vertical(p) / 12.0 if read else 0.0
     out = math.hypot(x - p.position.x, y - p.position.y)
-    up = max(0.0, z - shoulder - lift)
-    off = max(0.0, math.hypot(out, up) - BALL_RADIUS)
-    return max(0.0, 1.0 - off / arm)
+    return hands.depth(p, out, z, lift, ball=BALL_RADIUS)
 
 
 def secure_chance(p: Player, depth_in: float) -> float:
