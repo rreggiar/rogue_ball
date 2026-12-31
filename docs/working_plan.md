@@ -9444,3 +9444,56 @@ Pricing: beats still pay (+0.175 pts per trip with a beat, against +0.160 on the
 drive_value's `closed_in` already assumed the beaten man closes, so the price is now nearer
 what happens. LOOSE_BASE / LOOSE_SLOPE and REST_PAR / OWN_PAR / GOOD_LOOK are deferred to the
 next par refit.
+
+### Loose balls to the first hand (feature/loose-hands, 2026-12-31)
+
+Before: a miss went through the per-tick hands sweep (`_board`). A strip, a tip, a block and
+a missed pass were rolled instead. Once the ball was down and someone could reach it within
+GRAB_RANGE 2.5 ft, it went to a weighted roll among everyone within CONTEST_RANGE 6 ft. The
+weights were distance, body weight, rebounding and motor, with DEFENSIVE_EDGE 4.5 for blocks.
+Crashers on a race went at once, with no read, to `chase_spot`. A missed pass was a pathless
+8 ft roll.
+
+Now every loose ball goes to the first hand on its path. The sweep is the same for all
+kinds. A man has a hand on it if he reads it (`reads_it`): a miss counts as read from the
+shot; anything else needs `miss_read.has_read`. His hand is `depth`. Each tick his chance is
+depth x hands, and on a board (a miss or a block) x rebounding, x BOARD_EDGE for defenders.
+On a race the take is the same for both teams. Chasers are each team's nearest reader plus
+`goes_for_it`. They run at gait effort to `meet_spot`: the first tick ahead where the ball is
+under his jump reach and his run gets him under it. Strip and tip paths are clear at 0; the
+read is each man's own. A missed pass flies on at its speed and height (`missed_path`), and
+if it goes out it is off the passer.
+
+48 computer v computer games (`scratchpad/loose/games.py 48 8`), with 8efbb3a merged in.
+Shares are the defense's share of balls recovered.
+
+| | 8efbb3a | loose-hands |
+|---|---|---|
+| trips | 2907 | 2833 |
+| pts/trip | 1.234 | 1.229 |
+| steals /100 trips | 6.05 | 5.19 |
+| BallStripped /100 (NBA Lost Ball stolen 2.59) | 2.68 | 1.98 |
+| PassStolen /100 | 3.37 | 3.21 |
+| KnockedLoose /100 | 6.33 | 5.65 |
+| strip: recovered, D share, out, mean s | 171, .357, 13, 0.47 | 147, .327, 13, 0.73 |
+| tip | 39, .436, 33, 0.42 | 33, .242, 49, 0.54 |
+| missed pass | 41, .220, 8, 0.40 | 6, .167, 67, 0.39 |
+| block | 98, .888, 32, 0.54 | 106, .623, 49, 0.52 |
+| miss | 1244, .762, 139, 0.68 | 1225, .774, 111, 0.68 |
+| live-miss ORB | .238 | .226 |
+
+Strip recoveries on loose-hands: the stripped man got 77, the stripper 26, other defenders 22,
+and other offense 22. Recovery takes longer (0.47 to 0.73 s) because nobody touches the ball
+before he has read it. The stripped man is nearest, and he reads it as fast as the stripper.
+A missed pass now flies on at pass speed, so most of them go out. That is still a turnover,
+but not a steal.
+
+The pbp has no event for a strip the offense recovers, so the NBA defensive share is not
+observable. On-ball steals moved further from 2.59 (2.68 to 1.98).
+
+Open questions:
+- The read: should the stripper read his own strip sooner? He knows where he hit it.
+- Hand-eye on a moving ball: there is no lunge in the sweep.
+- Blocks lost DEFENSIVE_EDGE 4.5 for BOARD_EDGE 1.35 (.888 to .623).
+
+No pars were refit.
