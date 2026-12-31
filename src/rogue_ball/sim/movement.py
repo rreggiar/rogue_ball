@@ -138,10 +138,9 @@ def _off_the_cone(p: Player, v: Point, o: Player, now: Point) -> Point:
     close): unchanged if it already misses, else turned onto the cone's edge nearer it (on
     his momentum's side if he wants to go dead at o), the least change that clears, at the
     speed he wants if that edge allows it. A man alongside only stops closing and slides along;
-    one dead ahead is gone round just wide enough. A man on the move steers round p too,
-    so each takes half the dodge: the cone's apex sits midway between their velocities
-    (reciprocal velocity obstacle), else both swerve the whole way and shadow each other
-    off their spots. A man standing still does not dodge, so p takes it all."""
+    one dead ahead is gone round just wide enough. p takes the whole dodge: sharing it (the
+    reciprocal velocity obstacle) assumes the other man gives way half, and when he does
+    not, both under-dodge into each other."""
     speed = _length(v)
     rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
     r = math.hypot(rx, ry)
@@ -150,9 +149,7 @@ def _off_the_cone(p: Player, v: Point, o: Player, now: Point) -> Point:
     ax, ay = rx / r, ry / r  # toward o
     reach = p.body.radius + o.body.radius  # touching: where `free_spot` lets him stand
     half = math.asin(reach / r) if r > reach else math.pi / 2
-    moving = o.velocity.x != 0.0 or o.velocity.y != 0.0
-    ox, oy = ((now.x + o.velocity.x) / 2, (now.y + o.velocity.y) / 2) if moving \
-        else (o.velocity.x, o.velocity.y)  # the cone's apex
+    ox, oy = o.velocity.x, o.velocity.y  # the cone's apex
     wx, wy = v.x - ox, v.y - oy  # what he wants, relative to the apex
     w = math.hypot(wx, wy)
     if w < 1e-9 or math.acos(max(-1.0, min(1.0, (wx * ax + wy * ay) / w))) >= half:
