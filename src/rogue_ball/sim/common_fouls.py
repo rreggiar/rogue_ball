@@ -31,6 +31,7 @@ from rogue_ball.sim.commands import SetFoul
 from rogue_ball.sim.events import CommandRejected, CommonFoul, Event, FoulSet, ShootingFoul
 from rogue_ball.sim.fouls import send_to_line
 from rogue_ball.sim.handlers import receiver_for
+from rogue_ball.sim.hands import arm
 from rogue_ball.sim.inbound import sideline_spot
 from rogue_ball.sim.periods import PERIODS, late_seconds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, held_over
@@ -102,8 +103,8 @@ def fouler(state: GameState, holder: Player) -> Player:
 
 
 def reach(defender: Player) -> float:
-    """Feet, centre to centre, at which he can get a hand on a man: half his wingspan."""
-    return defender.body.wingspan_in / 24.0
+    """Feet, centre to centre, at which he can get a hand on a man: his arm (sim/hands.py)."""
+    return arm(defender)
 
 
 def chase_to_foul(state: GameState) -> GameState:
