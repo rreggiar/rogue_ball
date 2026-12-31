@@ -44,8 +44,10 @@ def test_start_of_possession_lists_shoot_drive_and_four_passes():
     assert options[0].label.endswith("%")
     # spec change (strip refit, feature/ball-bounce): the odds are of knocking it loose, about
     # a third of which the defense comes up with, so they rose to keep the steals; spec change
-    # (strip refit to drives, 2026-12-29): refit 0.0165 -> 0.0145 once the drives were back
-    assert options[1].label == "drive at 1: beat 10%, strip 1.5%"
+    # (strip refit to drives, 2026-12-29): refit 0.0165 -> 0.0145 once the drives were back;
+    # spec change (2026-12-31, refactor/onball-as-bodies): 0.0145 -> 0.0100 once the strip went
+    # with where the ball is (`ball_in_reach`), for the same 1.6 steals per 100 trips
+    assert options[1].label == "drive at 1: beat 10%, strip 1.0%"
     assert options[2].label == "pull back"
     assert options[3].label == "shot fake: 1 bites 6%"
     assert options[4].label.startswith("pass to 2: defender ")
