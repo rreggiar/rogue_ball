@@ -3,8 +3,9 @@
 The beat is geometry, not a roll (`hip_beat`): the defender fronting the handler (the
 nearest within REACH with the handler in front of his hips) is beaten the moment the
 handler's hip gets past his (sim/hips.py `hip_past`) while the handler attacks (on the
-move, not retreating). Nothing then holds the beaten man: he is behind, turned the wrong
-way, carrying the run he had, and has to turn and run to recover. What gets the hip past
+move, not retreating). The beaten man is behind, turned the wrong way, carrying the run
+he had, and takes a moment to react (`held_until`, `beaten_ticks`: his awareness) before he
+turns and runs to recover. What gets the hip past
 is the race of bodies: the handler's first step, top speed and cut (sim/dribble.py
 `footwork`: his handle) against the defender's slide and retreat in stance (sim/hips.py),
 from wherever the play left them. A move (a crossover, a sharp redirect: `point`) beats
@@ -354,6 +355,7 @@ def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
         elif hip_past(d, holder):
             front = None
             if _speed(holder) >= ON_THE_MOVE and not retreating(state, holder):
+                state = _update(state, replace(d, held_until=state.tick + beaten_ticks(d)))
                 events.append(BeatenOnBall(state.tick, holder.id, d.id))
     if front is None:
         near = [d for d in state.team(holder.team.opponent)
