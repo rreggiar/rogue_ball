@@ -28,8 +28,9 @@ His hips turn at HIP_TURN of his turn rate, by his lead foot (`update_hips`), to
 - a shooter waiting for the ball (`spot_up`: off the ball on the team that has it, or has
   it in the air to a teammate, and on his spot, within SET_WITHIN of it): he sets his
   feet toward the rim while his eyes stay on the ball, so a catch there needs less of a
-  turn (sim/gather.py `turn_seconds`). How far toward the rim, from his eyes, is his skill at the shot from
-  there (ZONE_SKILL, sim/shooting.py) and his awareness (reading that it may come):
+  turn (sim/gather.py `turn_seconds`). How far toward the rim, from his eyes, is his
+  skill at the shot from there (ZONE_SKILL, sim/shooting.py) and his awareness (reading
+  that it may come):
   SPOT_SET for an average man, tilted by each (SPOT_K); a good shooter who reads it sits
   square to the rim and stays there as the ball moves round, a poor or unaware one drifts
   with his eyes and pays the turn on the catch. Farther from his spot (relocating, cutting,
