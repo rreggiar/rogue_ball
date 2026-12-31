@@ -4,7 +4,7 @@ import random
 from dataclasses import replace
 
 from rogue_ball.bench import ScreenUser
-from rogue_ball.sim import chase
+from rogue_ball.sim import chase, screens
 from rogue_ball.sim.commands import CallPlay, SetCoverage
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man
@@ -56,14 +56,19 @@ def test_a_sharp_guard_goes_under_for_a_man_who_cannot_shoot_and_the_screen_miss
     Spec change 2026-12-31, feature/stance-gait: within 0.02 ft. In the stance gait the
     screener is still settling onto his spot when the read starts (0.017 ft off it, 0.8 ft/s
     at tick 71), so the spot he moves is 0.015 ft from the one the guard set that tick; the
-    guard's target still follows the screener's body."""
+    guard's target still follows the screener's body.
+    Spec change 2026-12-31, feature/screen-set-snap: within a tick's step at STANDING. The
+    screen sets once he has braked below STANDING, no longer by zeroing his velocity, so a
+    set screener still sheds the last of his run (0.097 ft in the tick at 72) after the
+    guard's target is set that tick."""
     window = list(_screen_window(Coverage.DROP, shooter=0.0))
     assert window
     for state, _ in window:
         guard = state.player("away-1")
         assert guard.chase == "under"
         if guard.held_until <= state.tick:
-            assert guard.target.distance_to(chase.under_spot(state, state.player("home-5"))) < 0.02
+            assert guard.target.distance_to(chase.under_spot(state, state.player("home-5"))) \
+                < screens.STANDING / 20
     _, events = window[-1]
     assert _screened(events, "away-1") == []
 
