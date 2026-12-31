@@ -741,7 +741,8 @@ def around_stolen(state: GameState, passer: Player, mate: Player, kind: PassType
         off = replace(ball, end=end, arrival_tick=ball.launch_tick + flight)
         read = read_lane(replace(thrown, ball=off), off, TICK_HZ)
         if read is not None:
-            held = steal_chance(thrown.player(read.defender), passer)
+            speed = off.start.distance_to(off.end) * TICK_HZ / max(flight, 1)
+            held = steal_chance(thrown.player(read.defender), passer, speed)
             stolen += (held + (1.0 - held) * MISS_LOST) / 12.0  # tipped: lost as a miss is
     return stolen
 

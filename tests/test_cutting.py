@@ -8,6 +8,7 @@ from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, DoubleTap, SendCut, action_to_command
 from rogue_ball.sim.commands import Cut, Pass
 from rogue_ball.sim.driving import CUT_STOP
+from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.possession import slot_spot, spot_for
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.spacing import ON_SPOT
@@ -35,15 +36,20 @@ def test_cutter_reaches_the_rim_then_returns_to_his_spot():
 
 def test_a_cutter_who_catches_it_finishes_at_the_rim_instead_of_heading_back_out():
     """Seed 6: a catch in stride. Seed 0's draw of placement error put a 40 ft/s ball a
-    foot behind him (PASS_SPEED, 2026-12-28): reached back for, his run is over."""
-    state, rng = five_out_vs_man(), random.Random(6)
-    state = step(state, [Cut("home-4")], rng).state
-    for _ in range(10):
+    foot behind him (PASS_SPEED, 2026-12-28): reached back for, his run is over.
+    Spec change (2026-12-31, feature/arms-envelope): a defender's lane reach is now his
+    arm plus a step (sim/hands.py), and half a second into any cut the pass to him runs past
+    a help man sagging in the lane: the passer reads it (`lane_risk`) and on seed 6 away-4
+    steals it. The scenario is now an open cut: home-2's, passed a second in, unread."""
+    state, rng = five_out_vs_man(), random.Random(3)
+    state = step(state, [Cut("home-2")], rng).state
+    for _ in range(20):
         state = step(state, [], rng).state
-    state = step(state, [Pass("home-1", "home-4")], rng).state
+    assert lane_risk(state, "home-1", "home-2", TICK_HZ) is None  # open: nobody reads it
+    state = step(state, [Pass("home-1", "home-2")], rng).state
     for _ in range(40):  # 2 s: then his three seconds in the lane run out
         state = step(state, [], rng).state
-    cutter = state.player("home-4")
+    cutter = state.player("home-2")
     assert cutter.route == ()
     assert cutter.position.distance_to(state.basket) <= CUT_STOP + 0.2
 

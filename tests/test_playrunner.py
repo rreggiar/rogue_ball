@@ -8,6 +8,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import PlayBroken, PlayEnded
+from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.playrunner import PATIENCE, advance_play
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
@@ -94,9 +95,14 @@ def test_handler_gets_a_step_on_his_defender():
 def test_passing_it_on_before_the_ball_screen_breaks_the_play(to):
     """Spec (user, 2026-12-17: plays ran to completion without the ball handler). It was:
     the cast holds and the passer still came off the screen without the ball. Now a catch
-    by a teammate before the ball screen is used ends the play and releases its screens."""
+    by a teammate before the ball screen is used ends the play and releases its screens.
+    Spec change (2026-12-31, feature/arms-envelope): a quarter second in, the skip to home-5
+    in the corner runs 3 ft past away-3 sagging off the wing, inside his arm plus a step
+    now (sim/hands.py): the passer reads it (`lane_risk`) and it is stolen. Passed a second
+    in, as the screen is coming, every pass here is open."""
     state, rng = five_out_vs_man(), random.Random(0)
-    state, _ = _run(state, rng, 5, [CallPlay(Team.HOME, HIGH)])
+    state, _ = _run(state, rng, 20, [CallPlay(Team.HOME, HIGH)])
+    assert lane_risk(state, "home-1", to, TICK_HZ) is None
     assert state.play is not None
     state, events = _run(state, rng, 40, [Pass("home-1", to)])
     (broken,) = [e for e in events if isinstance(e, PlayBroken)]
