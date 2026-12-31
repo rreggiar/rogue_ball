@@ -33,6 +33,9 @@ off-ball defense, bringing it up without a push (the wings and the ball run alik
 outlet's receiver still catches it past half court, sim/breaks.py `wants_outlet`). A man
 with no job jogs (`jogging`, JOG of his pace): an offensive player off the ball re-aligning
 to a spot of the shape (sim/spacing.py) while a teammate holds the ball in the half court.
+A man the offense's action needs goes on time (`deadline`, sim/gait.py `on_time`): the
+play's next step waiting on him, or the ball up and him a step off the shape, now, at his
+pace; on the bring-up, timed to the handler's arrival; so only a drift within a step jogs.
 In games players spend most of their time standing, walking and jogging, ~6% above 11.6
 ft/s (ACB tracking, Ibanez et al. 2023); the sim ran every job at its full pace, 14.5-17.5
 ft/s, the tracking sprint band (feature/realistic-movement, docs/working_plan.md).
