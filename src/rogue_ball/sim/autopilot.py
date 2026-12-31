@@ -99,7 +99,7 @@ from rogue_ball.sim.driving import (
     DRIVE_STOP,
     PULL_BACK,
     drive_target,
-    open_shoulder,
+    first_step,
     pull_back_target,
     short_of,
 )
@@ -932,7 +932,7 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     comes up with. The look at the end is against the defense as it will be
     when he gets there: every defender closes on the stop for the drive's time at the
     driver's top speed (`closed_in`), so the help and the low man are in it. With no ball
-    screen, the drive goes by his man's open shoulder first (sim/driving.py `open_shoulder`):
+    screen, the drive steps beside his man first (sim/driving.py `first_step`):
     the stop, and the time, are that route's."""
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
     defender = min(free or state.team(holder.team.opponent),
@@ -949,7 +949,7 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
         stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
         lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
         beat = (1.0 - stripped) * drive_beat(defender, holder)
-    first = None if set_ball_screen(state, holder) else open_shoulder(state, holder)
+    first = None if set_ball_screen(state, holder) else first_step(state, holder)
     first = first or holder.position
     stop = drive_target(first, state.basket)
     time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
