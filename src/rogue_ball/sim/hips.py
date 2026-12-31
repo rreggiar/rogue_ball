@@ -3,7 +3,9 @@
 A man runs forward fastest. Across his hips (a slide) he goes no faster than SLIDE of his
 pace, back over his heels (a backpedal) no faster than BACKPEDAL of it upright, STANCE_BACK
 of it in a defensive stance (low and wide, he gives up the retreat to stay square and
-ready to slide: the ball's defender in stance, `in_stance`); each part of his run
+ready to slide: the ball's defender in stance, `in_stance`). In stance his slide and his
+retreat are his on-ball D's (`stance_gait`): a good on-ball defender's feet keep pace with
+a run across him and back at him, a poor one's fall behind it. Each part of his run
 is its own limit, so a man giving ground still slides across at his full slide (`in_gait`,
 applied in sim/movement.py `steer`). His eyes (`heading`, sim/facing.py) are another
 matter: a guard can look at the rim while his hips go with his run.
@@ -43,6 +45,7 @@ import math
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.facing import turn_toward, wrap_angle
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.stance import hip_turn_rate
 from rogue_ball.sim.state import BallHeld, GameState, Player
 from rogue_ball.sim.vision import plays_man
@@ -50,30 +53,48 @@ from rogue_ball.sim.vision import plays_man
 SLIDE = 0.7  # placeholder: share of his pace running across his hips
 BACKPEDAL = 0.5  # placeholder: share of his pace running back over his heels, upright
 STANCE_BACK = 0.18  # placeholder: the same in a defensive stance (fit: the contain)
+STANCE_K = 0.6  # placeholder: on_ball_d's tilt on his slide and his retreat in stance
 HIP_TURN = 1.0  # placeholder: share of his turn rate his hips turn at
 STANCE_WITHIN = 4.0  # placeholder: feet: the ball's defender this close to the handler is in stance
 SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
-def in_gait(hips: float, v: Point, top: float, back: float = BACKPEDAL) -> Point:
+def stance_gait(p: Player) -> tuple[float, float]:
+    """(slide, back): the shares of his pace his stance gives across his hips and back over
+    his heels, SLIDE and STANCE_BACK tilted by his on_ball_d (STANCE_K): a good on-ball
+    defender's feet keep up with a run across him and give ground as fast as it comes.
+    No more than his pace either way."""
+    k = tilt(p.profile.on_ball_d, STANCE_K)
+    return min(SLIDE * k, 1.0), min(STANCE_BACK * k, 1.0)
+
+
+def in_gait(hips: float, v: Point, top: float, back: float = BACKPEDAL,
+            slide: float = SLIDE) -> Point:
     """`v` cut to what his legs give with his hips squared to `hips`: across them no faster
-    than SLIDE of `top`, back over his heels no faster than `back` of it (BACKPEDAL upright,
-    STANCE_BACK in stance), in all no faster than `top`."""
+    than `slide` of `top` (SLIDE, or his `stance_gait`), back over his heels no faster than
+    `back` of it (BACKPEDAL upright, his `stance_gait` in stance), in all no faster than
+    `top`."""
     cx, cy = math.cos(hips), math.sin(hips)
     ahead, across = v.x * cx + v.y * cy, -v.x * cy + v.y * cx
     ahead = max(ahead, -back * top)
-    across = max(-SLIDE * top, min(across, SLIDE * top))
+    across = max(-slide * top, min(across, slide * top))
     speed = math.hypot(ahead, across)
     if speed > top:
         ahead, across = ahead / speed * top, across / speed * top
     return Point(ahead * cx - across * cy, ahead * cy + across * cx)
 
 
-def hip_past(defender: Player, man: Player) -> bool:
-    """`man` is on the far side of the line through `defender`'s hips: past him."""
+def hip_ahead(defender: Player, man: Player) -> float:
+    """Feet `man` is in front of the line through `defender`'s hips (his chest's side);
+    0 or less: past him."""
     h = defender.squared
     return ((man.position.x - defender.position.x) * math.cos(h)
-            + (man.position.y - defender.position.y) * math.sin(h)) <= 0.0
+            + (man.position.y - defender.position.y) * math.sin(h))
+
+
+def hip_past(defender: Player, man: Player) -> bool:
+    """`man` is on the far side of the line through `defender`'s hips: past him."""
+    return hip_ahead(defender, man) <= 0.0
 
 
 def in_stance(state: GameState, p: Player) -> Player | None:
@@ -134,13 +155,18 @@ def hips_target(state: GameState, p: Player) -> float:
 
 def update_hips(state: GameState, dt: float) -> GameState:
     """Turn everyone's hips toward `hips_target` at HIP_TURN of his turn rate that way
-    (`hip_turn_rate`: slower over a lead foot, faster to the back foot)."""
+    (`hip_turn_rate`: slower over a lead foot, faster to the back foot); in stance, tilted
+    by his on-ball D (STANCE_K): a good on-ball defender's hips stay square to a run
+    turning across him."""
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.aloft_until > state.tick:
             players.append(p)
             continue
         target = hips_target(state, p)
-        hips = turn_toward(p.squared, target, HIP_TURN * hip_turn_rate(p, target) * dt)
+        rate = HIP_TURN * hip_turn_rate(p, target)
+        if in_stance(state, p) is not None:
+            rate *= tilt(p.profile.on_ball_d, STANCE_K)
+        hips = turn_toward(p.squared, target, rate * dt)
         players.append(replace(p, hips=hips))
     return replace(state, players=tuple(players))

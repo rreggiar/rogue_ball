@@ -65,6 +65,7 @@ class Player:
     assignment: str | None = None  # defenders: the offensive player they guard
     man_seen: Point | None = None  # man defenders: where they last saw their man
     unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
+    man_run: Point = Point(0.0, 0.0)  # man defenders: his man's velocity as he reads it, lagging it (sim/vision.py)
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
     screen_for: str | None = None  # offense: the teammate he is screening for
     screen_side: str = "right"  # left / right of the screened player as he faces the rim,
@@ -84,6 +85,7 @@ class Player:
     contained_until: int = 0  # offense: tick until which his post defender holds his back-down (sim/post.py)
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while held (sim/post.py); a drive's contain is the bodies' (sim/hips.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
+    fronted_by: str | None = None  # offense: the defender in front of his hip, who is beaten when it gets past (sim/onball.py `hip_beat`)
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)

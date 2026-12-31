@@ -129,6 +129,7 @@ from rogue_ball.sim.onball import (
     DUEL_TICKS,
     ON_THE_MOVE,
     ball_in_reach,
+    drive_beat,
     duel_odds,
     in_post,
     stand_risk,
@@ -922,9 +923,10 @@ def _closing_out(state: GameState, holder: Player) -> bool:
 
 
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
-    """A drive's worth: over DRIVE_DUELS duels against the nearest defender not frozen
-    (`duel_odds`, the strip as near as the ball is to his hand: `ball_in_reach`), the share
-    that beats him is worth the better of the look at the drive's
+    """A drive's worth: against the nearest defender not frozen, the share stripped over
+    DRIVE_DUELS duels (`duel_odds`, the strip as near as the ball is to his hand:
+    `ball_in_reach`) and, of the rest, the share that beats him (`drive_beat`, the bodies'
+    race as measured) is worth the better of the look at the drive's
     end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
@@ -935,13 +937,18 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
     defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
-    odds = duel_odds(defender, holder, in_post(state, holder))
+    post = in_post(state, holder)
+    odds = duel_odds(defender, holder, post)
     reach = ball_in_reach(defender, holder, in_front=False)  # the dribble where he has it now
     odds = replace(odds, strip=min(odds.strip * reach, 1.0 - odds.beaten))
-    decided = odds.beaten + odds.strip
-    ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
-    beat = ends * odds.beaten / decided
-    lost = ends * odds.lost / decided
+    if post:  # the post duel still rolls its beat (sim/post.py)
+        decided = odds.beaten + odds.strip
+        ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
+        beat, lost = ends * odds.beaten / decided, ends * odds.lost / decided
+    else:
+        stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
+        lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
+        beat = (1.0 - stripped) * drive_beat(defender, holder)
     first = None if set_ball_screen(state, holder) else open_shoulder(state, holder)
     first = first or holder.position
     stop = drive_target(first, state.basket)

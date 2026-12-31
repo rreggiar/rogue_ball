@@ -1822,12 +1822,16 @@ def test_the_handler_holds_for_his_cutter_and_hits_him_off_the_screen():
 def test_a_drive_prices_a_strip_at_the_share_the_defense_comes_up_with(monkeypatch):
     """A strip knocks the ball loose and the offense keeps most of them (onball.STRIP_LOST
     is the defense's share): a drive that is never beaten is worth the possession going
-    on less only the strips it loses, not every knock-away."""
+    on less only the strips it loses, not every knock-away. (2026-12-31,
+    feature/beat-hip-past: the drive's beat is `drive_beat`'s and the ball's place carries
+    the defender's arm, so both are pinned too: never beaten, the ball where it is priced.)"""
     from rogue_ball.sim import autopilot
     from rogue_ball.sim.onball import STRIP_LOST, DuelOdds
 
     strip = 0.2
     monkeypatch.setattr(autopilot, "duel_odds", lambda *a, **k: DuelOdds(strip, 0.0, 0.0))
+    monkeypatch.setattr(autopilot, "drive_beat", lambda *a, **k: 0.0)
+    monkeypatch.setattr(autopilot, "ball_in_reach", lambda *a, **k: 1.0)
     state = five_out_vs_man()
     knocked = 1.0 - (1.0 - strip) ** autopilot.DRIVE_DUELS
     value = autopilot.drive_value(state, state.player("home-1"), rest=1.0)

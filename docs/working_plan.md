@@ -8259,3 +8259,130 @@ effort-tilted run and the off-screen read distance moved, so the decision pars m
 
 Suite: 1570 passed; failing only the 4 goldens (regenerated last) and the handoff navigator
 (already failing on stance-bodies).
+### The beat is the hip getting past (feature/beat-hip-past, 2026-12-31)
+
+The drive's beat is no longer a duel roll. `onball.hip_beat` tracks the defender fronting
+the handler (the nearest within REACH with the handler REARM in front of his hips,
+`Player.fronted_by`) and emits BeatenOnBall the tick the handler's hip passes his while
+attacking. The beaten man is then held for his reaction (`beaten_ticks`, awareness); the
+duel keeps only the strip and pickup rolls. What decides the race:
+
+- handler: first step, top speed, the dribble's cut (`dribble.footwork`, handle). (A
+  steer round a man giving ground in front of him was tried and reverted: see the review
+  follow-up below.)
+- on_ball_d sets the stance body, each a tilt around today's value (STANCE_K 0.6,
+  placeholder): slide share and stance retreat (`hips.stance_gait`), stance hip turn
+  (`update_hips`), and the read of the handler's run (`vision.read_run`: a lag of
+  READ_LAG 0.15 s at average, READ_K 2.0 → 0.27 s at 0.2, 0.083 s at 0.8; it was 0.1). A longer read
+  ahead was tried first and rejected: the read is U-shaped (avg/avg beaten 97% at 0 s,
+  80% at 0.1, 50% at 0.25, 88% at 0.4; 40 jittered drives each), so "reads farther" is
+  not "defends better"; a shorter lag is.
+- wingspan: the strip's ball distance is now from his hand (half his wingspan,
+  `common_fouls.reach`), priced against an average arm; the squared wingspan ratio on the
+  strip odds is gone. The guard range (REACH, STANCE_WITHIN) is still a fixed 4 ft.
+- moves: `move_odds`, `sold`, CROSS_BEATEN, CROSS_K, SOLD_SHARE are removed; a move still
+  emits Crossed and puts the ball in front for the strip.
+- pricing: `onball.drive_beat` replaces the two-duel beaten share in `drive_value` and
+  the options label: DRIVE_BEAT 0.19 at even (the old priced level, kept so the pars hold),
+  log-odds slope DRIVE_BEAT_K 4 per point of handle minus on_ball_d (from the follow-up's sweep; 8 from the first),
+  times the burst² and unset edges. The post keeps its rolled beat.
+  `press_favour` and `stop_odds` still rank by `duel_odds.beaten` (open).
+
+Measured (8G/16G caps; sweep = `beat_hp/sweep.py`, the drive scene with the defender's
+start jittered ±3 ft across, ±1.5 ft deep, 80 drives per pair):
+
+| handle:obd | 0.2:.5 | .35:.5 | .5:.5 | .65:.5 | .8:.5 | .5:.2 | .5:.35 | .5:.65 | .5:.8 | .8:.8 | .2:.2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| beaten % | 52.5 | 63.8 | 65.0 | 96.2 | 100 | 98.8 | 91.2 | 57.5 | 40.0 | 85.0 | 85.0 |
+
+Monotone both ways. Steep above average handle and below average on_ball_d. Without the
+jitter the scene is one geometry per pair and each pair is 0 or 100%. The stage-4
+`beat.py` 400 (dead-on, all average) now gives 0 beats: KnockedLoose 65, PickedUp 232,
+rim 41, timeout 62 (base: 26 / 86 / beaten 270 / rim 5 / timeout 13). Dead on, an
+average driver cannot get round an average defender.
+
+24 games (PYTHONHASHSEED=0), per 100 trips:
+
+| step | trips | pts/trip | BeatenOnBall | PickedUp |
+|---|---|---|---|---|
+| base 76f694d | — | 1.168 | 92.5 | 16.8 |
+| hip beat only | 1384 | 1.164 | 95.0 | 16.2 |
+| + stance slide/retreat | 1351 | 1.174 | 91.0 | 19.8 |
+| + go round, hip turn, read lag, reaction | 1446 | 1.174 | 84.4 | 16.6 |
+| + drive_beat pricing | 1443 | 1.184 | 85.7 | 17.5 |
+| + arm reach strip | 1461 | 1.175 | 85.6 | 16.1 |
+
+Refit: the priced beat level is unchanged at even, but its slope on handle minus on_ball_d
+is now 8 (log-odds) against `duel_odds`' SKILL_K 2, and discipline no longer enters.
+pts/trip moved +0.007 and drive choices will shift by matchup, so REST_PAR/OWN_PAR/
+GOOD_LOOK should be refit (not done here).
+
+Open: guard range from wingspan; `press_favour`/`stop_odds` on the old beaten odds;
+the trap's split and the post's beat still roll; the stagger/shade of the stance (item 1)
+was not built. The sweep was steep enough that the handle effect was almost a switch above
+0.65 (smoothed in the follow-up below).
+
+Suite (16G, -n 4, before the goldens): 10 failed, 1558 passed. The 4 goldens (regenerated
+next). New against base: test_driving `test_a_quick_guard_beats_a_slow_big_off_the_dribble`
+(the guard-sized defender is never got past dead on, so no arrivals to average) and
+`test_help_covers_the_slow_bigs_beaten_drive` (open arrivals 16 under help vs 19 kept home;
+spec wants 5 fewer); test_hips `test_a_defender_square_in_front_holds_a_driver_to_his_backpedal`
+(the driver now goes round the scripted guard and gets out of his stance);
+test_offscreens `test_the_chosen_cutter_runs_the_cut_on_his_side[floppy]`; test_playrunner
+`test_spain_frees_the_roller_more_than_the_plain_pick_and_roll[hedge-0.5]` (9.2 vs 10.8 + 0.5)
+and `test_a_switching_defense_takes_most_of_spains_edge`. The base's handoff navigator and
+`test_a_roller_clears_out_after_the_pick_and_roll` pass here.
+
+#### Review follow-up: moves win, the dial is smooth (2026-12-31)
+
+Moves, measured with `beat_hp/moves.py` and `beat_hp/grid.py`: the cross is a scripted
+Steer 50/70/90 degrees off the rim line AT 0-12 ticks into the drive, back to the rim
+after HOLD 4/6/8 ticks (117 moves per pair); straight is the plain Drive. Before the
+changes below, dead on: the cross won 26.5% at average and the straight drive 0, but
+handle was a switch: at 0.65 the straight drive beat an average man 100% dead on, at
+0.5 never. The cause was the round-the-man steer (`movement._contact_time`): pressed into
+the defender, the driver slid along him on his momentum's side and the defender mirrored
+him, a wobble of ±0.3 ft at ±4 ft/s that grew into a beat once the handler's cut passed
+about 0.8 of the defender's turn. Extra read lag or a stance cut for the defender only
+moved the threshold (the straight drive dead on went 0 to 90% between neighbouring
+values). Reverted, a straight drive dead on is held and only a change of direction beats
+him; READ_LAG 0.1 to 0.15 s (a reaction, not a tuning of the wobble) lifts the average
+cross from 9% to 27%.
+
+| handle:obd | .2:.5 | .35:.5 | .5:.5 | .65:.5 | .8:.5 | .5:.2 | .5:.35 | .5:.65 | .5:.8 | .8:.8 | .2:.2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dead on, straight % | 0 | 0 | 0 | 0 | 0 | 100 | 0 | 0 | 0 | 0 | 100 |
+| dead on, cross % | 0 | 10.3 | 27.4 | 56.4 | 88.0 | 84.6 | 49.6 | 12.8 | 0 | 33.3 | 48.7 |
+| jittered, straight % | 47.9 | 51.3 | 56.4 | 77.8 | 87.2 | 89.7 | 77.8 | 43.6 | 25.6 | 41.0 | 77.8 |
+| jittered, cross % | 16.2 | 24.8 | 38.5 | 74.4 | 90.6 | 91.5 | 69.2 | 18.8 | 10.3 | 38.5 | 65.0 |
+| sweep.py (80, ±3 ft) % | 51.2 | 55.0 | 61.2 | 78.8 | 88.8 | 88.8 | 78.8 | 50.0 | 32.5 | 48.8 | 78.8 |
+
+A move made before contact (AT 0-2 ticks, the face-up jab) is what beats; one made into
+his chest, once held, mostly does not. Jittered, the scripted cross does worse than the
+straight drive at low handle: it goes to a random side and gives away the start's head
+start. On-ball D 0.2 is beaten straight dead on (his 0.27 s read lets the drive's own
+sway grow). `beat.py` 400 (dead on, straight, average): beaten 0, KnockedLoose 65,
+PickedUp 229, rim 47, timeout 59.
+
+24 games (PYTHONHASHSEED=0), per 100 trips:
+
+| step | trips | pts/trip | BeatenOnBall | PickedUp |
+|---|---|---|---|---|
+| revert + READ_LAG 0.15 | 1442 | 1.168 | 78.6 | 14.3 |
+| + DRIVE_BEAT_K 4 | 1431 | 1.189 | 79.4 | 14.7 |
+
+pts/trip is within a standard error (about 0.027 at 1440 trips) of base 1.168 either
+way; BeatenOnBall is 13 per 100 trips under base (92.5), all from drives at a square man
+no longer rolled past. Pars not refit.
+
+Tests: `test_driving` `test_a_quick_guard_beats_a_slow_big_off_the_dribble` now counts
+open arrivals (14 of 20 on the slow big, 0 on a guard his size, whose straight drive is
+held and never arrives to average) and `test_driver_who_beats_his_man_reaches_the_rim_zone`
+runs 3.5 s (the weak man is beaten 2 s in, 17 ft out, not on the first step): dated spec
+changes. The revert fixed `test_hips` backpedal, `test_offscreens` floppy and the help
+test. Still failing: test_playrunner's Spain-vs-hedge pair. The beat is no longer dice,
+so the 8 seeds are one scene: the hedger is got past at tick 105 (base: rolled at 90)
+with the roller already ahead, held for his reaction, and the back screen has no one to
+catch; plain 13.0 ft vs Spain 10.1 (a help tag ends Spain's roll sooner), switch 0.1 vs
+hedge -2.5. And the base's own failure, test_handoff's navigator.
+

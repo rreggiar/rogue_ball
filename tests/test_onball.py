@@ -14,7 +14,6 @@ from rogue_ball.sim.onball import (
     BASE_STRIP,
     BEATEN_TICKS,
     DEEP_PICKUP,
-    DRIBBLE_OUT,
     DUEL_TICKS,
     PICKUP_WITHIN,
     PRESS_DUEL_TICKS,
@@ -25,11 +24,10 @@ from rogue_ball.sim.onball import (
     duel_every,
     duel_odds,
     in_post,
-    move_odds,
     point,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallInFlight, BreakDefense, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, Body, BreakDefense, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -149,8 +147,9 @@ class _Lowest(random.Random):
 
 def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     """Strip exposure is time on the ball: the scheduled duel carries it. A meeting adds
-    a contest (beaten, contained) but no extra strip roll, so defenders trading the ball
-    don't multiply the strips."""
+    a contest (contained, picked up) but no extra strip roll, so defenders trading the ball
+    don't multiply the strips. (2026-12-31, feature/beat-hip-past: the beat is no longer a
+    roll but his hip passed (`hip_beat`): the meeting's lowest roll now only contains him.)"""
     state, defender, holder = pair
     toward = state.basket
     holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
@@ -159,7 +158,7 @@ def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     players = tuple({holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players)
     met = replace(state, tick=DUEL_TICKS * 3 + 3, players=players)
     _, events = duel(met, _Lowest())
-    assert [e.kind for e in events] == ["BeatenOnBall"]
+    assert "KnockedLoose" not in [e.kind for e in events]
     scheduled = replace(state, tick=DUEL_TICKS * 3, players=players)
     _, events = duel(scheduled, _Lowest())
     assert events[0].kind == "KnockedLoose"  # spec: a strip knocks it loose (sim/carom.py)
@@ -225,9 +224,10 @@ def driving_into(pair, from_rim=15.0):
 
 
 def pickup_seed(state):
-    """A seed whose first roll lands in the pickup band of this duel."""
+    """A seed whose first roll lands in the pickup band of this duel. (2026-12-31,
+    feature/beat-hip-past: no beaten band before it: the beat is geometry, `hip_beat`.)"""
     odds = duel_odds(state.player("away-1"), state.player("home-1"))
-    low = odds.strip + odds.beaten
+    low = odds.strip
     return next(s for s in range(1000) if low <= random.Random(s).random() < low + odds.pickup)
 
 
@@ -312,42 +312,29 @@ def test_a_hard_redirect_on_the_move_is_a_move_and_a_drift_or_a_standing_turn_is
     assert point(replace(running, velocity=Point(0.0, 0.0)), across, 7).moved_at is None
 
 
-def test_a_move_puts_the_duel_to_the_handle(pair):
-    _, defender, holder = pair
-    good, poor = rated(holder, handle=0.8), rated(holder, handle=0.2)
-    gain = {h.profile.handle: move_odds(duel_odds(defender, h), defender, h).beaten
-            / duel_odds(defender, h).beaten for h in (good, poor)}
-    assert gain[0.8] > 2.0 > gain[0.2]  # a great handle wrong-foots his man, a poor one barely
+# spec change 2026-12-31, feature/beat-hip-past: a move no longer multiplies rolled beaten
+# odds (`move_odds`, `sold`, by handle and how far the man bit): the beat is the hip
+# getting past (`hip_beat`), and a move gets it there only if the handle's cut turns
+# faster than the defender's slide and read follow (docs/working_plan.md, the sweep).
 
 
 def test_the_strip_goes_with_where_the_ball_is(pair):
     """Spec change (2026-12-30, stage 4 on-ball as bodies): a move tripled the strip odds,
     more for a poor handle (a rule). Now the ball's place does it: crossing in front of the
     defender it is nearer his hand than a protected dribble, the more so the tighter he is,
-    and a man sagged off reaches it less. The handle's own risk is `duel_odds`, everywhere."""
+    and a man sagged off reaches it less. The handle's own risk is `duel_odds`, everywhere.
+    (2026-12-31, feature/beat-hip-past: measured from his hand, out at his reach, not his
+    body, so the wingspan's edge is where his hand gets to, not a squared ratio on the odds;
+    priced against an average arm.)"""
     _, defender, holder = pair
+    defender = replace(defender, body=replace(defender.body, wingspan_in=Body().wingspan_in))
     at = lambda gap: replace(defender, position=Point(holder.position.x - gap, holder.position.y))
-    out = holder.body.radius + DRIBBLE_OUT
+    long = lambda gap: replace(at(gap), body=replace(defender.body, wingspan_in=90.0))
     assert ball_in_reach(at(GUARD_DISTANCE), holder, False) == pytest.approx(1.0)
-    assert ball_in_reach(at(GUARD_DISTANCE), holder, True) \
-        == pytest.approx((GUARD_DISTANCE + out) / (GUARD_DISTANCE - out))
-    assert ball_in_reach(at(2.5), holder, True) > ball_in_reach(at(3.5), holder, True) > 1.0
+    assert ball_in_reach(at(GUARD_DISTANCE), holder, True) > 1.0
+    assert ball_in_reach(at(5.5), holder, True) > ball_in_reach(at(6.0), holder, True)
     assert ball_in_reach(at(6.0), holder, False) < 1.0
-
-
-def test_a_move_beats_only_a_defender_who_bit_on_the_run_it_left(pair):
-    """User log steering_2.jsonl: rapid h/k toggles beat 17 of 21 duels. A man wiggled at
-    has not moved off his spot, so the move has nothing to wrong-foot."""
-    _, defender, holder = pair
-    holder = rated(holder, handle=0.8)
-    left, right = Point(0.0, -1.0), Point(holder.position.x, holder.position.y + 20.0)
-    crossing = replace(holder, target=right, moved_from=left)  # was going left, now right
-    base = duel_odds(defender, crossing).beaten
-    square = replace(defender, velocity=Point(0.0, 0.0))
-    sliding = replace(defender, velocity=Point(0.0, -0.5 * defender.max_speed))  # with the run
-    assert move_odds(duel_odds(square, crossing), square, crossing).beaten == base
-    assert move_odds(duel_odds(sliding, crossing), sliding, crossing).beaten \
-        == move_odds(duel_odds(sliding, holder), sliding, holder).beaten > 2.0 * base
+    assert ball_in_reach(long(6.0), holder, False) > ball_in_reach(at(6.0), holder, False)
 
 
 def test_a_move_is_spent_on_the_next_duel_and_goes_stale_after_one_duel_time(pair):
