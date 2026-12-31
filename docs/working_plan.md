@@ -8439,3 +8439,49 @@ pars need a refit; not refit here.
 Open: a spot-up shooter's hips follow his eyes (hips.py `hips_target`), so nobody waits with
 his feet to the rim and his eyes on the ball; that would cut the turn for a set shooter and
 is a hips.py change, left for its owner.
+
+## Spot-up feet (feature/spot-up-feet, 2026-12-31)
+
+User: "spot-up shooters should have feet set to the rim, and that positioning and readiness is
+based on skill". On the base a man standing on his spot squared his hips to his eyes, on the
+passer, so a set catch-and-shoot paid a ~60 deg hip turn in the gather. Now `hips_target`'s
+off-ball path squares to `set_hips` (sim/hips.py): for a man off the ball on the team that
+has it (held by a teammate or a pass in the air), his eyes turned toward the rim by his
+`spot_up` share, SPOT_SET 0.6 for an average man, tilted by his skill at the shot from where he
+stands (ZONE_SKILL) and his awareness (SPOT_K 1.5 each), at most 1. His eyes stay on the ball;
+the hips turn at the usual HIP_TURN x `hip_turn_rate`, so how early he is set is the same body.
+`opens_up` now weighs running open against going there squared to `set_hips`, so a shooter
+relocating or cutting still opens up and runs. Defenders, screeners, post men, the holder:
+unchanged. The gather (sim/gather.py) is unchanged: it reads the hips he has at the catch.
+
+24 computer games each (seeds 0-23, spotup_eval/cs.py; base 4a17cf3). Set catch = < 3 ft from
+his spot and < 3 ft/s; band = his skill at the shot from there; C&S = shot within 2 s of the
+catch, no dribble, released < 3 ft/s:
+
+| | base | spot-up feet |
+|---|---|---|
+| trips; pts/trip | 1495; 1.209 | 1571; 1.213 |
+| gather mean, all catches; shot-ready | 0.566 s; 50% | 0.423 s; 82% |
+| set catch hip off rim, median: skill <.4 / .4-.6 / >=.6 | 78 / 64 / 91 deg (n 321/1266/1024) | 53 / 32 / 24 deg (n 332/1330/1103) |
+| set catch turn: same bands | 0.32 / 0.28 / 0.33 s | 0.21 / 0.14 / 0.10 s |
+| set catch gather: same bands | 0.61 / 0.55 / 0.57 s | 0.47 / 0.37 / 0.31 s |
+| C&S set gather: same bands | 0.51 / 0.44 / 0.46 s (n 47/487/412) | 0.43 / 0.36 / 0.33 s (n 43/478/511) |
+| C&S set contest at release: same bands | 7.2 / 9.8 / 8.2 ft | 8.1 / 10.2 / 8.4 ft |
+| C&S set 3P% | .404 (690) | .402 (816) |
+| C&S share of shots | 71.4% | 73.4% |
+
+On the base the hip angle had no skill order (good shooters sit in the corners and wings, far
+round from the ball); now it falls with skill, and the poor shooter still pays about two thirds
+of his old turn. The contest gains are small (under 1 ft) and 3P% and pts/trip are flat within
+noise; the gain shows mostly as more catch-and-shoot (816 vs 690 set C&S threes) since more
+catches are shot-ready for the Reader.
+
+Hips > 90 deg off the eyes (spotup_eval/drift2.py, 12 games x 3000 ticks, halfcourt, ball held):
+offense set on his spot 3.0% -> 7.9%; offense moving within 8 ft of his spot 30.2% -> 36.8%
+(shuffling to it with his feet already to the rim); relocating >= 8 ft 30.8% -> 30.4%; defense
+11.1% -> 11.8% (code unchanged there: a different sample of games); all 13.7% -> 15.7%.
+
+Odds-bearing: the mean gather falls 0.57 -> 0.42 s and shot-ready rises 50% -> 82%, which moves
+the Reader's cadence and contests; the decision pars need a refit, and RELEASE (fit so the mean
+gather stayed 0.56 s on a body that never set its feet) should be looked at with them; neither
+is refit here. SPOT_SET and SPOT_K are placeholders.
