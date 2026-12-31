@@ -90,6 +90,14 @@ def test_a_man_who_stays_vertical_or_stops_in_time_does_not_foul():
         shot_odds(_at(3.0, 1.0, closing=5.0), "home-1").foul
 
 
+def test_a_man_running_past_the_shooter_does_not_foul_him():
+    """(2026-12-31, feature/contact-fouls: the bodies' paths through the air time.)"""
+    s = _at(3.0, 2.5, closing=0.0)
+    past = replace(s, players=tuple(replace(p, velocity=Point(0.0, 15.0)) if p.id == "away-1"
+                                    else p for p in s.players))
+    assert shot_odds(past, "home-1").foul == 0.0
+
+
 def test_the_same_contact_fouls_alike_at_the_rim_and_on_a_jumper():
     """(2026-12-31, feature/contact-fouls: replaces "contact is likelier at the rim than on
     a jumper", a zone rate. Contact is likelier at the rim because help arrives there late,

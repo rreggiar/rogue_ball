@@ -8,7 +8,8 @@ On the shot (`shot_fouls`; sim/shooting.py prices it into the shot's odds and ro
 release). While the shooter is in the air after the release (`air_window`: the fall of his
 jump, sqrt(2h / g)), he carries on at his run and each defender carries on at his, braking at
 his acceleration (not at all off his feet: a man who bit on a fake goes where his jump takes
-him). If the defender's body meets the shooter's inside the window, his hit (`hit_speed`) is
+him), both swept along their paths (`shot_hit`: a man running past him does not meet him).
+If the defender's body meets the shooter's inside the window, his hit (`hit_speed`) is
 their closing speed then, no more than his own run into him: a man running with the shooter
 does not hit him. The foul is the hit, 1 - exp(-speed / FOUL_SPEED), x his
 discipline (FOUL_K) and, near the rim, the shooter's finishing (DRAW_K: taking the contact,
@@ -19,8 +20,9 @@ man off his feet foul; a set man does not.
 
 On the drive (`body_fouls`, from the bodies' runs into each other after they move, before
 sim/contact.py pushes them apart). When the holder's body meets a defender's, each one's
-hit (`hit_speed`: their closing speed, no more than his own run into the other) past leaning (LEAN: what his own steering adds in a tick, the push of two
-bodies already in contact) is a hit, and who was where decides whose:
+hit (`hit_speed`: their closing speed, no more than his own run into the other) past
+leaning (what his steering adds in a tick, his acceleration / the tick rate: the push of
+two bodies already in contact) is a hit, and who was where decides whose:
 
 - the defender set (below STANDING, hips squared to the holder within SET_FACING, feet
   outside the restricted area): the holder ran into him. A charge, 1 - exp(-hit /
@@ -60,13 +62,14 @@ from rogue_ball.sim.state import BallHeld, GameState, Player
 log = logging.getLogger(__name__)
 
 GRAVITY = 32.17  # feet per second squared
-FOUL_SPEED = 12.0  # ft/s: a body meeting the shooter this fast fouls 1 - 1/e (fit: working_plan)
+FOUL_SPEED = 8.0  # ft/s: a body meeting the shooter this fast fouls 1 - 1/e (fit: working_plan)
 FOUL_K = 1.0  # discipline: x1.65 for the least disciplined defender ... x0.61 the most
 DRAW_K = 0.5  # finishing, near the rim: x0.78 ... x1.28
 BLOCK_SPEED = 195.0  # ft/s: bodies bump all trip long; nearly all of it is let go (fit)
 CHARGE_SPEED = 265.0  # ft/s: likewise for the holder running into a set man (fit)
 STANDING = 3.0  # ft/s: a defender slower than this is set (sim/screens.py STANDING)
 SET_FACING = math.radians(60)  # his hips this near square to the holder: set to take him
+SWEEP = 0.01  # seconds: the step the shot's air time is swept in
 
 
 def air_window(vertical_in: float) -> float:
@@ -74,35 +77,38 @@ def air_window(vertical_in: float) -> float:
     return math.sqrt(2.0 * (vertical_in / 12.0) / GRAVITY)
 
 
-def _toward(p: Player, at: Point) -> float:
-    """His speed toward `at`, ft/s (negative: away)."""
-    d = p.position.distance_to(at)
+def _toward(v: Point, at: Point, to: Point) -> float:
+    """The speed of velocity `v` from `at` toward `to`, ft/s (negative: away)."""
+    d = at.distance_to(to)
     if d == 0.0:
         return 0.0
-    return (p.velocity.x * (at.x - p.position.x) + p.velocity.y * (at.y - p.position.y)) / d
+    return (v.x * (to.x - at.x) + v.y * (to.y - at.y)) / d
 
 
-def hit_speed(gap: float, his_run: float, other_run: float, brake: float,
-              window: float) -> float:
-    """His hit, ft/s: a man running `his_run` at another (who runs `other_run` back at him),
-    braking at `brake`, meets him once the `gap` (feet to go) closes, inside `window`
-    seconds; his hit is the closing speed then, but no more than his own run (the rest is
-    the other man running into him). 0 if they do not meet while he still runs at him."""
-    closing = his_run + other_run
-    if his_run <= 0.0 or closing <= 0.0:
+def hit_speed(his_run: float, other_run: float) -> float:
+    """His hit, ft/s, running `his_run` into a man running `other_run` back into him: their
+    closing speed, no more than his own run (the rest is the other man running into him)."""
+    if his_run <= 0.0:
         return 0.0
-    t = 0.0
-    if gap > 0.0:
-        if brake == 0.0:
-            t = gap / closing
-        else:
-            disc = closing * closing - 2.0 * brake * gap
-            if disc < 0.0:
-                return 0.0
-            t = (closing - math.sqrt(disc)) / brake
-    if t > window:
-        return 0.0
-    return max(0.0, min(his_run, closing) - brake * t)
+    return max(0.0, min(his_run, his_run + other_run))
+
+
+def shot_hit(d: Player, shooter: Player, brake: float, window: float) -> float:
+    """The defender's hit on the shooter in the air (`hit_speed` when their bodies meet),
+    each carrying on at his run for `window` seconds, the defender braking at `brake`,
+    stepped every SWEEP seconds: a man running past him does not meet him. 0 if no meeting."""
+    contact = d.body.radius + shooter.body.radius
+    at, run, him = d.position, d.velocity, shooter.position
+    for _ in range(math.ceil(window / SWEEP) + 1):
+        if at.distance_to(him) <= contact:
+            return hit_speed(_toward(run, at, him), _toward(shooter.velocity, him, at))
+        speed = math.hypot(run.x, run.y)
+        if speed > 0.0:
+            run = Point(run.x * max(0.0, speed - brake * SWEEP) / speed,
+                        run.y * max(0.0, speed - brake * SWEEP) / speed)
+        at = Point(at.x + run.x * SWEEP, at.y + run.y * SWEEP)
+        him = Point(him.x + shooter.velocity.x * SWEEP, him.y + shooter.velocity.y * SWEEP)
+    return 0.0
 
 
 def shot_fouls(state: GameState, shooter_id: str, window: float,
@@ -114,10 +120,8 @@ def shot_fouls(state: GameState, shooter_id: str, window: float,
     draw = tilt(shooter.profile.finishing, DRAW_K) ** finish
     odds = {}
     for d in state.team(shooter.team.opponent):
-        gap = d.position.distance_to(shooter.position) - d.body.radius - shooter.body.radius
         brake = 0.0 if d.aloft_until > state.tick else d.acceleration
-        hit = hit_speed(gap, _toward(d, shooter.position), _toward(shooter, d.position),
-                        brake, window)
+        hit = shot_hit(d, shooter, brake, window)
         if hit > 0.0:
             p = (1.0 - math.exp(-hit / FOUL_SPEED)) * tilt(d.profile.discipline, -FOUL_K) * draw
             odds[d.id] = min(1.0, p)
@@ -146,13 +150,14 @@ def body_hits(moved: GameState, tick_hz: int) -> list[tuple[str, str, float]]:
     for d in moved.team(holder.team.opponent):
         if d.position.distance_to(holder.position) >= d.body.radius + holder.body.radius:
             continue
-        his, theirs = _toward(holder, d.position), _toward(d, holder.position)
+        his = _toward(holder.velocity, holder.position, d.position)
+        theirs = _toward(d.velocity, d.position, holder.position)
         if _set(d, holder, moved.basket):
-            hit = hit_speed(0.0, his, theirs, 0.0, 0.0) - holder.acceleration / tick_hz
+            hit = hit_speed(his, theirs) - holder.acceleration / tick_hz
             if hit > 0.0:
                 hits.append((referees.CHARGE, d.id, 1.0 - math.exp(-hit / CHARGE_SPEED)))
             continue
-        hit = hit_speed(0.0, theirs, his, 0.0, 0.0) - d.acceleration / tick_hz
+        hit = hit_speed(theirs, his) - d.acceleration / tick_hz
         if hit > 0.0:
             p = (1.0 - math.exp(-hit / BLOCK_SPEED)) * tilt(d.profile.discipline, -FOUL_K)
             hits.append((referees.BLOCKING_FOUL, d.id, min(1.0, p)))

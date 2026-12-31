@@ -37,12 +37,10 @@ def _set_up(off_rim, holder_run, defender_run, defender_hips=None):
     return replace(s, players=tuple(players), ball=BallHeld("home-1"), crew=None)
 
 
-def test_a_closing_man_meets_the_other_at_his_own_run_at_most():
-    assert hit_speed(0.0, 10.0, 5.0, 0.0, 0.0) == 10.0
-    assert hit_speed(0.0, 10.0, -8.0, 0.0, 0.0) == 2.0  # running after a man running away
-    assert hit_speed(0.0, 0.0, 10.0, 0.0, 0.0) == 0.0  # stood still: the other ran into him
-    assert hit_speed(1.0, 4.0, 0.0, 20.0, 1.0) == 0.0  # stops short
-    assert hit_speed(1.0, 10.0, 0.0, 0.0, 0.05) == 0.0  # too far for the window
+def test_a_man_hits_another_at_their_closing_speed_up_to_his_own_run():
+    assert hit_speed(10.0, 5.0) == 10.0
+    assert hit_speed(10.0, -8.0) == 2.0  # running after a man running away
+    assert hit_speed(0.0, 10.0) == 0.0  # stood still: the other ran into him
 
 
 def test_driving_into_a_set_man_is_a_charge_and_a_man_stepping_in_is_a_block():
