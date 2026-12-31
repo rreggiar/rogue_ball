@@ -9,8 +9,8 @@ That shot would be out of the holder's hands in `release_in`: what is left of hi
 (sim/gather.py) and the rise of the shot, the fake's own length. Each opponent in front of
 him (nearer the rim), not still reacting, has a contest plan for it (`takeoff`):
 
-- on his feet: he can be stopped (below screens.STANDING) within CONTEST_REACH (the block
-  reach, sim/shooting.py) of the shooter by the release, as his acceleration and top speed
+- on his feet: he can be stopped (below screens.STANDING) within his hand's reach
+  (hands.hand_reach, the arm model blocks and contests use) of the shooter by the release, as his acceleration and top speed
   allow, and his braking distance from the run he has (`braking_distance`) ends short of
   the shooter's body. He jumps with the release; a set man close in is this man, fakeable
   at the gather. A man still running must decide by his brake point (past it he can no
@@ -46,11 +46,12 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import ShotFake
 from rogue_ball.sim.events import CommandRejected, Event, FakeBit, ShotFaked
 from rogue_ball.sim.gather import gathering_left
+from rogue_ball.sim.hands import hand_reach
 from rogue_ball.sim.onball import beaten_ticks
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.screens import STANDING
-from rogue_ball.sim.shooting import BLOCK_REACH, skill_factor, zone_at
+from rogue_ball.sim.shooting import skill_factor, zone_at
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
 log = logging.getLogger(__name__)
@@ -58,7 +59,6 @@ log = logging.getLogger(__name__)
 FAKE_TICKS = 6  # 0.3 s with the ball up
 HZ = 20  # sim ticks a second (sim/step.py TICK_HZ)
 SHOT_RISE = FAKE_TICKS / HZ  # seconds: the shot the fake shows is out of his hands as the fake ends
-CONTEST_REACH = BLOCK_REACH  # feet from the shooter: inside this his hand is on the shot
 BITE = 0.3  # placeholder: an average closer gone blind bites on an average shooter's fake
 MISREAD = 0.35  # placeholder: share of BITE he still bites at with his full read
 GAMBLE_K = 1.0  # discipline: a gambler leaves his feet more
@@ -104,7 +104,7 @@ def takeoff(state: GameState, defender: Player, holder: Player) -> tuple[float, 
     docstring)."""
     seconds = release_in(state, holder)
     gap = defender.position.distance_to(holder.position)
-    short = gap - CONTEST_REACH
+    short = gap - hand_reach(defender)  # inside his reach his hand is on the shot
     speed = closing_speed(defender, holder)
     cover = stopped_cover(speed, defender.acceleration, defender.max_speed, seconds)
     room = max(0.0, gap - defender.body.radius - holder.body.radius)  # short of the shooter
