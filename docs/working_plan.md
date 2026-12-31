@@ -8975,3 +8975,45 @@ short of the shooter), mean blind 0.86 vs 0.12 for men sitting inside 4 ft. Befo
 check the committed share was 6/33 (24 games): 'can stop' had checked only that he could
 cover the distance, not that his braking distance ended short of the shooter. Open: 0-4 ft
 flyers alone 6/47 is no higher than set men; the 0-4 sample is small.
+
+### Drive help vs the user's defense (bug/drive-help, 2026-12-31)
+
+User log stance08.jsonl (build 5e85e08): the computer went 9/10 at the rim, away-1 (handle .72)
+beating home-1, nearest defender at release 6-10 ft. Question: does help fail to reach the rim
+by a bug, and does the computer's own help arrive more often? No bug found; no code change.
+
+Beaten-drive rim shots (rim shot within 3 s of the holder's BeatenOnBall; scratchpad
+drivehelp/drives.py; CvC pool 6, PYTHONHASHSEED=0, 10800 ticks):
+
+| sample | n | made | near ft (median) | near >= 6 ft | Helped | lag s | lead s | helper ft call -> release |
+|---|---|---|---|---|---|---|---|---|
+| stance08, home D | 7 | 86% | 2.7 | 43% | 71% | 0.28 | 0.84 | 11.0 -> 5.5 |
+| stance01-08, home D | 13 | 77% | - | 23% | 77% | 0.39 | 1.14 | 13.4 -> 4.9 |
+| CvC 48 games, sampled rosters | 209 | 66% | 3.1 | 10% | 88% | 0.37 | 1.06 | 10.2 -> 4.8 |
+| CvC 24, stance08 rosters, home coached | 70 | 63% | 3.2 | 10% | 93% | 0.42 | 0.93 | 11.1 -> 5.0 |
+| CvC 24, stance08 rosters, home on default calls | 115 | 68% | 3.6 | 12% | 90% | 0.29 | 0.97 | 11.5 -> 5.1 |
+
+The last row is the user's position: the same men, no Set* calls (all defensive levers are Set*
+commands, so this is parity). The computer's help with the user's rosters arrives as often and
+as early as the user's; 6/7 made is p ~ .29 at 68%; 3/7 open (near >= 6 ft) p ~ .04 at 12%.
+
+The three open shots, replayed (shooter on rails, phases traced):
+- 1066: no Helped. All four free men infeasible at the beat (meet/late spot None): home-4,
+  the low man in the lane, was being cleared to y 34.5 by clear_the_paint (count past
+  clear_at) through the drive; home-3 was going out to his man as the ball neared him (sag
+  shrinks); home-5 level/behind. Run time with the turn penalty, running away, beat the budget.
+- 3050: home-4 cleared the same way; Helped (home-2) fired 1 tick before the release, the
+  driver inside HELP_FLOOR + STEP (meet spot = the holder): 14.9 -> 15.3 ft, a dead call.
+- 5539: beaten man home-4 (a switch) on his beaten hold (BEATEN_TICKS); home-5 sunk at
+  (88.0, 21.1), 4.9 ft from the drive's stop, could not reach a spot 4 ft out on the line
+  (lag 0.4 + run vs 0.36 + LATE 0.3) and stood; contest 2.41 from where he stood.
+Four of the seven were contested within 2.8 ft and still went 0.77-0.97 (8094: 0.97 at 2.75 ft):
+the open-shot share is not the only gap; the contest's price at the rim is worth a look.
+
+Tried and reverted: `arriving` (three_seconds.py) also true when the holder attacking the rim
+runs within ARMS_LENGTH of the man on the way to path_end (NBA rule 10-VII.4 "imminent";
+video rulebook: count suspended as the dribbler drives). 48 CvC games, same seeds: beaten-drive
+n 209 -> 206, made 66% -> 65%, contest 3.46 -> 4.27, near >= 6 ft 10% -> 14%, Helped 88% ->
+86%; DefensiveThreeSeconds 15 -> 22; all shots made .420 -> .423. Clearing during a drive
+(target at a clear spot between beat and release, drivehelp/clears.py) is 29% of beaten
+drives in CvC with the same made% as the rest (66% / 66%), so it is not what loses these.
