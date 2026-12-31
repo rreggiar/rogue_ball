@@ -7,10 +7,15 @@ from rogue_ball.render.figure import (
     DRIBBLE_SECONDS,
     HEAD_CENTRE,
     Arms,
+    Gait,
     Joint,
+    ball_hand,
+    cross_end,
+    cross_side,
     cycle_length,
     dribble_bounce,
     dribble_height,
+    dribble_point,
     figure,
     knee,
     phase_step,
@@ -115,3 +120,55 @@ def test_raising_the_arms_moves_only_the_arms_from_the_chest_to_over_the_head():
     half = raise_arms(chest, up, 0.5)
     assert chest.hands[0].z < half.hands[0].z < up.hands[0].z
     assert half.feet == chest.feet and half.head == chest.head
+
+
+def test_the_body_squares_to_the_hips_while_the_head_looks_along_the_heading():
+    fig = figure(SPOT, math.pi / 2, 0.0, 6.5, 0.0, 0.0, hips=0.0)  # hips to +x, eyes to +y
+    left, right = fig.shoulders
+    assert left.at.x == pytest.approx(right.at.x)  # shoulders across +x
+    assert left.at.y > right.at.y
+    assert fig.facing == math.pi / 2
+    assert fig.head.at.y > fig.neck.at.y  # the head turned toward +y
+
+
+def test_a_slide_parts_and_closes_the_feet_without_crossing_them():
+    sideways = math.pi / 2  # hips to +x, sliding toward +y (his left)
+    for k in range(16):
+        fig = figure(SPOT, 0.0, sideways, 6.5, k * math.pi / 8, 1.0, crouch=1.0, gait=Gait.SLIDE)
+        left, right = fig.feet
+        assert left.at.y > right.at.y
+    run = [figure(SPOT, 0.0, sideways, 6.5, k * math.pi / 8, 1.0, crouch=1.0).feet
+           for k in range(16)]
+    assert any(left.at.y < right.at.y for left, right in run)  # a run's legs would cross
+
+
+def test_the_lead_foot_sits_forward_of_the_other():
+    right_up = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, crouch=1.0, lead=1.0)
+    left_up = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, crouch=1.0, lead=-1.0)
+    assert right_up.feet[1].at.x > SPOT.x > right_up.feet[0].at.x  # facing +x
+    assert left_up.feet[0].at.x > SPOT.x > left_up.feet[1].at.x
+
+
+def test_the_hand_over_the_lead_foot_is_up_in_stance():
+    fig = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, arms=Arms.WIDE, crouch=1.0, lead=1.0)
+    assert fig.hands[1].z > fig.hands[0].z
+
+
+def test_the_dribble_is_in_the_hand_on_its_side_the_other_up_guarding_it():
+    for side, hand in ((1.0, 1), (-1.0, 0)):
+        fig = figure(SPOT, 0.0, 0.0, 6.5, 0.0, 0.0, arms=Arms.DRIBBLE, ball_side=side)
+        assert ball_hand(side) == hand
+        assert fig.hands[hand].z < fig.hands[1 - hand].z
+        assert (fig.hands[hand].at.y - SPOT.y) * side < 0.0  # his right is -y facing +x
+    across = dribble_point(SPOT, 0.0, 6.5, 0.0)
+    assert across.y == pytest.approx(SPOT.y)  # crossing over: straight in front of him ...
+    assert across.x > dribble_point(SPOT, 0.0, 6.5, 1.0).x  # ... further out than in a hand
+
+
+def test_a_crossover_lands_in_the_other_hand_on_the_bounce():
+    turn = 2 * math.pi
+    assert cross_end(0.1) == pytest.approx(turn)  # on the way down: this bounce
+    assert cross_end(0.9 * turn) == pytest.approx(2 * turn)  # nearly back up: the next
+    assert cross_side(0.0, 0.0, turn, -1.0) == 1.0  # from the right hand ...
+    assert cross_side(turn / 2, 0.0, turn, -1.0) == pytest.approx(0.0)  # ... across ...
+    assert cross_side(turn, 0.0, turn, -1.0) == -1.0  # ... into the left

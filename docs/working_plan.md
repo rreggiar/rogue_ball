@@ -7943,3 +7943,26 @@ Workstreams, one branch each off this commit:
   to his left (`math.remainder`): the caller should pick the direction.
 - Placeholders: HELP_PULL 1.0, LINE_PULL 1.0, LINE_SPAN 10 ft, LEAD_GAIN 1.5, LEAD_K 2.0,
   DROP_STEP 0.3. Nothing reads `lead` until A calls `hip_turn_rate`: goldens unchanged.
+### D, the look: built (feature/render-stance)
+
+Render only, driven by sim state (`Player.squared`, `lead`, `moved_at`, the Crossed event):
+
+- **Hips vs eyes** (render/figure.py): hips, shoulders, arms and the feet's base square to
+  `squared`; the head looks along `heading`. Hair over the back and top of the head
+  (draw.py `_draw_hair`) makes the facing legible at game scale.
+- **Gait** (render/motion.py `gait`): velocity against the hips gives STAND / RUN (within 50°)
+  / SLIDE / BACKPEDAL (beyond 130°). A slide's feet part and close and never cross
+  (SLIDE_REACH of the stance width); a backpedal takes shorter steps; both keep the knees to
+  the front, with low feet, no run lean and no shoulder twist. The crouch reads the run against the hips too.
+- **Lead foot**: the lead (up) foot sits LEAD_STEP forward, the back foot as far back (+1:
+  the right foot up). In the WIDE stance the hand over the lead foot is up at the ball.
+- **Dribble hand** (effects.py, motion.py `dribble_hand`/`ball_guard`): the ball is in the
+  hand on the far side from the nearest opponent within 7 ft (sides by his hips, a 0.75 ft
+  dead band). A move (a new `moved_at`, or a Crossed event when the move and its duel fall in
+  one tick) crosses it over in front of him to the other hand, and the hand holds 0.6 s. Later the
+  ball crosses back if the guard gets round to its side. A cross lands on the bounce
+  (figure.py `cross_end`/`cross_side`) on the existing dribble phase. The off hand rides
+  up, guarding the ball.
+
+Hand-built pose sheets (before/after, game scale x3) are in the session scratchpad
+(render-stance/*.png).

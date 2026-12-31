@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 
 from rogue_ball.court import Point
+from rogue_ball.render.figure import Gait
 from rogue_ball.render.motion import (
     DIP,
     DIP_SECONDS,
@@ -19,7 +20,9 @@ from rogue_ball.render.motion import (
     SET_DIP,
     SET_SECONDS,
     crouch_target,
+    dribble_hand,
     ease,
+    gait,
     jump_pose,
     lean_target,
     set_shot_pose,
@@ -91,3 +94,28 @@ def test_a_set_shot_carries_the_ball_up_with_a_knee_dip_and_follows_through():
     assert set_shot_pose(SET_SECONDS) == (1.0, 0.0)  # released over his head
     assert set_shot_pose(SET_SECONDS + FOLLOW_SECONDS / 2) == (1.0, 0.0)  # follow-through
     assert set_shot_pose(SET_SECONDS + FOLLOW_SECONDS) is None
+
+
+def test_the_gait_reads_the_run_against_the_hips_not_the_eyes():
+    hips = 0.0  # squared to +x
+    assert gait(Point(0.0, 0.0), hips) is Gait.STAND
+    assert gait(Point(8.0, 1.0), hips) is Gait.RUN
+    assert gait(Point(1.0, 8.0), hips) is Gait.SLIDE
+    assert gait(Point(-1.0, -8.0), hips) is Gait.SLIDE
+    assert gait(Point(-8.0, 1.0), hips) is Gait.BACKPEDAL
+    assert gait(Point(-8.0, 1.0), math.pi) is Gait.RUN  # hips opened to run back
+
+
+def test_the_dribble_belongs_in_the_hand_away_from_the_guard():
+    state = five_out_vs_man()
+    holder = replace(state.player("home-1"), position=Point(60.0, 25.0), heading=0.0, hips=None)
+    guard = state.player("away-1")
+    on_left = replace(guard, position=Point(63.0, 27.0))  # facing +x, his left is +y
+    on_right = replace(guard, position=Point(63.0, 23.0))
+    ahead = replace(guard, position=Point(63.0, 25.3))
+    assert dribble_hand(holder, on_left, -1.0) == 1.0  # the right hand
+    assert dribble_hand(holder, on_right, 1.0) == -1.0
+    assert dribble_hand(holder, ahead, -1.0) == -1.0  # straight ahead: where it is
+    assert dribble_hand(holder, None, -1.0) == -1.0
+    squared_back = replace(holder, hips=math.pi)  # sides go by his hips
+    assert dribble_hand(squared_back, on_left, 1.0) == -1.0
