@@ -121,6 +121,18 @@ Costs: weeks, not days. Every odds-bearing mechanic moves, so the decision pars 
 OWN_PAR, GOOD_LOOK) get refit after stages 1, 3 and 4. Rebounding stays on hold; box-outs
 ride the new contact unchanged in intent.
 
+## Stage 1 result (exp/velocity-obstacle, 2026-12-30)
+
+Braking stops, momentum contact among all ten, and velocity-obstacle steering (the cone of
+velocities that meet a coming body is removed; the nearer edge is taken; a defender meets
+his own man). 512: 1.1620 (se .0076) against main's 1.1835; rim shots 28.2 per 100 at 4.41
+ft contest (main 28.5 / 4.40); contacts 6.46 per player-minute. Measurements and dropped
+attempts in docs/working_plan.md. Next: refit the decision pars, then stage 2.
+
+The non-hold jerks (Open, below) were mostly target flips meeting `separate`'s velocity
+removal; with contact conserving momentum the removal is gone, and what remains is real
+contact (coljerk3 by pair kind).
+
 ## Open
 
 - What causes the 6.8 non-hold jerks per player-minute (target flips vs. `separate`'s velocity
