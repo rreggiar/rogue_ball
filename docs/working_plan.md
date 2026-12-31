@@ -8464,3 +8464,49 @@ never stands. Tried, all failing a Spain test:
   three-seconds clears him from the lane at 122 first. Diff: scratchpad snapprobe/lead_variant.diff.
 Next: the late arrival is the cause; start the back screener's run earlier from the roll's
 timing instead of patching the lane clear.
+
+## Spain after the hip beat (fix/spain-after-hip-beat, 2026-12-31)
+
+Base 57f9030 (hip-past beat + pace with intention) failed Spain [hedge-0.5] (seed 0: plain
+13.32 vs Spain 13.44 ft roller lead), roller clears-out, and the handoff navigator.
+
+Causes and fixes (no play rules, no test edits):
+- Hedge never recovered: the show ended on `guard_back` (guard goal side), but `chasing`
+  keeps a guard off a live screen on the handler's hip, never goal side, so the hedger
+  stayed on the ball through the whole roll. `defense.guard_over`: back in front, or free,
+  within BACK_IN_FRONT and chasing. (823bbb1)
+- Spain's back screen was spent (`screen_used`) the tick the roller passed his screener,
+  1-3 ticks before the roller's defender reached it. A screen behind is now spent once that
+  defender is no farther from the rim than the screener, or the roll is over
+  (`playrunner._got_by`). (15498b4)
+- Clears-out: on the merged build a guard trailing *behind* the handler (away-1, tick 96)
+  counted as fronting, so his hips turning while he chased fired a false BeatenOnBall; the
+  hold changed traffic, pinned the roller under the rim, three seconds at tick 158. Parent
+  1f9230c (pace) passes with a few ticks to spare; b2da824 (beat) passes clears-out but
+  fails hedge/switching. `onball.hip_beat` now fronts only face to face
+  (`hip_ahead(holder, d) > 0`). (09bd8a9)
+
+Roller lead (ft), play-test scene, seed 0 / 24 scenes with defenders jittered +-1.5 ft
+(jit.py: lead while rolling; caught = back screens that held the roller's defender):
+
+| coverage | base plain/spain | fixed plain/spain | 24-scene base edge (caught) | 24-scene fixed edge (caught) |
+|---|---|---|---|---|
+| drop   | 1.62 / 4.26  | 1.63 / 4.18  | +2.66 (21/24) | +2.11 (21/24) |
+| hedge  | 13.32 / 13.44 | 8.67 / 12.99 | -1.73 (0/24)  | +2.48 (9/24)  |
+| switch | 2.03 / -1.67 | 2.03 / -1.67 | -2.07 (1/24)  | -2.07 (1/24)  |
+
+24 games (PYTHONHASHSEED=0, pool 6): base 1435 trips, pts/trip 1.187, BeatenOnBall 70.7,
+PickedUp 13.8 per 100 trips; fixed 1449 trips, 1.228, 64.6, 13.9. Trips calling PnR/Spain
+are few (PnR 28/26, Spain 30/23 base/fixed; 1-14 per coverage) and pts per play is noise
+at this n; back screens caught in game 4 (base) vs 3 (fixed).
+
+Screen-set snap removal tried on top (set once braked below STANDING; plant within
+SET_WITHIN, set within 2x; waits_for_roll timed with `to_a_stand`), alone and with the
+off-ball spot aimed ahead of the defender: back screens caught 0/24 in every coverage,
+plain hedge lead 8.62 -> 0.48, back_screen_catches and switching (or hedge) tests fail.
+Reverted; the snap stays.
+
+Suite (12G, -n 4): 2 failed, 1571 passed: golden seed-1 (regenerated below) and the handoff
+navigator (also fails on 76f694d; not fixed).
+Open: navigator; Spain vs switch is worse than plain (-2.07); fewer beats (70.7 -> 64.6)
+may need a REST_PAR/OWN_PAR/GOOD_LOOK refit.
