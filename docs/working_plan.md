@@ -8705,3 +8705,40 @@ arc; pts/trip falls 0.02. Open:
   per 100 trips vs the NBA's ~20.
 - The holder's body contacts are judged for any holder, so a man crashing into a rebounder
   as he secures it can be called (seen in tests/test_shooting.py seeds).
+
+### Shot-fake bite from the contest he would make (feature/fake-timing, 2026-12-31)
+
+Audit item 8. The bite was a roll for every man in front within FAKE_RANGE 10 ft (BASE_BITE x
+SET_BITE..1+UNSET_BEATEN by readiness). Now (sim/fake.py) a man bites only if he would jump to
+contest the shot the fake shows, were it real (release in what is left of the gather plus
+SHOT_RISE, `takeoff`):
+- on his feet: stopped within CONTEST_REACH (BLOCK_REACH 4 ft) by the release, his braking
+  distance from his run (v^2 / 2a, his acceleration, as movement.steer brakes) ending short of
+  the shooter's body. A set man jumps with the release; a running man must decide by his brake
+  point, so the faster he comes the sooner;
+- carried: unable to stop short, but in reach by the release: he goes as he arrives, committed;
+- neither: he would not jump, so he is not fakeable.
+The die is his read: BITE x (MISREAD + (1 - MISREAD) x blind), blind the share of his reaction
+time (awareness) still to come when he must decide (1 committed), x discipline, x the shot's
+credibility. BITE 0.3 / MISREAD 0.35 are placeholders. The user spec stands (2026-12-27): a set
+man can bite, less than a flyer (test_closeout); the set man's options label 6% -> 10%.
+
+72 games (scratchpad fakeprobe/fakes.py, fakes2.py for the plans; pool 6, PYTHONHASHSEED=0), per
+100 trips, base bf78e5f -> branch: trips 4383 -> 4390; pts/trip 1.196 -> 1.213; ShotFaked 11.57
+-> 11.50; FakeBit 1.35 -> 2.00; in the 2 s after a fake: drives 3.60 -> 3.26, BeatenOnBall of a
+bitten man 0.25 -> 0.57 (any 0.68 -> 0.96), shots 0.84 -> 0.96, shooting fouls 0.18 -> 0.14.
+Mean gap of a man who bit 4.98 -> 3.84 ft. Bites / men in front at the fake (fly >= 6 ft/s):
+
+| gap ft | sit base | sit branch | fly base | fly branch |
+|---|---|---|---|---|
+| 0-4 | 21/339 | 52/368 | 3/33 | 6/47 |
+| 4-6 | 9/81 | 4/67 | 8/52 | 16/40 |
+| 6-8 | 6/49 | 0/49 | 2/21 | 6/22 |
+| 8-12 | 5/128 | 0/108 | 5/36 | 3/31 |
+
+Flyers inside 6 ft bite 22/87 (25%) vs set men inside 4 ft 52/368 (14%); men sitting 6-12 ft
+back no longer bite (11/177 -> 0/157). Flyers inside 6 ft: 47/87 committed (could not brake
+short of the shooter), mean blind 0.86 vs 0.12 for men sitting inside 4 ft. Before the brake
+check the committed share was 6/33 (24 games): 'can stop' had checked only that he could
+cover the distance, not that his braking distance ended short of the shooter. Open: 0-4 ft
+flyers alone 6/47 is no higher than set men; the 0-4 sample is small.
