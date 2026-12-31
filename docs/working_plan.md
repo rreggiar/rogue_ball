@@ -8303,7 +8303,7 @@ at 3 ft/s or more):
 The contest now falls with the gather (10 ft quick, 4 ft slow), where the roll split it only in
 two. On average a man caught on the move is no slower than one standing: most catches on the
 run are with his hips along it and toward the rim, and a man standing has his hips with his
-eyes on the passer, so his turn (median catch ~70 deg off the rim) is the usual cost. The slow
+eyes on the passer, so his turn is the usual cost (8 games: median turn 0.22 s, about 60 deg; it is the longer of the two on 75% of catches). The slow
 4 (running across or away to his spot when the ball comes) is the 0.75-0.95 s rows. pts/trip
 -0.024 is under one standard error of the difference (~0.03); the 3P% moves are 1-2 standard
 errors each. Odds-bearing (gather time moves contests and the Reader's cadence): the decision
