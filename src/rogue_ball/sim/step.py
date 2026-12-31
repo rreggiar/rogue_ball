@@ -91,6 +91,7 @@ from rogue_ball.sim.post import (
     apply_post_up,
     back_down,
     post_duel,
+    read_spin,
     seal,
     spun,
     update_posts,
@@ -236,6 +237,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, duel_events = duel(state, rng)
     events.extend(duel_events)
     state, post_events = post_duel(state, rng)
+    events.extend(post_events)
+    state, post_events = read_spin(state, rng)
     events.extend(post_events)
     for post_phase in (spun, seal):
         state, post_events = post_phase(state)

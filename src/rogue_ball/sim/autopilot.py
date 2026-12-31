@@ -1247,7 +1247,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
         spun = {holder.id: replace(holder, posting=False), defender.id: defender}
         past = replace(closed, players=tuple(spun.get(p.id, p) for p in closed.players))
         loose = LOOSE_BASE + LOOSE_SLOPE * value_at(past, holder.id, stop)  # as `loose_drive_value`
-        p = drop_beat(holder, defender)
+        p = drop_beat(state, holder, defender)
         values[PostMove(holder.id, "drop step")] = p * loose + (1 - p) * shot
     faced = replace(holder, posting=False)
     unposted = replace(state, players=tuple(faced if p.id == holder.id else p for p in state.players))

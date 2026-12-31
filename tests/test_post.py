@@ -7,7 +7,6 @@ import pytest
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, Pass, PostMove, PostUp, SetDeny, Shoot
 from rogue_ball.sim.events import (
-    BeatenOnBall,
     CommandRejected,
     DropStepped,
     PickedUp,
@@ -109,7 +108,9 @@ def test_size_strength_and_skill_set_the_contests():
     """Spec change (2026-12-31, feature/post-bodies: the back-down is the braced bodies'
     pace, not gain dice, and the seal is geometric, sim/post.py): a lighter, weaker or
     less skilled defender gives ground faster; a stronger or more skilled post man takes it
-    faster; the drop step's price rides on post against on-ball D."""
+    faster. Spec change (2026-12-31, feature/post-bodies: square, commit on a read): the
+    drop step's price is the defender's read, so it rides on his on-ball D, awareness and
+    discipline, not on the post man's skill, whose spin is the run round him."""
     state = post_up_state()
     big, guard = state.player("home-5"), state.player("away-5")
     even = replace(guard, body=big.body, profile=replace(guard.profile, on_ball_d=0.5,
@@ -122,10 +123,13 @@ def test_size_strength_and_skill_set_the_contests():
     assert back_down_pace(big, weak) > back_down_pace(big, even)
     skilled = replace(big, profile=replace(big.profile, post=0.9))
     assert back_down_pace(skilled, even) > back_down_pace(big, even)
-    assert drop_beat(skilled, even) > drop_beat(big, even)
     stopper = replace(even, profile=replace(even.profile, on_ball_d=0.9))
     assert back_down_pace(big, stopper) < back_down_pace(big, even)
-    assert drop_beat(big, stopper) < drop_beat(big, even)
+    assert drop_beat(state, big, stopper) < drop_beat(state, big, even)
+    unaware = replace(even, profile=replace(even.profile, awareness=0.1))
+    assert drop_beat(state, big, unaware) > drop_beat(state, big, even)
+    gambler = replace(even, profile=replace(even.profile, discipline=0.1))
+    assert drop_beat(state, big, gambler) > drop_beat(state, big, even)
 
 
 def test_a_post_shot_is_squared_by_the_move_and_rides_on_the_post_rating():
@@ -178,19 +182,24 @@ def test_backing_down_a_lighter_man_gains_more_ground_and_never_picks_up_the_dri
 def test_a_drop_step_spins_past_his_man_or_stands_him_up():
     """Spec change (2026-12-31, feature/post-bodies: the drop step is a run round the
     man's hip, not a roll, so it takes the spin's time, and a spin that does not get past
-    leaves him a contained driver, not picked up on the block)."""
-    won = lost = 0
-    for seed in range(30):
-        state, events = run(post_up_state(), 50, seed,
-                            commands={0: [PostUp("home-5")], 20: [PostMove("home-5", "drop step")]})
-        drop = next(e for e in events if isinstance(e, DropStepped))
-        assert not state.player("home-5").posting
-        if drop.won:
-            won += 1
-            assert any(isinstance(e, BeatenOnBall) for e in events)
-        else:
-            lost += 1
-    assert won and lost
+    leaves him a contained driver, not picked up on the block). Spec change (2026-12-31,
+    feature/post-bodies: square, commit on a read): it wins on the defender's read, late
+    or to the wrong side, so a poor reader is beaten far more often than a sharp one."""
+    def wins(on_ball_d, awareness):
+        start = _set(post_up_state(), "away-5", profile=replace(
+            post_up_state().player("away-5").profile, on_ball_d=on_ball_d, awareness=awareness))
+        won = 0
+        for seed in range(30):
+            state, events = run(start, 50, seed,
+                                commands={0: [PostUp("home-5")], 20: [PostMove("home-5", "drop step")]})
+            drop = next(e for e in events if isinstance(e, DropStepped))
+            assert not state.player("home-5").posting
+            won += drop.won
+        return won
+
+    even, poor, sharp = wins(0.5, 0.5), wins(0.1, 0.1), wins(0.9, 0.9)
+    assert 0 < even < 30
+    assert sharp < even < poor
 
 
 def test_a_post_move_needs_a_posting_holder():

@@ -121,7 +121,7 @@ def post_choices(state: GameState, holder_id: str) -> list[tuple[Action, str]]:
         return [] if can_post(state, holder) is not None else [(PostUpHere(), "post up")]
     defender = post_defender(state, holder)
     drop = "drop step" if defender is None else \
-        f"drop step on {defender.id.split('-')[1]}: {drop_beat(holder, defender):.0%}"
+        f"drop step on {defender.id.split('-')[1]}: {drop_beat(state, holder, defender):.0%}"
     return [(MakePostMove("drop step"), drop), (MakePostMove("face up"), "face up")]
 
 

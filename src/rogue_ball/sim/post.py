@@ -33,13 +33,17 @@ geometry, augmented by ability), not dice:
   `onball.deep_pickup` is for drives), but he is in the lane, where the three-second count
   runs (sim/three_seconds.py).
 - drop step (`PostMove`): he spins off his man's hip, on the side the man does not cover
-  (`spin_side`), beside the hip and on to the rim; no longer posting, he is a driver whose
-  hip is in front of his man's, and the beat is the drive's (onball.py `hip_beat`): his
-  hip past the defender's while he attacks. The defender's slide, read lag and hips decide
-  if he stays in front; the post man's post skill turns his hips and cuts his run on the
-  spin (`Player.drop_step`, SPIN_K, sim/hips.py and sim/dribble.py). `DropStepped` reports
-  the beat (won) or a spin that has not got past him in DROP_TICKS (lost): then he is a
-  contained driver, and the duel's pickup can stand him up.
+  (`spin_side`), beside the hip while the man is on his way to the rim, then straight on
+  to it once he is not; no longer posting, he is a driver. The defender plays square, on
+  his back, through the back-down and commits on a read (user, 2026-12-31: `read_spin`):
+  after his read lag (sim/vision.py READ_LAG, shorter by on-ball D and awareness), to the
+  right side, truer the better both are (`misread`), or before it on a gambler's guess
+  (`gamble`, low discipline). Read right, he plays the man body on round the spin; read
+  late or wrong, the way to the rim opens. The post man's post skill turns his hips and
+  cuts his run on the spin (`Player.drop_step`, SPIN_K, sim/hips.py and sim/dribble.py).
+  `DropStepped` reports a spin that left his man off his way to the rim and behind him,
+  or beat him on the drive's beat (onball.py `hip_beat`), as won; one that has not in
+  DROP_TICKS as lost: then he is a contained driver, and the duel's pickup can stand him up.
 - face up (`PostMove`): he turns to the rim and plays as any handler would.
 - the post shot (a posting holder's `Shoot`, sim/shooting.py): a hook inside HOOK_WITHIN,
   a turnaround beyond, on his post skill (the turnaround half his mid-range); the move
@@ -66,14 +70,16 @@ from rogue_ball.sim.commands import PostMove, PostUp
 from rogue_ball.sim.contact import braced_mass
 from rogue_ball.sim.driving import drive_target
 from rogue_ball.sim.events import CommandRejected, DropStepped, Event, FacedUp, PostedUp, Sealed
+from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.gait import run_speed
-from rogue_ball.sim.hips import BACKPEDAL, hip_past
-from rogue_ball.sim.onball import REACH, SKILL_K, duel_every, duel_odds, trap_pair
+from rogue_ball.sim.hips import BACKPEDAL, HIP_TURN, SPIN_K, hip_past, stance_gait
+from rogue_ball.sim.onball import REACH, duel_every, duel_odds, trap_pair
 from rogue_ball.sim.possession import in_frontcourt
-from rogue_ball.sim.profile import edge, tilt
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.screens import blocks, end_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, ball_position
+from rogue_ball.sim.vision import READ_K, READ_LAG
 
 log = logging.getLogger(__name__)
 
@@ -86,9 +92,11 @@ LEVERAGE = 1.25  # placeholder: a post man backing in drives with this many time
 LEAN_K = 0.5  # placeholder: post skill's tilt on his drive (x0.82 at 0.1, x1.22 at 0.9)
 BRACE_K = 0.5  # placeholder: on-ball D's tilt on the defender's brace (his footwork)
 CONTACT = 0.1  # feet: bodies this close are leaning on each other (contact.py leaves met bodies touching)
-DROP_BEAT = 0.3  # placeholder until fitted: the share of even drop steps that beat the man (`drop_beat`)
+SPIN_MISREAD = 0.25  # placeholder: share of an average post defender's reads of a drop step that go to the wrong side
+MISREAD_K = 1.0  # on-ball D and awareness, each: a better defender reads it truer (x0.74 at 0.8)
+GAMBLE = 0.1  # placeholder: share of drop steps an average-discipline post defender guesses a side on as it starts
+GAMBLE_K = 2.0  # discipline: a gambler guesses more (x1.8 at 0.2, x0.55 at 0.8)
 DROP_TICKS = 20  # placeholder: a drop step not past his man's hip in 1 s has been stood up
-POST_K = SKILL_K  # post against on-ball D, as handle against it on a drive (`drop_beat`)
 HZ = 20  # sim ticks a second (sim/step.py TICK_HZ)
 POST_HOLD = 3.0  # placeholder seconds on the block off the ball, waiting for the entry, before he gives it up
 MOVES = ("drop step", "face up")
@@ -157,11 +165,88 @@ def back_down(state: GameState, dt: float) -> GameState:
     return _update(state, pushed)
 
 
-def drop_beat(holder: Player, defender: Player) -> float:
+def read_lag(defender: Player) -> float:
+    """Seconds `defender` takes to read a drop step off him: the read lag of sim/vision.py
+    (READ_LAG), shortened by his on-ball D and his awareness (READ_K each)."""
+    p = defender.profile
+    return READ_LAG / (tilt(p.on_ball_d, READ_K) * tilt(p.awareness, READ_K))
+
+
+def misread(defender: Player) -> float:
+    """The chance his read of a drop step goes to the wrong side: SPIN_MISREAD, shrunk by
+    his on-ball D and his awareness (MISREAD_K each); never worse than a guess."""
+    p = defender.profile
+    return min(0.5, SPIN_MISREAD / (tilt(p.on_ball_d, MISREAD_K) * tilt(p.awareness, MISREAD_K)))
+
+
+def gamble(defender: Player) -> float:
+    """The chance he guesses a side as a drop step starts, before his read: GAMBLE, more
+    for a gambler (low discipline, GAMBLE_K)."""
+    return min(1.0, GAMBLE * tilt(defender.profile.discipline, -GAMBLE_K))
+
+
+def _time_to(distance: float, accel: float, top: float) -> float:
+    """Seconds to cover `distance` from a standstill, speeding up at `accel` to `top`."""
+    if distance <= top * top / (2.0 * accel):
+        return math.sqrt(2.0 * distance / accel)
+    return top / (2.0 * accel) + distance / top
+
+
+def drop_beat(state: GameState, holder: Player, defender: Player) -> float:
     """The autopilot's price of a drop step on `defender` (sim/autopilot.py): the share
-    that gets past his hip (`hip_beat`), fitted on scenes (docs/working_plan.md, "Post
-    from bodies"): DROP_BEAT at even, by post against on-ball D (POST_K)."""
-    return min(1.0, DROP_BEAT * edge(holder.profile.post, defender.profile.on_ball_d, POST_K))
+    that gets past his hip, from the race `read_spin` runs. A gambler's guess (`gamble`)
+    is wrong half the time; a read is wrong at `misread`, and a right one is late if his
+    read lag and his slide across half a body's width (the ground the spin gains on him
+    before its hip clears his; square, he slides without a turn) take longer than the
+    spin: his run to the man's hip (`hip_spot`) or his hip turn (SPIN_K) to it, whichever
+    is longer (he runs as he turns). Scenes: docs/working_plan.md, "Post from bodies"."""
+    side = spin_side(state, holder, defender)
+    hip = hip_spot(state, holder, defender, side)
+    turn = abs(wrap_angle(holder.position.angle_to(hip) - holder.squared))
+    spin = max(turn / (HIP_TURN * holder.turn_rate * tilt(holder.profile.post, SPIN_K)),
+               _time_to(holder.position.distance_to(hip), holder.acceleration, holder.max_speed))
+    clear = holder.body.radius + defender.body.radius + CONTACT
+    slide = stance_gait(defender)[0] * defender.max_speed
+    late = 1.0 if read_lag(defender) + _time_to(clear / 2.0, defender.acceleration, slide) > spin else 0.0
+    wrong = misread(defender)
+    guess = gamble(defender)
+    return guess * 0.5 + (1.0 - guess) * (wrong + (1.0 - wrong) * late)
+
+
+def cut_off(state: GameState, holder: Player, defender: Player, side: float) -> Point:
+    """Where `defender` goes to meet a drop step he reads (or guesses) to `side`: a slide
+    across his line to the rim, a body's width (`hip_spot`'s clear) that way, at the
+    depth he is. On the spin's real side he plays him body on instead (sim/defense.py),
+    going round with him."""
+    a = _unit(defender.position, state.basket)
+    clear = holder.body.radius + defender.body.radius + CONTACT
+    return Point(defender.position.x - a.y * side * clear, defender.position.y + a.x * side * clear)
+
+
+def read_spin(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+    """The post defender's read of a drop step on him (user, 2026-12-31: square, commit
+    on a read). Through the back-down he is square on the man's back; as the spin starts a
+    gambler may guess a side at once (`gamble`, a coin flip), else he reads it after his
+    `read_lag`, to the wrong side at `misread`. Then he commits (`Player.spin_read`): the
+    right side, he plays the man body on round the spin; the wrong one, he slides to its
+    `cut_off` and the spin goes round the side he left (sim/onball.py `hip_beat`)."""
+    holder = next((p for p in state.team(state.offense) if p.drop_step is not None), None)
+    if holder is None:
+        return state, []
+    man, at, side = holder.drop_step
+    defender = state.player(man)
+    if defender.spin_read is not None:
+        return state, []
+    if state.tick == at and rng.random() < gamble(defender):
+        read = 1.0 if rng.random() < 0.5 else -1.0
+    elif state.tick - at >= round(read_lag(defender) * HZ):
+        read = -side if rng.random() < misread(defender) else side
+    else:
+        return state, []
+    target = defender.target if read == side else cut_off(state, holder, defender, read)
+    log.debug("tick %d %s reads %s's drop step to the %s side", state.tick, defender.id,
+              holder.id, "right" if read == side else "wrong")
+    return _update(state, replace(defender, spin_read=read, target=target)), []
 
 
 def post_spot(state: GameState, player: Player) -> Point:
@@ -299,12 +384,19 @@ def spun(state: GameState) -> tuple[GameState, list[Event]]:
     ball = state.ball
     has_it = isinstance(ball, BallHeld) and ball.holder == holder.id and not ball.picked_up
     defender = state.player(man)
-    won = has_it and defender.held_until > state.tick and hip_past(defender, holder)
+    rim = state.basket
+    gone = not blocks(defender, holder, rim) and \
+        holder.position.distance_to(rim) < defender.position.distance_to(rim)  # he left the way open
+    won = has_it and (gone or defender.held_until > state.tick and hip_past(defender, holder))
     if won or not has_it or state.tick - at >= DROP_TICKS:
         events.append(DropStepped(state.tick, holder.id, man, won=won))
+        state = _update(state, replace(defender, spin_read=None))
         return _update(state, replace(holder, drop_step=None)), events
-    if holder.route and not hip_past(defender, holder):  # still going round him
-        state = _update(state, replace(holder, target=hip_spot(state, holder, defender, side)))
+    if holder.route and not hip_past(defender, holder):
+        if blocks(defender, holder, holder.route[-1]):  # still in his way: going round him
+            state = _update(state, replace(holder, target=hip_spot(state, holder, defender, side)))
+        else:  # the way to the rim is open: he takes it
+            state = _update(state, replace(holder, target=holder.route[-1], route=()))
     return state, events
 
 

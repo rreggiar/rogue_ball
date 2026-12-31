@@ -32,7 +32,6 @@ from rogue_ball.sim.state import (
     Team,
     ball_position,
 )
-from rogue_ball.sim.vision import READ_K, READ_LAG
 
 GUARD_DISTANCE = 3.0  # feet goal-side of the assignment at normal pressure
 LEAN = 0.5  # placeholder feet a man playing the post body on leans into him (`body_on`)
@@ -435,8 +434,10 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
         if coverage is None and man.id != denied(state, d.team):
             if man.posting:
                 targets[d.id] = body_on(state, d, man)
-            elif spin_unread(state, d, man):
-                targets[d.id] = d.target  # still leaning on him where he was
+            elif man.drop_step is not None and man.drop_step[0] == d.id:
+                # read right, he plays him body on round the spin; unread, he still leans
+                # where he was; read wrong, he is committed to the other side (sim/post.py)
+                targets[d.id] = body_on(state, d, man) if d.spin_read == man.drop_step[2] else d.target
         if coverage is None and closing_out(state, d, man):
             targets[d.id] = closeout_spot(state, d, man, targets[d.id])
         # his man's pickup point; a deny plays him out only while he is off the ball;
@@ -453,17 +454,6 @@ def body_on(state: GameState, defender: Player, man: Player) -> Point:
     leaning LEAN into him. He reads him by touch, not ahead along his run: he gives only
     the ground he is pushed off, and follows him off his chest."""
     return goal_side(man.position, state.basket, defender.body.radius + man.body.radius - LEAN)
-
-
-def spin_unread(state: GameState, defender: Player, man: Player) -> bool:
-    """`man` has drop-stepped off `defender` (sim/post.py `Player.drop_step`) under his
-    read lag ago (sim/vision.py READ_LAG, shorter the better his on-ball D): he has not
-    felt the spin yet and still leans where his man was."""
-    spin = man.drop_step
-    if spin is None or spin[0] != defender.id:
-        return False
-    lag = READ_LAG / tilt(defender.profile.on_ball_d, READ_K)
-    return state.tick - spin[1] < round(lag * READ_HZ)
 
 
 def waiting_point(state: GameState, defender: Player, man: Player, seen: Point) -> Point:
