@@ -7658,3 +7658,37 @@ Spain mostly fails at the ball screen, and the back screener's start spot is bel
 
 512 (duel games.py 512 6) with the reach at 8: 1.1835 (se .0077) / xP 1.2012, trips 28246,
 PassStolen 4.92, against main 1840d27's 1.1813 / 1.2029.
+
+### Physics core, stage 1 (exp/velocity-obstacle on refactor/physics-core, 2026-12-30)
+
+Stage 1 of docs/physicality_eval.md. Braking stops (no velocity zeroing), momentum-conserving
+contact among all ten bodies (inverse mass 1/weight, planted bodies 0), and steering round
+bodies by a velocity obstacle: each coming body (read up to the spot a man actually steers
+to, `_reading_time`) removes the cone of velocities that would carry him into it; the wish is
+turned onto the cone edge nearer it, the soonest body last. A defender does not swerve round
+the man he guards (he means to meet him). No body-specific rules.
+
+Attempts dropped: a push-away field (f719fcc, the fallback); exempting handler/assignment in
+`in_the_way` (broke `free_spot`, settled defense drifted); "return v when no miss is
+feasible" (contacts 4.28 -> worse); `_stops_short` (17 failures); a reciprocal apex
+(sharing the dodge: contacts 4.88 -> 8.95, both men under-dodge); a full dodge against one's
+own defender (a trailing defender herded his man 10 ft past his spot in the stagger).
+
+Also: `inbound.PICKUP_RANGE` 1.5 -> 2.5 ft (= rebounding.GRAB_RANGE). Scout seed 16 froze
+210 s: a stale crasher stood on the dead ball and the inbounder could reach only 1.53 ft.
+Open: no stage retargets offensive off-ball players on a dead ball (stale crash targets).
+
+| | main a917ab4 | push f719fcc | VO first | VO head ae61d98 |
+|---|---|---|---|---|
+| 512 pts/trip (se) | 1.1835 (.0077) | 1.1937 (.0076) | 1.2326 (.0075) | 1.1620 (.0076) |
+| 512 xP/trip | 1.2012 | 1.2148 | 1.2702 | 1.1848 |
+| rim shots / 100 trips (shots.py 96) | 28.5 | 30.0 | 34.2 | 28.2 |
+| rim contest ft | 4.40 | 4.80 | 4.97 | 4.41 |
+| xP/shot | 1.216 | 1.235 | 1.251 | 1.220 |
+| contacts / player-min (coljerk3 12) | n/a | 4.36 | | 6.46 |
+
+Head 512: BeatenOnBall 103.3, Crossed 41.5, PickedUp 16.7, PassStolen 4.90, ShotTaken 99.5
+per 100 trips; longest trip 44.6 s (no freezes). Contacts now include intended defender-on-
+his-man contact (opp-hisman). Computer assisted share (seeds 0-15) .89 -> .72 (2a2e9d5);
+test_assists re-seeded (logged in its docstring). Pts/trip is down ~.02 (~2 se): the
+decision pars (REST_PAR, OWN_PAR, GOOD_LOOK) are due a refit per the stage plan.
