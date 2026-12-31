@@ -7815,12 +7815,14 @@ gives, so a contained handler's pace is however fast his defender backs off. Dri
 | GRIP 1.4 | 60 | 16 | 0 | 4.4 |
 | GRIP 1.7 | 0 | 0 | 61 | 1.7 |
 | GRIP 2.0 | 0 | 0 | 70 | 1.4 |
+| force-velocity push (gain a·(1 - v/top), turns and braking at full a) + backpedal + `cut_off` | 103 | 18 | 0 | 6.8 |
 | base (`hold_ground`), per 200 | 2 | 37 | 15 | 4.1 |
 
 Traces (stage4/fv_trace.py): the handler steps round to the defender's shoulder at 7 ft/s
 sideways, the defender keeps up but half a body behind, and once hip to hip they run to the
 rim together; the backpedal cap never binds because the handler is beside him, not in his
-chest. Friction does not give a dial: under ~1.5 the handler slips by, over it he is pinned in
+chest. The force-velocity law, the fix named above, makes it worse: the driver's sideways step is slow
+enough that fading push barely touches it, while the defender loses some of his recovery. Friction does not give a dial: under ~1.5 the handler slips by, over it he is pinned in
 a standstill that never reaches the pickup. Two causes stand: the defender has no lateral edge
 in a duel he won (the dice say contained, the bodies race level), and the force law (above).
 `contain_pace` stays.
