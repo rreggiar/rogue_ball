@@ -4,6 +4,19 @@ Question (user): should we overhaul screening and contact so the game feels phys
 dynamic? Two rounds of measurement on main 1840d27, 12 computer games each (12-minute games,
 ~9.3 live minutes), `scripts/physical_probe.py` and `scripts/contact_probe.py`.
 
+## The standard (user, 2026-12-30)
+
+Every action is shaped by the geometry and physics of the floor the players respond to, never
+by a special rule that triggers or permits it. A screen works because a planted body is in a
+lane; a beat happens because a defender's momentum carries him the wrong way; Spain works
+because two bodies stand where the roller's man has to go. Special-case constants and branches
+that make one action come out right are debt to remove, not tools. Ratings set bodies
+(mass, strength, acceleration, top speed, reach, reaction); calls set where bodies try to go.
+Speeds are sampled later from real distributions, not hand-picked.
+
+Every stage below is judged against this: does it remove a rule by making the geometry
+produce the behavior?
+
 ## What the sim does now
 
 - Movement: arrive steering toward one target per player per tick; ~40 stages in `step()`
@@ -98,8 +111,10 @@ explained shift) and this probe moving toward the reference column:
 3. **Screens as bodies.** Remove screen holds and their special cases. Measure held-of-used,
    the defender's time lost, PnR and Spain outcomes by coverage.
 4. **On-ball as bodies.** Replace freeze/pass-through and contain_pace with momentum and
-   path blocking; keep the duel only for the strip and the pickup (hands, not feet). Refit beat
-   incidence against drive rates.
+   path blocking. Under the standard the strip and the pickup also become geometry, the
+   defender's hand reaching the ball's side of the handler's body, with the dice left only for
+   the outcome of a contact the geometry produced. Check beat rates against real drive rates
+   (measured, not refit).
 5. **Route choice** through screens (D), then retry Spain off the geometry.
 
 Costs: weeks, not days. Every odds-bearing mechanic moves, so the decision pars (REST_PAR,
@@ -110,6 +125,9 @@ ride the new contact unchanged in intent.
 
 - What causes the 6.8 non-hold jerks per player-minute (target flips vs. `separate`'s velocity
   removal). Stage 1 needs this answered first.
-- The speed reference is NBA averages, which include walk-up time. We need the half-court-only
-  band from the user's judgment or a better source.
+- Speed: sample real speed and acceleration distributions per rating later (user); stage 1
+  only needs the body model to accept them.
+- docs/overview.md opens "statistical simulation over physics"; the standard now says
+  geometry and physics shape every action, with statistics in the ratings that set the
+  bodies. The overview is the user's to reword.
 - The parked Spain-stack code (fix/screen-contact worktree, uncommitted) waits for stage 3.
