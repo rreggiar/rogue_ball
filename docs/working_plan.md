@@ -7748,3 +7748,8 @@ Crossed 44.1, BallStripped 1.85, PickedUp 17.5, PassStolen 4.82, ShotTaken 99.6 
 trips. Main 1.1595 (se .0076) / xP 1.1832: +.006, under one se; event rates within noise.
 Placeholders to fit from tracking later: STANCE, STANCE_K, ROUND_WIDE. Pricing that read
 `hold_ticks` reads blocked time instead; pars re-measured below.
+
+**Pars re-measured at stage 3** (parrefit/measure.py on 7e121f9, 128 games): plain holds
+pred 1.190 real 1.194 (se .005, n 11145); OWN_PAR 1.210, TRIP_SD 0.569, GLASS_PAR 0.171,
+GLASS_SD 0.788. Within a rounding step of REST_PAR 1.19 / OWN_PAR 1.21 / GLASS_SD 0.80: no
+refit. Edged holds still overpriced (1.286 / 1.172), as at stage 1.
