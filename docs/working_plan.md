@@ -8023,3 +8023,44 @@ Open, not relaxed (knock-ons of the gait on everyone):
 These outcomes are chaotic in the hip constants: HIP_TURN 0.5/1/2/4 and STANCE_WITHIN 4/6
 each flip a different subset. With STANCE_WITHIN 6 the handoff defender stood "in stance"
 4.4 ft off his man and slid round the giver at 0.7 × pace; 4 ft removed that artifact.
+
+### Hips follow the eyes (fix/hips-follow-eyes, 2026-12-31)
+
+User log stance.jsonl: "player positions seem all messed up and screens don't seem to be
+really working/being set in the right way with the screener facing the right way". Cause:
+hips squared to every man's run and kept their last direction when he stopped, so torsos
+(render squares to hips) faced wherever he last ran; a screener faced the way he walked in.
+
+Fix: a set screener squares his chest to the defender he walls (`screen_facing` + pi). Anyone
+else keeps his hips with his eyes and slides or backpedals unless opening up reaches his spot
+sooner (`opens_up`: turn time + full-pace run against a slide/backpedal; a man defender's spot
+moves with his man, so a cutter outrunning his backpedal makes him open). The 0.18 backpedal
+(fit for the contain) is now the stance's retreat, STANCE_BACK, for the ball's defender in
+stance only; an upright backpedal is BACKPEDAL 0.5 (placeholder).
+
+Computer games (stance_eval/drift.py, 12 games x 3000 ticks unless noted):
+
+| | main | stance-bodies | + fix |
+|---|---|---|---|
+| hips > 90 deg off the eyes | - | 40.8% (4 games) | 13.6% |
+| set screener off chest-to-defender, median / p90 | - | 21 / 166 deg (4 games) | 0 / 29 deg |
+| off-ball offense lag median | 0.31 ft | 0.31 ft (4 games) | 2.27 ft |
+| defense lag median | 1.44 ft | 1.97 ft (4 games) | 1.72 ft |
+
+The offense lag is not men failing to reach spots: of samples > 2 ft off target (6 games),
+85% (main 88%) are running at the spot and 69% (main 70%) are > 8 ft from it; the share of
+time relocating is 52% (main 43%), which moves the median.
+
+24 games (stance_eval/scr_games.py), per 100 trips:
+
+| | pts/trip | ScreenSet | Screened | Switched | BeatenOnBall | PickedUp |
+|---|---|---|---|---|---|---|
+| main | 1.169 | 25.4 | 6.8 | 14.1 | 102.1 | 19.6 |
+| stance-bodies | 1.260 | 22.2 | 7.1 | 11.0 | 86.2 | 17.7 |
+| + fix | 1.168 | 21.1 | 7.4 | 11.9 | 92.5 | 16.8 |
+
+Drive probe (400): rim 5 (was 8), PickedUp 86, beaten 270, KnockedLoose 26, timeout 13.
+Back cuts (test_pressure): a first try without the moving spot had pack 7.69 > press 5.64
+(packed defenders backpedalled after cutters); with it press 5.63 > pack 4.81 as before.
+Suite: 1552 passed; failing are the goldens plus the handoff navigator and two Spain tests
+(already failing on stance-bodies); test_carrying now passes.
