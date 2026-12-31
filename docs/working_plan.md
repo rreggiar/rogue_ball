@@ -8204,3 +8204,44 @@ geometry. The user added all of it to the stance-bodies goal, in parallel where 
 
 Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
 once, after the waves merge, with a 512.
+
+### Arms envelope: one hand model (feature/arms-envelope, 2026-12-31)
+
+sim/hands.py: every arm in the sim from the body. Arm = wingspan/24 ft around a shoulder at
+0.8 x height, lifted by his jump (`vertical`, moved from shooting.py; `lift_at` for where he is
+in it) and stepped by a lunge (0.5 x acceleration x 0.25 s^2, ~0.7 ft). `hand_gap`, `depth`
+(1 through the shoulder, 0 at the fingertips), `reach_at` (horizontal reach at a height).
+
+- Contest: how near his hand gets to the ball at release (`release_height`: the shot's own,
+  raised by a taller shooter's reach; CONTEST_LIFT 0.75 of his vertical on a finish, none on a
+  jumper). Trailing/unset stretches move where he stands. OPEN_AT 3.1 hand-ft, CONTEST_SHAPE
+  1.0 fit to the old curve for even average bodies (within .06 from 2-6 ft body distance).
+  REACH_GAIN gone. harness/drills OPEN_FROM 8 -> 5 (same open look in hand-ft).
+- Block: the shot's flight from release to the top of its arc must pass through his hand at
+  the top of his jump; odds BASE_BLOCK (2.0, refit to base rate) x depth x trailing x contest
+  tilt, MAX_BLOCK saturation. BLOCK_REACH, BLOCK_INCHES gone. The swat path starts at his
+  hand reach and the shooter's release height.
+- Lanes: reach_at at the ball's height, top of his jump, plus lunge (REACH 3.0, LANE_JUMP gone).
+  A hand on it as likely as its depth; holds it at CATCH 0.5 x hands-vs-passing x
+  PASS_SPEED/ball speed, else tipped loose (PassDeflected, carom.tipped, ball_path.off_the_hand)
+  into the strip race (defense: BallStripped, a steal). Wingspan^2 odds factor gone.
+  autopilot.around_stolen prices a tip lost at MISS_LOST.
+- Foul reach and the hand-off crowd read the arm (CROWD 3.0 gone).
+
+72 games (arms_probe/arms.py, pool 6, same seeds), base 03e9587 vs branch, per 100 trips:
+trips 4198 / 4199; pts/trip 1.180 / 1.172. ShotBlocked 5.91 / 6.36 (blocks/2PA .112 / .120).
+PassStolen 4.31 / 3.76; PassDeflected 0 / 2.57; BallStripped (strips + defense-recovered tips)
+1.57 / 2.95; steals PassStolen+BallStripped 5.88 / 6.71. LaneJumped 19.3 / 21.7, StealMissed
+10.1 / 10.6. FG2 by nearest body ft <2/<4/<6/6+: .368/.452/.682/.768 -> .326/.469/.693/.761
+(n 201/1570/289/155 -> 221/1583/296/134). FG3: .351/.336/.413/.415 -> .340/.305/.358/.436
+(n 37/648/383/893 -> 53/535/419/943): threes 2-6 ft off are contested harder. Block rate by
+nearest defender's wingspan <80/80-86/86+: .075/.120/.138 -> .087/.131/.131; blockers'
+mean/max distance by span <80 2.48/4.15 -> 2.35/3.38, 86+ 2.59/7.17 -> 2.63/7.17 (long arms
+block from farther; the tightest gate is now the short man's). Controlled: a big blocks more
+than a guard from the same spot and still from where the guard cannot (test_shooting).
+
+Open: odds changed (contest curve, blocks, steals, tips): REST_PAR / OWN_PAR / GOOD_LOOK need a
+refit. Left as rules: three_seconds ARMS_LENGTH (calibrated), stall HARRIED_WITHIN and
+onball REACH (feature/beat-hip-past), inbound PICKUP_RANGE / rebounding GRAB_RANGE and
+REACH_GAIN (loose-ball resolver), passing CATCH_REACH (already body-scaled), hand-off
+exchange REACH 3.5 (choreography between two men).
