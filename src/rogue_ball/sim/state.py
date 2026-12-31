@@ -77,12 +77,12 @@ class Player:
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
     held_until: int = 0  # tick until which he takes no new step: reacting to a beat or a fake (sim/movement.py)
     aloft_until: int = 0  # tick until which his feet are off the floor: his run carries him (sim/fake.py)
-    hips: float | None = None  # radians, the way his hips are squared, which way he runs forward; None: with his heading (sim/stance.py)
+    hips: float | None = None  # radians, the way his hips are squared, which way he runs forward; None: with his heading (sim/hips.py)
     lead: float = 0.0  # his lead foot in stance: +1 right foot forward, -1 left, 0 square (sim/stance.py)
     screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)
     chase: str | None = None  # defense: how he plays his man's off-ball screen (sim/chase.py)
-    contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
-    contain_pace: float = 0.0  # feet per second: his speed toward the rim while contained (sim/onball.py)
+    contained_until: int = 0  # offense: tick until which his post defender holds his back-down (sim/post.py)
+    contain_pace: float = 0.0  # feet per second: his speed toward the rim while held (sim/post.py); a drive's contain is the bodies' (sim/hips.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
