@@ -17,7 +17,8 @@ His hips turn at HIP_TURN of his turn rate, by his lead foot (`update_hips`), to
   heels;
 - the defender he walls off, for a set screener: chest to the man (the wall, sim/screens.py
   `screen_facing`, runs from the defender through him);
-- his eyes, for a post man backing down (sim/post.py): his back is to the rim;
+- his eyes, for a post man backing down (sim/post.py): his back is to the rim; on a drop
+  step his run round his man's hip (the spin opens his hips to it);
 - for everyone else, his eyes or his run, whichever gets him to his spot sooner
   (`opens_up`): a short way he slides or backpedals still facing his work, a long way
   he opens his hips and runs, and the turn is the time that costs. A man defender's spot
@@ -56,6 +57,7 @@ STANCE_BACK = 0.18  # placeholder: the same in a defensive stance (fit: the cont
 STANCE_K = 0.6  # placeholder: on_ball_d's tilt on his slide and his retreat in stance
 HIP_TURN = 1.0  # placeholder: share of his turn rate his hips turn at
 STANCE_WITHIN = 4.0  # placeholder: feet: the ball's defender this close to the handler is in stance
+SPIN_K = 0.5  # placeholder: post skill's tilt on his hip turn on a drop step (sim/post.py)
 SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
@@ -142,6 +144,8 @@ def hips_target(state: GameState, p: Player) -> float:
     """Where `p` squares his hips: see the module docstring."""
     if p.posting:
         return p.heading
+    if p.drop_step is not None and p.position.distance_to(p.target) >= SAME_SPOT:
+        return p.position.angle_to(p.target)  # the spin opens his hips to it
     man = in_stance(state, p)
     if man is not None:
         return state.basket.angle_to(man.position)
@@ -157,7 +161,7 @@ def update_hips(state: GameState, dt: float) -> GameState:
     """Turn everyone's hips toward `hips_target` at HIP_TURN of his turn rate that way
     (`hip_turn_rate`: slower over a lead foot, faster to the back foot); in stance, tilted
     by his on-ball D (STANCE_K): a good on-ball defender's hips stay square to a run
-    turning across him."""
+    turning across him; on a drop step (sim/post.py), by his post skill (SPIN_K)."""
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.aloft_until > state.tick:
@@ -167,6 +171,8 @@ def update_hips(state: GameState, dt: float) -> GameState:
         rate = HIP_TURN * hip_turn_rate(p, target)
         if in_stance(state, p) is not None:
             rate *= tilt(p.profile.on_ball_d, STANCE_K)
+        if p.drop_step is not None:  # the spin is post footwork
+            rate *= tilt(p.profile.post, SPIN_K)
         hips = turn_toward(p.squared, target, rate * dt)
         players.append(replace(p, hips=hips))
     return replace(state, players=tuple(players))

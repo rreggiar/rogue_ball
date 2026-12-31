@@ -198,50 +198,10 @@ def test_a_screener_heads_straight_at_the_defender_he_means_to_hit():
     assert len(in_the_way(state, state.player("home-2"))) == 9
 
 
-def contained_run(target_offset: Point, pace: float, ticks: int = 40):
-    """The home 1 contained (until well after `ticks`), run at `target_offset` from where
-    he stands; everyone else stays put. His positions, tick by tick."""
-    state = five_out_vs_man()
-    one = state.player("home-1")
-    target = Point(one.position.x + target_offset.x, one.position.y + target_offset.y)
-    players = tuple(replace(p, target=target, contained_until=10_000, contain_pace=pace)
-                    if p.id == "home-1" else replace(p, target=p.position)
-                    for p in state.players)
-    state = replace(state, players=players)
-    trail = [one.position]
-    for _ in range(ticks):
-        state = update_movement(replace(state, tick=state.tick + 1), DT)
-        trail.append(state.player("home-1").position)
-    return state, trail
-
-
-def test_a_contained_handler_gives_up_ground_toward_the_rim_only_at_the_contain_pace():
-    state, trail = contained_run(Point(-20.0, 0.0), pace=4.0)  # straight at the rim (x≈5)
-    for before, after in itertools.pairwise(trail):
-        gained = before.distance_to(state.basket) - after.distance_to(state.basket)
-        assert gained <= 4.0 * DT + 1e-9
-
-
-def test_a_contained_handler_moves_sideways_at_his_own_speed():
-    _, trail = contained_run(Point(0.0, 12.0), pace=4.0, ticks=30)  # across the floor
-    moved = trail[-1].distance_to(trail[0])
-    assert moved > 4.0 * DT * 30 * 2  # far more than the contain pace would allow
-
-
-def test_a_contained_handler_running_the_sideline_is_not_turned_over_it():
-    # running the sideline at the rim: the contain cuts his run at the rim, which alone
-    # would leave him heading out
-    state = five_out_vs_man()
-    one = state.player("home-1")
-    start = Point(40.0, court.WIDTH - INSIDE_LINES)
-    players = tuple(replace(p, position=start, velocity=Point(-p.max_speed, 0.0),
-                            target=Point(10.0, court.WIDTH - INSIDE_LINES),
-                            contained_until=10_000, contain_pace=2.0)
-                    if p.id == one.id else replace(p, target=p.position) for p in state.players)
-    state = replace(state, players=players)
-    for _ in range(40):
-        state = update_movement(replace(state, tick=state.tick + 1), DT)
-        assert not court.out_of_bounds(state.player(one.id).position)
+# Spec change (2026-12-31, feature/post-bodies): the contain pace (`hold_ground`,
+# `contained_until`, `contain_pace`) is gone. A drive's contain was already the bodies'
+# (tests/test_hips.py); a back-down's is the braced bodies' (sim/post.py `back_down`,
+# tests/test_post.py), so the three contained-handler tests went with it.
 
 
 def _dribbler(handle: float, dribbled: bool = True, velocity: Point = Point(0.0, 0.0),

@@ -90,7 +90,8 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
         return state, CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")
     driver = state.player(cmd.player)
     screener = set_ball_screen(state, driver)
-    shoulder = open_shoulder(state, driver) if screener is None else None
+    # posting, he backs straight in: going round his man is the drop step (sim/post.py)
+    shoulder = open_shoulder(state, driver) if screener is None and not driver.posting else None
     if screener is not None and iced(state, driver, screener):
         log.debug("tick %d %s is iced off %s's screen", state.tick, driver.id, screener.id)
         screener = None  # his man is top side: he goes away from it, at the dropped big

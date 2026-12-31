@@ -7,25 +7,39 @@ turns his back to the basket where he stands (sim/facing.py). The entry is an or
 pass: a defender fronting or three-quartering him (a deny: `SetDeny` slides him into the
 passing lane, sim/defense.py) is in its lane and reads it like any other.
 
-Calls set how often each contest happens (DUEL_TICKS, scaled by the defender's motor, as
-the on-ball duel: `onball.duel_every`); the two players' profiles and bodies decide it:
+What happens on the block is the bodies' (user, 2026-12-31: actions work from the
+geometry, augmented by ability), not dice:
 
-- seal: a post man at his block, his defender behind him (goal side, within REACH),
-  pins him there for SEAL_TICKS on a win: the defender cannot front, help or contest
-  until he gets round. BASE_SEAL for an even matchup, x (weight ratio)^2 x (height
-  ratio)^2 (strength and size), x post against on-ball D (POST_K). A defender in front
-  of him (a deny) is not on his back: there is nothing to seal.
-- back-down (a posting holder's `Drive`): each duel the defender behind him either holds
-  his ground (the post man gains nothing toward the rim until the next) or gives a step
-  (BACK_PACE for the duel's time): BASE_GAIN x (weight ratio)^2 x post against on-ball
-  D. Ball security is the on-ball duel's strip (hands against handle). He keeps his
+- the defender plays a post man body on: chest on his back, goal side (sim/defense.py), or
+  in front of him if his team denies him (`SetDeny`: fronting, three-quartering).
+- seal: a post man at his block puts his body on his man's line to the ball (`seal_spot`,
+  no farther than SEAL_ROOM off the block). Touching him there, he is sealed (screens.py
+  `blocks`; `Sealed` is reported on the duel schedule while it holds): to get to the ball, to
+  front or to help, the defender has to go round him (sim/movement.py: bodies are stepped
+  round, not run through), and a pass to the post man's ball side is clear of him. A
+  defender in front of him (a deny) is not on his back: there is nothing to seal.
+- back-down (a posting holder's `Drive`): he backs into the man on his back, and the man
+  braces. Each pushes with his braced body (contact.py `braced_mass`: weight by strength):
+  the post man's drive is LEVERAGE times his, tilted by his post skill (LEAN_K: the low,
+  set base of the man who chooses when to lean), against the defender's brace, tilted by
+  his on-ball D (BRACE_K: his footwork). Legs push less the faster they move (`back_down_pace`):
+  the pair gives ground toward the rim at the speed where the post man's drive falls to
+  the defender's brace, out of his backward run (BACKPEDAL of his pace), so a heavier,
+  stronger man walks a lighter one under the rim and two even bigs inch. A man not
+  touching him is not braced against him: he backs into the room until he is. Ball
+  security is the on-ball duel's strip (hands against handle), on the duel schedule
+  (DUEL_TICKS, scaled by the defender's motor, `onball.duel_every`). He keeps his
   dribble: a man backing down is not stood up the way a face-up drive is (no pickup,
-  `onball.deep_pickup` is for drives), but he is in the lane, where the three-second
-  count runs (sim/three_seconds.py).
-- drop step (`PostMove`): one roll, BASE_DROP x (burst ratio)^2 x post against on-ball D.
-  A win spins him past his man (caught reacting, `onball.beaten_ticks`; help reads the beat as for
-  a drive) to the rim, no longer posting; a loss stands him up: he picks up his dribble,
-  still posting, and has the turnaround or the kick out left.
+  `onball.deep_pickup` is for drives), but he is in the lane, where the three-second count
+  runs (sim/three_seconds.py).
+- drop step (`PostMove`): he spins off his man's hip, on the side the man does not cover
+  (`spin_side`), beside the hip and on to the rim; no longer posting, he is a driver whose
+  hip is in front of his man's, and the beat is the drive's (onball.py `hip_beat`): his
+  hip past the defender's while he attacks. The defender's slide, read lag and hips decide
+  if he stays in front; the post man's post skill turns his hips and cuts his run on the
+  spin (`Player.drop_step`, SPIN_K, sim/hips.py and sim/dribble.py). `DropStepped` reports
+  the beat (won) or a spin that has not got past him in DROP_TICKS (lost): then he is a
+  contained driver, and the duel's pickup can stand him up.
 - face up (`PostMove`): he turns to the rim and plays as any handler would.
 - the post shot (a posting holder's `Shoot`, sim/shooting.py): a hook inside HOOK_WITHIN,
   a turnaround beyond, on his post skill (the turnaround half his mid-range); the move
@@ -41,6 +55,7 @@ to space, cut or screen again, or to post up anew.
 """
 
 import logging
+import math
 import random
 
 from rogue_ball import court
@@ -48,22 +63,15 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.carom import knocked_loose
 from rogue_ball.sim.commands import PostMove, PostUp
+from rogue_ball.sim.contact import braced_mass
 from rogue_ball.sim.driving import drive_target
-from rogue_ball.sim.events import (
-    BeatenOnBall,
-    CommandRejected,
-    DropStepped,
-    Event,
-    FacedUp,
-    PickedUp,
-    PostedUp,
-    Sealed,
-)
+from rogue_ball.sim.events import CommandRejected, DropStepped, Event, FacedUp, PostedUp, Sealed
 from rogue_ball.sim.gait import run_speed
-from rogue_ball.sim.onball import REACH, SKILL_K, beaten_ticks, duel_every, duel_odds, trap_pair
+from rogue_ball.sim.hips import BACKPEDAL, hip_past
+from rogue_ball.sim.onball import REACH, SKILL_K, duel_every, duel_odds, trap_pair
 from rogue_ball.sim.possession import in_frontcourt
-from rogue_ball.sim.profile import edge
-from rogue_ball.sim.screens import end_screen
+from rogue_ball.sim.profile import edge, tilt
+from rogue_ball.sim.screens import blocks, end_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Player, ball_position
 
@@ -72,13 +80,15 @@ log = logging.getLogger(__name__)
 POST_RANGE = 18.0  # feet from the rim: a holder this close can post up; a post man sent farther stops
 POST_SPOT = (9.5, 75.0)  # [feet, degrees] the block, a foot outside the lane line
 SEAL_AT = 1.5  # feet from his block: he is there, sealing
-BASE_SEAL = 0.25  # placeholder: an even matchup's seal odds per duel
-SEAL_TICKS = 20  # 1 s pinned behind him
-BASE_GAIN = 0.4  # placeholder: an even matchup's odds per duel that the defender gives a step
-BACK_PACE = 4.0  # placeholder feet per second toward the rim for a duel's time on a gain (2 ft)
-BASE_DROP = 0.3  # placeholder: an even matchup's drop step wins this often
-POST_K = SKILL_K  # post against on-ball D, as handle against it on a drive
-MAX_ODDS = 0.9
+SEAL_ROOM = 1.5  # placeholder feet off his block he goes to put his body on his man's line to the ball
+LEVERAGE = 1.25  # placeholder: a post man backing in drives with this many times his braced weight
+#   (he leans when he chooses; the defender answers): two even bigs give ground at 0.2 of his run back
+LEAN_K = 0.5  # placeholder: post skill's tilt on his drive (x0.82 at 0.1, x1.22 at 0.9)
+BRACE_K = 0.5  # placeholder: on-ball D's tilt on the defender's brace (his footwork)
+CONTACT = 0.1  # feet: bodies this close are leaning on each other (contact.py leaves met bodies touching)
+DROP_BEAT = 0.3  # placeholder until fitted: the share of even drop steps that beat the man (`drop_beat`)
+DROP_TICKS = 20  # placeholder: a drop step not past his man's hip in 1 s has been stood up
+POST_K = SKILL_K  # post against on-ball D, as handle against it on a drive (`drop_beat`)
 HZ = 20  # sim ticks a second (sim/step.py TICK_HZ)
 POST_HOLD = 3.0  # placeholder seconds on the block off the ball, waiting for the entry, before he gives it up
 MOVES = ("drop step", "face up")
@@ -89,36 +99,69 @@ def _update(state: GameState, player: Player) -> GameState:
                                         for p in state.players))
 
 
-def _burst(p: Player) -> float:
-    return p.acceleration * p.max_speed
+def _touching(a: Player, b: Player) -> bool:
+    return a.position.distance_to(b.position) <= a.body.radius + b.body.radius + CONTACT
 
 
-def strength(holder: Player, defender: Player) -> float:
-    """(weight ratio)^2: the heavier man moves the lighter one."""
-    return (holder.body.weight_lb / defender.body.weight_lb) ** 2
+def _unit(a: Point, b: Point) -> Point:
+    d = a.distance_to(b)
+    if d == 0.0:
+        return Point(1.0, 0.0)
+    return Point((b.x - a.x) / d, (b.y - a.y) / d)
 
 
-def size(holder: Player, defender: Player) -> float:
-    """(height ratio)^2: the taller man holds his seal over the top."""
-    return (holder.body.height_in / defender.body.height_in) ** 2
+def back_down_pace(holder: Player, defender: Player) -> float:
+    """Feet a second `holder`, backing in, moves `defender` braced on his back: see the
+    module docstring. Legs push less the faster they go: his drive falls from full at a
+    standstill to nothing at his run back (BACKPEDAL of his pace), and the pair gives
+    ground where it meets the defender's brace."""
+    drive = LEVERAGE * braced_mass(holder) * tilt(holder.profile.post, LEAN_K)
+    brace = braced_mass(defender) * tilt(defender.profile.on_ball_d, BRACE_K)
+    return BACKPEDAL * holder.max_speed * max(0.0, 1.0 - brace / drive)
 
 
-def skill(holder: Player, defender: Player) -> float:
-    return edge(holder.profile.post, defender.profile.on_ball_d, POST_K)
+def backing_into(state: GameState) -> tuple[Player, Player] | None:
+    """(holder, defender): a posting holder on a live dribble, running back at the rim
+    (his target nearer it than he is), with his post defender touching him."""
+    ball = state.ball
+    if not isinstance(ball, BallHeld) or ball.picked_up or ball.shot_at is not None:
+        return None
+    holder = state.player(ball.holder)
+    rim = state.basket
+    if not holder.posting or holder.target.distance_to(rim) >= holder.position.distance_to(rim):
+        return None
+    defender = post_defender(state, holder)
+    if defender is None or not _touching(holder, defender):
+        return None
+    return holder, defender
 
 
-def seal_odds(post: Player, defender: Player) -> float:
-    return min(MAX_ODDS, BASE_SEAL * strength(post, defender) * size(post, defender)
-               * skill(post, defender))
+def back_down(state: GameState, dt: float) -> GameState:
+    """The back-down's push (after everyone steps, before the bodies separate): the
+    defender on his back gives ground along the line between them at `back_down_pace`;
+    the post man, who closes on a body no faster than it gives (sim/movement.py
+    `_into_bodies`), follows him in."""
+    pair = backing_into(state)
+    if pair is None:
+        return state
+    holder, defender = pair
+    pace = back_down_pace(holder, defender)
+    n = _unit(holder.position, defender.position)
+    give = pace - (defender.velocity.x * n.x + defender.velocity.y * n.y)
+    if give <= 0.0:
+        return state
+    pushed = replace(defender,
+                     velocity=Point(defender.velocity.x + n.x * give, defender.velocity.y + n.y * give),
+                     position=Point(defender.position.x + n.x * give * dt,
+                                    defender.position.y + n.y * give * dt))
+    return _update(state, pushed)
 
 
-def gain_odds(holder: Player, defender: Player) -> float:
-    return min(MAX_ODDS, BASE_GAIN * strength(holder, defender) * skill(holder, defender))
-
-
-def drop_odds(holder: Player, defender: Player) -> float:
-    return min(MAX_ODDS, BASE_DROP * (_burst(holder) / _burst(defender)) ** 2
-               * skill(holder, defender))
+def drop_beat(holder: Player, defender: Player) -> float:
+    """The autopilot's price of a drop step on `defender` (sim/autopilot.py): the share
+    that gets past his hip (`hip_beat`), fitted on scenes (docs/working_plan.md, "Post
+    from bodies"): DROP_BEAT at even, by post against on-ball D (POST_K)."""
+    return min(1.0, DROP_BEAT * edge(holder.profile.post, defender.profile.on_ball_d, POST_K))
 
 
 def post_spot(state: GameState, player: Player) -> Point:
@@ -190,8 +233,7 @@ def apply_post_up(state: GameState, cmd: PostUp) -> tuple[GameState, Event]:
     return _update(state, posted), PostedUp(state.tick, player.id, ball=False)
 
 
-def apply_post_move(state: GameState, cmd: PostMove,
-                    rng: random.Random) -> tuple[GameState, list[Event]]:
+def apply_post_move(state: GameState, cmd: PostMove) -> tuple[GameState, list[Event]]:
     ball = state.ball
     if not (isinstance(ball, BallHeld) and ball.holder == cmd.player):
         return state, [CommandRejected(state.tick, repr(cmd), "only the ball-handler makes a post move")]
@@ -204,32 +246,71 @@ def apply_post_move(state: GameState, cmd: PostMove,
         return _update(state, replace(holder, posting=False)), [FacedUp(state.tick, holder.id)]
     if ball.picked_up or ball.shot_at is not None:
         return state, [CommandRejected(state.tick, repr(cmd), "he has picked up his dribble")]
-    return drop_step(state, holder, rng)
+    return drop_step(state, holder)
 
 
-def drop_step(state: GameState, holder: Player, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """The drop step; see the module docstring."""
-    to_rim = drive_target(holder.position, state.basket)
+def spin_side(state: GameState, holder: Player, defender: Player) -> float:
+    """+1 or -1: the side of his line to the rim he spins to, the one `defender` does not
+    cover (the far side of it from him); square on it, baseline."""
+    rim = state.basket
+    to_rim = _unit(holder.position, rim)
+    off = (to_rim.x * (defender.position.y - holder.position.y)
+           - to_rim.y * (defender.position.x - holder.position.x))  # + : he is to the left
+    if abs(off) > CONTACT:
+        return -math.copysign(1.0, off)
+    baseline = -1.0 if rim.x < court.HALF_LENGTH else 1.0
+    return 1.0 if -to_rim.y * baseline < 0.0 else -1.0
+
+
+def drop_step(state: GameState, holder: Player) -> tuple[GameState, list[Event]]:
+    """The drop step; see the module docstring: off his man's hip on the side he does not
+    cover, then to the rim. The beat is the drive's (onball.py `hip_beat`); `spun` reports it."""
+    rim = state.basket
     defender = post_defender(state, holder)
     if defender is None:
-        free = replace(holder, posting=False, target=to_rim, route=(), contained_until=0)
+        free = replace(holder, posting=False, target=drive_target(holder.position, rim), route=())
         return _update(state, free), [DropStepped(state.tick, holder.id, "", won=True)]
-    if rng.random() < drop_odds(holder, defender):
-        frozen = replace(defender, held_until=state.tick + beaten_ticks(defender))
-        spun = replace(holder, posting=False, target=to_rim, route=(), contained_until=0,
-                       contain_pace=0.0, dueled_by=defender.id)
-        state = _update(_update(state, spun), frozen)
-        return state, [DropStepped(state.tick, holder.id, defender.id, won=True),
-                       BeatenOnBall(state.tick, holder.id, defender.id)]
-    stood = replace(holder, target=holder.pull_up, route=())
-    state = replace(_update(state, stood), ball=replace(state.ball, picked_up=True))
-    return state, [DropStepped(state.tick, holder.id, defender.id, won=False),
-                   PickedUp(state.tick, holder.id, defender.id)]
+    side = spin_side(state, holder, defender)
+    hip = hip_spot(state, holder, defender, side)
+    spun = replace(holder, posting=False, target=hip, route=(drive_target(hip, rim),),
+                   drop_step=(defender.id, state.tick, side))
+    log.debug("tick %d %s drop-steps off %s's hip", state.tick, holder.id, defender.id)
+    return _update(state, spun), []
+
+
+def hip_spot(state: GameState, holder: Player, defender: Player, side: float) -> Point:
+    """Where a drop step goes round `defender`: touching him beside his hip on `side` of
+    his line to the rim, half a body on toward it. Taken from where he is each tick
+    (`spun`), so a man sliding with the spin is followed round, not run away from."""
+    a = _unit(defender.position, state.basket)
+    clear = holder.body.radius + defender.body.radius + CONTACT
+    return Point(defender.position.x - a.y * side * clear + a.x * clear / 2,
+                 defender.position.y + a.x * side * clear + a.y * clear / 2)
+
+
+def spun(state: GameState) -> tuple[GameState, list[Event]]:
+    """A drop step's end: past his man's hip (`hip_beat` has beaten him: won), or not past
+    it in DROP_TICKS, picked up or rid of the ball (lost)."""
+    events: list[Event] = []
+    holder = next((p for p in state.team(state.offense) if p.drop_step is not None), None)
+    if holder is None:
+        return state, events
+    man, at, side = holder.drop_step
+    ball = state.ball
+    has_it = isinstance(ball, BallHeld) and ball.holder == holder.id and not ball.picked_up
+    defender = state.player(man)
+    won = has_it and defender.held_until > state.tick and hip_past(defender, holder)
+    if won or not has_it or state.tick - at >= DROP_TICKS:
+        events.append(DropStepped(state.tick, holder.id, man, won=won))
+        return _update(state, replace(holder, drop_step=None)), events
+    if holder.route and not hip_past(defender, holder):  # still going round him
+        state = _update(state, replace(holder, target=hip_spot(state, holder, defender, side)))
+    return state, events
 
 
 def post_duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """The back-down duel against the man on his back, on the duel schedule; see the
-    module docstring. Trapped, the trap duel runs instead (sim/onball.py)."""
+    """Ball security on the block: the on-ball strip by the man on his back, on the duel
+    schedule; see the module docstring. Trapped, the trap duel runs instead (sim/onball.py)."""
     ball = state.ball
     if not isinstance(ball, BallHeld) or ball.picked_up or ball.shot_at is not None:
         return state, []
@@ -237,35 +318,47 @@ def post_duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Eve
     if not holder.posting or trap_pair(state) is not None:
         return state, []
     defender = post_defender(state, holder)
-    if defender is None:
+    if defender is None or state.tick % duel_every(state, holder, defender):
         return state, []
-    every = duel_every(state, holder, defender)
-    if state.tick % every:
-        return state, []
-    strip = duel_odds(defender, holder, post=True).strip
-    roll = rng.random()
-    if roll < strip:
+    state = _update(state, replace(holder, dueled_by=defender.id))
+    if rng.random() < duel_odds(defender, holder, post=True).strip:
         return knocked_loose(state, holder.id, defender.id, rng)
-    gained = roll < strip + gain_odds(holder, defender)
-    log.debug("tick %d %s %s on %s", state.tick, holder.id,
-              "gains a step" if gained else "is held", defender.id)
-    held = replace(holder, contained_until=state.tick + every,
-                   contain_pace=BACK_PACE if gained else 0.0, dueled_by=defender.id)
-    return _update(state, held), []
+    return state, []
 
 
-def seal(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """Post men at their blocks try to seal the defender on their backs."""
+def seal_spot(state: GameState, post: Player, defender: Player, block: Point) -> Point:
+    """Where `post` puts his body to seal `defender`: touching him on his line to the
+    ball, no farther than SEAL_ROOM off the block."""
+    toward = _unit(defender.position, ball_position(state))
+    reach = post.body.radius + defender.body.radius
+    spot = Point(defender.position.x + toward.x * reach, defender.position.y + toward.y * reach)
+    off = block.distance_to(spot)
+    if off <= SEAL_ROOM:
+        return spot
+    return Point(block.x + (spot.x - block.x) * SEAL_ROOM / off,
+                 block.y + (spot.y - block.y) * SEAL_ROOM / off)
+
+
+def seal(state: GameState) -> tuple[GameState, list[Event]]:
+    """Post men at their blocks off the ball step onto the line from the man on their back
+    to the ball (`seal_spot`); touching him there, on a duel tick, he is `Sealed`."""
     events: list[Event] = []
-    holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
+    ball = state.ball
+    holder = ball.holder if isinstance(ball, BallHeld) else None
+    to = ball_position(state)
     for post in state.team(state.offense):
-        if not post.posting or post.id == holder or post.position.distance_to(post.target) > SEAL_AT:
+        if not post.posting or post.id == holder:
             continue
+        block = post_spot(state, post)
+        if post.position.distance_to(block) > SEAL_AT + SEAL_ROOM:
+            continue  # still on his way
         defender = post_defender(state, post)
-        if defender is None or state.tick % duel_every(state, post, defender):
-            continue  # nobody on his back (a fronting defender is not), or not a duel tick
-        if rng.random() < seal_odds(post, defender):
-            state = _update(state, replace(defender, held_until=state.tick + SEAL_TICKS))
+        if defender is None:  # nobody on his back (a fronting defender is not): hold the block
+            state = _update(state, replace(post, target=block))
+            continue
+        state = _update(state, replace(post, target=seal_spot(state, post, defender, block)))
+        if (_touching(post, defender) and blocks(post, defender, to)
+                and not state.tick % duel_every(state, post, defender)):
             events.append(Sealed(state.tick, post.id, defender.id))
     return state, events
 
