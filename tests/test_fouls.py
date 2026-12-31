@@ -7,6 +7,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import shot_value
+from rogue_ball.sim.boxout import box_out
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import FreeThrow, PossessionStarted, ShootingFoul, ShotMade
 from rogue_ball.sim.fouls import (
@@ -19,7 +20,6 @@ from rogue_ball.sim.fouls import (
     resolve_free_throws,
 )
 from rogue_ball.sim.periods import game_seconds_left, start_game
-from rogue_ball.sim.rebounding import DEFENSIVE_EDGE, FREE_THROW_EDGE, board_weight
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import launch_shot, resolve_shot, shot_odds
 from rogue_ball.sim.state import (
@@ -29,6 +29,8 @@ from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
     BallShot,
+    Glass,
+    GlassCalls,
     Team,
 )
 from rogue_ball.sim.step import TICK_HZ, step
@@ -211,12 +213,15 @@ def test_drawing_the_foul_is_worth_points_to_the_shot():
         shot_value(_rate(s, "away-1", discipline=1.0), "home-1")
 
 
-def test_the_lane_spots_are_the_defense_s_edge_on_a_missed_free_throw():
-    """A defender's weight off a free throw is FREE_THROW_EDGE, not the live-ball
-    DEFENSIVE_EDGE: he is already on the inside spot."""
+def test_a_missed_free_throw_is_boxed_out_from_the_lane_spots():
+    """(2026-12-31, feature/geometric-boards: FREE_THROW_EDGE is gone. The defense's inside
+    position off a missed free throw is the lane spots themselves and the box-outs from
+    them, as on any miss: sim/boxout.py.)"""
     s, _ = resolve_free_throws(_arriving_free_throw(1), _Rolls(0.99), TICK_HZ)
-    defender = s.player("away-1")
-    spot = s.ball.end
-    live = replace(s, ball=replace(s.ball, free_throw=False))
-    ratio = board_weight(live, defender, spot) / board_weight(s, defender, spot)
-    assert ratio == pytest.approx(DEFENSIVE_EDGE / FREE_THROW_EDGE)
+    end = s.ball.end
+    s = _move(replace(s, glass=GlassCalls(home=Glass.CRASH)), "home-3", Point(end.x + 4.0, end.y - 4.0))
+    after, _ = box_out(s)
+    (b,) = [b for b in after.boxing if b.man == "home-3"]
+    boxer = after.player(b.defender)
+    assert boxer.team is not after.offense
+    assert boxer.target.distance_to(end) < after.player("home-3").position.distance_to(end)

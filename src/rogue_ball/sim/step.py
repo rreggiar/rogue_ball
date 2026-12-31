@@ -276,7 +276,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = meet_the_ball(state, TICK_HZ)
     state = send_to_glass(state)
     state = crash_boards(state)
-    state, box_events = box_out(state, rng)
+    state, box_events = box_out(state)
     events.extend(box_events)
     state = chase_to_foul(state)
     state = line_up(state)
