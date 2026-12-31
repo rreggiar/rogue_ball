@@ -46,8 +46,10 @@ The decisive moment of a drive is the driver getting his hip past the defender's
 2026-12-31). A defender square to the driving line slides across it as fast as the driver
 goes round him, and the driver, unable to run through him (sim/movement.py `_into_bodies`),
 gains ground only as fast as he gives it: that is the contain, at STANCE_BACK of his pace
-(about 3 ft/s for a guard). A beat (sim/onball.py, `held_until`) is what gets the hip past;
-then the defender turns and runs, and the turn is the ground he loses. The shares are
+(about 3 ft/s for a guard). A beat (sim/onball.py `hip_beat`) is the hip getting past;
+then the defender, after his read of it (`held_until`, a few ticks), turns and runs from
+the run he had: his hips come round at their rate (a drop step over his lead foot) while
+his legs slide toward the chase, and the turn is the ground he loses. The shares are
 placeholders, fitted on the drive probe (docs/working_plan.md, "Stance bodies"). His hips
 turn at HIP_TURN of `hip_turn_rate` (sim/stance.py): with his lead foot up (only the ball's
 guard sets one) a turn over the lead foot is a drop step, slower, and a turn to the back

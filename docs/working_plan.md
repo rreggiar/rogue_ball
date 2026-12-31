@@ -9366,3 +9366,81 @@ n 209 -> 206, made 66% -> 65%, contest 3.46 -> 4.27, near >= 6 ft 10% -> 14%, He
 86%; DefensiveThreeSeconds 15 -> 22; all shots made .420 -> .423. Clearing during a drive
 (target at a clear spot between beat and release, drivehelp/clears.py) is 29% of beaten
 drives in CvC with the same made% as the rest (66% / 66%), so it is not what loses these.
+
+### The beaten man trails (feature/beaten-trail, 2026-12-31)
+
+Problem (user log stance11, `trail.py`): a beaten on-ball defender went 2.4 / 6.7 / 11.7 ft/s
+over 0-0.5 / 0.5-1 / 1-1.5 s after BeatenOnBall while the driver ran 10-13, so the gap grew
+2.5 -> 7.7 ft within a second. A beaten NBA defender stays within a few feet and can still
+contest or block from behind.
+
+Cause: `onball.BEATEN_TICKS = 10` held him (`held_until`) for 0.5 s, and movement.py brakes a
+held man to a stop. So he stood for half a second, then had to start running from rest. The
+same hold applied to a post spin win (post.py) and to the beaten part after a shot fake
+(fake.py), both through `beaten_ticks`.
+
+Fix: the hold is now only his read of the beat. `BEATEN_TICKS = round(READ_LAG * STALL_HZ)`
+gives 3 ticks (0.15 s, the same as his read of a run in sim/vision.py), and awareness tilts
+it as before. After that the stance machinery sets the cost: his hips turn to the chase at
+`hip_turn_rate` (a drop step over his lead foot) and he runs in his gait. On ball defense
+(on_ball_d) does not tilt the hip turn once he is beaten. I tried that tilt and reverted it
+because it had no effect in the scene probe. Both teams play by the same rules.
+
+Measured on dca1956 (the base, from feature/stance-bodies) and on dca1956 + this fix, over
+48 CvC games with the same seeds (`beaten_trail/games.py`). Trail speeds are the defender's,
+in ft/s per 0.5 s. Gaps are measured at 0 / 0.5 / 1 / 1.5 s.
+
+| | dca1956 | + read-only hold |
+|---|---|---|
+| trips, pts/trip | 3003, 1.239 | 2907, 1.234 |
+| BeatenOnBall / 100 trips | 106.2 | 116.4 |
+| repeat beats, same pair within 2 s | 47 | 115 |
+| pts per trip with a beat vs other trips | 1.302 vs 1.142 | 1.300 vs 1.125 |
+| rim shots after a beat: n, FG | 443, .725 | 355, .685 |
+| blocked (by the beaten man) | 24 (7) | 26 (8) |
+| contest at the rim after a beat | 4.46 | 3.03 |
+| ShotBlocked / 100 trips | 3.53 | 4.51 |
+| Helped / 100 trips | 88.8 | 91.6 |
+| trail speed | 2.3, 7.4, 14.7 | 6.6, 13.1, 14.5 |
+| driver speed | 13.1, 13.7, 12.5 | 13.4, 14.0, 12.7 |
+| gap (ft) | 2.7, 7.3, 10.4, 9.7 | 2.6, 5.7, 6.6, 6.4 |
+| gap at 1 s: median, share within 4 ft | 10.9, 11% | 5.6, 34% |
+| KnockedLoose / 100 trips | 5.39 | 6.33 |
+| on-ball steals / 100 trips (BallStripped after KnockedLoose) | 2.60 | 2.10 |
+| tip steals / 100 trips | 0.23 | 0.58 |
+
+On-ball steals compare with the NBA's 2.59 per 100 possessions on 'Lost Ball' steals. On
+dca1956 the sim is on target (2.60). With the fix it falls to 2.10, about 2 SE below. The
+knock-loose rate goes up: the trailing man now reaches the ball from behind. Fewer of those
+loose balls are recovered by the defense, though, so the steal rate drops. That is the next
+thing to look at, together with the par refit.
+
+`trail.py` on 6 CvC game logs per build (`cvc.py`, seeds 0-5):
+
+| | trail speed | gap |
+|---|---|---|
+| dca1956, home | 2.3, 7.5, 13.7 | 3.0, 8.0, 10.4, 9.3 |
+| dca1956, away | 2.4, 7.3, 12.8 | 2.6, 6.9, 9.2, 8.9 |
+| fix, home | 6.5, 12.5, 13.0 | 2.7, 5.6, 6.1, 5.6 |
+| fix, away | 5.9, 11.6, 11.9 | 2.8, 5.7, 6.3, 5.8 |
+
+Drive scene (`scene.py`: 80 jittered drives, handle 0.65), gap at rim arrival by on_ball_d
+0.2 / 0.5 / 0.8:
+
+| | gap at rim arrival (ft) |
+|---|---|
+| dca1956 | 9.2 / 8.2 / 8.5 |
+| fix | 3.6 / 3.6 / 3.4 |
+
+The per-tick trace accounts for the remaining 0.5 s ramp. His acceleration is about 1 ft/s
+per tick, and his hips start about 120 degrees off the chase.
+
+Repeat beats rise because a beaten man who closes can be re-fronted (REARM) and beaten again.
+The intervals spread from 5 to 40 ticks. That accounts for about 2 of the +10 beats per 100
+trips. The rest of the rise is not yet explained.
+
+Pricing: beats still pay (+0.175 pts per trip with a beat, against +0.160 on the base).
+`DRIVE_BEAT` prices the chance of the beat, not what follows it, so it is unchanged.
+drive_value's `closed_in` already assumed the beaten man closes, so the price is now nearer
+what happens. LOOSE_BASE / LOOSE_SLOPE and REST_PAR / OWN_PAR / GOOD_LOOK are deferred to the
+next par refit.
