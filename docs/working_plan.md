@@ -8212,7 +8212,8 @@ the crew then calls or misses each (sim/referees.py, CHARGE and BLOCKING_FOUL ad
 plays on). No zone rate: the old FOUL_AT / FOUL_K-by-distance in sim/shooting.py is gone.
 
 - Shot: from the release, the shooter in the air for sqrt(2h/g) of his vertical; each
-  defender carries on at his run, braking at his acceleration (none off his feet). His body
+  defender carries on at his run, braking at his acceleration (none off his feet), both
+  swept along their paths every 0.01 s (a man running past does not meet him). His body
   meeting the shooter's in that window is a hit at their closing speed, capped at his own
   run (verticality: a still man, one giving ground, one who stops in time is clean). Foul =
   1 - exp(-hit / FOUL_SPEED) x discipline, x finishing near the rim. ShotOdds.foul is this,
@@ -8223,9 +8224,11 @@ plays on). No zone rate: the old FOUL_AT / FOUL_K-by-distance in sim/shooting.py
   throw-in, not a team foul). A man moving into the holder: a blocking foul (a shooting foul
   on a gather; else `personal_foul`, the bonus or the offense keeps it). Leaning (a tick of
   steering) is not a hit.
-- Fit (scratchpad fouls_eval/fit.py, 12 games with fouls off: 695 trips, 691 shots, 1355 body
-  hits; then FOUL_SPEED in the loop at 10/15/12): FOUL_SPEED 12, BLOCK_SPEED 195,
-  CHARGE_SPEED 265. Bodies bump about twice a trip; nearly all of it is let go.
+- Fit: BLOCK_SPEED 195 and CHARGE_SPEED 265 open-loop (scratchpad fouls_eval/fit.py, 12
+  games with fouls off: 695 trips, 1355 body hits; targets 2.0 blocks and 0.48 charges per
+  100 trips). Bodies bump about twice a trip; nearly all of it is let go. FOUL_SPEED in the
+  loop, 24 games each: 12 -> FTA/FGA 0.181, 8 -> 0.232, 7 -> 0.302, 6 -> 0.315 (the
+  autopilot hunts the contact it prices, so the loop is noisy); 8 kept.
 
 NBA 2022-23 (data/raw, read-only): FTA/FGA 0.266 (game.csv, 2460 team-games), PF 20.0 per
 team-game; play-by-play (1106 games): shooting fouls 21.1, charges 0.99 per game (both
@@ -8235,22 +8238,25 @@ teams), so ~10.3 shooting fouls and ~0.48 charges per 100 trips per team.
 
 | | base 03e9587 | contact fouls | NBA |
 |---|---|---|---|
-| trips | 1394 | 1408 | |
-| pts/trip | 1.174 | 1.133 | |
-| FTA / 100 trips | 18.3 | 24.4 | ~23 |
-| FTA / FGA | 0.201 | 0.274 | 0.266 |
-| shooting fouls / 100 trips | 9.6 | 11.2 | ~10.3 |
-| charges / 100 trips | 0 | 0.50 | ~0.48 |
-| blocks + personal off the shot / 100 | 0 | 0.71 | (P.FOUL ~5.6, mostly off-ball) |
-| and-1s / 100 trips | 1.87 | 2.84 | |
-| fouled / attempt: rim, short, mid, three | .20 .15 .01 .003 | .13 .21 .19 .08 | ~.21 .14 .05 .011 (old fit) |
-| attempts: rim, short, mid, three | 522 173 73 606 | 264 134 122 850 | |
+| trips | 1394 | 1352 | |
+| pts/trip | 1.174 | 1.154 | |
+| FTA / 100 trips | 18.3 | 21.3 | ~23 |
+| FTA / FGA | 0.201 | 0.232 | 0.266 |
+| shooting fouls / 100 trips | 9.6 | 9.2 | ~10.3 |
+| charges / 100 trips (n) | 0 | 0.15 (2) | ~0.48 |
+| blocks + personal off the shot / 100 | 0 | 1.55 | (P.FOUL ~5.6, mostly off-ball) |
+| and-1s / 100 trips | 1.87 | 1.70 | |
+| called fouls / 100 trips | 9.6 | 10.9 | ~19.5 (PF) |
+| fouled / attempt: rim, short, mid, three | .20 .15 .01 .003 | .07 .18 .14 .07 | ~.21 .14 .05 .011 (old fit) |
+| attempts: rim, short, mid, three | 522 173 73 606 | 266 157 99 820 | |
+
+Charges are a handful a run (0.15-0.51 per 100 trips over the five 24-game runs: 2-7 each).
 
 What the geometry says: the totals land on the NBA's, the zones do not. Body contact at the
-arc is too common (closeouts arrive at full tilt, about 9% of threes meet a body with fouls
-off) and at the rim too rare (the rim foul is mostly a hand on the arm, not a body). With
+arc is too common (closeouts arrive at full tilt and the shooter's release meets them) and
+at the rim too rare (the rim foul is mostly a hand on the arm, not a body). With
 the rim foul premium gone from the odds the autopilot moved half its rim attempts out to the
-arc; pts/trip falls 0.04. Open:
+arc; pts/trip falls 0.02. Open:
 
 - Pars need a refit (odds-bearing: ShotOdds.foul changed by zone). Not refit here.
 - Hand contact on the shot (a hand on the arm or the ball side) waits on the arms envelope
@@ -8259,5 +8265,7 @@ arc; pts/trip falls 0.04. Open:
   the hook is a hand envelope meeting the body before the ball, in contact_fouls.
 - The autopilot does not price drive charges or blocks; a block on a gather has no
   continuation (no and-1); a shooter's own run into a set man at the release is not a charge.
-- Off-ball fouls (holds, illegal screens, loose-ball) are not modeled: 12.4 called fouls
+- Off-ball fouls (holds, illegal screens, loose-ball) are not modeled: 10.9 called fouls
   per 100 trips vs the NBA's ~20.
+- The holder's body contacts are judged for any holder, so a man crashing into a rebounder
+  as he secures it can be called (seen in tests/test_shooting.py seeds).
