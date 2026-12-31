@@ -227,6 +227,24 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
     return DuelOdds(strip=strip, beaten=beaten, pickup=min(pickup, 1.0 - strip - beaten))
 
 
+DRIVE_BEAT = 0.19  # placeholder: the share of drives an even matchup beats its man, as the two-duel price had it
+DRIVE_BEAT_K = 8.0  # measured: logit slope of the drive's beat on handle minus on-ball D (docs/working_plan.md)
+
+
+def drive_beat(defender: Player, holder: Player) -> float:
+    """The share of drives that get the handler's hip past `defender` (`hip_beat`), for
+    pricing: DRIVE_BEAT at an even matchup, its log-odds moved DRIVE_BEAT_K per point of
+    handle over on-ball D (measured on the bodies: the cut and the stance's slide, retreat
+    and read), times the burst edge squared and the defender's unset share (`duel_odds`'s:
+    a quicker man and a man not set lose the race more). Discipline does not enter: the
+    beat is the bodies' race, not a gamble."""
+    logit = math.log(DRIVE_BEAT / (1.0 - DRIVE_BEAT)) \
+        + DRIVE_BEAT_K * (holder.profile.handle - defender.profile.on_ball_d)
+    advantage = (_burst(holder) / _burst(defender)) ** 2
+    unset = 1.0 + UNSET_BEATEN * (1.0 - readiness(defender, holder))
+    return min(1.0, advantage * unset / (1.0 + math.exp(-logit)))
+
+
 def point(holder: Player, target: Point, tick: int) -> Player:
     """The handler pointed at `target`; a move (`moved_at`) if that turns him CROSS_TURN or
     more off where he was headed while he is on the move."""
