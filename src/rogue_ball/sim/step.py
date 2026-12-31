@@ -222,7 +222,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, released = release(state, rng, TICK_HZ)
     events.extend(released)
     state = update_posts(state)
-    state, steal_events = resolve_steal(state, rng)
+    state, steal_events = resolve_steal(state, rng, TICK_HZ)
     events.extend(steal_events)
     state, duel_events = duel(state, rng)
     events.extend(duel_events)

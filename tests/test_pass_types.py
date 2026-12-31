@@ -9,11 +9,11 @@ from rogue_ball.sim.autopilot import around_stolen, kept
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.lanes import (
     IN_THE_WAY,
-    LANE_JUMP,
     LOW_HANDS,
     around,
     in_his_reach,
     lane_risk,
+    leap,
     read_lane,
     throw,
 )
@@ -84,7 +84,7 @@ def test_a_defender_can_only_get_a_hand_to_a_ball_within_his_reach_off_the_floor
     assert in_his_reach(d, beside, 4.0)
     assert not in_his_reach(d, beside, LOW_HANDS - 0.1)
     assert in_his_reach(d, d.position, LOW_HANDS - 0.1)  # at his feet: it runs into him
-    assert not in_his_reach(d, d.position, d.body.reach + LANE_JUMP + 0.1)
+    assert not in_his_reach(d, d.position, d.body.reach + leap(d) + 0.1)
 
 
 def test_a_high_pass_sails_over_a_defender_standing_under_its_middle():
@@ -102,7 +102,8 @@ def test_a_high_pass_sails_over_a_defender_standing_under_its_middle():
     read = read_lane(state, flat, TICK_HZ)
     assert read is not None and read.defender == "away-2"
     assert read.point.distance_to(mid) < 5.0
-    assert height(PassType.CHEST, 0.5, 1.6) > state.player("away-2").body.reach + LANE_JUMP
+    d = state.player("away-2")
+    assert height(PassType.CHEST, 0.5, 1.6) > d.body.reach + leap(d)
     high_read = read_lane(state, high, TICK_HZ)
     assert high_read is None or high_read.point.distance_to(mid) > 5.0
 

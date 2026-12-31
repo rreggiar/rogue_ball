@@ -3,16 +3,21 @@
 When a pass leaves the passer's hands, every defender who can see the passer asks:
 can I get a hand on this ball somewhere along its line before it gets there? He needs his
 reaction time to read it, then runs (from rest, with the arrive-steering speed profile)
-to within REACH of the ball's path. The earliest such point wins; that defender jumps the
-lane. When the ball reaches that point, if he is within REACH he rolls for the steal.
-A steal ends the possession; a miss lets the pass through with him out of position.
+to within his hand's reach of the ball there (sim/hands.py `reach_at`: his arm at that
+height, at the top of his jump, and a lunge). The earliest such point wins; that defender
+jumps the lane. When the ball reaches that point he gets a hand to it as likely as it is
+deep in his reach (hands.depth: certain through his shoulder, never at his fingertips).
+A hand on it is a steal if he holds it (`steal_chance`), else it is tipped loose
+(PassDeflected, sim/carom.py `tipped`: the race for it decides whose it is); no hand lets
+the pass through with him out of position (StealMissed).
 
 Profiles (sim/profile.py): the defender's awareness sets his reaction time (REACTION_TICKS
-for an average one); the steal odds are STEAL_CHANCE scaled by his hands against the
-passer's passing, and by his wingspan against the passer's.
+for an average one); holding a pass he has a hand on is CATCH scaled by his hands against
+the passer's passing, and less the faster it comes (PASS_SPEED over its speed). His length
+is in the geometry: a long arm and a high jump reach more of the lane, and deeper.
 
 He can only get a hand to the ball where it is within his reach off the floor
-(`in_his_reach`): below his standing reach plus LANE_JUMP, and above LOW_HANDS unless it
+(`in_his_reach`): below his reach at the top of his jump, and above LOW_HANDS unless it
 comes at him (within IN_THE_WAY of where he stands, so it runs into his legs or his
 hands as he gets down): a bounce pass beats a defender beside its line, not one on it. How high
 the ball is along the lane is its pass type's flight (sim/pass_types.py).
@@ -28,7 +33,7 @@ independent miss here threw a pass he had judged safe into the lane he had read
 carries no misread and gets the passer's best type.
 
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
-defender jumps each pass, a missed steal never deflects the ball.
+defender jumps each pass.
 """
 
 import logging
@@ -37,6 +42,7 @@ import random
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.carom import tipped
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import (
     Event,
@@ -45,20 +51,19 @@ from rogue_ball.sim.events import (
     PossessionStarted,
     StealMissed,
 )
+from rogue_ball.sim.hands import depth, lunge, reach_at, top, vertical
 from rogue_ball.sim.pass_types import PassType, height
-from rogue_ball.sim.passing import launch_pass, throwable
+from rogue_ball.sim.passing import PASS_SPEED, launch_pass, throwable
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Player, ball_position
 from rogue_ball.sim.vision import sees
 
 REACTION_TICKS = 6  # 0.3 s at 20 Hz before an average defender moves on a pass
-REACH = 3.0  # feet: arm plus lunge
-STEAL_CHANCE = 0.3  # an average defender in reach of an average passer's pass
+CATCH = 0.5  # placeholder: an average defender holds an average pass he has a hand on
 AWARENESS_K = 1.0  # reaction: 0.6x to 1.6x REACTION_TICKS across the rating range
 SKILL_K = 2.0  # hands vs passing
 LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
-LANE_JUMP = 1.5  # placeholder feet he gets above his standing reach, leaping into a lane
 IN_THE_WAY = 1.5  # placeholder feet: a low ball this close to where he stands is his
 
 log = logging.getLogger(__name__)
@@ -79,16 +84,21 @@ def reaction_ticks(defender: Player) -> int:
     return max(1, round(REACTION_TICKS / tilt(defender.profile.awareness, AWARENESS_K)))
 
 
-def steal_chance(defender: Player, passer: Player) -> float:
-    """Odds a defender in reach takes the pass: hands vs passing, length vs length."""
-    length = (defender.body.wingspan_in / passer.body.wingspan_in) ** 2
-    return min(1.0, STEAL_CHANCE * edge(defender.profile.hands, passer.profile.passing,
-                                        SKILL_K) * length)
+def steal_chance(defender: Player, passer: Player, speed: float = PASS_SPEED) -> float:
+    """Odds a defender with a hand on the pass holds it: hands vs passing, and less the
+    faster it comes (`speed`, feet per second)."""
+    return min(1.0, CATCH * edge(defender.profile.hands, passer.profile.passing, SKILL_K)
+               * PASS_SPEED / max(speed, 1.0))
+
+
+def leap(defender: Player) -> float:
+    """Feet he rises leaping into a lane: the top of his jump (sim/hands.py `vertical`)."""
+    return vertical(defender) / 12.0
 
 
 def in_his_reach(defender: Player, ball: Point, ball_height: float) -> bool:
     """Whether a ball this high off the floor, at `ball`, is one he can get a hand to."""
-    if ball_height > defender.body.reach + LANE_JUMP:
+    if ball_height > top(defender, leap(defender)):
         return False
     return ball_height >= LOW_HANDS or defender.position.distance_to(ball) <= IN_THE_WAY
 
@@ -111,7 +121,7 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
         for d in watchers:
             if not in_his_reach(d, point, up):
                 continue
-            gap = max(d.position.distance_to(point) - REACH, 0.0)
+            gap = max(d.position.distance_to(point) - reach_at(d, up, leap(d), lunge(d)), 0.0)
             if react[d.id] + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
                 return LaneRead(d.id, point, tick)
     return None
@@ -167,24 +177,49 @@ def chase_lane(state: GameState) -> GameState:
     return replace(state, players=players)
 
 
-def resolve_steal(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
-    """At the read tick: in reach -> roll for the steal; out of reach -> the read just ends."""
+def resolve_steal(state: GameState, rng: random.Random,
+                  tick_hz: int) -> tuple[GameState, list[Event]]:
+    """At the read tick: a hand on the ball as it is deep in his reach -> he holds it (a
+    steal) or tips it loose; no hand -> the pass goes on. See the module notes."""
     ball = state.ball
     if not (isinstance(ball, BallInFlight) and ball.read is not None
             and state.tick >= ball.read.tick):
         return state, []
     read = ball.read
     defender = state.player(read.defender)
+    passer = state.player(ball.passer)
     state = replace(state, ball=replace(ball, read=None))
-    miss_by = defender.position.distance_to(ball_position(state)) - REACH
-    if miss_by > 0:
-        log.debug("tick %d: %s late on the lane by %.1f ft", state.tick, defender.id, miss_by)
+    at = ball_position(state)
+    flight = ball.arrival_tick - ball.launch_tick
+    seconds = flight / tick_hz
+    frac = (state.tick - ball.launch_tick) / flight
+    up = height(ball.pass_type, frac, seconds)
+    out = defender.position.distance_to(at)
+    deep = depth(defender, out, up, leap(defender), lunge(defender)) \
+        if in_his_reach(defender, at, up) else 0.0
+    if deep <= 0.0:
+        log.debug("tick %d: %s late on the lane, %.1f ft off", state.tick, defender.id, out)
         return state, []
-    if rng.random() >= steal_chance(defender, state.player(ball.passer)):
+    if rng.random() >= deep:
         return state, [StealMissed(state.tick, defender.id)]
+    v = velocity(ball, frac, seconds)
+    if rng.random() >= steal_chance(defender, passer, math.hypot(v[0], v[1])):
+        log.debug("tick %d: %s tips %s's pass (%.2f deep)", state.tick, defender.id, passer.id, deep)
+        return tipped(state, passer.id, defender.id, up, v, rng)
     stolen = PassStolen(state.tick, defender.id, ball.passer)
     state = change_possession(state, defender.team, defender.id)
     return state, [stolen, PossessionStarted(state.tick, str(state.offense), state.possession)]
+
+
+def velocity(ball: BallInFlight, frac: float, seconds: float) -> tuple[float, float, float]:
+    """The pass's velocity (ft/s) `frac` of the way through its `seconds` of flight."""
+    run = ball.start.distance_to(ball.end) / seconds
+    a = math.atan2(ball.end.y - ball.start.y, ball.end.x - ball.start.x)
+    df = 0.01
+    rise = (height(ball.pass_type, min(frac + df, 1.0), seconds)
+            - height(ball.pass_type, max(frac - df, 0.0), seconds)) \
+        / ((min(frac + df, 1.0) - max(frac - df, 0.0)) * seconds)
+    return run * math.cos(a), run * math.sin(a), rise
 
 
 def jump_lane(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:

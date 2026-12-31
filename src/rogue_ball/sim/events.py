@@ -185,6 +185,16 @@ class StealMissed(Event):
 
 
 @dataclass(frozen=True)
+class PassDeflected(Event):
+    """`defender` got a hand to `passer`'s pass but could not hold it: it is loose
+    (sim/lanes.py, sim/carom.py `tipped`). Whoever gets it decides what it was: a steal
+    (BallStripped) or not."""
+
+    defender: str
+    passer: str
+
+
+@dataclass(frozen=True)
 class KnockedLoose(Event):
     """`defender` knocked the ball from `holder`'s hands: it is loose (sim/carom.py
     `stripped`). Whoever gets it decides what it was: a steal (BallStripped) or not."""

@@ -719,7 +719,7 @@ def around_stolen(state: GameState, passer: Player, mate: Player, kind: PassType
     """The chance a pass thrown as `kind` around a read is stolen, as the sim plays it: it
     flies off his aim by his placement error (sim/passing.py `launch_pass`), a defender who
     can get a hand to where it really goes jumps it (sim/lanes.py `read_lane`) and takes it
-    at his `steal_chance`. Over the error's spread by the degree-5 rule `miss_odds` reads:
+    at his `steal_chance`, or tips it loose, lost at MISS_LOST as a pass beyond reach is. Over the error's spread by the degree-5 rule `miss_odds` reads:
     on its aim nobody reads it (`around` threw it for that), so only the six spokes
     MISS_SPREAD sd out, a twelfth each, count. In place of PASS_LOSS, which stands in for the
     lanes an unread pass's error finds without reading them."""
@@ -735,7 +735,8 @@ def around_stolen(state: GameState, passer: Player, mate: Player, kind: PassType
         off = replace(ball, end=end, arrival_tick=ball.launch_tick + flight)
         read = read_lane(replace(thrown, ball=off), off, TICK_HZ)
         if read is not None:
-            stolen += steal_chance(thrown.player(read.defender), passer) / 12.0
+            held = steal_chance(thrown.player(read.defender), passer)
+            stolen += (held + (1.0 - held) * MISS_LOST) / 12.0  # tipped: lost as a miss is
     return stolen
 
 
