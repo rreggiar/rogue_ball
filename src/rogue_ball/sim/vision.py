@@ -9,8 +9,8 @@ from rogue_ball.sim.state import GameState, Player, Scheme
 
 VISION_HALF_ANGLE = math.radians(75)  # 150 deg of useful view
 GLANCE_AFTER_TICKS = 15  # 0.75 s at 20 Hz: an average defender who lost his man turns to find him
-READ_LAG = 0.1  # placeholder: seconds an average on-ball defender's read of his man's run lags it
-READ_K = 2.0  # on_ball_d's tilt on that lag: 0.18 s at 0.2, 0.055 s at 0.8
+READ_LAG = 0.15  # placeholder: seconds an average on-ball defender's read of his man's run lags it
+READ_K = 2.0  # on_ball_d's tilt on that lag: 0.27 s at 0.2, 0.083 s at 0.8
 SAME_RUN = 0.01  # ft/s: a read this close to his man's run is the run
 READ_DT = 1.0 / 20  # seconds a tick (sim/step.py TICK_HZ)
 AWARENESS_K = 1.0  # glance: 0.6x to 1.6x GLANCE_AFTER_TICKS across the rating range
