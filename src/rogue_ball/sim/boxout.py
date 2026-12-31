@@ -58,9 +58,12 @@ def read_ticks(defender: Player) -> int:
 
 def has_read(state: GameState, defender: Player) -> bool:
     """`defender` has read the miss: he sees the ball and has had his `read_ticks` since it
-    was launched (the shot, or the carom off the rim)."""
-    return (state.tick - state.ball.launch_tick >= read_ticks(defender)
-            and sees(defender, ball_position(state)))
+    was launched (the shot, or the carom off the rim). A missed free throw he has watched
+    all the way from the line, longer than any read."""
+    ball = state.ball
+    watched = isinstance(ball, BallLoose) and ball.free_throw
+    read = watched or state.tick - ball.launch_tick >= read_ticks(defender)
+    return read and sees(defender, ball_position(state))
 
 
 def _crashing(state: GameState) -> list[Player]:
