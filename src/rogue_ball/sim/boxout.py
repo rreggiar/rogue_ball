@@ -12,10 +12,11 @@ When the box-out starts, the crasher may beat it. An average crasher against an 
 defender beats it BEAT_CHANCE of the time; the odds tilt by his rebounding and motor
 against the defender's (BEAT_K each). A held box-out puts the defender on his man's ball
 side (the rim while the shot is up, the landing spot once it is loose), touching him, until
-the ball comes down. Body contact does the holding (sim/contact.py), by weight: he cannot
-run through the defender, only around him. A beaten box-out leaves the defender to his read
-of the carom. Either way the position shows up in the board roll (sim/rebounding.py) as
-grab distance and nothing else. Once the ball is down, the boxers go for it.
+the ball comes down, met where the crasher is going rather than chased (`box_spot`). Body
+contact does the holding (sim/contact.py), by weight: he cannot run through the defender,
+only around him. A beaten box-out leaves the defender to his read of the carom. Either
+way the position shows up in the board roll (sim/rebounding.py) as grab distance and
+nothing else. Once the ball is down, the boxers go for it.
 """
 
 import random
@@ -63,14 +64,17 @@ def _boxer(state: GameState, man: Player, free: list[Player]) -> Player | None:
 
 
 def box_spot(man: Player, defender: Player, ball: Point) -> Point:
-    """Touching `man` on his side toward `ball`."""
-    away = man.position.distance_to(ball)
+    """Touching `man` on his side toward `ball`, where he will be when the defender gets
+    there: `man` led by his velocity over the time the defender needs at his top speed. A
+    man on the move is met in his path, not chased."""
+    t = defender.position.distance_to(man.position) / defender.max_speed
+    at = Point(man.position.x + man.velocity.x * t, man.position.y + man.velocity.y * t)
+    away = at.distance_to(ball)
     gap = man.body.radius + defender.body.radius
     if away <= gap:
         return ball
     f = gap / away
-    return Point(man.position.x + (ball.x - man.position.x) * f,
-                 man.position.y + (ball.y - man.position.y) * f)
+    return Point(at.x + (ball.x - at.x) * f, at.y + (ball.y - at.y) * f)
 
 
 def box_out(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
