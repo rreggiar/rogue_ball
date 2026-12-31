@@ -43,6 +43,8 @@ class Profile:
     post: float = AVERAGE  # scoring with his back to the basket: sealing, backing down, post moves (sim/post.py)
     # added after post, so the sampler draws the others as before
     toss: float = AVERAGE  # the long one-hand baseball pass: a specialist's (sim/passing.py TOSS_SKILL)
+    # added after toss, so the sampler draws the others as before
+    strength: float = AVERAGE  # holding his ground in contact and moving a man he leans on (sim/contact.py)
 
 
 def edge(a: float, b: float, k: float) -> float:
@@ -64,7 +66,7 @@ CONFIDENCE_TOUCH = 0.4  # shooting confidence leans on touch too: good shooters 
 SIZE = {  # loadings on the position factor: + for bigs, - for guards
     "handle": -0.6, "passing": -0.3, "three": -0.45, "moving": -0.45, "on_ball_d": -0.3,
     "finishing": 0.4, "rebounding": 0.7, "screening": 0.6, "contest": 0.5,
-    "post": 0.5, "toss": 0.3,
+    "post": 0.5, "toss": 0.3, "strength": 0.6,
 }
 SLOT_SIZE = 0.8  # how much of the position factor the lineup slot sets; the rest is the player
 
