@@ -8230,8 +8230,8 @@ GOOD_LOOK should be refit (not done here).
 
 Open: guard range from wingspan; `press_favour`/`stop_odds` on the old beaten odds;
 the trap's split and the post's beat still roll; the stagger/shade of the stance (item 1)
-was not built. The sweep is steep enough that the handle effect is almost a switch above
-0.65.
+was not built. The sweep was steep enough that the handle effect was almost a switch above
+0.65 (smoothed in the follow-up below).
 
 Suite (16G, -n 4, before the goldens): 10 failed, 1558 passed. The 4 goldens (regenerated
 next). New against base: test_driving `test_a_quick_guard_beats_a_slow_big_off_the_dribble`
