@@ -8451,6 +8451,32 @@ Open:
   fails on it. `drop_beat` (DROP_BEAT 0.3) is an unfitted placeholder that overprices the move.
 - Odds-bearing: the decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) need a refit; not done here.
 
+After the merge of feature/stance-bodies at bf78e5f (2026-12-31): the defender's lean off a
+back-down, the drop-step fix the coordinator proposed, failed twice and is not committed.
+- Attempt 1: while braced, the defender carries a velocity into the post man (LEAN_SPEED x
+  his commit, on-ball D tilting it down; post drive tilting it up). Scenes: 0 drop beats in every
+  matchup. Back-down ground moved (even 2.16 ft/s; stopper 2.38, up from 0.48, as the trade
+  meant). Trace: the lean (1.6 ft/s into the man at tick 19) is gone the tick the spin starts.
+  `separate` (sim/contact.py) turns his velocity round, to (-0.44, -0.83), as the bodies
+  part, and steering has him braking by the next tick. The momentum never carries him.
+- Attempt 2 (probe only): the unread defender keeps running 3 ft on past his old spot.
+  Scenes: 0-2 beats of 10 per matchup, not ordered by ratings. Skilled post v poor D beat 0;
+  weak post v strong D beat 2. The beat comes from the spin's geometry, not from his lean.
+- So the lean cannot survive contact resolution as it stands. Momentum through `separate`
+  needs a decision on contact.py, which other agents own: does a parting body keep the velocity
+  it had into the contact? DROP_BEAT stays an unfitted 0.3.
+- Sealed: off-ball posting ticks at the block in 12 games, branch (base 57f9030). Posting
+  3875 (1917), at the block 586 (469), a man on his back 385 (182), touching 186 (31), touching
+  and blocking 101. Base sealed on 0.25 of duel ticks with a man on his back. The branch seals on
+  the 26% of those ticks where the bodies actually block. Most of the rest are post men at the
+  block whose man is beside or in front (201 ticks; 52 within 3 ft) and so is no post defender.
+  The rate tracks the geometry; it is not a bug. 24 games, bf78e5f v branch: Sealed 1.9 v 1.4.
+- 24 games after the merge, bf78e5f v branch: pts/trip 1.223 v 1.259. PostedUp 16.8 v 16.9.
+  DropStepped won/lost 0.4/0.2 v 0.0/0.8. Post trips pts/trip 1.363 (n 102) v 1.726 (n 117).
+  That last gap is large and odds-bearing: refit the pars.
+- Inherited from bf78e5f (they fail there too): test_post mismatch kick-out, test_boxout
+  crashers, test_autopilot back-to-rim catch, test_handoff navigator.
+
 ## The gather from the body (feature/body-gather, 2026-12-31)
 
 Geometry audit item 6. On the base a catch rolled shot-ready (READY_SHARE 0.6, tilted by skill
