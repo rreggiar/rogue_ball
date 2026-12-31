@@ -19,7 +19,7 @@ from rogue_ball.sim.defense import (
     help_side,
     man_targets,
 )
-from rogue_ball.sim.driving import first_step
+from rogue_ball.sim.driving import _off_segment, first_step
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.onball import beaten_ticks
 from rogue_ball.sim.setup import five_out_vs_man
@@ -87,9 +87,9 @@ def _squared(state, lead: float = 0.0, turned: float = 0.0):
 
 
 def test_the_drive_goes_by_the_open_shoulder_of_a_man_off_the_line():
-    """A defender in front off the driver's line to the rim: the first step goes to beside
-    him on the side toward the line (the shorter run), level with him, the two bodies' width
-    off him, then downhill. A square one, feet even: straight. (2026-12-31,
+    """A defender in front off the driver's line to the rim: the first step goes past him
+    on the side toward the line (the shorter run), along the line that just clears his
+    body, then downhill. A square one, feet even: straight. (2026-12-31,
     feature/split-and-first-step: the step is the geometry of his body and the rim line,
     not SHOULDER_STEP feet SHOULDER_TURN off the line.)"""
     state = five_out_vs_man()
@@ -98,7 +98,8 @@ def test_the_drive_goes_by_the_open_shoulder_of_a_man_off_the_line():
     step_to = first_step(left, driver)
     assert step_to is not None
     width = man.body.radius + driver.body.radius
-    assert step_to.distance_to(man.position) == pytest.approx(width)
+    assert _off_segment(man.position, driver.position, step_to) == pytest.approx(width)
+    assert step_to.distance_to(left.basket) < man.position.distance_to(left.basket)
     assert _side(driver.position, man.position, step_to) < 0.0  # right of him: toward the line
     square = _squared(_wing_catch(_in_front(state, 8.0, 0.0)))
     assert first_step(square, square.player("home-2")) is None
