@@ -8502,6 +8502,14 @@ CONTESTED_FACTOR and open rates, not the arm. Probe: CONTESTED_FACTOR 0.55 -> 0.
 72 games on dee317f, base / branch, per 100 trips: pts/trip 1.230 / 1.217; ShotBlocked 4.53 /
 4.83; PassStolen 3.32 / 3.46; PassDeflected 0 / 2.97; BallStripped 1.78 / 1.80; LaneJumped
 16.7 / 23.6; block rate on 2PA by nearest wingspan <80/80-86/86+ .076/.104/.121 -> .073/.091/.163.
+
+On stance-bodies bf78e5f (geometric boards, contact fouls): rebounding `depth` now reads
+`hands.depth` (the same arm, wingspan / 24 from the shoulder, with the ball's radius), so
+boards, blocks, contests and lanes share one arm. Identical in value (max |diff| 0.0 over
+100000 random bodies x balls vs the old formula). Hand fouls (reach-ins,
+rim hand contact) are not built; the hook is `hands.hand_gap` to the body before the ball
+(sim/contact_fouls.py docstring). onball.AVERAGE_ARM is the strip's, left to its owner.
+CONTESTED_FACTOR stays 0.55: the user decides it with the pars refit.
 ### Screen set without the velocity snap (feature/screen-set-snap, 2026-12-31)
 
 Done: the wall's `jumped`/`goes_under` exemptions are gone; a trapping or under guard meets
