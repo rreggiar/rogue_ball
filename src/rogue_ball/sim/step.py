@@ -51,6 +51,7 @@ from rogue_ball.sim.common_fouls import (
     count_team_fouls,
 )
 from rogue_ball.sim.contact import separate
+from rogue_ball.sim.contact_fouls import body_fouls
 from rogue_ball.sim.defense import (
     apply_coverage_call,
     apply_defense_call,
@@ -128,7 +129,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     defenders refresh what they see, screens set, defenders switch them (if that is
     the call), screens catch the rest, defenders pick
     targets (in transition they get back first, or press the break; in man the low men sit in the paint and, if nobody can reach the rim in time, the weak side's nearest man sinks to it; a trap sends a second defender at the ball and a tag behind it; a loose drive draws help and a rotation; men long in the lane clear the paint; an inbounder fetches a dead ball and steps out; the 1 releases for the outlet; on a push the runners fill their lanes; a lane jumper chases, a pass's receiver goes to meet it, the shooting team crashes or gets back, crashers go
-    for a loose ball and the defense boxes them out; a man called to foul runs at the holder; at free throws everyone lines the lane), a holder headed somewhere starts his dribble (sim/dribble.py), the ball's guard sets his lead foot (sim/stance.py), players move, opponents in contact are pushed apart, the referees run to their spots (sim/referees.py),
+    for a loose ball and the defense boxes them out; a man called to foul runs at the holder; at free throws everyone lines the lane), a holder headed somewhere starts his dribble (sim/dribble.py), the ball's guard sets his lead foot (sim/stance.py), players move, opponents in contact are pushed apart, the holder's contacts are judged (a charge, a block: sim/contact_fouls.py), the referees run to their spots (sim/referees.py),
     a holder on or over a line, or back in the backcourt, turns it over (sim/bounds.py), a called
     foul is committed once in reach (sim/common_fouls.py), players turn, the shot clock runs (sim/shot_clock.py), the three-second counts
     run (sim/three_seconds.py), the offense's and then the defense's, the tick's fouls are charged to the team, and the period's clock
@@ -276,15 +277,17 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = meet_the_ball(state, TICK_HZ)
     state = send_to_glass(state)
     state = crash_boards(state)
-    state, box_events = box_out(state, rng)
+    state, box_events = box_out(state)
     events.extend(box_events)
     state = chase_to_foul(state)
     state = line_up(state)
     state = start_dribble(state)
     state = set_lead(state)
     state = update_hips(state, DT)
-    state = update_movement(state, DT)
-    state = separate(state)
+    moved = update_movement(state, DT)
+    state = separate(moved)
+    state, body_events = body_fouls(moved, state, rng, TICK_HZ)
+    events.extend(body_events)
     state = move_crew(state, TICK_HZ)
     state, line_events = call_the_lines(state, TICK_HZ)
     events.extend(line_events)

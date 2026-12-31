@@ -8464,3 +8464,244 @@ never stands. Tried, all failing a Spain test:
   three-seconds clears him from the lane at 122 first. Diff: scratchpad snapprobe/lead_variant.diff.
 Next: the late arrival is the cause; start the back screener's run earlier from the roll's
 timing instead of patching the lane clear.
+
+## Spot-up feet (feature/spot-up-feet, 2026-12-31)
+
+User: "spot-up shooters should have feet set to the rim, and that positioning and readiness is
+based on skill". On the base a man standing on his spot squared his hips to his eyes, on the
+passer, so a set catch-and-shoot paid a ~60 deg hip turn in the gather. Now `hips_target`'s
+off-ball path squares to `set_hips` (sim/hips.py): for a man off the ball on the team that
+has it (held by a teammate or a pass in the air) and on his spot (within SET_WITHIN 3 ft of
+his target), his eyes turned toward the rim by his `spot_up` share: SPOT_SET 0.6 for an
+average man, tilted by his skill at the shot from where he stands (ZONE_SKILL) and his
+awareness (SPOT_K 1.5 each), at most 1. His eyes stay on the ball; the hips turn at the usual
+HIP_TURN x `hip_turn_rate`, so how early he is set is the same body. `opens_up` weighs
+running open against going there squared to `set_hips`. Off his spot (relocating, cutting,
+a play's part) nothing changes: a first cut without SET_WITHIN kept a pin-down cutter's
+feet to the rim on his way up off the screen, so he slid wide of it and never read it
+(test_offscreens, test_autopilot cutter tests failed). Defenders, screeners, post men, the
+holder: unchanged. The gather (sim/gather.py) is unchanged: it reads his hips at the catch.
+
+24 computer games each (seeds 0-23, spotup_eval/cs.py; base 4a17cf3). Set catch = < 3 ft from
+his spot and < 3 ft/s; band = his skill at the shot from there; C&S = shot within 2 s of the
+catch, no dribble, released < 3 ft/s:
+
+| | base | spot-up feet |
+|---|---|---|
+| trips; pts/trip | 1495; 1.209 | 1552; 1.217 |
+| gather mean, all catches; shot-ready | 0.566 s; 50% | 0.420 s; 83% |
+| set catch hip off rim, median: skill <.4 / .4-.6 / >=.6 | 78 / 64 / 91 deg (n 321/1266/1024) | 52 / 33 / 26 deg (n 335/1380/1081) |
+| set catch turn: same bands | 0.32 / 0.28 / 0.33 s | 0.20 / 0.14 / 0.10 s |
+| set catch gather: same bands | 0.61 / 0.55 / 0.57 s | 0.46 / 0.37 / 0.31 s |
+| C&S set gather: same bands | 0.51 / 0.44 / 0.46 s (n 47/487/412) | 0.42 / 0.36 / 0.35 s (n 45/468/510) |
+| C&S set contest at release: same bands | 7.2 / 9.8 / 8.2 ft | 9.2 / 10.2 / 9.2 ft |
+| C&S set 3P% | .404 (690) | .401 (793) |
+| C&S share of shots | 71.4% | 73.5% |
+
+On the base the hip angle had no skill order (good shooters sit in the corners and wings, far
+round from the ball); now it falls with skill, and the poor shooter still pays about two thirds
+of his old turn. Contests at release gain 0.4-2 ft (the low band is n 45); 3P% and pts/trip are
+flat within noise (pts/trip SE of the difference ~0.04 at 24 games); the gain shows mostly as
+more catch-and-shoot (793 vs 690 set C&S threes), as more catches are shot-ready for the Reader.
+
+Hips > 90 deg off the eyes (spotup_eval/drift2.py, 12 games x 3000 ticks, halfcourt, ball held),
+base -> branch: offense set on his spot (< 3 ft, < 3 ft/s) 3.0% -> 7.8%; offense moving within
+8 ft of his spot 30.2% -> 37.7% (shuffling on it with his feet to the rim, or just off it with
+his hips still turning back); relocating >= 8 ft 30.8% -> 30.4%; defense 11.1% -> 11.6% (code
+unchanged there: a different sample of games); all 13.7% -> 15.8%.
+
+Odds-bearing: the mean gather falls 0.57 -> 0.42 s and shot-ready rises 50% -> 83%, which moves
+the Reader's cadence and contests; the decision pars need a refit, and RELEASE (fit so the mean
+gather stayed 0.56 s on a body that never set its feet) should be looked at with them; neither
+is refit here. SPOT_SET, SPOT_K and SET_WITHIN are placeholders.
+## Spain after the hip beat (fix/spain-after-hip-beat, 2026-12-31)
+
+Base 57f9030 (hip-past beat + pace with intention) failed Spain [hedge-0.5] (seed 0: plain
+13.32 vs Spain 13.44 ft roller lead), roller clears-out, and the handoff navigator.
+
+Causes and fixes (no play rules, no test edits):
+- Hedge never recovered: the show ended on `guard_back` (guard goal side), but `chasing`
+  keeps a guard off a live screen on the handler's hip, never goal side, so the hedger
+  stayed on the ball through the whole roll. `defense.guard_over`: back in front, or free,
+  within BACK_IN_FRONT and chasing. (823bbb1)
+- Spain's back screen was spent (`screen_used`) the tick the roller passed his screener,
+  1-3 ticks before the roller's defender reached it. A screen behind is now spent once that
+  defender is no farther from the rim than the screener, or the roll is over
+  (`playrunner._got_by`). (15498b4)
+- Clears-out: on the merged build a guard trailing *behind* the handler (away-1, tick 96)
+  counted as fronting, so his hips turning while he chased fired a false BeatenOnBall; the
+  hold changed traffic, pinned the roller under the rim, three seconds at tick 158. Parent
+  1f9230c (pace) passes with a few ticks to spare; b2da824 (beat) passes clears-out but
+  fails hedge/switching. `onball.hip_beat` now fronts only face to face
+  (`hip_ahead(holder, d) > 0`). (09bd8a9)
+
+Roller lead (ft), play-test scene, seed 0 / 24 scenes with defenders jittered +-1.5 ft
+(jit.py: lead while rolling; caught = back screens that held the roller's defender):
+
+| coverage | base plain/spain | fixed plain/spain | 24-scene base edge (caught) | 24-scene fixed edge (caught) |
+|---|---|---|---|---|
+| drop   | 1.62 / 4.26  | 1.63 / 4.18  | +2.66 (21/24) | +2.11 (21/24) |
+| hedge  | 13.32 / 13.44 | 8.67 / 12.99 | -1.73 (0/24)  | +2.48 (9/24)  |
+| switch | 2.03 / -1.67 | 2.03 / -1.67 | -2.07 (1/24)  | -2.07 (1/24)  |
+
+24 games (PYTHONHASHSEED=0, pool 6): base 1435 trips, pts/trip 1.187, BeatenOnBall 70.7,
+PickedUp 13.8 per 100 trips; fixed 1449 trips, 1.228, 64.6, 13.9. Trips calling PnR/Spain
+are few (PnR 28/26, Spain 30/23 base/fixed; 1-14 per coverage) and pts per play is noise
+at this n; back screens caught in game 4 (base) vs 3 (fixed).
+
+Screen-set snap removal tried on top (set once braked below STANDING; plant within
+SET_WITHIN, set within 2x; waits_for_roll timed with `to_a_stand`), alone and with the
+off-ball spot aimed ahead of the defender: back screens caught 0/24 in every coverage,
+plain hedge lead 8.62 -> 0.48, back_screen_catches and switching (or hedge) tests fail.
+Reverted; the snap stays.
+
+Suite (12G, -n 4): 2 failed, 1571 passed: golden seed-1 (regenerated below) and the handoff
+navigator (also fails on 76f694d; not fixed).
+Open: navigator; Spain vs switch is worse than plain (-2.07); fewer beats (70.7 -> 64.6)
+may need a REST_PAR/OWN_PAR/GOOD_LOOK refit.
+
+### Geometric boards (feature/geometric-boards, 2026-12-31)
+
+The rebounding hold lifted: box-outs and the board on a miss now come from the bodies.
+
+- Box-out (sim/boxout.py): no BEAT_CHANCE roll. Every boxer runs to his box spot and
+  watches the ball (sim/facing.py). He holds while his man is on him (within SEAL_GAP
+  0.5 ft) and behind his hips (hips.hip_past). He is beaten when the man's hips get by.
+  Held seals meet at braced weight (sim/contact.py). Missed free throws are now boxed
+  out from the lane spots.
+- Board (sim/rebounding.py): each tick the ball is playable, anyone with a hand on it
+  tries to secure it. A hand on it means `depth`: arm = wingspan/2 from the shoulder,
+  plus the vertical once he has read the carom. The chance is depth x rebounding x hands
+  (`secure_chance`), and one of those who secure it gets it. Caught on the run, he pulls
+  up. FREE_THROW_EDGE is gone. DEFENSIVE_EDGE (4.5) stays only for the block's roll.
+  Races are unchanged.
+- Residual: BOARD_EDGE 1.35 multiplies a defender's secure chance. It is the inside
+  position the bodies do not yet carry.
+
+NBA targets:
+
+- ORB% by season (data/raw game.csv, read-only, regular season), 2017-2022: .223 .229
+  .225 .222 .232 .240.
+- FT-miss ORB, 2022-23 pbp (n 5707): .096 by player only, .118 with team rebounds.
+
+Measured (pairs._Game, 12-minute computer games; scratchpad boards/boards.py and
+boards/ftmiss.py):
+
+| | base 22f29af, 64 g | no edge, 64 g | BOARD_EDGE 1.35, 64 g |
+|---|---|---|---|
+| live-miss ORB | .169 (n 1633) | .290 (n 1754) | .256 (n 1712) |
+| FT-miss ORB, probe (n ~1175) | .240 | .125 | .101 (.099 with team rebounds) |
+| pts/trip | 1.182 (3734 trips) | 1.230 | 1.205 (3679 trips) |
+| box-outs at ball down per miss | 0.53 | | 1.06 |
+| of those, geometric seal (in front, within 1 ft) | .499 | | .548 |
+
+- An earlier 64-game run at 1.35, before the pull-up, gave .243 live ORB and 1.209
+  pts/trip. The two runs differ by about 1 SE (.0105).
+- Box-out events per live miss: 2.51 sealed, 0.70 beaten (base roll: 3.26 held, 1.23 beaten).
+- ORBs by a boxed man: 417 of 439. Of those, 124 were sealed then got loose, 81 were
+  beaten by the hip, and 212 were never sealed (the boxer was late or off him).
+- By glass call, live ORB (n): crash .368 (476), balance .303 (862), back .008 (374).
+  Base 64 g: .266 (440), .192 (796), .015 (397).
+
+Crash by roster rebounding tercile (team mean rating):
+
+| | low | mid | high |
+|---|---|---|---|
+| 1.35 run, 64 g | .375 (n 96) | .367 (237) | .364 (143) |
+| pre-pull-up run | .310 (n 100) | .385 (208) | .414 (116) |
+| base, 64 g | .200 (n 80) | .251 (195) | .315 (165) |
+
+The tercile gradient is not settled at n ~100-240 per cell (SE about .04-.05).
+
+Rebound share / ORB share of that group's rebounds, 1.35 run:
+
+| | share | ORB share |
+|---|---|---|
+| slot 1 | .118 | .220 |
+| slot 2 | .130 | .248 |
+| slot 3 | .158 | .179 |
+| slot 4 | .278 | .304 |
+| slot 5 | .317 | .251 |
+| height <76 | .158 | .239 |
+| height 76-79 | .203 | .222 |
+| height 79-82 | .271 | .256 |
+| height 82+ | .368 | .266 |
+
+Open:
+
+- Live ORB is .256 against an NBA .22-.24. The FT-miss ORB of .10 is on target.
+- Pars: the odds changed. REST_PAR, OWN_PAR, GOOD_LOOK, GLASS_PAR and GLASS_SD need a
+  refit. Not refit here; that waits for the post-wave 512.
+- BOARD_EDGE is a rule standing in for position, the inside position the box-out does
+  not yet win. The largest ORB source is "never sealed": boxers who do not get to
+  their man in time.
+- Rebounding and motor do not yet set the boxer's reaction or effort. Ability enters
+  through goes_for_it range, the sprint (motor), the read (awareness), contact
+  (strength, weight) and secure_chance (rebounding, hands).
+- `depth` duplicates the arm model on feature/arms-envelope (sim/hands.py: arm,
+  shoulder, lift_at). Fold it in at that merge.
+- Blocks still go to the roll with DEFENSIVE_EDGE. Loose balls follow the arms envelope.
+### Fouls from contact (feature/contact-fouls, 2026-12-31)
+
+Fouls are the contacts the bodies make, judged by who ran into whom (sim/contact_fouls.py);
+the crew then calls or misses each (sim/referees.py, CHARGE and BLOCKING_FOUL added, a miss
+plays on). No zone rate: the old FOUL_AT / FOUL_K-by-distance in sim/shooting.py is gone.
+
+- Shot: from the release, the shooter in the air for sqrt(2h/g) of his vertical; each
+  defender carries on at his run, braking at his acceleration (none off his feet), both
+  swept along their paths every 0.01 s (a man running past does not meet him). His body
+  meeting the shooter's in that window is a hit at their closing speed, capped at his own
+  run (verticality: a still man, one giving ground, one who stops in time is clean). Foul =
+  1 - exp(-hit / FOUL_SPEED) x discipline, x finishing near the rim. ShotOdds.foul is this,
+  so the autopilot prices the same contact.
+- Drive (step, after the bodies move, before contact.py parts them): the holder's body
+  overlapping a defender's. A set man (under 3 ft/s, hips within 60 degrees of square,
+  outside the restricted area) the holder ran into: a charge (dead-ball turnover, sideline
+  throw-in, not a team foul). A man moving into the holder: a blocking foul (a shooting foul
+  on a gather; else `personal_foul`, the bonus or the offense keeps it). Leaning (a tick of
+  steering) is not a hit.
+- Fit: BLOCK_SPEED 195 and CHARGE_SPEED 265 open-loop (scratchpad fouls_eval/fit.py, 12
+  games with fouls off: 695 trips, 1355 body hits; targets 2.0 blocks and 0.48 charges per
+  100 trips). Bodies bump about twice a trip; nearly all of it is let go. FOUL_SPEED in the
+  loop, 24 games each: 12 -> FTA/FGA 0.181, 8 -> 0.232, 7 -> 0.302, 6 -> 0.315 (the
+  autopilot hunts the contact it prices, so the loop is noisy); 8 kept.
+
+NBA 2022-23 (data/raw, read-only): FTA/FGA 0.266 (game.csv, 2460 team-games), PF 20.0 per
+team-game; play-by-play (1106 games): shooting fouls 21.1, charges 0.99 per game (both
+teams), so ~10.3 shooting fouls and ~0.48 charges per 100 trips per team.
+
+24 games (pairs, PYTHONHASHSEED=0, scratchpad fouls_eval/fouls_games.py):
+
+| | base 03e9587 | contact fouls | NBA |
+|---|---|---|---|
+| trips | 1394 | 1352 | |
+| pts/trip | 1.174 | 1.154 | |
+| FTA / 100 trips | 18.3 | 21.3 | ~23 |
+| FTA / FGA | 0.201 | 0.232 | 0.266 |
+| shooting fouls / 100 trips | 9.6 | 9.2 | ~10.3 |
+| charges / 100 trips (n) | 0 | 0.15 (2) | ~0.48 |
+| blocks + personal off the shot / 100 | 0 | 1.55 | (P.FOUL ~5.6, mostly off-ball) |
+| and-1s / 100 trips | 1.87 | 1.70 | |
+| called fouls / 100 trips | 9.6 | 10.9 | ~19.5 (PF) |
+| fouled / attempt: rim, short, mid, three | .20 .15 .01 .003 | .07 .18 .14 .07 | ~.21 .14 .05 .011 (old fit) |
+| attempts: rim, short, mid, three | 522 173 73 606 | 266 157 99 820 | |
+
+Charges are a handful a run (0.15-0.51 per 100 trips over the four 24-game runs of the sweep, 2-7 each).
+
+What the geometry says: the totals land on the NBA's, the zones do not. Body contact at the
+arc is too common (closeouts arrive at full tilt and the shooter's release meets them) and
+at the rim too rare (the rim foul is mostly a hand on the arm, not a body). With
+the rim foul premium gone from the odds the autopilot moved half its rim attempts out to the
+arc; pts/trip falls 0.02. Open:
+
+- Pars need a refit (odds-bearing: ShotOdds.foul changed by zone). Not refit here.
+- Hand contact on the shot (a hand on the arm or the ball side) waits on the arms envelope
+  (feature/arms-envelope); body-only contact under-fouls the rim until then.
+- Reach-ins wait on the strip as a hand path (sim/onball.py, feature/beat-hip-past owns it):
+  the hook is a hand envelope meeting the body before the ball, in contact_fouls.
+- The autopilot does not price drive charges or blocks; a block on a gather has no
+  continuation (no and-1); a shooter's own run into a set man at the release is not a charge.
+- Off-ball fouls (holds, illegal screens, loose-ball) are not modeled: 10.9 called fouls
+  per 100 trips vs the NBA's ~20.
+- The holder's body contacts are judged for any holder, so a man crashing into a rebounder
+  as he secures it can be called (seen in tests/test_shooting.py seeds).
