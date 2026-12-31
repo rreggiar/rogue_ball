@@ -7,10 +7,11 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.contact import separate
+from rogue_ball.sim.dribble import FOOTWORK, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.movement import anticipate, in_the_way, steer, update_movement
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallOut
+from rogue_ball.sim.state import BallHeld, BallOut
 from rogue_ball.sim.step import DT
 
 
@@ -231,3 +232,55 @@ def test_a_contained_handler_running_the_sideline_is_not_turned_over_it():
     for _ in range(40):
         state = update_movement(replace(state, tick=state.tick + 1), DT)
         assert not court.out_of_bounds(state.player(one.id).position)
+
+
+def _dribbler(handle: float, dribbled: bool = True, velocity: Point = Point(0.0, 0.0),
+              ahead: Point = Point(0.0, 12.0)):
+    """home-1 up top on a dribble at `handle`, moving at `velocity`, aimed `ahead` of him."""
+    state = five_out_vs_man()
+    h = state.player("home-1")
+    h = replace(h, profile=replace(h.profile, handle=handle), velocity=velocity,
+                target=Point(h.position.x + ahead.x, h.position.y + ahead.y))
+    return replace(state, players=tuple(h if p.id == h.id else p for p in state.players),
+                   ball=BallHeld("home-1", dribbled=dribbled))
+
+
+def _moved(state, ticks: int):
+    for _ in range(ticks):
+        state = update_movement(state, DT)
+    return state.player("home-1")
+
+
+def test_the_dribble_does_not_cost_the_burst():
+    free = speed(_moved(_dribbler(0.5, dribbled=False), 4).velocity)
+    for handle in (0.2, 0.5, 0.8):
+        assert speed(_moved(_dribbler(handle), 4).velocity) == pytest.approx(free)
+
+
+def test_a_better_handler_turns_his_run_sharper_on_the_dribble():
+    def turned(handle: float, dribbled: bool = True) -> float:
+        v = _moved(_dribbler(handle, dribbled, Point(12.0, 0.0), Point(0.0, 20.0)), 3).velocity
+        return math.atan2(v.y, v.x)
+
+    assert turned(0.2) < turned(0.5) < turned(0.8) <= turned(0.5, dribbled=False)
+
+
+def test_a_better_handler_stops_shorter_on_the_dribble():
+    def slid(handle: float) -> float:  # how far past the spot he is stopping on he slides
+        state = _dribbler(handle, velocity=Point(0.0, 14.0), ahead=Point(0.0, 0.0))
+        start, far = state.player("home-1").position, 0.0
+        for _ in range(20):
+            state = update_movement(state, DT)
+            far = max(far, state.player("home-1").position.distance_to(start))
+        return far
+
+    assert slid(0.8) < slid(0.5) < slid(0.2)
+
+
+def test_footwork_grows_with_the_handle_to_all_of_his_acceleration():
+    h = five_out_vs_man().player("home-1")
+    shares = [footwork(replace(h, profile=replace(h.profile, handle=x)))
+              for x in (0.0, 0.2, 0.5, 0.8, 1.0)]
+    assert shares == sorted(shares)
+    assert shares[2] == pytest.approx(FOOTWORK)
+    assert shares[-1] == 1.0
