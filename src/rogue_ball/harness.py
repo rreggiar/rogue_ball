@@ -48,7 +48,8 @@ BIGS = (4, 5)
 ROSTERS = ("sampled", "shooting bigs")
 SPACED = ("five out", "four out one in")
 ALL_SETS = tuple(name for name in ALIGNMENTS if not name.endswith(LEFT))
-OPEN_FROM = 8.0  # feet of contest: an open look
+OPEN_FROM = 5.0  # feet from the nearest hand to the ball at the release (about 8 ft off
+# an average shooter; shooting.contest_distance): an open look
 CROWD_WITHIN = 6.0  # feet from the shooter: a defender crowding him
 INSIDE = ("rim", "short")
 ZONES = ("rim", "short", "mid", "corner3", "three")
@@ -70,7 +71,7 @@ class ShotRow:
     shooter: str
     zone: str
     distance: float
-    contest: float  # feet to the nearest defender, as the shot odds see it
+    contest: float  # feet from the nearest hand to the ball, as the shot odds see it
     crowd: int  # defenders within CROWD_WITHIN of the shooter
     probability: float
     points: int  # its value: 2 or 3

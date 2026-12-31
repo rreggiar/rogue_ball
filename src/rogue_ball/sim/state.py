@@ -84,7 +84,7 @@ class Player:
     chase: str | None = None  # defense: how he plays his man's off-ball screen (sim/chase.py)
     drop_step: tuple[str, int, float] | None = None  # offense: (his man, tick, side) of a drop step not yet past or stood up (sim/post.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
-    fronted_by: str | None = None  # offense: the defender in front of his hip, who is beaten when it gets past (sim/onball.py `hip_beat`)
+    fronted_by: tuple[str, ...] = ()  # offense: the defenders in front of his hip, each beaten when it gets past (sim/onball.py `hip_beat`)
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)

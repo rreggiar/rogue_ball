@@ -8547,6 +8547,74 @@ is a hips.py change, left for its owner.
 Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
 once, after the waves merge, with a 512.
 
+### Arms envelope: one hand model (feature/arms-envelope, 2026-12-31)
+
+sim/hands.py: every arm in the sim from the body. Arm = wingspan/24 ft around a shoulder at
+0.8 x height, lifted by his jump (`vertical`, moved from shooting.py; `lift_at` for where he is
+in it) and stepped by a lunge (0.5 x acceleration x 0.25 s^2, ~0.7 ft). `hand_gap`, `depth`
+(1 through the shoulder, 0 at the fingertips), `reach_at` (horizontal reach at a height).
+
+- Contest: how near his hand gets to the ball at release (`release_height`: the shot's own,
+  raised by a taller shooter's reach; CONTEST_LIFT 0.75 of his vertical on a finish, none on a
+  jumper). Trailing/unset stretches move where he stands. OPEN_AT 3.1 hand-ft, CONTEST_SHAPE
+  1.0 fit to the old curve for even average bodies (within .06 from 2-6 ft body distance).
+  REACH_GAIN gone. harness/drills OPEN_FROM 8 -> 5 (same open look in hand-ft).
+- Block: the shot's flight from release to the top of its arc must pass through his hand at
+  the top of his jump; odds BASE_BLOCK (2.0, refit to base rate) x depth x trailing x contest
+  tilt, MAX_BLOCK saturation. BLOCK_REACH, BLOCK_INCHES gone. The swat path starts at his
+  hand reach and the shooter's release height.
+- Lanes: reach_at at the ball's height, top of his jump, plus lunge (REACH 3.0, LANE_JUMP gone).
+  A hand on it as likely as its depth; holds it at CATCH 0.5 x hands-vs-passing x
+  PASS_SPEED/ball speed, else tipped loose (PassDeflected, carom.tipped, ball_path.off_the_hand)
+  into the strip race (defense: BallStripped, a steal). Wingspan^2 odds factor gone.
+  autopilot.around_stolen prices a tip lost at MISS_LOST.
+- Foul reach and the hand-off crowd read the arm (CROWD 3.0 gone).
+
+72 games (arms_probe/arms.py, pool 6, same seeds), base 03e9587 vs branch, per 100 trips:
+trips 4198 / 4199; pts/trip 1.180 / 1.172. ShotBlocked 5.91 / 6.36 (blocks/2PA .112 / .120).
+PassStolen 4.31 / 3.76; PassDeflected 0 / 2.57; BallStripped (strips + defense-recovered tips)
+1.57 / 2.95; steals PassStolen+BallStripped 5.88 / 6.71. LaneJumped 19.3 / 21.7, StealMissed
+10.1 / 10.6. FG2 by nearest body ft <2/<4/<6/6+: .368/.452/.682/.768 -> .326/.469/.693/.761
+(n 201/1570/289/155 -> 221/1583/296/134). FG3: .351/.336/.413/.415 -> .340/.305/.358/.436
+(n 37/648/383/893 -> 53/535/419/943): threes 2-6 ft off are contested harder. Block rate by
+nearest defender's wingspan <80/80-86/86+: .075/.120/.138 -> .087/.131/.131; blockers'
+mean/max distance by span <80 2.48/4.15 -> 2.35/3.38, 86+ 2.59/7.17 -> 2.63/7.17 (long arms
+block from farther; the tightest gate is now the short man's). Controlled: a big blocks more
+than a guard from the same spot and still from where the guard cannot (test_shooting).
+
+Open: odds changed (contest curve, blocks, steals, tips): REST_PAR / OWN_PAR / GOOD_LOOK need a
+refit. Left as rules: three_seconds ARMS_LENGTH (calibrated), stall HARRIED_WITHIN and
+onball REACH (feature/beat-hip-past), inbound PICKUP_RANGE / rebounding GRAB_RANGE and
+REACH_GAIN (loose-ball resolver), passing CATCH_REACH (already body-scaled), hand-off
+exchange REACH 3.5 (choreography between two men).
+
+Review follow-up (on stance-bodies dee317f, 2026-12-31). The two newly failing tests (cut to
+the rim seed 6; pass it on to home-5): the passer reads both passes (`lane_risk` names the
+defender), so the autopilot would not throw them. They were user passes into a read lane, so
+the spec changed: both moved to open passes, with the reason dated in their docstrings.
+`around_stolen` now prices the hold at the ball's own speed, as the sim resolves it.
+
+Threes. 72 games each, xFG3 = mean shot odds by nearest-defender body band <2/<4/<6/6+:
+base dee317f .357/.332/.398/.419 (n 32/615/457/1368), branch .314/.324/.400/.421 (n
+34/625/422/1300). The hand model leaves the three's odds where they were from 2 ft out; the
+earlier .413 -> .358 drop in realized FG3 at 4-6 ft was sampling (here .433 base, .386 branch
+against .398/.400 odds). The steep tight-to-open gap (.33 vs .42 against roughly .33-.34 vs
+.37-.38 in the NBA's closest-defender splits, from memory, not checked) is base's
+CONTESTED_FACTOR and open rates, not the arm. Probe: CONTESTED_FACTOR 0.55 -> 0.70 flattens it
+(.366/.361/.408/.419) but contested 3PA (2-4 ft) rise 625 -> 1027 at the same pts/trip
+(1.222 vs 1.217). Left for the calibration pass with the pars refit.
+
+72 games on dee317f, base / branch, per 100 trips: pts/trip 1.230 / 1.217; ShotBlocked 4.53 /
+4.83; PassStolen 3.32 / 3.46; PassDeflected 0 / 2.97; BallStripped 1.78 / 1.80; LaneJumped
+16.7 / 23.6; block rate on 2PA by nearest wingspan <80/80-86/86+ .076/.104/.121 -> .073/.091/.163.
+
+On stance-bodies bf78e5f (geometric boards, contact fouls): rebounding `depth` now reads
+`hands.depth` (the same arm, wingspan / 24 from the shoulder, with the ball's radius), so
+boards, blocks, contests and lanes share one arm. Identical in value (max |diff| 0.0 over
+100000 random bodies x balls vs the old formula). Hand fouls (reach-ins,
+rim hand contact) are not built; the hook is `hands.hand_gap` to the body before the ball
+(sim/contact_fouls.py docstring). onball.AVERAGE_ARM is the strip's, left to its owner.
+CONTESTED_FACTOR stays 0.55: the user decides it with the pars refit.
 ### Screen set without the velocity snap (feature/screen-set-snap, 2026-12-31)
 
 Done: the wall's `jumped`/`goes_under` exemptions are gone; a trapping or under guard meets
@@ -8810,3 +8878,205 @@ arc; pts/trip falls 0.02. Open:
   per 100 trips vs the NBA's ~20.
 - The holder's body contacts are judged for any holder, so a man crashing into a rebounder
   as he secures it can be called (seen in tests/test_shooting.py seeds).
+
+### Trap split and first step from the body (feature/split-and-first-step, 2026-12-31)
+
+The split is no roll. `hip_beat` keeps every defender in front of the handler's hip
+(`Player.fronted_by`): his own man, and in a trap both trappers, the trapper now in stance
+on the man he traps (`in_stance`) and reading his run (`update_memory`, `trap.read_ball`).
+The handler's hip past a man while he attacks beats that man and holds him for his
+reaction; past both trappers he has split it. TRAP_SPLIT is gone; `trap_odds` prices a
+strip and a pickup only. Whether he fits through is the bodies': no step through a body.
+
+The drive's first step (`driving.first_step`, was `open_shoulder`'s fixed 35 degrees and
+6 ft) goes past the nearest man in front along the line that clears his body (tangent to
+the two radii) to a body's width past him, on the side with the more time to spare
+(`head_start`): the man's stance slide that way with his hips where they are, then the
+turn over his lead foot (the drop step, slower) or to his back foot, against the driver's
+run. A side whose line runs through another defender's body is not taken. Square and feet
+even, straight. A first try that stepped level beside him ran the driver into his body
+(even-matchup beat share 20%, sweep below); stepping to level at his hip on the tangent,
+29%; a body's width past him, 64%.
+
+Pricing: `press_favour` and `stop_odds` read `drive_beat` (stop_odds' post side is a
+back-down's DRIVE_DUELS duels); a trapped drive is priced by `trap_odds`' strip and
+`drive_beat` against both trappers multiplied. DRIVE_BEAT and DRIVE_BEAT_K are not refit.
+
+Measured (this branch, 1f0319e for the sweep and side probes):
+
+Beat share, `beat_hp/sweep.py 80 3` (jittered 3 ft), base 57f9030 vs this branch:
+
+| handle:on-ball D | base | first_step |
+|---|---|---|
+| .2:.5 | 51.2% | 27.5% |
+| .5:.5 | 61.2% | 63.8% |
+| .8:.5 | 88.8% | 97.5% |
+| .5:.2 | 88.8% | 97.5% |
+| .5:.8 | 32.5% | 20.0% |
+| .8:.8 | 48.8% | 41.2% |
+| .2:.2 | 78.8% | 80.0% |
+
+Ratings now spread the race more (the side choice pays the better handle twice: the
+pick and the cut). DRIVE_BEAT_K 4 was fit on base; the slope is steeper here.
+
+First-step side vs the guard's lead foot, 24 games (`split/gside.py`, beaten within 45
+ticks of the launch by the man stepped past):
+
+| side | drives | beaten |
+|---|---|---|
+| his lead foot's | 190 | 32.1% |
+| his back foot's | 91 | 24.2% |
+| square (abs lead < 0.2) | 743 | 34.3% |
+
+The brief expected the back foot to win more. In this sim it does not, by design of
+`hip_turn_rate` (sim/stance.py: the lead foot takes its side away only in where it sends
+him; going by it makes him drop-step, the slow turn, "attack the lead foot"), and the
+race picks the lead foot's side 2 to 1. Back-foot drives are the ones the hips and the
+angle gave; they still lose more. If the back foot should win, `hip_turn_rate`'s sign is
+the thing to change, not `first_step`. On the single-man drive scene (`split/side.py`
+200, lead near 0 there): the side `head_start` picks is beaten 52.5%, a forced side
+either way 27-29%.
+
+Trap scene (`split/trap_scene.py 40 0.5`, the 1 driving into a set trap, away-1 3 ft in
+front, the trapper 2 ft off at phi; "split" crossed the line between the two trappers'
+bodies and got past both hips, "round" past both without crossing it). Split %:
+
+| handle | phi 30 (gap -0.36 ft) | 60 (0.66) | 90 (1.61) | 120 (2.36) |
+|---|---|---|---|---|
+| 0.2 | 0 | 0 | 2.5 | 2.5 |
+| 0.5 | 5.0 | 0 | 12.5 | 7.5 |
+| 0.8 | 12.5 | 7.5 | 32.5 | 57.5 |
+
+On-ball D of both trappers at handle 0.8: 0.2 gives 32.5% (phi 90) and 10% (phi 120,
+where the 1 alone is beaten 21 of 40); 0.8 gives 2.5% both. The gap is at the start; the
+trappers move, so a start overlap opens. Through the gap the room left between their
+bodies less his width was never below -0.03 ft (one tick's tolerance; mean 0.72-0.84 ft):
+he only goes through where he fits. Unit tests: a gap too tight on the side the race
+picks sends the first step the other way, and the hip past both holds both
+(tests/test_trap.py).
+
+`beat.py` 400 dead on: beaten 0, KnockedLoose 65, PickedUp 229, rim 47, timeout 59 (as
+base).
+
+24 games (PYTHONHASHSEED=0, `split/games.py`), per 100 trips:
+
+| run | trips | pts/trip | BeatenOnBall | PickedUp | KnockedLoose | Trapped |
+|---|---|---|---|---|---|---|
+| base 57f9030 | 1435 | 1.187 | 70.7 | 13.8 | 4.6 | 0.0 |
+| this branch | 1472 | 1.201 | 86.8 | 14.1 | 4.3 | 1.4 |
+| base, all blitz | 1400 | 1.191 | 90.6 | 14.8 | | 9.9 |
+| this branch, all blitz | 1408 | 1.200 | 93.3 | 15.5 | 5.0 | 9.0 |
+
+pts/trip is within a standard error (about 0.027) of base. Default games now trap (20 in
+24 games, from 0): the stopper and coverage reads see the new prices. Trap outcomes per
+100 trips, all blitz: base passed 8.29, shot 1.14, beat one 0.21, split 0.07, pickup
+0.07, strip 0.07 (138 traps); this branch passed 7.74, beat one 0.85, shot 0.14, split
+0.07, pickup 0.07, other 0.14 (127 traps). The trapped handler mostly passes out before
+any race; splits in games stay rare.
+
+Odds-bearing: REST_PAR, OWN_PAR and GOOD_LOOK need a refit, and DRIVE_BEAT/DRIVE_BEAT_K
+against this branch's sweep. Not refit here.
+
+Full suite (16G, -n 4): 1570 passed, 9 failed. The 4 goldens (regenerated next). Known
+on base 57f9030: test_handoff navigator, test_playrunner Spain-vs-hedge 0.5 and roller
+clears out. New, both play code, left for fix/spain-after-hip-beat:
+`test_the_iso_ends_once_he_drives` and
+`test_the_handler_can_reject_a_ball_screen_and_drive_before_it_is_set`. The play reads a
+drive from the handler's `target` near the rim (playrunner `attack` trigger and
+`_screen_used`); a drive with a first step targets the step and routes on to the rim, and
+the first step now fires at a man nearly square (base went straight within SQUARE).
+Reading `route[-1]` when there is a route passes the iso test (probed, not committed);
+the reject test then fails its own target-at-the-rim assertion, a spec question: the
+reject's drive now steps past his man first.
+
+Follow-up (after merging feature/stance-bodies at bf78e5f). hip_beat keeps `fronted_by` as
+every defender face to face in front of the hip (the Spain fix's `hip_ahead(holder, d) > 0`
+on each newcomer). The play reads an attack from where the run ends (`driving.path_end`:
+the route's last waypoint, else the target), in the `attack` trigger and `_screen_used`;
+the reject test asserts the run's end is at the rim (dated spec change). Full suite (12G,
+-n 4): 1583 passed, 9 failed: the 4 goldens (regenerated next), test_handoff navigator, and
+test_boxout crashers, test_post seal and mismatch, test_autopilot back-to-the-rim catch,
+all four failing on bf78e5f itself.
+
+## Three-point targets by defender distance (2026-12-31)
+
+User decision 2026-12-31: lower the open-three rate rather than raise CONTESTED_FACTOR,
+after verifying the NBA numbers.
+
+NBA league 3P% by closest defender, NBA.com tracking as embedded per player in
+3pointapp.github.io/3point-app (summed makes over attempts across all listed players;
+league attempts match the season's full 3PA, e.g. 85,323 in 2023-24). Share of attempts
+in brackets.
+
+| season | 0-2 ft | 2-4 ft | 4-6 ft | 6+ ft | all |
+|---|---|---|---|---|---|
+| 2020-21 | .287 (1%) | .305 (11%) | .356 (40%) | .391 (48%) | .367 |
+| 2021-22 | .321 (0%) | .287 (11%) | .340 (41%) | .381 (48%) | .354 |
+| 2022-23 | .293 (0%) | .294 (10%) | .346 (40%) | .387 (49%) | .361 |
+| 2023-24 | .271 (0%) | .296 (10%) | .350 (37%) | .391 (52%) | .366 |
+| 2024-25 | .293 (0%) | .293 (10%) | .341 (39%) | .389 (51%) | .360 |
+
+Targets: ~.29 / .295 / .345 / .387, share ~1 / 10 / 39 / 50%.
+
+Sim on feature/arms-envelope (72 games, predicted odds): .314 / .324 / .400 / .421,
+share 1 / 26 / 18 / 54%. So every band runs .03-.055 high, the 4-6 ft band most, and the
+sim takes 2.5x the NBA share of 2-4 ft threes and half its 4-6 ft share. The tight-to-open
+spread (.097) already matches the NBA's (.092): the contest curve is not the problem, the
+open level and the shot mix are. The earlier remembered ".32/.34/.36/.38" was wrong.
+
+To do with the final par refit: lower OPEN_THREE to the 6+ ft target, check the 4-6 ft
+band, and find why 2-4 ft threes are so common (closeouts arriving, or the shooter's
+price of a contested look).
+After the merge into feature/stance-bodies (bf78e5f), four tests turned red. Causes:
+
+- Post mismatch kicked out to a Pass: `closed_in` (sim/autopilot.py) left a closer short of
+  his spot at full speed, so the shot sweep priced him running through the catcher (home-4
+  foul 0.57, Pass 1.97 over Drive 1.75). Fixed: he brakes to his spot by the arrive rule
+  (speed ≤ √(2·a·d)); foul 0.0 and Pass back under the post options.
+- Back-to-rim gather (1.094 vs 1.221): the old zone-rate foul (0.215) was the margin; the
+  closer ends 2.9 ft off and never touches him. The test now isolates the turn with the
+  defense away (dated docstring).
+- Seals, deny vs not (1 vs 1 over 4 seeds): only the random stream moved, because foul rolls
+  on home-1's bumps happen off the post. Over 256 seeds the counts are 231/47 with the rolls
+  on the game's rng and 240/62 with them on their own; pre-merge reproduces the latter
+  exactly. The helper now uses 16 seeds (12/3).
+- Box-outs (0.062 vs the 0.08 margin, 300 seeds): over 1500 seeds the effect is 0.066
+  here and 0.069 at 0ad4d6a (about 1000 boards each). The 0.087 at 300 seeds before was
+  sampling, and fouls do not touch the boards (BallShot/BallLoose has no holder). Open for
+  the boards owner: the margin is above the effect in both trees.
+### Shot-fake bite from the contest he would make (feature/fake-timing, 2026-12-31)
+
+Audit item 8. The bite was a roll for every man in front within FAKE_RANGE 10 ft (BASE_BITE x
+SET_BITE..1+UNSET_BEATEN by readiness). Now (sim/fake.py) a man bites only if he would jump to
+contest the shot the fake shows, were it real (release in what is left of the gather plus
+SHOT_RISE, `takeoff`):
+- on his feet: stopped within CONTEST_REACH (BLOCK_REACH 4 ft) by the release, his braking
+  distance from his run (v^2 / 2a, his acceleration, as movement.steer brakes) ending short of
+  the shooter's body. A set man jumps with the release; a running man must decide by his brake
+  point, so the faster he comes the sooner;
+- carried: unable to stop short, but in reach by the release: he goes as he arrives, committed;
+- neither: he would not jump, so he is not fakeable.
+The die is his read: BITE x (MISREAD + (1 - MISREAD) x blind), blind the share of his reaction
+time (awareness) still to come when he must decide (1 committed), x discipline, x the shot's
+credibility. BITE 0.3 / MISREAD 0.35 are placeholders. The user spec stands (2026-12-27): a set
+man can bite, less than a flyer (test_closeout); the set man's options label 6% -> 10%.
+
+72 games (scratchpad fakeprobe/fakes.py, fakes2.py for the plans; pool 6, PYTHONHASHSEED=0), per
+100 trips, base bf78e5f -> branch: trips 4383 -> 4390; pts/trip 1.196 -> 1.213; ShotFaked 11.57
+-> 11.50; FakeBit 1.35 -> 2.00; in the 2 s after a fake: drives 3.60 -> 3.26, BeatenOnBall of a
+bitten man 0.25 -> 0.57 (any 0.68 -> 0.96), shots 0.84 -> 0.96, shooting fouls 0.18 -> 0.14.
+Mean gap of a man who bit 4.98 -> 3.84 ft. Bites / men in front at the fake (fly >= 6 ft/s):
+
+| gap ft | sit base | sit branch | fly base | fly branch |
+|---|---|---|---|---|
+| 0-4 | 21/339 | 52/368 | 3/33 | 6/47 |
+| 4-6 | 9/81 | 4/67 | 8/52 | 16/40 |
+| 6-8 | 6/49 | 0/49 | 2/21 | 6/22 |
+| 8-12 | 5/128 | 0/108 | 5/36 | 3/31 |
+
+Flyers inside 6 ft bite 22/87 (25%) vs set men inside 4 ft 52/368 (14%); men sitting 6-12 ft
+back no longer bite (11/177 -> 0/157). Flyers inside 6 ft: 47/87 committed (could not brake
+short of the shooter), mean blind 0.86 vs 0.12 for men sitting inside 4 ft. Before the brake
+check the committed share was 6/33 (24 games): 'can stop' had checked only that he could
+cover the distance, not that his braking distance ended short of the shooter. Open: 0-4 ft
+flyers alone 6/47 is no higher than set men; the 0-4 sample is small.

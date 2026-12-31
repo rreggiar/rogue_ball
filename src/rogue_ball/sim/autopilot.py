@@ -99,7 +99,7 @@ from rogue_ball.sim.driving import (
     DRIVE_STOP,
     PULL_BACK,
     drive_target,
-    open_shoulder,
+    first_step,
     pull_back_target,
     short_of,
 )
@@ -124,8 +124,8 @@ from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.movement import rim_run, steer
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
-    BASE_BEATEN,
     BASE_STRIP,
+    DRIVE_BEAT,
     DUEL_TICKS,
     ON_THE_MOVE,
     ball_in_reach,
@@ -133,6 +133,7 @@ from rogue_ball.sim.onball import (
     duel_odds,
     in_post,
     stand_risk,
+    trap_odds,
     trap_pair,
 )
 from rogue_ball.sim.pass_types import PassType
@@ -718,7 +719,7 @@ def around_stolen(state: GameState, passer: Player, mate: Player, kind: PassType
     """The chance a pass thrown as `kind` around a read is stolen, as the sim plays it: it
     flies off his aim by his placement error (sim/passing.py `launch_pass`), a defender who
     can get a hand to where it really goes jumps it (sim/lanes.py `read_lane`) and takes it
-    at his `steal_chance`. Over the error's spread by the degree-5 rule `miss_odds` reads:
+    at his `steal_chance`, or tips it loose, lost at MISS_LOST as a pass beyond reach is. Over the error's spread by the degree-5 rule `miss_odds` reads:
     on its aim nobody reads it (`around` threw it for that), so only the six spokes
     MISS_SPREAD sd out, a twelfth each, count. In place of PASS_LOSS, which stands in for the
     lanes an unread pass's error finds without reading them."""
@@ -734,7 +735,9 @@ def around_stolen(state: GameState, passer: Player, mate: Player, kind: PassType
         off = replace(ball, end=end, arrival_tick=ball.launch_tick + flight)
         read = read_lane(replace(thrown, ball=off), off, TICK_HZ)
         if read is not None:
-            stolen += steal_chance(thrown.player(read.defender), passer) / 12.0
+            speed = off.start.distance_to(off.end) * TICK_HZ / max(flight, 1)
+            held = steal_chance(thrown.player(read.defender), passer, speed)
+            stolen += (held + (1.0 - held) * MISS_LOST) / 12.0  # tipped: lost as a miss is
     return stolen
 
 
@@ -919,13 +922,14 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     """A drive's worth: against the nearest defender not frozen, the share stripped over
     DRIVE_DUELS duels (`duel_odds`, the strip as near as the ball is to his hand:
     `ball_in_reach`) and, of the rest, the share that beats him (`drive_beat`, the bodies'
-    race as measured) is worth the better of the look at the drive's
+    race as measured; trapped, `trap_odds`' strip and the race won against both trappers,
+    the split) is worth the better of the look at the drive's
     end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
     when he gets there: every defender closes on the stop for the drive's time at the
     driver's top speed (`closed_in`), so the help and the low man are in it. With no ball
-    screen, the drive goes by his man's open shoulder first (sim/driving.py `open_shoulder`):
+    screen, the drive steps beside his man first (sim/driving.py `first_step`):
     the stop, and the time, are that route's."""
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
     defender = min(free or state.team(holder.team.opponent),
@@ -939,10 +943,14 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
         ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
         beat, lost = ends * odds.beaten / decided, ends * odds.lost / decided
     else:
+        trap = trap_pair(state)
+        if trap is not None:  # the split: his hip past both trappers (sim/onball.py)
+            odds = trap_odds(*trap, holder)
         stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
         lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
-        beat = (1.0 - stripped) * drive_beat(defender, holder)
-    first = None if set_ball_screen(state, holder) else open_shoulder(state, holder)
+        past = [defender] if trap is None else list(trap)
+        beat = (1.0 - stripped) * math.prod(drive_beat(d, holder) for d in past)
+    first = None if set_ball_screen(state, holder) else first_step(state, holder)
     first = first or holder.position
     stop = drive_target(first, state.basket)
     time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
@@ -1134,7 +1142,9 @@ def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> Game
     """The defense after `time` seconds of every defender running at `at`, where `shooter`
     will shoot: less his own reaction, at his top speed, to the spot GUARD_DISTANCE off it
     on the rim side, as a defender closes out goal-side (`man_target`), not merely toward
-    him: a man trailing a cutter gets around in front if he has the time."""
+    him: a man trailing a cutter gets around in front if he has the time. One still short of
+    it runs no faster than he can stop there from (sim/movement.py `steer`, the arrive
+    rule), so near it he is braking, not running through the shooter."""
     a = at.angle_to(state.basket)
     goal_side = Point(at.x + GUARD_DISTANCE * math.cos(a), at.y + GUARD_DISTANCE * math.sin(a))
     moved = []
@@ -1147,7 +1157,7 @@ def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> Game
         run = min(p.max_speed * left, gap)
         ux, uy = (goal_side.x - p.position.x) / gap, (goal_side.y - p.position.y) / gap
         there = Point(p.position.x + ux * run, p.position.y + uy * run)
-        speed = p.max_speed if run < gap else 0.0
+        speed = min(p.max_speed, math.sqrt(2.0 * p.acceleration * (gap - run)))
         moved.append(replace(p, position=there, target=there,
                              velocity=Point(ux * speed, uy * speed)))
     return replace(state, players=tuple(moved))
@@ -1736,10 +1746,11 @@ def press_matchup(state: GameState, team: Team) -> tuple[Player, Player]:
 
 def press_favour(state: GameState, team: Team) -> float:
     """How `team`'s press would fare on the ball (`press_matchup`): (strip odds / average) /
-    (beaten odds / average) in that on-ball duel. 1.0 for average players built alike."""
+    (beat share / average) in that on-ball duel, the beat the bodies' race (`drive_beat`
+    over DRIVE_BEAT, its even matchup). 1.0 for average players built alike."""
     picker, handler = press_matchup(state, team)
     odds = duel_odds(picker, handler)
-    return (odds.strip / BASE_STRIP) / (odds.beaten / BASE_BEATEN)
+    return (odds.strip / BASE_STRIP) / (drive_beat(picker, handler) / DRIVE_BEAT)
 
 
 def break_lean(weights: dict[BreakDefense, float], state: GameState,
@@ -2049,11 +2060,13 @@ def _slot_of(player_id: str) -> int:
 
 
 def stop_odds(defender: Player, man: Player) -> float:
-    """`man`'s odds of beating `defender` in an on-ball duel by his better way at him: off
-    the dribble (burst, handle against on-ball D) or in the post (weight, finishing against
-    on-ball D), with `defender` set (`onball.duel_odds`). Lower is better for the defense."""
+    """`man`'s odds of beating `defender` by his better way at him, with `defender` set: off
+    the dribble, the bodies' race on a drive (`drive_beat`: burst, handle against on-ball
+    D), or in the post, a back-down's DRIVE_DUELS rolled duels (`onball.duel_odds`: weight,
+    finishing against on-ball D). Lower is better for the defense."""
     set_up = replace(defender, target=defender.position, velocity=Point(0.0, 0.0))
-    return max(duel_odds(set_up, man).beaten, duel_odds(set_up, man, post=True).beaten)
+    post = 1.0 - (1.0 - duel_odds(set_up, man, post=True).beaten) ** DRIVE_DUELS
+    return max(drive_beat(set_up, man), post)
 
 
 def guarding_now(state: GameState, team: Team, man: Player) -> Player:

@@ -6,8 +6,9 @@ import pytest
 from rogue_ball.bench import ScreenUser
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import CallPlay, Drive, Pass, SetAlignment, SetCoverage
-from rogue_ball.sim.driving import CUT_STOP
+from rogue_ball.sim.driving import CUT_STOP, path_end
 from rogue_ball.sim.events import PlayBroken, PlayEnded
+from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.playrunner import PATIENCE, advance_play
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
@@ -94,9 +95,14 @@ def test_handler_gets_a_step_on_his_defender():
 def test_passing_it_on_before_the_ball_screen_breaks_the_play(to):
     """Spec (user, 2026-12-17: plays ran to completion without the ball handler). It was:
     the cast holds and the passer still came off the screen without the ball. Now a catch
-    by a teammate before the ball screen is used ends the play and releases its screens."""
+    by a teammate before the ball screen is used ends the play and releases its screens.
+    Spec change (2026-12-31, feature/arms-envelope): a quarter second in, the skip to home-5
+    in the corner runs 3 ft past away-3 sagging off the wing, inside his arm plus a step
+    now (sim/hands.py): the passer reads it (`lane_risk`) and it is stolen. Passed a second
+    in, as the screen is coming, every pass here is open."""
     state, rng = five_out_vs_man(), random.Random(0)
-    state, _ = _run(state, rng, 5, [CallPlay(Team.HOME, HIGH)])
+    state, _ = _run(state, rng, 20, [CallPlay(Team.HOME, HIGH)])
+    assert lane_risk(state, "home-1", to, TICK_HZ) is None
     assert state.play is not None
     state, events = _run(state, rng, 40, [Pass("home-1", to)])
     (broken,) = [e for e in events if isinstance(e, PlayBroken)]
@@ -406,14 +412,16 @@ def test_the_handler_can_reject_a_ball_screen_and_drive_before_it_is_set():
     """Reject: a Drive (the user's key, or the autopilot's choice) before the screen is set
     takes him at the rim, not over the screener; nobody catches his man on it, and the
     screen is spent, so the play steps on. (Spec change, 2026-12-18: a drive after the set
-    now comes off the screen; the reject is a drive before it.)"""
+    now comes off the screen; the reject is a drive before it. 2026-12-31,
+    feature/split-and-first-step: the drive may first step past his man, so it is his
+    run's end, `path_end`, that is at the rim.)"""
     state, rng = five_out_vs_man(), random.Random(0)
     state, _ = _run(state, rng, 5, [CallPlay(Team.HOME, HIGH)], use=False)
     assert not state.player("home-5").screen_set
     state, events = _run(state, rng, 2, [Drive("home-1")], use=False)
     assert "DriveStarted" in [e.kind for e in events]
     assert 2 in [e.step for e in events if e.kind == "PlayStepped"]  # spent at once
-    assert state.player("home-1").target.distance_to(state.basket) < CUT_STOP + 1.0
+    assert path_end(state.player("home-1")).distance_to(state.basket) < CUT_STOP + 1.0
     state, events = _run(state, rng, 40, use=False)
     assert not [e for e in events if e.kind == "Screened" and e.defender == "away-1"]
 

@@ -42,6 +42,7 @@ from rogue_ball.sim.events import (
     MatchupSet,
     OutOfBounds,
     PaceSet,
+    PassDeflected,
     PassMissed,
     PassStarted,
     PassStolen,
@@ -164,6 +165,8 @@ def describe(event: Event, clock: str | None = None) -> str | None:
             text = f"{who(event.holder)} beats {who(event.defender)} off the dribble"
         case StealMissed():
             text = f"{who(event.defender)} can't get a hand on it"
+        case PassDeflected():
+            text = f"{who(event.defender)} tips {who(event.passer)}'s pass loose"
         case ShotTaken(dunk=True):
             text = (f"{who(event.shooter)} goes up for the dunk: {event.distance:.0f} ft, "
                     f"{event.probability:.0%}")

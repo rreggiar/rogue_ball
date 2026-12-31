@@ -8,8 +8,9 @@ for him that he has not yet come level with (sim/screens.py `set_ball_screen`), 
 comes off it: through `off_the_hip` (tight or wide by his feel), then on at the rim. That
 is how he uses a screen: when he chooses to (the user's key, or the autopilot). A drive
 before the screen is set rejects it, and so, with free control, does a steer away. With no
-screen and a defender in front of him off his line to the rim (a closeout on an angle), his
-first step goes by that man's open shoulder, then downhill (`open_shoulder`). Steer: free control; the handler runs where the user points him, to the lines (or, pointed
+screen and a defender in front of him, his first step goes to beside that man on the side
+that gives him the most time to spare (his body, hips and feet: `first_step`), then
+downhill. Steer: free control; the handler runs where the user points him, to the lines (or, pointed
 at the rim, on a drive: the same target, so help reads it as one). Pull back: the opposite, PULL_BACK feet straight away from the rim (kept
 in bounds and in the frontcourt), to make space; the on-ball duel can still strip him on
 the way but neither holds nor beats him (sim/onball.py). Cut: an off-ball player runs to a spot beside the rim and, on arrival,
@@ -33,9 +34,11 @@ from rogue_ball.sim.events import (
     Steered,
 )
 from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.hips import HIP_TURN, in_gait, stance_gait
 from rogue_ball.sim.onball import ON_THE_MOVE, REACH, point
 from rogue_ball.sim.screens import iced, off_the_hip, set_ball_screen
 from rogue_ball.sim.spacing import come_back, cut_through, home_spot
+from rogue_ball.sim.stance import hip_turn_rate
 from rogue_ball.sim.state import BallHeld, BallOut, GameState, Player
 
 log = logging.getLogger(__name__)
@@ -47,9 +50,7 @@ INSIDE_LINES = 1.0  # feet a pull back stops short of a sideline, baseline or ha
 DRIVE_CONE = 20.0  # degrees: steered this close to straight at the rim, he is driving
 RESTEER = 0.5  # feet: a steer that moves the target less than this is no new event
 SHOULDER_RANGE = 10.0  # feet: a defender in front of the driver this near shapes his first step
-SQUARE = math.radians(10.0)  # a defender this near the driver's line to the rim is square: straight
-SHOULDER_TURN = math.radians(35.0)  # placeholder: the first step off the line, by the open shoulder
-SHOULDER_STEP = 6.0  # placeholder feet: that first step, before he turns down at the rim
+SHOULDER_STEP = 6.0  # placeholder feet: nearer the rim than DRIVE_STOP + this, no first step
 
 
 def short_of(start: Point, to: Point, by: float) -> Point:
@@ -91,11 +92,11 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     driver = state.player(cmd.player)
     screener = set_ball_screen(state, driver)
     # posting, he backs straight in: going round his man is the drop step (sim/post.py)
-    shoulder = open_shoulder(state, driver) if screener is None and not driver.posting else None
+    shoulder = first_step(state, driver) if screener is None and not driver.posting else None
     if screener is not None and iced(state, driver, screener):
         log.debug("tick %d %s is iced off %s's screen", state.tick, driver.id, screener.id)
         screener = None  # his man is top side: he goes away from it, at the dropped big
-    if shoulder is not None:  # by his man's open shoulder, then downhill
+    if shoulder is not None:  # beside his man, then downhill
         target, route = shoulder, (drive_target(shoulder, state.basket),)
     elif screener is None:
         target, route = drive_target(driver.position, state.basket), ()
@@ -111,31 +112,92 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     return replace(state, players=players), event
 
 
-def open_shoulder(state: GameState, driver: Player) -> Point | None:
-    """The drive's first step past a defender in front of him (goal side, within
-    SHOULDER_RANGE) who is off his line to the rim: SHOULDER_STEP feet turned SHOULDER_TURN
-    off it, by the shoulder the defender is not on, kept inside the lines. None with no
-    such defender, or one square (within SQUARE of the line): the drive goes straight. A
-    closeout on an angle (sim/defense.py `closeout_spot`) runs him this way, at the help."""
+def path_end(p: Player) -> Point:
+    """Where `p`'s run ends: the last of his route's waypoints, else his target. A drive
+    with a first step targets the step and routes on to the rim."""
+    return p.route[-1] if p.route else p.target
+
+
+def first_step(state: GameState, driver: Player) -> Point | None:
+    """The drive's first step: past the nearest defender in front of him (goal side, within
+    SHOULDER_RANGE) by one side of his body, on the side that gives the driver the most
+    time to spare (`head_start`). The step runs along the line that just clears that man's
+    body (tangent to it, the two bodies' radii off his centre) until the driver is a body's
+    width past him toward the rim, where he turns down at it. A side whose line runs
+    through another defender's body (a trap whose gap is narrower than he is) does not fit
+    him. None with no such defender, too close in for one, already past it, or nothing to
+    choose between the sides (dead on, square, feet even): the drive goes straight. So the
+    angle off the line is the geometry's: a closeout on an angle runs him by the open side,
+    at the help (sim/defense.py `closeout_spot`); a man square in front, by the side his
+    feet and hips give."""
     rim = state.basket
     on_a_drive = bool(driver.route) and driver.route[-1].distance_to(rim) <= DRIVE_STOP + 0.5
     if on_a_drive or driver.position.distance_to(rim) <= DRIVE_STOP + SHOULDER_STEP:
         return None  # already past that first step, or too close in for one
+    men = [d for d in state.team(driver.team.opponent)
+           if d.position.distance_to(driver.position) <= SHOULDER_RANGE
+           and d.position.distance_to(rim) < driver.position.distance_to(rim)]
+    if not men:
+        return None
+    man = min(men, key=lambda d: d.position.distance_to(driver.position))
     to_rim = driver.position.angle_to(rim)
-    near = [d for d in state.team(driver.team.opponent)
-            if d.position.distance_to(driver.position) <= SHOULDER_RANGE
-            and d.position.distance_to(rim) < driver.position.distance_to(rim)]
-    if not near:
+    sides = []
+    for side in (1.0, -1.0):
+        spot = by_his_side(driver, man, to_rim, side)
+        if spot is None or any(_off_segment(o.position, driver.position, spot)
+                               < o.body.radius + driver.body.radius
+                               for o in men if o.id != man.id):
+            continue  # that way runs into another body: no room for his
+        spot = court.keep_inside(spot, INSIDE_LINES)
+        if not court.behind_backboard(spot, rim):
+            sides.append((head_start(man, driver, spot, to_rim), spot))
+    if not sides or len(sides) == 2 and math.isclose(sides[0][0], sides[1][0], abs_tol=1e-9):
         return None
-    man = min(near, key=lambda d: d.position.distance_to(driver.position))
-    off = wrap_angle(driver.position.angle_to(man.position) - to_rim)
-    if abs(off) < SQUARE:
+    return max(sides, key=lambda e: e[0])[1]
+
+
+def by_his_side(driver: Player, man: Player, to_rim: float, side: float) -> Point | None:
+    """The end of a step past `man` on `side` (+1 the driver's left, his right): along the
+    line from the driver that just clears his body (tangent to the circle of their two
+    radii round his centre; straight across if they touch), a body's width past him along
+    the driver's line to the rim (`to_rim`). None if that line does not run toward the rim."""
+    width = man.body.radius + driver.body.radius
+    apart = driver.position.distance_to(man.position)
+    a = driver.position.angle_to(man.position) + side * math.asin(min(1.0, width / apart))
+    along = math.cos(a - to_rim)
+    if along <= 0.0:
         return None
-    a = to_rim - math.copysign(SHOULDER_TURN, off)
-    step = Point(driver.position.x + SHOULDER_STEP * math.cos(a),
-                 driver.position.y + SHOULDER_STEP * math.sin(a))
-    step = court.keep_inside(step, INSIDE_LINES)
-    return None if court.behind_backboard(step, rim) else step
+    depth = (man.position.x - driver.position.x) * math.cos(to_rim) \
+        + (man.position.y - driver.position.y) * math.sin(to_rim)
+    run = (depth + width) / along
+    return Point(driver.position.x + run * math.cos(a), driver.position.y + run * math.sin(a))
+
+
+def _off_segment(at: Point, a: Point, b: Point) -> float:
+    """Feet from `at` to the segment from `a` to `b`."""
+    dx, dy = b.x - a.x, b.y - a.y
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0.0 else max(0.0, min(1.0, ((at.x - a.x) * dx + (at.y - a.y) * dy) / length2))
+    return at.distance_to(Point(a.x + t * dx, a.y + t * dy))
+
+
+def head_start(man: Player, driver: Player, spot: Point, run: float) -> float:
+    """Seconds to spare going by `man` to `spot` past his side: what it takes him to stay
+    with the driver that way, less the driver's run there at his top speed. He slides
+    across to put his body on the spot at the pace his stance gives that way with his hips where
+    they are (sim/hips.py `in_gait`, `stance_gait`: slower the more of it is back over his
+    heels, the side his hips are turned from), and once the hip is past turns his hips
+    through that side to run with him along the drive (`run`, its heading) (sim/stance.py
+    `hip_turn_rate`: slower over his lead foot, the drop step; quicker to his back foot's
+    side)."""
+    out = man.position.angle_to(spot)
+    slide, back = stance_gait(man)
+    v = in_gait(man.squared, Point(math.cos(out) * man.max_speed, math.sin(out) * man.max_speed),
+                man.max_speed, back, slide)
+    pace = max(v.x * math.cos(out) + v.y * math.sin(out), 1e-9)
+    turn = abs(wrap_angle(out - man.squared)) + abs(wrap_angle(run - out))
+    stay = man.position.distance_to(spot) / pace + turn / (HIP_TURN * hip_turn_rate(man, out))
+    return stay - driver.position.distance_to(spot) / driver.max_speed
 
 
 def pull_back_target(start: Point, rim: Point, feet: float = PULL_BACK) -> Point:

@@ -49,7 +49,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.alignments import hand
 from rogue_ball.sim.commands import CallPlay, PostUp
-from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target
+from rogue_ball.sim.driving import CUT_STOP, DRIVE_STOP, drive_target, path_end
 from rogue_ball.sim.events import (
     CommandRejected,
     Event,
@@ -190,7 +190,7 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
         return _came_off(state, state.player(_role_id(state, trigger.by)))
     if trigger.kind == "attack":
         return _has_ball(state, _role_id(state, trigger.by)) and \
-            state.player(_role_id(state, trigger.by)).target.distance_to(state.basket) \
+            path_end(state.player(_role_id(state, trigger.by))).distance_to(state.basket) \
             <= DRIVE_STOP + 0.5
     return state.tick - running.step_tick >= round(trigger.seconds * tick_hz)
 
@@ -208,7 +208,7 @@ def _screen_used(state: GameState, screener: Player) -> bool:
     level = runner.position.distance_to(rim) <= screener.position.distance_to(rim)
     ball = state.ball
     if ball_screen(state, screener) and (level or not screener.screen_set) and \
-            runner.target.distance_to(rim) <= DRIVE_STOP + 0.5:
+            path_end(runner).distance_to(rim) <= DRIVE_STOP + 0.5:
         return True
     if not screener.screen_set:
         return False

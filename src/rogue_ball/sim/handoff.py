@@ -14,8 +14,9 @@ the ball himself (a drive, a pull-back, a steer, a shot, a pass) calls it off. N
 calling it is the fake: the receiver runs on by as a decoy and the giver keeps it.
 
 The exchange is a pass with its own risk. It is bobbled with probability BOBBLE, made
-smaller by the giver's passing and the receiver's hands and bigger by a defender within
-CROWD of the exchange (his hands against the receiver's composure). A crowded bobble is
+smaller by the giver's passing and the receiver's hands and bigger by a defender who can
+get a hand to the exchange (`crowding`: within his arm, sim/hands.py; his hands against
+the receiver's composure). A crowded bobble is
 knocked loose by that defender (a strip, TAKE: sim/carom.py); otherwise the receiver
 gathers it standing still, no catch-and-go, and the giver has no screen. A clean exchange is a catch (his gather
 runs from it, sim/gather.py) on the move, and the giver plants as a set ball screen for
@@ -41,6 +42,7 @@ from rogue_ball.sim.events import (
     HandedOff,
     HandoffBobbled,
 )
+from rogue_ball.sim.hands import arm
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.screens import end_screen, facing, guarding
 from rogue_ball.sim.spacing import still_cast
@@ -53,7 +55,6 @@ OVER = 2.5  # feet: the receiver comes this far over the top of the giver (away 
 PAST = 8.0  # feet he turns the corner beyond the top of the giver, downhill
 BOBBLE = 0.03  # chance an average pair fumbles an uncontested exchange
 SKILL_K = 2.0  # giver's passing and receiver's hands against the league average
-CROWD = 3.0  # feet from the exchange: a defender this close crowds it
 CROWD_K = 2.0  # crowding defender's hands against the receiver's composure
 TAKE = 0.4  # chance a crowding defender takes a bobble, even hands vs composure
 RELEASE = 5.0  # feet: a free-lance giver leaves his screen once the receiver is this far off
@@ -164,10 +165,10 @@ def keep_it(state: GameState, cmd: Command) -> GameState:
 
 
 def crowding(state: GameState, giver: Player, receiver: Player) -> Player | None:
-    """The defender nearest the exchange, if he is within CROWD of it."""
+    """The defender nearest the exchange, if it is within his arm (sim/hands.py `arm`)."""
     mid = Point((giver.position.x + receiver.position.x) / 2,
                 (giver.position.y + receiver.position.y) / 2)
-    near = [d for d in state.team(giver.team.opponent) if d.position.distance_to(mid) <= CROWD]
+    near = [d for d in state.team(giver.team.opponent) if d.position.distance_to(mid) <= arm(d)]
     return min(near, key=lambda d: d.position.distance_to(mid), default=None)
 
 

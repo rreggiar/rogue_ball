@@ -172,19 +172,30 @@ def _pair(defender_at: Point, slot: int = 1):
 
 
 def test_a_longer_defender_contests_from_farther_away():
+    """(2026-12-31, feature/arms-envelope: was real distance less the reach difference; the
+    contest is now how near his hand gets to the ball at the release, sim/hands.py.) A big's
+    longer arm and higher shoulder get nearer the ball from the same spot; the same man
+    gets nowhere near a release he cannot reach, and a taller shooter's release is farther
+    from the same hand."""
     in_front = Point(21.0, 25.0)  # 4 ft, between shooter and rim
     short = contest_distance(*_pair(in_front, slot=1))
     long = contest_distance(*_pair(in_front, slot=5))
-    assert short == pytest.approx(4.0)  # even reach: real distance
-    assert long == pytest.approx(4.0 - (ARCHETYPES[5].body.reach - ARCHETYPES[1].body.reach))
+    assert 0.0 < long < short < 4.0
+    shooter, defender, rim = _pair(in_front, slot=1)
+    tall = replace(shooter, body=ARCHETYPES[5].body)
+    assert contest_distance(tall, defender, rim) > short
+    on_top = contest_distance(*_pair(Point(24.5, 25.0), slot=1))
+    assert on_top == 0.0  # his hand is on the ball
 
 
 def test_a_trailing_defender_contests_less_than_one_in_front():
+    """(2026-12-31, feature/arms-envelope: was behind == 2 x front in contest feet; the
+    stretch now moves where he stands, and the contest is his hand's distance from there.)"""
     front = contest_distance(*_pair(Point(21.0, 25.0)))
     side = contest_distance(*_pair(Point(25.0, 29.0)))
     behind = contest_distance(*_pair(Point(29.0, 25.0)))
     assert front < side < behind
-    assert behind == pytest.approx(2 * front)
+    assert behind == pytest.approx(contest_distance(*_pair(Point(17.0, 25.0))))  # as if twice as far
 
 
 STILL = Point(0.0, 0.0)
@@ -202,14 +213,16 @@ def _at_rim(defender_at: Point, feet: float = 2.0, velocity: Point = STILL):
 
 def test_at_the_rim_a_man_beside_the_finisher_contests_as_one_in_front():
     """A finish goes up toward the rim and past a man at his side (help arriving from the
-    weak side is the shot blocker); only a man behind his line to the rim trails it."""
+    weak side is the shot blocker); only a man behind his line to the rim trails it.
+    (2026-12-31, feature/arms-envelope: from 3.5 ft, not 2: inside his arm a man's hand is
+    on the ball from anywhere, sim/hands.py; behind is now as if twice as far in front.)"""
     rim = court.LEFT_RIM
     me = Point(rim.x + 2.0, rim.y)
-    front = contest_distance(*_at_rim(Point(me.x - 2.0, me.y)))
-    side = contest_distance(*_at_rim(Point(me.x, me.y + 2.0)))
-    behind = contest_distance(*_at_rim(Point(me.x + 2.0, me.y)))
-    assert side == pytest.approx(front) == pytest.approx(2.0)
-    assert behind == pytest.approx(2 * front)
+    front = contest_distance(*_at_rim(Point(me.x - 3.5, me.y)))
+    side = contest_distance(*_at_rim(Point(me.x, me.y + 3.5)))
+    behind = contest_distance(*_at_rim(Point(me.x + 3.5, me.y)))
+    assert side == pytest.approx(front) and front > 0.0
+    assert behind == pytest.approx(contest_distance(*_at_rim(Point(me.x, me.y + 7.0))))
 
 
 def test_help_arriving_at_speed_contests_a_finish_fully_but_a_closeout_less():
@@ -650,3 +663,20 @@ def test_a_longer_wingspan_reaches_higher_over_the_rim():
     big = five_out_vs_man().player("home-5")
     long = replace(big, body=replace(big.body, wingspan_in=big.body.wingspan_in + 2.0))
     assert lift_over_rim(long) - lift_over_rim(big) == pytest.approx(1.0)
+
+
+def test_long_arms_block_more_and_from_farther():
+    """(2026-12-31, feature/arms-envelope) A block needs the shot's early flight in his hand
+    at the top of his jump (sim/hands.py): from the same spot a long big gets more of it
+    than a guard, and still gets a hand to it a step farther off, where the guard cannot."""
+    from rogue_ball.sim.shooting import blocks
+
+    rim = court.LEFT_RIM
+
+    def odds(slot, feet):
+        s = _contested_at(6.0, {"away-1": (slot, Point(rim.x + 6.0 - feet, rim.y))})
+        return blocks(s, "home-1").get("away-1", 0.0)
+
+    assert odds(5, 3.0) > odds(1, 3.0) > 0.0
+    far = next(f for f in (x / 4 for x in range(8, 40)) if odds(1, f) == 0.0)
+    assert odds(5, far) > 0.0

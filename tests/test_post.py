@@ -215,12 +215,17 @@ def test_a_shot_from_the_post_ends_it():
 
 
 def seals(deny):
+    """Seals over 16 seeds of 240 ticks.
+
+    (2026-12-31, feature/contact-fouls: was 4 seeds, where it came to 1 against 1 once a
+    foul roll on home-1's bumps shifted the stream. Over 256 seeds the rates are unchanged,
+    231/47 with the rolls on the game's rng against 240/62 with them on their own.)"""
     state = five_out_vs_man()
     state = _place(state, home_1=Point(25.0, 40.0))
     if deny:
         state = step(state, [SetDeny(Team.AWAY, 5)], random.Random(0)).state
     total = 0
-    for seed in range(4):
+    for seed in range(16):
         _, events = run(state, 240, seed, commands={0: [PostUp("home-5")]})
         total += sum(isinstance(e, Sealed) for e in events)
     return total

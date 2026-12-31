@@ -39,6 +39,11 @@ hip (STRIP_HEIGHT), away from the defender at STRIP_SPEED and a little down, spr
 STRIP_SPRAY; then it bounces and rolls like any loose ball. Nobody has it in hand until he
 has read where it went (`clear`, the caller's reaction time).
 
+A tip (`off_the_hand`): a pass the defender gets a hand to but cannot hold comes off his
+hand as off the rim (E_HAND of its speed into it back out, SLIDE_KEEP of its speed along
+it), his hand facing back along his reach to it, sprayed by TIP_SPRAY; so a pass he gets
+the tips of his fingers to carries on, slowed, and one he meets square comes back off him.
+
 The ball is out of bounds when it touches the floor on or over a line (NBA rule 8: the
 lines are out), a bounce or the roll, or when it passes over the backboard; in the air
 over a line it is still in play (`out` on the path). It cannot pass through the board:
@@ -51,7 +56,8 @@ E_FLOOR is the NBA's inflation rule: dropped from 6 ft (bottom of the ball) it m
 to 49-54 in (top of the ball), i.e. 39.6-44.6 in of bottom height, sqrt(h / 72) = .74-.79.
 The rest (E_RIM, E_BOARD, SLIDE_KEEP, FLOOR_GRIP, ROLL_DECEL, ROLL_FROM, ARRIVALS,
 BANK_ANGLES, the aiming error, the block's E_HAND, HAND_SPEED, SWAT_DOWN and SWAT_SPRAY and the
-strip's STRIP_HEIGHT, STRIP_SPEED, STRIP_DOWN and STRIP_SPRAY) are placeholders.
+strip's STRIP_HEIGHT, STRIP_SPEED, STRIP_DOWN and STRIP_SPRAY, the tip's TIP_SPRAY) are
+placeholders.
 """
 
 import math
@@ -96,6 +102,7 @@ STRIP_HEIGHT = 3.0  # placeholder: feet, the ball at his hip, dribbled or held
 STRIP_SPEED = 10.0  # placeholder: ft/s a strip knocks it away at
 STRIP_DOWN = math.radians(15.0)  # placeholder: how far down it is knocked
 STRIP_SPRAY = math.radians(50.0)  # placeholder: sd of its direction off straight away
+TIP_SPRAY = math.radians(30.0)  # placeholder: sd of his hand's facing off square to the ball
 STEP = 0.002  # seconds per physics step near the rim
 LEAD_IN = 0.2  # seconds before the rim the stepping starts, so the front rim can be hit
 MAX_STEPPED = 3.0  # seconds of stepping before the ball is let fall
@@ -423,13 +430,15 @@ def off_the_rim(shot_from: Point, rim: Point, rng: random.Random,
 
 
 def off_the_block(shot_from: Point, rim: Point, blocker: Point, reach: float, jumper: float,
-                  rng: random.Random) -> BallPath:
+                  rng: random.Random, release: float | None = None) -> BallPath:
     """A shot from `shot_from` at `rim` (`jumper` of the way from a finish to a jumper)
     blocked by a man at `blocker` who can reach `reach` feet off the shooter: its path off
-    his hand (t = 0) to rest or out of bounds. See the module notes."""
+    his hand (t = 0) to rest or out of bounds. `release`: feet up it left the shooter's
+    hand (default the shot's own, ARRIVALS). See the module notes."""
     shot_from = in_front(shot_from, rim)
     distance = shot_from.distance_to(rim)
-    release, angle = arrival(jumper)
+    usual, angle = arrival(jumper)
+    release = usual if release is None else release
     across, down = entry(distance, RIM_HEIGHT - release, angle)
     rise = -down + G * max(distance, 1.0) / across  # up, as it leaves his hand
     a = shot_from.angle_to(rim) if distance > 0 else 0.0
@@ -473,4 +482,18 @@ def off_the_strip(holder: Point, stripper: Point, rim: Point, clear: float,
     flat = STRIP_SPEED * math.cos(STRIP_DOWN)
     arcs, gone = falling(0.0, holder.x, holder.y, STRIP_HEIGHT, flat * math.cos(away),
                          flat * math.sin(away), -STRIP_SPEED * math.sin(STRIP_DOWN))
+    return BallPath(rim, tuple(arcs), clear, gone)
+
+
+def off_the_hand(at: Point, z: float, v: tuple[float, float, float], defender: Point,
+                 rim: Point, clear: float, rng: random.Random) -> BallPath:
+    """A pass at `at`, `z` feet up, flying at `v`, tipped by a man at `defender`: its path
+    (t = 0 at the tip) to rest or out of bounds, not to be had before `clear`. See the
+    module notes."""
+    square = math.atan2(defender.y - at.y, defender.x - at.x) if at.distance_to(defender) > 0.1 \
+        else math.atan2(-v[1], -v[0])  # on top of him: square back along the pass
+    out = square + rng.gauss(0.0, TIP_SPRAY)
+    n = (math.cos(out), math.sin(out), 0.0)  # his palm, facing the ball's way into him
+    off = _reflect(v, n, E_HAND) if v[0] * n[0] + v[1] * n[1] < 0 else v
+    arcs, gone = falling(0.0, at.x, at.y, max(z, BALL_RADIUS), *off)
     return BallPath(rim, tuple(arcs), clear, gone)

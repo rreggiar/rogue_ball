@@ -12,7 +12,7 @@ more, fading out between DUNK_FULL and DUNK_WITHIN feet, and
 only as far as the rim is open past every hand (each contest's closeness): a defender on
 top of him, or two half there, take the dunk away, while an open one stays a dunk, and he has to finish it (finishing). Contest and facing still apply.
 A shot inside DUNK_CALL that is at least half a dunk by that measure is a dunk.
-His vertical (`vertical`) is a standing, gathered jump, the half court's: AVERAGE_VERTICAL
+His vertical (sim/hands.py `vertical`) is a standing, gathered jump, the half court's: AVERAGE_VERTICAL
 at AVERAGE_HEIGHT, a little less per inch taller (VERTICAL_PER_INCH, the combine's slope),
 and more as his burst (top speed x acceleration) beats what is usual for his size
 (VERTICAL_PER_BURST): athleticism, not size, makes the leaper. On the break he has a run-up
@@ -59,8 +59,13 @@ sprint for an average moving shooter (`moving` rating), less for a better one. A
 off a full-speed push is a poor shot; one who gathers first (stops) shoots it clean. Shots
 at the rim and short ones (layups, floaters, hooks) are made on the move and pay nothing.
 
-Contest is each defender's effective distance: real distance, less his reach over the
-shooter's, stretched when he is behind the shooter (a trailing hand bothers less) and when
+Contest is each defender's effective distance: how near his hand (sim/hands.py, the same
+arm and jump for every reach in the sim) gets to the ball as it leaves the shooter's hand
+(`release_height`: the shot's own release, raised by a taller shooter's reach). On a finish
+he rises with it (CONTEST_LIFT of his vertical); on a jumper he has a hand up from his feet.
+So a long, tall man contests from farther, a short one under a big's release does little,
+and inside his arm a man's hand is on the ball. Where he stands is stretched (as if that
+many times as far) when he is behind the shooter (a trailing hand bothers less) and when
 he is not set (sim/readiness.py: still running to his spot, or flying at the shooter): a
 closeout out of control bothers less. Both are a jumper's; a finish (by `jumper_share`) is
 different. It goes up toward the rim and past a man at his side, so only a man behind his
@@ -82,12 +87,17 @@ between him and the rim, or on his hip, up to CROWD_BESIDE) walls off the finish
 him; each one after costs TRAFFIC_FACTOR, so a crowded paint is a poor shot and the kick
 out the better one. A three goes up over the top and is not crowded.
 
-Blocks. At the release of a two, every defender within BLOCK_REACH feet of the shooter
-may block it: likelier the closer he is, the more his jump reach (standing reach plus
-vertical) beats the shooter's, the better his timing (awareness), and less from behind (a
-chase-down; `behind`, so beside a finish counts as in front), and never past MAX_BLOCK for
-one man. A blocked shot never reaches the rim: it comes off the blocker's hand on its own
-path (sim/ball_path.py `off_the_block`), and the rebound race decides who has it. A shot nobody can reach keeps its open rate.
+Blocks. A two can be blocked only where its flight, on the way up from the release to the
+top of its arc (`early_flight`: the path it takes to the rim, ball_path.entry), passes
+through a defender's hand at the top of his jump as the ball leaves the shooter's (sim/hands.py:
+his arm around his shoulder, lifted by his jump, `lift_at`, and stepped by a lunge). The
+deeper in his hand it passes (`in_his_hand`, hands.depth) the likelier, from BASE_BLOCK
+through his shoulder; less from behind (a chase-down; `behind`, so beside a finish counts as
+in front); his `contest` rating sets the odds given the ball is in reach (BLOCK_K); never
+past MAX_BLOCK for one man. So length tells both ways: a long arm reaches the ball from
+farther out and higher up. A blocked shot never reaches the rim: it comes off the blocker's
+hand on its own path (sim/ball_path.py `off_the_block`), and the rebound race decides who
+has it. A shot nobody can reach keeps its open rate.
 
 Post shots. A posting holder (sim/post.py) shoots a hook inside HOOK_WITHIN and a
 turnaround beyond it. The move turns him, so his back to the basket costs nothing (no
@@ -109,6 +119,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim import referees
+from rogue_ball.sim.ball_path import RIM_HEIGHT, G, arrival, entry, in_front
 from rogue_ball.sim.carom import carom, swatted
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.contact_fouls import air_window, shot_fouls
@@ -125,10 +136,11 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.fouls import FOULED_MAKE, expected_points, to_the_line
+from rogue_ball.sim.hands import depth, hand_gap, hand_reach, jump_reach, lift_at, lunge, vertical
 from rogue_ball.sim.inbound import dead_ball
 from rogue_ball.sim.profile import Profile, edge, tilt
 from rogue_ball.sim.readiness import readiness
-from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, GameState, Player
+from rogue_ball.sim.state import BallHeld, BallLoose, BallShot, Body, GameState, Player
 
 log = logging.getLogger(__name__)
 
@@ -153,15 +165,6 @@ POSTER_INCHES = 6.0  # every this many inches of jump reach over the defender: c
 POSTER_K = 1.5  # finishing: x0.47 worst .. x2.1 best
 POSTER_MAX = 0.3
 DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a dunk
-AVERAGE_VERTICAL = 28.0  # inches, standing: a player of AVERAGE_HEIGHT and the usual burst for it
-AVERAGE_HEIGHT = 79.0  # inches: the middle archetype (setup.py)
-AVERAGE_BURST = 16.0 * 23.0  # top speed x acceleration of the middle archetype (setup.py)
-BURST_PER_INCH = 0.066  # the archetypes' log burst falls this much per inch of height
-VERTICAL_PER_INCH = -0.26  # combine standing vertical vs height, all positions
-VERTICAL_PER_BURST = 26.0  # inches per unit of log burst over his size's usual: one SD of
-# athleticism (about 12% burst) is about 3 in, the combine's spread within a position
-RUN_UP = 1.15  # his jump on the break, with a run-up, over his standing one (combine max /
-# standing vertical 1.19; fit a little under it to the NBA's fast-break dunk share)
 SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
@@ -170,10 +173,14 @@ ZONE_SKILL = {"rim": "finishing", "short": "mid", "mid": "mid", "corner3": "thre
               "three": "three"}
 CONTESTED_FACTOR = 0.55  # multiplier with a defender on top of the shooter: a three
 TWO_CONTESTED_FACTOR = 0.62  # a two: his hand costs less, as he may block it instead (blocks)
-OPEN_AT = 6.0  # feet; at or beyond this the shot counts as open
+OPEN_AT = 3.1  # feet from his hand to the ball at the release: at or beyond this it is open
 CONTEST_K = 0.8  # contest rating: how much of the contest a defender puts on the shot
-CONTEST_SHAPE = 2.0  # 1: the contest fades evenly to OPEN_AT; more: it holds up longer
-REACH_GAIN = 1.0  # feet of contest distance per foot of reach the defender has over the shooter
+CONTEST_SHAPE = 1.0  # 1: the contest fades evenly to OPEN_AT; more: it holds up longer.
+# OPEN_AT and CONTEST_SHAPE fit so that, for even average bodies, the hand's contest matches
+# the body-distance curve it replaced (open at 6 ft, shape 2) within .06 from 2 to 6 ft
+CONTEST_LIFT = 0.75  # placeholder: share of his vertical he rises with a finish to contest
+# it (none on a jumper: a hand up from his feet); fit with OPEN_AT the same way at the rim
+AVERAGE_REACH = Body().reach
 HOOK_WITHIN = 10.0  # feet: a post shot inside this is a hook, beyond it a turnaround
 POST_SHOT_K = 0.9  # post rating on a post shot's odds, as SHOOTING_K on a jumper's
 POST_SHIELD = 0.5  # placeholder: a post move stretches an even contest (1 + this) times
@@ -194,9 +201,8 @@ MOVING_K = 1.0  # moving rating: x0.61 of the cost for the best, x1.65 for the w
 JUMPERS = ("mid", "three", "corner3")
 SQUARE_WITHIN = math.radians(30)  # facing this close to the rim costs nothing
 BACKWARDS_FACTOR = 0.3  # multiplier when facing directly away
-BLOCK_REACH = 4.0  # feet from the shooter: farther than this, no block. Placeholders:
-BASE_BLOCK = 0.5  # block odds at no gap, for a defender who jumps as high as the shooter
-BLOCK_INCHES = 6.0  # every this many inches of jump reach over the shooter: odds x e
+BASE_BLOCK = 2.0  # placeholder: block odds for a ball through his shoulder (depth 1)
+BLOCK_STEP = 0.25  # feet: the shot's early flight is searched for his hand this finely
 TRAILING_BLOCK = 0.5  # odds multiple for a defender directly behind the shooter
 MAX_BLOCK = 0.5  # no one man blocks more than this, however he towers over the shooter
 BLOCK_K = 1.0  # contest rating: timing the jump, x0.61 worst .. x1.65 best
@@ -248,17 +254,26 @@ def behind(shooter: Point, defender: Point, rim: Point, jumper: float) -> float:
     return jumper * (1.0 - cos) / 2.0 + (1.0 - jumper) * max(0.0, -cos)
 
 
-def contest_distance(shooter: Player, defender: Player, rim: court.Point) -> float:
-    """How far off the shot the defender effectively is, in feet (see module docstring)."""
-    gap = defender.position.distance_to(shooter.position)
-    reach = max(0.0, gap - REACH_GAIN * (defender.body.reach - shooter.body.reach))
-    if gap == 0.0:
-        return reach
+def release_height(shooter: Player, jumper: float) -> float:
+    """Feet: where the ball leaves his hand, the shot's own (ball_path.ARRIVALS: a finish over
+    his head, a jumper lower) for an average body, raised by his standing reach over it."""
+    return arrival(jumper)[0] + shooter.body.reach - AVERAGE_REACH
+
+
+def contest_distance(shooter: Player, defender: Player, rim: court.Point,
+                     room: float = 1.0) -> float:
+    """How far off the shot the defender effectively is, in feet: how near his hand gets to
+    the ball as it leaves the shooter's (see module docstring). `room`: a post move's
+    (`post_room`), as if he were that many times as far."""
     zone, distance, _ = zone_at(shooter.position, rim)
     jumper = jumper_share(zone, distance)
-    trailing = behind(shooter.position, defender.position, rim, jumper)
-    return reach * (1.0 + TRAILING_STRETCH * trailing) \
-        * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter, closing=jumper)))
+    gap = defender.position.distance_to(shooter.position)
+    if gap > 0.0:
+        trailing = behind(shooter.position, defender.position, rim, jumper)
+        gap *= room * (1.0 + TRAILING_STRETCH * trailing) \
+            * (1.0 + UNSET_STRETCH * (1.0 - readiness(defender, shooter, closing=jumper)))
+    lift = CONTEST_LIFT * (1.0 - jumper) * vertical(defender) / 12.0
+    return hand_gap(defender, gap, release_height(shooter, jumper), lift)
 
 
 def closeness(contest: float) -> float:
@@ -413,7 +428,7 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
         rate = open_two(distance)
     defense = state.team(shooter.team.opponent)
     post = shooter.posting and not three
-    contests = [contest_distance(shooter, d, state.basket) * (post_room(shooter, d) if post else 1.0)
+    contests = [contest_distance(shooter, d, state.basket, post_room(shooter, d) if post else 1.0)
                 for d in defense]
     contest = min(contests)
     full = CONTESTED_FACTOR if three else TWO_CONTESTED_FACTOR
@@ -456,33 +471,62 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
                     poster_make, foul, fouler)
 
 
-def jump_reach(player: Player, running: bool = False) -> float:
-    """Inches: his standing reach (Body.reach: height and wingspan, as at the combine) plus
-    his vertical; `running`: on the break, with a run-up. The one reach a dunk, a block and a
-    poster all read; the dunk once used 1.33 x height, which left out his wingspan and sat
-    within 0.4 in of Body.reach at every archetype (so DUNK_CLEARS keeps its fit)."""
-    return 12.0 * player.body.reach + vertical(player) * (RUN_UP if running else 1.0)
-
-
 def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
     """Each defender's odds of blocking the shot `shooter_id` would take from where he
     stands (only those who can); see the module docstring. Pass the state `at_release`."""
     shooter = state.player(shooter_id)
-    zone, distance, three = zone_of(state, shooter_id)
+    zone, distance, three = zone_at(shooter.position, state.basket)
     if three:
         return {}
     jumper = jumper_share(zone, distance)
+    path = early_flight(shooter, state.basket, jumper)
     odds = {}
     for d in state.team(shooter.team.opponent):
-        gap = d.position.distance_to(shooter.position) * post_room(shooter, d)
-        if gap > BLOCK_REACH or d.held_until > state.tick:
+        if d.held_until > state.tick:
+            continue
+        deepest = in_his_hand(d, shooter.position, post_room(shooter, d), path)
+        if deepest <= 0.0:
             continue
         trailing = behind(shooter.position, d.position, state.basket, jumper)
-        lift = math.exp((jump_reach(d) - jump_reach(shooter)) / BLOCK_INCHES)
-        p = BASE_BLOCK * (1.0 - gap / BLOCK_REACH) * lift \
-            * (1.0 - (1.0 - TRAILING_BLOCK) * trailing) * tilt(d.profile.contest, BLOCK_K)
+        p = BASE_BLOCK * deepest * (1.0 - (1.0 - TRAILING_BLOCK) * trailing) \
+            * tilt(d.profile.contest, BLOCK_K)
         odds[d.id] = MAX_BLOCK * (1.0 - math.exp(-p / MAX_BLOCK))  # ~p when small
     return odds
+
+
+def early_flight(shooter: Player, rim: Point, jumper: float) -> list[tuple[Point, float, float]]:
+    """(over the floor, feet up, seconds out) every BLOCK_STEP of the shot's flight from his
+    release (`release_height`) to the top of its arc: the ball on its way up, where a block
+    is legal (NBA rule 11), on the path the shot takes to the rim (ball_path.entry)."""
+    start = in_front(shooter.position, rim)
+    distance = start.distance_to(rim)
+    release = release_height(shooter, jumper)
+    across, down = entry(distance, RIM_HEIGHT - release, arrival(jumper)[1])
+    rise = -down + G * max(distance, 1.0) / across
+    a = start.angle_to(rim) if distance > 0.0 else 0.0
+    ux, uy = math.cos(a), math.sin(a)
+    out = []
+    for k in range(int(across * max(rise, 0.0) / G / BLOCK_STEP) + 1):
+        t = k * BLOCK_STEP / across
+        out.append((Point(start.x + ux * k * BLOCK_STEP, start.y + uy * k * BLOCK_STEP),
+                    release + rise * t - G * t * t / 2.0, t))
+    return out
+
+
+def in_his_hand(d: Player, shooter: Point, room: float,
+                path: list[tuple[Point, float, float]]) -> float:
+    """How deep in his hand (hands.depth) the shot gets on `path`, at its deepest, his jump
+    at its top as the ball leaves the shooter's hand (`lift_at`) and his lunge toward it;
+    `room`: as if he stood that many times as far from the shooter (`post_room`)."""
+    at = Point(shooter.x + (d.position.x - shooter.x) * room,
+               shooter.y + (d.position.y - shooter.y) * room)
+    step, reach = lunge(d), hand_reach(d)
+    deepest = 0.0
+    for ball, z, t in path:
+        out = at.distance_to(ball)
+        if out < reach:
+            deepest = max(deepest, depth(d, out, z, lift_at(d, t), step))
+    return deepest
 
 
 def block_odds(state: GameState, shooter_id: str) -> float:
@@ -515,15 +559,6 @@ def lift_over_rim(player: Player, running: bool = False) -> float:
     """Inches his reach at the top of his jump clears DUNK_CLEARS by (negative: short);
     `running`: on the break, with a run-up."""
     return jump_reach(player, running) - DUNK_CLEARS
-
-
-def vertical(player: Player) -> float:
-    """Inches he jumps standing: less the taller he is, more as his burst (top speed x
-    acceleration) beats the usual for his height."""
-    taller = player.body.height_in - AVERAGE_HEIGHT
-    burst = player.max_speed * player.acceleration
-    athletic = math.log(burst / AVERAGE_BURST) + BURST_PER_INCH * taller
-    return AVERAGE_VERTICAL + VERTICAL_PER_INCH * taller + VERTICAL_PER_BURST * athletic
 
 
 def dunk_share(lift: float, distance: float) -> float:
@@ -595,8 +630,10 @@ def _blocked(state: GameState, shooter_id: str, odds: ShotOdds, blocker: str,
     shot and where he met it from (sim/carom.py `swatted`)."""
     released = at_release(state, shooter_id)
     start = released.player(shooter_id).position
+    jumper = jumper_share(odds.zone, odds.distance)
     path, down, end = swatted(start, released.player(blocker).position, state.basket,
-                              BLOCK_REACH, jumper_share(odds.zone, odds.distance), rng, tick_hz)
+                              hand_reach(released.player(blocker)), jumper, rng, tick_hz,
+                              release_height(released.player(shooter_id), jumper))
     ball = BallLoose(start, end, state.tick, state.tick + down, shooter_id, odds.distance,
                      blocker, dunk=odds.dunk, path=path)
     taken = ShotTaken(state.tick, shooter_id, odds.zone, round(odds.distance, 2),
