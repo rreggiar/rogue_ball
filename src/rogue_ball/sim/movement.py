@@ -53,7 +53,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.gait import JOG, RECOVER_FROM, RUN, run_speed
-from rogue_ball.sim.hips import in_gait
+from rogue_ball.sim.hips import BACKPEDAL, STANCE_BACK, in_gait, in_stance
 from rogue_ball.sim.screens import knows_of, round_screen
 from rogue_ball.sim.spacing import _busy, still_cast
 from rogue_ball.sim.state import (
@@ -248,14 +248,15 @@ def free_spot(p: Player, spot: Point, bodies: tuple[Player, ...]) -> Point:
 
 
 def steer(p: Player, dt: float, inside: bool = False,
-          bodies: tuple[Player, ...] = ()) -> tuple[Point, Point]:
+          bodies: tuple[Player, ...] = (), back: float = BACKPEDAL) -> tuple[Point, Point]:
     """Next (position, velocity): head for the target, slowing for his route's next turn,
     or to stop at its end (beside a body standing on it: `free_spot`), stepping round the
     `bodies` he sees coming (`anticipate`) and
     not running on into any he is touching (`_into_bodies`). Minding the
     lines (`inside`), the target is kept INSIDE_LINES inside them and he runs
     at no line faster than he can stop short of it (`_short_of_lines`), braking for it
-    before turning."""
+    before turning. He runs in his gait (sim/hips.py `in_gait`), backpedalling at `back`
+    of his pace."""
     target = free_spot(p, p.target, bodies)
     target = court.keep_inside(target, INSIDE_LINES) if inside else target
     dx, dy = target.x - p.position.x, target.y - p.position.y
@@ -267,7 +268,7 @@ def steer(p: Player, dt: float, inside: bool = False,
     speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
     desired = _into_bodies(p, anticipate(p, desired, bodies, target), bodies)
-    desired = in_gait(p.squared, desired, p.max_speed)
+    desired = in_gait(p.squared, desired, p.max_speed, back)
     braked, going = desired, p.velocity
     if inside:
         braked = _short_of_lines(p.position, desired, p.acceleration, dt)
@@ -407,7 +408,8 @@ def update_movement(state: GameState, dt: float) -> GameState:
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
     (harder with more motor); a man backing down in the post gains ground toward the rim
     only at the pace his back-down wins (`hold_ground`, sim/post.py). Every step runs in
-    the man's gait (sim/hips.py: slower across and backward than ahead of his hips).
+    the man's gait (sim/hips.py: slower across and backward than ahead of his hips, and
+backward slower still for the ball's defender in stance).
     A real burst goes at his pace (`bursting`), a man with no job jogs (`jogging`), and
     every other job runs (sim/gait.py).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
@@ -443,7 +445,8 @@ def update_movement(state: GameState, dt: float) -> GameState:
         if way != p.target:  # round a screen on the way, carrying his speed through it
             mover = replace(mover, target=way, route=(p.target, *p.route))
         bodies = in_the_way(state, p)
-        pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies)
+        back = STANCE_BACK if in_stance(state, p) is not None else BACKPEDAL
+        pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies, back=back)
         if p.contained_until > state.tick:
             pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
                                    p.acceleration, dt)

@@ -1,7 +1,9 @@
 """Hips: which way a man's hips are squared, and how fast his legs carry him for it.
 
 A man runs forward fastest. Across his hips (a slide) he goes no faster than SLIDE of his
-pace, back over his heels (a backpedal) no faster than BACKPEDAL of it; each part of his run
+pace, back over his heels (a backpedal) no faster than BACKPEDAL of it upright, STANCE_BACK
+of it in a defensive stance (low and wide, he gives up the retreat to stay square and
+ready to slide: the ball's defender in stance, `in_stance`); each part of his run
 is its own limit, so a man giving ground still slides across at his full slide (`in_gait`,
 applied in sim/movement.py `steer`). His eyes (`heading`, sim/facing.py) are another
 matter: a guard can look at the rim while his hips go with his run.
@@ -11,17 +13,23 @@ His hips turn at HIP_TURN of his turn rate (`update_hips`), toward:
 - out from the rim at his man, for the ball's defender in stance (`in_stance`): square to
   the handler's line to the rim, he slides along it with him and gives ground over his
   heels;
-- his run (toward his target) for everyone else, and for the ball's defender once the
-  handler's hip is past his own (`hip_past`: the handler is on the rim side of the line
-  through his hips). Then he has to open up and run, and the turn is the time that costs;
-- his eyes, for a post man backing down (sim/post.py): his back is to the rim.
+- the defender he walls off, for a set screener: chest to the man (the wall, sim/screens.py
+  `screen_facing`, runs from the defender through him);
+- his eyes, for a post man backing down (sim/post.py): his back is to the rim;
+- for everyone else, his eyes or his run, whichever gets him to his spot sooner
+  (`opens_up`): a short way he slides or backpedals still facing his work, a long way
+  he opens his hips and runs, and the turn is the time that costs. A man defender's spot
+  goes with his man, so a man cutting away faster than he can backpedal makes him open up. The ball's defender
+  goes this way too once the handler's hip is past his own (`hip_past`: the handler is
+  on the rim side of the line through his hips): the race is long, so he opens up and
+  runs. A man standing on his spot squares to his eyes.
 
 A man still reacting (`held_until`) or off his feet (`aloft_until`) turns nothing.
 
 The decisive moment of a drive is the driver getting his hip past the defender's (user,
 2026-12-31). A defender square to the driving line slides across it as fast as the driver
 goes round him, and the driver, unable to run through him (sim/movement.py `_into_bodies`),
-gains ground only as fast as he backpedals: that is the contain, at BACKPEDAL of his pace
+gains ground only as fast as he gives it: that is the contain, at STANCE_BACK of his pace
 (about 3 ft/s for a guard). A beat (sim/onball.py, `held_until`) is what gets the hip past;
 then the defender turns and runs, and the turn is the ground he loses. The shares are
 placeholders, fitted on the drive probe (docs/working_plan.md, "Stance bodies"). His hips
@@ -33,23 +41,25 @@ import math
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.facing import turn_toward
+from rogue_ball.sim.facing import turn_toward, wrap_angle
 from rogue_ball.sim.state import BallHeld, GameState, Player
+from rogue_ball.sim.vision import plays_man
 
 SLIDE = 0.7  # placeholder: share of his pace running across his hips
-BACKPEDAL = 0.18  # placeholder: share of his pace running back over his heels (fit: the contain)
+BACKPEDAL = 0.5  # placeholder: share of his pace running back over his heels, upright
+STANCE_BACK = 0.18  # placeholder: the same in a defensive stance (fit: the contain)
 HIP_TURN = 1.0  # placeholder: share of his turn rate his hips turn at
 STANCE_WITHIN = 4.0  # placeholder: feet: the ball's defender this close to the handler is in stance
 SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
-def in_gait(hips: float, v: Point, top: float) -> Point:
+def in_gait(hips: float, v: Point, top: float, back: float = BACKPEDAL) -> Point:
     """`v` cut to what his legs give with his hips squared to `hips`: across them no faster
-    than SLIDE of `top`, back over his heels no faster than BACKPEDAL of it, in all no
-    faster than `top`."""
+    than SLIDE of `top`, back over his heels no faster than `back` of it (BACKPEDAL upright,
+    STANCE_BACK in stance), in all no faster than `top`."""
     cx, cy = math.cos(hips), math.sin(hips)
     ahead, across = v.x * cx + v.y * cy, -v.x * cy + v.y * cx
-    ahead = max(ahead, -BACKPEDAL * top)
+    ahead = max(ahead, -back * top)
     across = max(-SLIDE * top, min(across, SLIDE * top))
     speed = math.hypot(ahead, across)
     if speed > top:
@@ -75,6 +85,36 @@ def in_stance(state: GameState, p: Player) -> Player | None:
     return man
 
 
+def gait_speed(hips: float, toward: float, top: float) -> float:
+    """How fast his legs carry him toward `toward` with his hips squared to `hips`
+    (`in_gait`'s limits on a run that way)."""
+    a = toward - hips
+    ahead, across = math.cos(a), abs(math.sin(a))
+    speed = top
+    if ahead < 0.0:
+        speed = min(speed, BACKPEDAL * top / -ahead)
+    if across > 0.0:
+        speed = min(speed, SLIDE * top / across)
+    return speed
+
+
+def opens_up(p: Player, drift: Point = Point(0.0, 0.0)) -> bool:
+    """Turning his hips to his run gets him to his target sooner than going there squared
+    to his eyes: the turn's time plus a run at full pace, against a slide or backpedal.
+    A target moving at `drift` (a man defender's goes with his man) is closed on only as
+    fast as he outruns it along the way: a man running away faster than he can backpedal
+    or slide is never caught squared up, so he opens up and runs."""
+    dist = p.position.distance_to(p.target)
+    run = p.position.angle_to(p.target)
+    away = drift.x * math.cos(run) + drift.y * math.sin(run)
+    squared_closing = gait_speed(p.heading, run, p.max_speed) - away
+    if squared_closing <= 0.0:
+        return True
+    open_closing = p.max_speed - away
+    turn = abs(wrap_angle(run - p.squared)) / (HIP_TURN * p.turn_rate)
+    return turn + dist / open_closing < dist / squared_closing
+
+
 def hips_target(state: GameState, p: Player) -> float:
     """Where `p` squares his hips: see the module docstring."""
     if p.posting:
@@ -82,9 +122,12 @@ def hips_target(state: GameState, p: Player) -> float:
     man = in_stance(state, p)
     if man is not None:
         return state.basket.angle_to(man.position)
-    if p.position.distance_to(p.target) < SAME_SPOT:
-        return p.squared
-    return p.position.angle_to(p.target)
+    if p.screen_set and p.screen_facing is not None:
+        return wrap_angle(p.screen_facing + math.pi)
+    drift = state.player(p.assignment).velocity if plays_man(state, p) else Point(0.0, 0.0)
+    if p.position.distance_to(p.target) >= SAME_SPOT and opens_up(p, drift):
+        return p.position.angle_to(p.target)
+    return p.heading
 
 
 def update_hips(state: GameState, dt: float) -> GameState:

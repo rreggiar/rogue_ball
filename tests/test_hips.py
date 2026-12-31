@@ -9,6 +9,7 @@ from rogue_ball.sim.hips import (
     BACKPEDAL,
     HIP_TURN,
     SLIDE,
+    STANCE_BACK,
     hip_past,
     in_gait,
     in_stance,
@@ -83,7 +84,9 @@ def test_hips_turn_at_their_share_of_his_turn_rate():
 def test_a_defender_square_in_front_holds_a_driver_to_his_backpedal():
     """The contain from bodies alone: home-1 drives straight at the rim into away-1, who
     stays 3 ft goal side of him. Once they meet, the driver gains ground at about the
-    guard's backpedal (contact pushes him a little past it), not at his own pace."""
+    guard's backpedal in stance (contact pushes him a little past it), not at his own pace.
+    (2026-12-31, fix/hips-follow-eyes: the stance's retreat is STANCE_BACK, split from an
+    upright man's BACKPEDAL; same spec, renamed share.)"""
     state, toward = facing_off()
     rim = state.basket
     one, guard = state.player("home-1"), state.player("away-1")
@@ -101,4 +104,4 @@ def test_a_defender_square_in_front_holds_a_driver_to_his_backpedal():
     met = 10  # ticks: they are in contact by then
     pace = (to_rim[met] - to_rim[-1]) / ((len(to_rim) - 1 - met) * DT)
     assert in_stance(state, state.player(guard.id)) is not None
-    assert pace <= 1.5 * BACKPEDAL * guard.max_speed < 0.5 * one.max_speed
+    assert pace <= 1.5 * STANCE_BACK * guard.max_speed < 0.5 * one.max_speed
