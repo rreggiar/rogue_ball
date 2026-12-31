@@ -19,16 +19,16 @@ screener short of an average one's screening and awareness turns it off square, 
 SKEW, leaving a seam over the top (`facing`). An opponent
 within CONTACT of a set screener whose path (position to target) crosses the wall's line
 within its span (the screener's body radius plus his own: shoulder meets shoulder) is
-held (user, 2026-12-25: screen angle; before, any path into a circle around him was);
-one moving along its face or around its end slips by. He cannot move for SCREEN_HOLD
-ticks if he saw the screener, BLINDSIDE_HOLD if he did not, for an average screener on a
-defender his own weight. A heavier screener holds longer (weight ratio), and the screener's
-screening against the defender's navigation (`navigation`: awareness to see it and pick
-his way, on-ball D to fight over it; sim/profile.py) moves it either way: a good defender
-loses a step on an average screen, a poor one loses his man. Then he
-is past it: a screener catches each defender once per screen, and a held defender meets
-no other screen until he moves again (two screens side by side used to trade him back
-and forth every tick and pin him for seconds). The screener's own defender is never held.
+caught (user, 2026-12-25: screen angle; before, any path into a circle around him was);
+one moving along its face or around its end slips by. Caught, he is not frozen: the
+screener is a braced body (sim/contact.py: STANCE times his weight, more the better his
+screening) and the defender is blocked for as long as he pushes into him. He gets free by
+going round (`round_screen`: the way round is the geometry, `over_spot`), wider the worse
+his `navigation` (awareness to see it and pick his way, on-ball D to fight over it;
+sim/profile.py); one who neither sees the screener nor knows of it (`knows_of`) runs
+straight into him. A screener catches each defender once per screen (the event), and the
+screener's own defender is never caught. `hold_ticks` is the autopilot's estimate of the
+time a screen costs a defender (sim/autopilot.py), not a freeze.
 Under a hedge or a blitz the screener's defender is up at the level calling it
 (`defense.showing`): the ball's defender is warned, and fights over it as if he saw it.
 A ball screen is talked through under any man coverage: the screener's defender, if he
@@ -59,8 +59,8 @@ log = logging.getLogger(__name__)
 SCREEN_OFFSET = 3.0  # feet beside the defender being screened (just out of contact)
 CONTACT = 2.5  # feet: body contact with a set screener
 SET_WITHIN = 0.75  # feet from the spot counts as arrived
-SCREEN_HOLD = 8  # 0.4 s at 20 Hz: he saw it coming and fights through
-BLINDSIDE_HOLD = 16  # 0.8 s: he never saw it
+SCREEN_HOLD = 8  # ticks a screen costs a defender who saw it coming (`hold_ticks` estimate)
+BLINDSIDE_HOLD = 16  # ticks it costs one who never saw it (`hold_ticks` estimate)
 SCREEN_K = 2.0  # screening vs navigation: x0.55 to x1.8 for 0.8 / 0.2 against an average
 SHOULDER = 1.5  # feet: a run this close by the screener (an average handler's) leaves no way over
 ROOM = 2.0  # feet of room past SHOULDER that let the handler's man slide over untouched

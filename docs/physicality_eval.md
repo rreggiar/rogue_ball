@@ -144,6 +144,12 @@ undone by a different stage on the next tick (flicker) 1.08 per player-minute, t
 `behind_the_play`, the protector pick, intent/flip.py). The fold into one decision would
 move code without changing behavior, so it is skipped; stage 3 goes on the current chain.
 
+**Stage 3 result (2026-12-30).** Set screens are braced bodies (STANCE x weight, tilted by
+screening); no hold. A navigator is blocked for as long as he pushes into the screener and
+frees himself by going round (`round_screen`); an unseen screener is walked into. 512 1.1658
+(se .0077) vs main 1.1595: within noise. The floppy needed a `came_off` trigger in place of
+the hold it waited on. Details: working_plan.md, "Screens as bodies, stage 3".
+
 ## Open
 
 - What causes the 6.8 non-hold jerks per player-minute (target flips vs. `separate`'s velocity

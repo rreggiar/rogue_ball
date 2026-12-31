@@ -7714,3 +7714,37 @@ TRIP_SD 0.577, GLASS_SD 0.800. The hold's fixed point lies between 1.18 (real 1.
 values and stay. 512 at the refit: 1.1595 (se .0076) / xP 1.1832, trips 28174; BeatenOnBall
 105.9, Crossed 43.2, PickedUp 17.6, PassStolen 4.89, ShotTaken 99.4 per 100 trips. Unchanged
 from 1.1620 within noise: the scoring shift is the shorter trips, not the pars.
+
+### Screens as bodies, stage 3 (refactor/screens-as-bodies, 2026-12-30)
+
+Stage 3 of docs/physicality_eval.md. A set screen no longer freezes the man it catches
+(`Screened.hold_ticks` and the screen hold are gone). A set screener is a braced body: in
+contact he meets a man with STANCE (3.0, placeholder) times his weight, tilted by his
+screening (STANCE_K 2.0, placeholder), so the navigator is blocked as long as he pushes into
+him and gets round by going round. `screens.blocks` / `over_spot` say whether the screener is
+in a man's path; `round_screen` picks the side (ROUND_WIDE 1.5 ft, placeholder) and
+`knows_of` lets a man who has not seen the screener walk into him (`in_the_way` leaves an
+unseen, unknown set screener out of his avoidance). bench `screen_rep` counts blocked ticks.
+The floppy waited on a hold that no longer exists: its screeners now pop once the cutter has
+come off one (`came_off` trigger, PATIENCE 9.0 s; 21_floppy.toml).
+
+PnR drill (stage 3 head; screen-guard / screen-handler are ft at the set tick):
+
+| coverage | set tick | held | widest gap ft | screen-guard | screen-handler |
+|---|---|---|---|---|---|
+| DROP | 68 | 1.00 | 6.5 | 2.55 | 4.25 |
+| HEDGE | 68 | 1.00 | 6.6 | 2.55 | 4.25 |
+| ICE | 73 | 0.00 | 4.1 | 2.65 | 5.58 |
+| SWITCH | 68 | 0.00 | 8.0 | 2.51 | 4.25 |
+
+DHO probe (stage3/dho.py, 4 reps): caught 4/4 for even, screener .9 and navigator .9;
+blocked 3.0 / 3.0 / 2.0 ticks, peak gap 4.71 / 4.71 / 4.65 ft: the navigator's rating now
+acts through how soon he gets round, not a hold length. The guard in the bench screen rep is
+blocked ~0.6 s, near the old freeze (8 ticks x weight). Floppy frees the cutter 9/16 reps,
+as before the change (pre-existing).
+
+512 (wt-s3 at 7e121f9): 1.1658 (se .0077) / xP 1.1867, trips 28171; BeatenOnBall 105.3,
+Crossed 44.1, BallStripped 1.85, PickedUp 17.5, PassStolen 4.82, ShotTaken 99.6 per 100
+trips. Main 1.1595 (se .0076) / xP 1.1832: +.006, under one se; event rates within noise.
+Placeholders to fit from tracking later: STANCE, STANCE_K, ROUND_WIDE. Pricing that read
+`hold_ticks` reads blocked time instead; pars re-measured below.
