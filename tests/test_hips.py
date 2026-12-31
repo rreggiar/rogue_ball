@@ -12,13 +12,14 @@ from rogue_ball.sim.hips import (
     SLIDE,
     STANCE_BACK,
     hip_past,
+    hips_target,
     in_gait,
     in_stance,
     update_hips,
 )
 from rogue_ball.sim.movement import update_movement
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld
+from rogue_ball.sim.state import BallHeld, BoxingOut
 from rogue_ball.sim.step import DT
 
 
@@ -175,3 +176,13 @@ def test_a_defender_on_his_spot_squares_to_his_eyes():
     d = replace(d, hips=d.heading, target=d.position, velocity=Point(0.0, 0.0))
     state = replace(state, players=tuple(d if o.id == d.id else o for o in state.players))
     assert update_hips(state, DT).player(d.id).squared == pytest.approx(d.heading)
+
+
+def test_a_boxer_turns_his_back_into_his_man():
+    state = five_out_vs_man()
+    man, boxer = state.player("home-5"), state.player("away-5")
+    at = Point(man.position.x - 2.0, man.position.y)  # on his spot, facing his man
+    boxer = replace(boxer, position=at, target=at, heading=0.0, hips=0.0)
+    state = replace(state, boxing=(BoxingOut("away-5", "home-5", False),),
+                    players=tuple(boxer if p.id == boxer.id else p for p in state.players))
+    assert wrap_angle(hips_target(state, boxer) - math.pi) == pytest.approx(0.0)  # his back to him

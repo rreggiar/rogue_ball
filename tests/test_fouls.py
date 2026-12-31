@@ -32,6 +32,7 @@ from rogue_ball.sim.state import (
     Glass,
     GlassCalls,
     Team,
+    ball_position,
 )
 from rogue_ball.sim.step import TICK_HZ, step
 
@@ -242,10 +243,16 @@ def test_drawing_the_foul_is_worth_points_to_the_shot():
 def test_a_missed_free_throw_is_boxed_out_from_the_lane_spots():
     """(2026-12-31, feature/geometric-boards: FREE_THROW_EDGE is gone. The defense's inside
     position off a missed free throw is the lane spots themselves and the box-outs from
-    them, as on any miss: sim/boxout.py.)"""
+    them, as on any miss: sim/boxout.py.
+    2026-12-31, feature/boxer-reaction: a lane man boxes once he sees the miss, so the
+    lane men look at it.)"""
     s, _ = resolve_free_throws(_arriving_free_throw(1), _Rolls(0.99), TICK_HZ)
     end = s.ball.end
     s = _move(replace(s, glass=GlassCalls(home=Glass.CRASH)), "home-3", Point(end.x + 4.0, end.y - 4.0))
+    ball = ball_position(s)
+    lane = [p for p in s.players if p.team is not s.offense]
+    looking = {p.id: replace(p, heading=p.position.angle_to(ball)) for p in lane}
+    s = replace(s, players=tuple(looking.get(p.id, p) for p in s.players))
     after, _ = box_out(s)
     (b,) = [b for b in after.boxing if b.man == "home-3"]
     boxer = after.player(b.defender)

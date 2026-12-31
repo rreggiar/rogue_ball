@@ -8709,6 +8709,76 @@ Open:
 - `depth` duplicates the arm model on feature/arms-envelope (sim/hands.py: arm,
   shoulder, lift_at). Fold it in at that merge.
 - Blocks still go to the roll with DEFENSIVE_EDGE. Loose balls follow the arms envelope.
+
+### Boxer's read and run (feature/boxer-reaction, 2026-12-31)
+
+The box-out now starts on the boxer's own read and goes at his own effort.
+
+- Read (sim/boxout.py `has_read`, `read_ticks`): a defender boxes nobody until he sees
+  the ball (sim/vision.py `sees`) and has had his read time since it went up (or came off
+  the rim, for a carom crasher). His read time is his reaction time (sim/reaction.py,
+  awareness) divided by tilt(rebounding, READ_K 1.0). At base every boxer started on the
+  launch tick.
+- Run (sim/movement.py `gait_shares`): a boxer goes at pace x `effort` (motor, sim/gait.py),
+  not his flat pace. A boxer over RECOVER_FROM from his spot still sprints.
+- Hips (sim/hips.py `hips_target`): a boxer squares his back to his man, not to his eyes,
+  when `opens_up` keeps him squared. A long way off he still opens up and runs.
+- Free throws: a lane man has watched the free throw from the line, so his read is
+  made when it misses. He still has to see the ball.
+
+Measured: boards.py over 192 games (pairs._Game 12-minute computer games), ftmiss.py over
+1200 seeds, effect.py (the test's scenario) over 1500 seeds. "Read, pre-FT" is the read
+build before the free-throw fix.
+
+| | base 5e85e08 | hips + effort | read, pre-FT | final |
+|---|---|---|---|---|
+| live-miss ORB (n ~5420-5570) | .278 | .280 | .282 | .276 |
+| FT-miss ORB, ftmiss (n ~1175) | .104 | | .115 | .108 |
+| pts/trip (~11400 trips) | 1.245 | 1.241 | 1.256 | 1.263 |
+| BoxedOut held / beaten per live miss | 2.60 / 0.81 | 3.78 / 1.83 | 2.62 / 1.18 | 2.60 / 1.15 |
+| box-outs held at ball down (flag) | .525 | .517 | .443 | .452 |
+| ORBs by never-sealed crashers | 639 of 1516 | 534 of 1562 | 614 of 1542 | 571 of 1496 |
+| crash / balance / back ORB | .426 / .301 / .015 | .417 / .297 / .013 | .459 / .297 / .011 | .450 / .294 / .011 |
+
+Crash ORB by roster rebounding tercile, 192 games (SE about .02-.026):
+
+| | low | mid | high |
+|---|---|---|---|
+| base | .435 (n 361) | .411 (542) | .434 (613) |
+| final | .436 (n 431) | .435 (414) | .472 (540) |
+
+Test scenario, offense share of the board: .759 unboxed. Boxed, it is .691 at base,
+.704 with the hips only, and .313 with the read (effect .446; the test needs > .08).
+
+- In games, live ORB doesn't move. Every build is within 1 SE (.006) of the base. The
+  test scenario's big drop (.69 to .31) is specific to that one five-out set: with
+  average players, a read fixed at 2 ticks gives .70 and one at 12 ticks gives .47.
+  The deterministic setup is chaotic in when the boxers start, so the test now passes
+  without showing a robust box-out gain.
+- The read alone weakens the seal (held at ball down .52 to .44, beaten 0.81 to 1.18
+  per miss): boxers start about 0.3 s later.
+- The back-to-man hips add seals (3.78 held per miss without the read) but no fewer ORBs.
+  A trace of sealed crashers who got the board (32 games, 137 ORBs) shows why: both men are
+  within 2 ft of the ball, which is about 10 ft up as it comes down. The man behind has the
+  deeper hand (depth .15 against .08), and he is nearer the ball in 65%. The seal is made
+  where the crasher already is, at the landing spot, so it doesn't keep him off the ball.
+- Tried and dropped: starting the boxer's turn early enough to meet his man
+  already turned (`turns_in`, closing speed against his hip turn). Seals ever made went
+  .72 to .80, but ORB over 64 games went from .245 (hips only) to .295 (with it, no read).
+- The crash tercile gradient is +.036 low to high, about 1.2 SE. Not settled.
+
+Open:
+
+- BOARD_EDGE isn't shrunk. Live ORB is .28 at 1.35 (192 games), above the NBA's .22-.24,
+  so fitting to the NBA would mean raising it. At 1.7 (128 games, read pre-FT build) live
+  ORB is .244 (n 3608) and FT ORB .059 (n 153). The base was .278 at 192
+  games too: the .256 of the geometric-boards run was a low 64-game draw.
+- The lever that's left is where the seal is made: away from the landing spot, holding
+  the man back off the ball's line, not touching him where he stands. Crashers also start
+  on the launch tick with no read of their own, unlike the boxers.
+- The change is odds-bearing (pts/trip 1.245 to 1.263, about 1.3 SE). REST_PAR, OWN_PAR, GOOD_LOOK and
+  the glass pars need the refit (not done here).
+
 ### Fouls from contact (feature/contact-fouls, 2026-12-31)
 
 Fouls are the contacts the bodies make, judged by who ran into whom (sim/contact_fouls.py);

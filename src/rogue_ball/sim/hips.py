@@ -18,6 +18,9 @@ His hips turn at HIP_TURN of his turn rate, by his lead foot (`update_hips`), to
 - the defender he walls off, for a set screener: chest to the man (the wall, sim/screens.py
   `screen_facing`, runs from the defender through him);
 - his eyes, for a post man backing down (sim/post.py): his back is to the rim;
+- his back to his man, for a man boxing out (sim/boxout.py): he turns into him to seal
+  him behind his hips while his eyes stay on the ball; a long way off he opens up and
+  runs, as below, and the turn back into him is the time that costs;
 - for everyone else, his eyes or his run, whichever gets him to his spot sooner
   (`opens_up`): a short way he slides or backpedals still facing his work, a long way
   he opens his hips and runs, and the turn is the time that costs. A man defender's spot
@@ -191,8 +194,13 @@ def hips_target(state: GameState, p: Player) -> float:
         return state.basket.angle_to(man.position)
     if p.screen_set and p.screen_facing is not None:
         return wrap_angle(p.screen_facing + math.pi)
-    drift = state.player(p.assignment).velocity if plays_man(state, p) else Point(0.0, 0.0)
-    squared = set_hips(state, p)
+    boxing = next((b.man for b in state.boxing if b.defender == p.id), None)
+    if boxing is not None:  # boxing out: his back to his man
+        man = state.player(boxing)
+        drift, squared = man.velocity, man.position.angle_to(p.position)
+    else:
+        drift = state.player(p.assignment).velocity if plays_man(state, p) else Point(0.0, 0.0)
+        squared = set_hips(state, p)
     if p.position.distance_to(p.target) >= SAME_SPOT and opens_up(p, drift, squared):
         return p.position.angle_to(p.target)
     return squared

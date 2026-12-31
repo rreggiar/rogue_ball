@@ -21,7 +21,7 @@ from rogue_ball.sim.movement import (
 )
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallOut, Team
+from rogue_ball.sim.state import BallHeld, BallOut, BallShot, BoxingOut, Team
 from rogue_ball.sim.step import DT, step
 
 
@@ -342,3 +342,17 @@ def test_more_motor_jogs_and_runs_harder():
     lazy, keen = (replace(p, profile=replace(p.profile, motor=m)) for m in (0.2, 0.8))
     assert jog_share(lazy) < jog_share(p) < jog_share(keen)
     assert run_share(lazy) < run_share(p) < run_share(keen) < 1.0
+
+
+def test_a_boxer_runs_to_his_man_as_hard_as_his_motor_takes_him():
+    state = five_out_vs_man()
+    shooter = state.player("home-1")
+    shot = BallShot("home-1", shooter.position, state.basket, 0, 20, made=False, points=3)
+    boxer = state.player("away-5")
+    shares = []
+    for motor in (0.2, 0.8):
+        keen = replace(boxer, profile=replace(boxer.profile, motor=motor), target=boxer.position)
+        on = replace(state, ball=shot, boxing=(BoxingOut("away-5", "home-5", False),),
+                     players=tuple(keen if p.id == keen.id else p for p in state.players))
+        shares.append(gait_shares(on, DT)["away-5"])
+    assert shares[0] < 1.0 < shares[1]  # an average man's burst is his pace
