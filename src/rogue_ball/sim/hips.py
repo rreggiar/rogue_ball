@@ -8,7 +8,7 @@ is its own limit, so a man giving ground still slides across at his full slide (
 applied in sim/movement.py `steer`). His eyes (`heading`, sim/facing.py) are another
 matter: a guard can look at the rim while his hips go with his run.
 
-His hips turn at HIP_TURN of his turn rate (`update_hips`), toward:
+His hips turn at HIP_TURN of his turn rate, by his lead foot (`update_hips`), toward:
 
 - out from the rim at his man, for the ball's defender in stance (`in_stance`): square to
   the handler's line to the rim, he slides along it with him and gives ground over his
@@ -33,8 +33,9 @@ gains ground only as fast as he gives it: that is the contain, at STANCE_BACK of
 (about 3 ft/s for a guard). A beat (sim/onball.py, `held_until`) is what gets the hip past;
 then the defender turns and runs, and the turn is the ground he loses. The shares are
 placeholders, fitted on the drive probe (docs/working_plan.md, "Stance bodies"). His hips
-turn at his turn rate times HIP_TURN, the same either way (the lead foot will make it
-quicker to the open side, sim/stance.py).
+turn at HIP_TURN of `hip_turn_rate` (sim/stance.py): with his lead foot up (only the ball's
+guard sets one) a turn over the lead foot is a drop step, slower, and a turn to the back
+foot's side a quick open, faster; square, his turn rate either way.
 """
 
 import math
@@ -42,6 +43,7 @@ import math
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.facing import turn_toward, wrap_angle
+from rogue_ball.sim.stance import hip_turn_rate
 from rogue_ball.sim.state import BallHeld, GameState, Player
 from rogue_ball.sim.vision import plays_man
 
@@ -111,7 +113,7 @@ def opens_up(p: Player, drift: Point = Point(0.0, 0.0)) -> bool:
     if squared_closing <= 0.0:
         return True
     open_closing = p.max_speed - away
-    turn = abs(wrap_angle(run - p.squared)) / (HIP_TURN * p.turn_rate)
+    turn = abs(wrap_angle(run - p.squared)) / (HIP_TURN * hip_turn_rate(p, run))
     return turn + dist / open_closing < dist / squared_closing
 
 
@@ -131,12 +133,14 @@ def hips_target(state: GameState, p: Player) -> float:
 
 
 def update_hips(state: GameState, dt: float) -> GameState:
-    """Turn everyone's hips toward `hips_target` at HIP_TURN of his turn rate."""
+    """Turn everyone's hips toward `hips_target` at HIP_TURN of his turn rate that way
+    (`hip_turn_rate`: slower over a lead foot, faster to the back foot)."""
     players = []
     for p in state.players:
         if p.held_until > state.tick or p.aloft_until > state.tick:
             players.append(p)
             continue
-        hips = turn_toward(p.squared, hips_target(state, p), HIP_TURN * p.turn_rate * dt)
+        target = hips_target(state, p)
+        hips = turn_toward(p.squared, target, HIP_TURN * hip_turn_rate(p, target) * dt)
         players.append(replace(p, hips=hips))
     return replace(state, players=tuple(players))

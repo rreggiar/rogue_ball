@@ -5,6 +5,7 @@ import pytest
 
 from rogue_ball.court import Point
 from rogue_ball.sim.contact import separate
+from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.hips import (
     BACKPEDAL,
     HIP_TURN,
@@ -105,3 +106,36 @@ def test_a_defender_square_in_front_holds_a_driver_to_his_backpedal():
     pace = (to_rim[met] - to_rim[-1]) / ((len(to_rim) - 1 - met) * DT)
     assert in_stance(state, state.player(guard.id)) is not None
     assert pace <= 1.5 * STANCE_BACK * guard.max_speed < 0.5 * one.max_speed
+
+
+
+def opening_up(lead):
+    """away-1 (lead foot `lead`) beaten by his right side: home-1 past his right hip,
+    away-1 running for a spot 20 ft behind him, to his right. His hips after one tick."""
+    state, _ = facing_off()
+    guard = state.player("away-1")
+    h = guard.squared
+    right = Point(math.sin(h), -math.cos(h))
+    one = replace(state.player("home-1"), position=Point(
+        guard.position.x + 2.0 * right.x - 1.0 * math.cos(h),
+        guard.position.y + 2.0 * right.y - 1.0 * math.sin(h)))
+    spot = Point(guard.position.x + 5.0 * right.x - 20.0 * math.cos(h),
+                 guard.position.y + 5.0 * right.y - 20.0 * math.sin(h))
+    guard = replace(guard, lead=lead, target=spot)
+    state = replace(state, players=tuple(
+        {one.id: one, guard.id: guard}.get(p.id, p) for p in state.players))
+    assert hip_past(guard, one) and in_stance(state, guard) is None
+    return h, update_hips(state, DT).player(guard.id).squared
+
+
+def test_beaten_over_his_lead_foot_he_opens_up_slower_than_to_his_back_foot():
+    """Beaten to his right, he opens his hips to his right: with his right foot up a drop
+    step (slower), with his left foot up the quick open (faster) (sim/stance.py
+    `hip_turn_rate`)."""
+    h, at_lead = opening_up(1.0)
+    _, square = opening_up(0.0)
+    _, at_back = opening_up(-1.0)
+    turned = [wrap_angle(h - hips) for hips in (at_lead, square, at_back)]  # + : to his right
+    assert 0.0 < turned[0] < turned[1] < turned[2]
+    rate = five_out_vs_man().player("away-1").turn_rate
+    assert turned[1] == pytest.approx(HIP_TURN * rate * DT)
