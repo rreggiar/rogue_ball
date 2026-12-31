@@ -40,6 +40,7 @@ from rogue_ball.render.figure import (
     Arms,
     Figure,
     Joint,
+    ball_hand,
     dribble_bounce,
     figure,
     raise_arms,
@@ -47,7 +48,7 @@ from rogue_ball.render.figure import (
 )
 from rogue_ball.render.floor import BACKGROUND, WOOD, draw_floor
 from rogue_ball.render.iso import IsoProjection, box_faces
-from rogue_ball.render.motion import jump_pose, set_shot_pose
+from rogue_ball.render.motion import gait, jump_pose, set_shot_pose
 from rogue_ball.render.passes import flight_point, pass_point, pass_progress, shown_ball
 from rogue_ball.render.ratings import draw_ratings
 from rogue_ball.render.referees import (
@@ -96,6 +97,9 @@ OUTLINE = (30, 28, 32)  # behind every limb, so figures read on the floor and ea
 FAR_SHADE = 0.7  # the far arm and leg are this much darker
 LIMB_FT = 0.2  # limb thickness
 SKIN_TONES = ((92, 60, 42), (128, 86, 58), (170, 120, 86), (214, 168, 130))
+HAIR = (34, 26, 22)
+HAIR_BACK = 1.0  # head radii the hair sits toward the back of the head, as the view sees it ...
+HAIR_UP = 0.35  # ... and up: it covers the top of the head, the face shows the way he looks
 SHORTS_SHADE = 0.72  # shorts are the jersey colour, darker
 SHORTS_LENGTH = 0.6  # of the way from hip to knee
 SHOE = (238, 238, 240)
@@ -440,6 +444,7 @@ def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
                 alpha: float, fx: Effects) -> Figure:
     pos = _player_pos(prev, cur, alpha)
     heading = prev.heading + wrap_angle(cur.heading - prev.heading) * alpha
+    hips = prev.squared + wrap_angle(cur.squared - prev.squared) * alpha
     v = _lerp(prev.velocity, cur.velocity, alpha)
     speed = math.hypot(v.x, v.y)
     move = math.atan2(v.y, v.x) if speed > 0.5 else heading
@@ -448,11 +453,13 @@ def _figure_for(state: GameState, shown: Ball, prev: Player, cur: Player,
     if dunk is not None:  # in to the rim and back out, facing it
         rim = fx.dunk.end
         pos = dunk_floor(pos, rim, cur.body.height_in / 12.0, dunk.reach)
-        heading = facing_rim(pos, rim, heading)
+        heading = hips = facing_rim(pos, rim, heading)
     crouch = max(dip, fx.crouches.get(cur.id, 0.0))
     pose = partial(figure, pos, heading, move, cur.body.height_in / 12.0,
                    fx.strides.get(cur.id, 0.0), stride_amount(speed), lift,
-                   crouch=crouch, lean=fx.leans.get(cur.id, NO_LEAN))
+                   crouch=crouch, lean=fx.leans.get(cur.id, NO_LEAN), hips=hips,
+                   lead=cur.lead, gait=gait(v, hips),
+                   ball_side=fx.ball_side() if cur.id == fx.carrier else 1.0)
     set_shot = _set_shot(shown, cur, fx.now)
     if set_shot is not None and 0.0 < set_shot[0] < 1.0:  # carrying the ball up
         return raise_arms(pose(arms=Arms.CHEST), pose(arms=Arms.UP), set_shot[0])
@@ -509,6 +516,25 @@ def _draw_figure(surface, proj: IsoProjection, fig: Figure, colour, skin, legs=N
     pygame.draw.line(surface, colour, *spine, trunk)
     draw_limbs(near, 1.0)
     pygame.draw.circle(surface, skin, head, head_r)
+    _draw_hair(surface, head, head_r, fig.facing)
+
+
+def _draw_hair(surface, centre: tuple[float, float], radius: float, facing: float) -> None:
+    """Hair over the back and top of a head at screen `centre`: a dark disc set off it
+    toward the back of the head (a floor direction drawn as the iso view sees it: across
+    the screen in full, toward or away from the viewer at half) and up, clipped to the
+    head, so the face shows on the side he looks to (`facing`, radians)."""
+    bx, by = -math.cos(facing), -math.sin(facing)
+    back_x, back_y = (bx + by) / math.sqrt(2), (bx - by) / (2 * math.sqrt(2))
+    size = math.ceil(2 * radius) + 2
+    c = size / 2
+    hair = pygame.Surface((size, size), pygame.SRCALPHA)
+    pygame.draw.circle(hair, HAIR, (c + back_x * HAIR_BACK * radius,
+                                    c + (back_y * HAIR_BACK - HAIR_UP) * radius), radius)
+    head = pygame.Surface((size, size), pygame.SRCALPHA)
+    pygame.draw.circle(head, (255, 255, 255, 255), (c, c), radius)
+    hair.blit(head, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    surface.blit(hair, (centre[0] - c, centre[1] - c))
 
 
 def _draw_player(surface, proj, fig: Figure, prev: Player, cur: Player, alpha: float,
@@ -602,7 +628,7 @@ def _draw_held_ball(surface, proj, fig: Figure, arms: Arms, fx: Effects,
         over = _over_hands(fig, 1.0 if arms is Arms.UP else raised)
         floor, height = over.at, over.z
     if arms is Arms.DRIBBLE:
-        hand = fig.hands[1]
+        hand = fig.hands[ball_hand(fx.ball_side())]
         seconds = max(0.0, fx.since(fx.carried_since) - GATHER_SECONDS)
         bounce = BALL_RADIUS_FT + dribble_bounce(fx.dribble, hand.z - BALL_RADIUS_FT)
         out = min(1.0, seconds / (DRIBBLE_SECONDS / 2))

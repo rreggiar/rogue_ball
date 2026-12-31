@@ -9,7 +9,11 @@ frame's alpha (`visual_tick`), so animations freeze with the game when it is pau
 A few things need memory from frame to frame, kept here in `Effects` (one per window):
 each player's stride phase (advanced by the distance he covers, so the legs never slip),
 his eased crouch and lean (render/motion.py), the carrier's dribble phase (a bounce per
-stride at a run, so ball and feet keep time),
+stride at a run, so ball and feet keep time) and the hand it is in: the one on his far side
+from his guard (render/motion.py `dribble_hand`), crossed over in front of him to the other
+on a move (the sim's `moved_at`, or its Crossed event when the move and its duel fall in one
+tick) or when the guard gets round to the ball's side, the ball crossing on the bounce
+(render/figure.py `cross_end`, `cross_side`; after a move the hand holds MOVE_HOLD_SECONDS);
 when the shot clock last started (to flash it), who has had the ball since when (he
 gathers a catch before he dribbles), the last basket (to pop its points
 over the rim; the dead ball after a make does not carry them, the score does), and a free
@@ -29,11 +33,19 @@ from dataclasses import dataclass, field
 from rogue_ball.court import Point
 from rogue_ball.render.dunk import DunkPose, dunk_pose, dunk_seconds
 from rogue_ball.render.elevation import free_throw_release
-from rogue_ball.render.figure import DRIBBLE_SECONDS, phase_step, stride_amount
+from rogue_ball.render.figure import (
+    DRIBBLE_SECONDS,
+    cross_end,
+    cross_side,
+    phase_step,
+    stride_amount,
+)
 from rogue_ball.render.motion import (
     JUMP_SECONDS,
     LAND_SECONDS,
+    ball_guard,
     crouch_target,
+    dribble_hand,
     ease,
     lean_target,
     stance_depth,
@@ -41,7 +53,7 @@ from rogue_ball.render.motion import (
 )
 from rogue_ball.render.passes import shown_ball
 from rogue_ball.render.referees import REF_HEIGHT, Call, call_for, ref_floor
-from rogue_ball.sim.events import Event, ShotMade
+from rogue_ball.sim.events import Crossed, Event, ShotMade
 from rogue_ball.sim.inbound import DROP_SECONDS
 from rogue_ball.sim.state import (
     Ball,
@@ -82,6 +94,7 @@ SLAM_SHAKE_FT = 0.5  # a made dunk shakes the rim this far ...
 SLAM_SHAKE_SECONDS = 0.7  # ... settling over this long from the slam
 LEAN_EASE = 0.15  # time constants: a lean and a crouch blend in over about this long
 CROUCH_EASE = 0.12
+MOVE_HOLD_SECONDS = 0.6  # after a move the dribble stays in its new hand this long
 
 
 def visual_tick(prev: GameState, cur: GameState, alpha: float) -> float:
@@ -219,6 +232,10 @@ class Effects:
     carrier: str | None = None  # who has the ball on screen
     carried_since: float | None = None  # visual tick he got it
     dribble: float = 0.0  # his dribble's phase, radians (render/figure.py dribble_bounce)
+    hand: float = 1.0  # the hand his dribble is in or crossing to: +1 right, -1 left
+    cross: tuple[float, float] | None = None  # the crossover's (start, end) dribble phases
+    moved: float | None = None  # visual tick of his last move: the hand holds a while after
+    move_seen: int | None = None  # the sim's `moved_at` for his move already crossed on
     crouches: dict[str, float] = field(default_factory=dict)  # player id -> eased crouch
     leans: dict[str, Point] = field(default_factory=dict)  # player id -> eased chest lean, feet
     takeoffs: dict[str, float] = field(default_factory=dict)  # player id -> tick he jumps
@@ -242,6 +259,8 @@ class Effects:
         carrier = self.holder(shown_ball(prev, cur), cur)
         if carrier != self.carrier:
             self.carrier, self.carried_since, self.dribble = carrier, self.now, 0.0
+            self.cross, self.moved, self.move_seen = None, None, None
+            self.hand = self._hand_wanted(cur, 1.0)
         ticked = cur.tick > prev.tick
         for p, c in zip(prev.players, cur.players, strict=True):
             floor = Point(p.position.x + (c.position.x - p.position.x) * alpha,
@@ -256,7 +275,7 @@ class Effects:
             self.floors[c.id] = floor
             accel = (Point((c.velocity.x - p.velocity.x) * TICK_HZ, (c.velocity.y - p.velocity.y) * TICK_HZ)
                      if ticked else Point(0.0, 0.0))
-            lean, crouch = lean_target(accel, height), crouch_target(stance_depth(cur, c), v, c.heading)
+            lean, crouch = lean_target(accel, height), crouch_target(stance_depth(cur, c), v, c.squared)
             if c.id in self.crouches:
                 was = self.leans[c.id]
                 lean = Point(ease(was.x, lean.x, dt, LEAN_EASE), ease(was.y, lean.y, dt, LEAN_EASE))
@@ -269,6 +288,7 @@ class Effects:
             if c.id == carrier and self.since(self.carried_since) >= GATHER_SECONDS:
                 # one bounce a stride at a run, the standing rhythm when set
                 self.dribble += (1 - amount) * 2 * math.pi * dt / DRIBBLE_SECONDS + amount * step
+        self._keep_hand(cur)
         if cur.crew is not None:
             self._track_refs(prev, cur, alpha)
         if self._seen and cur.shot_clock_ends not in (None, self.clock_ends):
@@ -276,6 +296,45 @@ class Effects:
         if self._seen and cur.score != self.score:
             self.basket = _basket(self.score, prev, cur, self.now)
         self.clock_ends, self.score, self._seen = cur.shot_clock_ends, cur.score, True
+
+    def ball_side(self) -> float:
+        """The carrier's dribble side: +1 his right hand, -1 his left, between them crossing."""
+        if self.cross is None:
+            return self.hand
+        return cross_side(self.dribble, *self.cross, self.hand)
+
+    def _hand_wanted(self, cur: GameState, hand: float) -> float:
+        """The hand the carrier's dribble belongs in (`hand` if it is not a dribble)."""
+        if not isinstance(cur.ball, BallHeld) or cur.ball.holder != self.carrier:
+            return hand
+        holder = cur.player(self.carrier)
+        return dribble_hand(holder, ball_guard(cur, holder), hand)
+
+    def _keep_hand(self, cur: GameState) -> None:
+        """Land a crossover once the ball is in the other hand, and cross over again if the
+        guard has got round to the ball's side (not straight after a move)."""
+        if self.cross is not None and self.dribble >= self.cross[1]:
+            self.cross = None
+        if self.cross is None and self.since(self.moved) >= MOVE_HOLD_SECONDS \
+                and self._hand_wanted(cur, self.hand) != self.hand:
+            self._cross_over()
+
+    def _cross_over(self) -> None:
+        self.hand, self.cross = -self.hand, (self.dribble, cross_end(self.dribble))
+
+    def _hear_move(self, events, cur: GameState) -> None:
+        """Cross the carrier's dribble over on a move: a new `moved_at` on him, or a Crossed
+        event for one the sim made and dueled within this tick (never seen in `moved_at`)."""
+        if not isinstance(cur.ball, BallHeld) or cur.ball.holder != self.carrier:
+            return
+        moved_at = cur.player(self.carrier).moved_at
+        crossed = any(isinstance(e, Crossed) and e.holder == self.carrier for e in events)
+        if (moved_at is not None and moved_at != self.move_seen) or \
+                (moved_at is None and crossed and self.move_seen is None):
+            if self.cross is None:
+                self._cross_over()
+            self.moved = self.now
+        self.move_seen = moved_at
 
     def _track_refs(self, prev: GameState, cur: GameState, alpha: float) -> None:
         """Stride phases for the referees, keyed by their ids, from how far each moved."""
@@ -293,7 +352,8 @@ class Effects:
 
     def hear(self, events, cur: GameState) -> None:
         """Take this tick's events: the last one a referee signals becomes the call shown;
-        a basket made through a foul becomes the and-1 shown."""
+        a basket made through a foul becomes the and-1 shown; a move crosses the dribble over."""
+        self._hear_move(events, cur)
         for event in events:
             call = call_for(event, cur, cur.tick - 1)
             if call is not None:

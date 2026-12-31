@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -24,6 +25,7 @@ from rogue_ball.render.effects import (
     visual_tick,
 )
 from rogue_ball.render.elevation import free_throw_release
+from rogue_ball.sim.events import Crossed
 from rogue_ball.sim.fouls import BETWEEN_SECONDS, line, resolve_free_throws
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import resolve_shot
@@ -255,3 +257,46 @@ def test_the_and_one_stamp_slams_down_bounces_once_and_rests():
     assert stamp_scale(STAMP_SECONDS) == pytest.approx(1.0)
     assert stamp_scale(STAMP_SECONDS + 0.1) > 1.0  # the kick back up
     assert stamp_scale(1.0) == 1.0
+
+
+def _dribbling(**handler):
+    state = five_out_vs_man()
+    state = replace(state, ball=BallHeld("home-1", dribbled=True))
+    return replace(state, players=tuple(replace(p, **handler) if p.id == "home-1" else p
+                                        for p in state.players))
+
+
+def test_the_dribble_starts_on_the_far_side_from_the_guard():
+    state = _dribbling()
+    holder, guard = state.player("home-1"), state.player("away-1")
+    right = holder.heading - math.pi / 2
+    at = Point(holder.position.x + 3.0 * math.cos(right), holder.position.y + 3.0 * math.sin(right))
+    state = replace(state, players=tuple(replace(p, position=at) if p is guard else p
+                                         for p in state.players))
+    fx = Effects()
+    fx.observe(state, state, 0.0)
+    assert fx.hand == -1.0 and fx.ball_side() == -1.0  # guard on his right: the left hand
+
+
+def test_a_move_crosses_the_dribble_over_once():
+    a = _dribbling()
+    fx = Effects()
+    fx.observe(a, a, 0.0)
+    hand = fx.hand
+    b = replace(_dribbling(moved_at=a.tick + 1), tick=a.tick + 1)
+    fx.hear([], b)
+    assert fx.hand == -hand and fx.cross is not None
+    assert fx.ball_side() == hand  # it has not left the old hand yet
+    c = replace(a, tick=a.tick + 2)  # the move's duel clears moved_at
+    fx.hear([Crossed(c.tick, "home-1", "away-1")], c)
+    assert fx.hand == -hand  # one crossover for the move
+
+
+def test_a_move_seen_only_as_its_duel_still_crosses_over():
+    a = _dribbling()
+    fx = Effects()
+    fx.observe(a, a, 0.0)
+    hand = fx.hand
+    b = replace(a, tick=a.tick + 1)
+    fx.hear([Crossed(b.tick, "home-1", "away-1")], b)
+    assert fx.hand == -hand

@@ -10,6 +10,10 @@ pose the figure needs (render/figure.py):
 - `stance_depth` and `crouch_target`: how low he sits, a defender guarding the ball lowest,
   a man guarding off the ball lower than one who is not; sliding keeps him down, running
   stands him up;
+- `gait`: whether his feet run, slide or backpedal, from his velocity against his hips
+  (Player.squared);
+- `dribble_hand`: the hand the dribble belongs in, the one on his far side from the man
+  guarding the ball (`ball_guard`), as the sim keeps it (sim/onball.py `ball_in_reach`);
 - `takeoff_tick`: when a player leaves the floor, if the state says he jumps: a shooter
   just before his release, the defender contesting him just after, a blocker and the
   blocked shooter with the block at the top, the rebounders with the miss's landing at
@@ -22,7 +26,8 @@ pose the figure needs (render/figure.py):
 import math
 
 from rogue_ball.court import Point
-from rogue_ball.render.figure import stride_amount
+from rogue_ball.render.figure import Gait, stride_amount
+from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, BallShot, GameState, Player
 from rogue_ball.sim.step import TICK_HZ
 
@@ -42,6 +47,11 @@ HANDLER_STANCE = 0.3  # a dribbler sits a little
 GUARD_FT = 9.0  # a defender this close to his man (or any opponent) is guarding him
 ON_BALL_FT = 7.0  # ... this close to the ball handler, he is guarding the ball
 STAND_UP = 2.5  # stride amount (running straight) times this stands him all the way up
+
+STILL = 0.5  # feet per second: slower than this he is standing
+RUN_WITHIN = math.radians(50)  # running within this of the way his hips face is a run ...
+BACKPEDAL_BEYOND = math.radians(130)  # ... beyond this a backpedal, between them a slide
+HAND_DEAD_BAND = 0.75  # feet: a guard this near straight ahead or behind leaves the dribble where it is
 
 RISE_SECONDS = 0.2  # a shooter leaves the floor this long before the release
 CONTEST_FT = 6.0  # a defender this close to a shooter goes up with him ...
@@ -104,13 +114,45 @@ def stance_depth(state: GameState, p: Player) -> float:
 
 
 def crouch_target(depth: float, velocity: Point, heading: float) -> float:
-    """The crouch for a stance `depth` moving at `velocity` while facing `heading`:
-    sliding sideways keeps it, running (forward or back) stands him up."""
+    """The crouch for a stance `depth` moving at `velocity` with his hips squared to
+    `heading`: sliding sideways keeps it, running (forward or back) stands him up."""
     speed = math.hypot(velocity.x, velocity.y)
     if speed < 1e-6:
         return depth
     along = abs(velocity.x * math.cos(heading) + velocity.y * math.sin(heading)) / speed
     return depth * max(0.0, 1.0 - STAND_UP * stride_amount(speed) * along)
+
+
+def gait(velocity: Point, hips: float) -> Gait:
+    """How his feet move running at `velocity` with his hips squared to `hips` (radians)."""
+    speed = math.hypot(velocity.x, velocity.y)
+    if speed < STILL:
+        return Gait.STAND
+    off = abs(wrap_angle(math.atan2(velocity.y, velocity.x) - hips))
+    if off <= RUN_WITHIN:
+        return Gait.RUN
+    return Gait.BACKPEDAL if off >= BACKPEDAL_BEYOND else Gait.SLIDE
+
+
+def ball_guard(state: GameState, holder: Player) -> Player | None:
+    """The opponent guarding `holder` as the screen sees it: the nearest within ON_BALL_FT."""
+    near = min(state.team(holder.team.opponent),
+               key=lambda d: d.position.distance_to(holder.position))
+    return near if near.position.distance_to(holder.position) <= ON_BALL_FT else None
+
+
+def dribble_hand(holder: Player, guard: Player | None, hand: float) -> float:
+    """The hand (+1 right, -1 left) the dribble belongs in: the one on `holder`'s far side
+    from `guard`, sides taken by his hips; `hand` (where it is) with nobody guarding him or
+    the guard within HAND_DEAD_BAND of straight ahead or behind, so it does not flicker."""
+    if guard is None:
+        return hand
+    f = holder.squared
+    dx, dy = guard.position.x - holder.position.x, guard.position.y - holder.position.y
+    left = math.cos(f) * dy - math.sin(f) * dx  # how far to his left the guard is
+    if abs(left) < HAND_DEAD_BAND:
+        return hand
+    return 1.0 if left > 0.0 else -1.0
 
 
 def ease(current: float, target: float, dt: float, seconds: float) -> float:
