@@ -101,8 +101,5 @@
 {"kind": "Inbounded", "tick": 1139, "inbounder": "away-2", "receiver": "away-4"}
 {"kind": "PassCaught", "tick": 1147, "passer": "away-2", "receiver": "away-4"}
 {"kind": "CutStarted", "tick": 1153, "player": "away-3", "through": false}
-{"kind": "DriveStarted", "tick": 1162, "player": "away-4", "target_x": 66.36, "target_y": 37.39}
 {"kind": "Tagged", "tick": 1175, "defender": "home-5", "runner": "away-3"}
-{"kind": "PassStarted", "tick": 1178, "passer": "away-4", "receiver": "away-3", "distance": 26.66, "arrival_tick": 1192, "pass_type": "chest"}
-{"kind": "PassCaught", "tick": 1192, "passer": "away-4", "receiver": "away-3"}
 {"kind": "Final", "tick": 1200, "home": 5, "away": 4}
