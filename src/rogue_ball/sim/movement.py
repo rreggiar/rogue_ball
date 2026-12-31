@@ -1,9 +1,10 @@
 """Player locomotion: "arrive" steering under speed and acceleration limits.
 
-A player whose straight path to his target runs into an opponent's body steers for that
-opponent's shoulder instead (the side he is already on), keeping his speed for the real
-target. Whether he gets by is then a race: the opponent's own steering may cut him off,
-and body contact (contact.py) stops him running through.
+A player whose straight path to his target runs into another body, opponent or teammate,
+steers for that body's shoulder instead (the side he is already on), keeping his speed for
+the real target. Whether he gets by is then a race: the other's own steering may cut him
+off, and body contact (contact.py) stops him running through. A handler coming off his
+screener brushes the screener's shoulder the same way.
 
 A route's waypoints are run through, not stopped at: a player slows into a waypoint only
 as much as the turn there needs (`corner_speed`: none going straight on, to a stop for an
@@ -65,8 +66,9 @@ from rogue_ball.sim.three_seconds import INSIDE_HOLD
 from rogue_ball.sim.transition import ahead_of_play, getting_back, running_back
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
-LOOKAHEAD = 8.0  # feet: opponents farther along the path than this are not avoided yet
+LOOKAHEAD = 8.0  # feet: bodies farther along the path than this are not avoided yet
 AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
+TOUCHING = 1e-6  # feet between bodies: contact.py leaves met bodies just touching
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
 MISSED_BY = 3.0  # feet: this close and moving away from it, he has gone by the waypoint
 RIM_RUN = 5.0  # feet from the rim: a run to a spot this close is a run at the rim (CUT_STOP 4,
@@ -77,8 +79,9 @@ def _length(v: Point) -> float:
     return math.hypot(v.x, v.y)
 
 
-def detour(p: Player, opponents: tuple[Player, ...]) -> Point | None:
-    """The shoulder of the nearest opponent blocking p's straight path, or None if clear.
+def detour(p: Player, bodies: tuple[Player, ...]) -> Point | None:
+    """The shoulder of the nearest body blocking p's straight path, or None if clear. A
+    body standing on his target (he would overlap it there) blocks it too.
 
     A roller (`p.rolling`) dives at the rim: a body crossing his lane he slips behind, on
     the shoulder the man is leaving, so he stays on his line. Going round the front, he
@@ -92,12 +95,14 @@ def detour(p: Player, opponents: tuple[Player, ...]) -> Point | None:
         return None
     ux, uy = dx / length, dy / length
     blocker, blocker_along, blocker_side = None, math.inf, 0.0
-    for o in opponents:
+    for o in bodies:
         rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
         along = rx * ux + ry * uy
-        side = ux * ry - uy * rx  # > 0: the opponent is left of the path
+        side = ux * ry - uy * rx  # > 0: the body is left of the path
         clear = p.body.radius + o.body.radius + AVOID_MARGIN
-        if 0.0 < along <= min(length, LOOKAHEAD) and abs(side) < clear and along < blocker_along:
+        on_target = math.hypot(along - length, side) < p.body.radius + o.body.radius
+        if 0.0 < along <= LOOKAHEAD and (along <= length or on_target) \
+                and abs(side) < clear and along < blocker_along:
             blocker, blocker_along, blocker_side = o, along, side
     if blocker is None:
         return None
@@ -151,12 +156,31 @@ def _within(dvx: float, dvy: float, max_dv: float,
     return bx + rx, by + ry
 
 
-def steer(p: Player, dt: float, aim: Point | None = None,
-          inside: bool = False) -> tuple[Point, Point]:
+def _into_bodies(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
+    """`v`, p's desired velocity, not run on into any of the `bodies` he is touching: along
+    the line to each, he closes no faster than that body gives (moves away along it). Across
+    the line he is free, so he slides along him."""
+    for o in bodies:
+        rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
+        d = math.hypot(rx, ry)
+        if d == 0.0 or d > p.body.radius + o.body.radius + TOUCHING:
+            continue
+        nx, ny = rx / d, ry / d
+        limit = max(o.velocity.x * nx + o.velocity.y * ny, 0.0)
+        closing = v.x * nx + v.y * ny
+        if closing > limit:
+            v = Point(v.x - nx * (closing - limit), v.y - ny * (closing - limit))
+    return v
+
+
+def steer(p: Player, dt: float, aim: Point | None = None, inside: bool = False,
+          bodies: tuple[Player, ...] = ()) -> tuple[Point, Point]:
     """Next (position, velocity): head for the target (via `aim`, if going around someone),
-    slowing for his route's next turn, or to stop at its end. Minding the lines (`inside`),
-    the target and the aim are kept INSIDE_LINES inside them and he runs at no line faster
-    than he can stop short of it (`_short_of_lines`), braking for it before turning."""
+    slowing for his route's next turn, or to stop at its end, and not running on into any
+    of the `bodies` he is touching (`_into_bodies`). Minding the
+    lines (`inside`), the target and the aim are kept INSIDE_LINES inside them and he runs
+    at no line faster than he can stop short of it (`_short_of_lines`), braking for it
+    before turning."""
     target = court.keep_inside(p.target, INSIDE_LINES) if inside else p.target
     dx, dy = target.x - p.position.x, target.y - p.position.y
     dist = math.hypot(dx, dy)
@@ -170,6 +194,7 @@ def steer(p: Player, dt: float, aim: Point | None = None,
         dx, dy = aim.x - p.position.x, aim.y - p.position.y
         dist = math.hypot(dx, dy)
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
+    desired = _into_bodies(p, desired, bodies)
     braked, going = desired, p.velocity
     if inside:
         braked = _short_of_lines(p.position, desired, p.acceleration, dt)
@@ -185,10 +210,11 @@ def steer(p: Player, dt: float, aim: Point | None = None,
 
 
 def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
-    """Opponents p steers around: all of them, except that a screener on his way to set a
-    screen heads straight at the defender he means to hit."""
-    return tuple(o for o in state.team(p.team.opponent)
-                 if p.screen_for is None or o.assignment != p.screen_for)
+    """Bodies p steers around: everyone else on the floor, except that a screener on his
+    way to set a screen heads straight at the defender he means to hit."""
+    return tuple(o for o in state.players
+                 if o.id != p.id and (p.screen_for is None or o.team is p.team
+                                      or o.assignment != p.screen_for))
 
 
 def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration: float,
@@ -321,7 +347,9 @@ def update_movement(state: GameState, dt: float) -> GameState:
         top = p.max_speed * (sprint_multiple(p) if sprints else 1.0 if p.id in burst
                              else JOG if jogging(state, p, cast) else RUN)
         mover = replace(p, max_speed=top)
-        pos, vel = steer(mover, dt, detour(p, in_the_way(state, p)), inside=p.id != taking_out)
+        bodies = in_the_way(state, p)
+        pos, vel = steer(mover, dt, detour(p, bodies), inside=p.id != taking_out,
+                         bodies=bodies)
         if p.contained_until > state.tick:
             pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
                                    p.acceleration, dt)

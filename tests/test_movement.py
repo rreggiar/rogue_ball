@@ -153,8 +153,8 @@ def test_a_screener_heads_straight_at_the_defender_he_means_to_hit():
     state = five_out_vs_man()
     screener = replace(state.player("home-5"), screen_for="home-1")
     avoided = {o.id for o in in_the_way(state, screener)}
-    assert "away-1" not in avoided and len(avoided) == 4
-    assert len(in_the_way(state, state.player("home-2"))) == 5
+    assert "away-1" not in avoided and len(avoided) == 8  # everyone else, teammates too
+    assert len(in_the_way(state, state.player("home-2"))) == 9
 
 
 def contained_run(target_offset: Point, pace: float, ticks: int = 40):
