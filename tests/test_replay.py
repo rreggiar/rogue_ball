@@ -35,9 +35,11 @@ def game_log(tmp_path_factory):
     1-24 only 21 has two; seed 21's home made no call once the dribble cost the cut, not the
     burst, feature/handle-cut, 2026-12-31: of seeds 1-24, 2, 7 and 20 have three, 3, 18 and
     22 two; seed 2's had none once fouls came from contact, feature/contact-fouls,
-    2026-12-31: of seeds 1-24, 4 and 19 have two)."""
+    2026-12-31: of seeds 1-24, 4 and 19 have two; seed 4's had one once the boards,
+    gather and fouls merged on stance bodies, 2026-12-31: of seeds 1-24, 6 has three, 3
+    and 7 two)."""
     path = tmp_path_factory.mktemp("replay") / "game.jsonl"
-    rng, roster_rng = random.Random(4), random.Random(4)
+    rng, roster_rng = random.Random(6), random.Random(6)
     state = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng), roster_rng)
     computers = [Computer(t) for t in Team]
     with path.open("w") as f:
