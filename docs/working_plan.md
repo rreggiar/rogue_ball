@@ -8202,5 +8202,7 @@ geometry. The user added all of it to the stance-bodies goal, in parallel where 
 | after pace | catch-to-shot gather from the hip turn and braking | pace |
 | then | pickup from geometry (feature/pickup-geometry, parked) | beat |
 
-Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
-once, after the waves merge, with a 512.
+Rebounding hold lifted (user, 2026-12-31): box-outs, boards and loose balls go geometric,
+augmented by ability, and DEFENSIVE_EDGE / FREE_THROW_EDGE shrink or go as position carries
+them, fit to NBA ORB%. Box-out and boards start now; loose balls follow the arms envelope.
+Pars refit once, after the waves merge, with a 512.
