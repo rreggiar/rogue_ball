@@ -8185,3 +8185,22 @@ Pars (parrefit/measure.py, 128 games): OWN_PAR 1.213 (constant 1.21); plain hold
 real 1.199 (se .005, n 10578; REST_PAR 1.19); TRIP_SD 0.535 (0.56); GLASS_PAR 0.119 (0.15),
 GLASS_SD 0.747 (0.80). REST_PAR, OWN_PAR, GOOD_LOOK hold: no refit. The glass pars drifted
 (GLASS_SD 0.79 -> 0.75 over the stages); rebounding tuning is on hold, so they are left.
+
+### Geometry audit: the conversion queue (2026-12-31)
+
+A read-only audit (scratchpad geometry_audit.md) ranked the rules still standing in for
+geometry. The user added all of it to the stance-bodies goal, in parallel where files allow:
+
+| wave | change | waits on |
+|---|---|---|
+| now | arms envelope: blocks, contests, lane reach/deflections, fixed reach radii (not the strip) | - |
+| now | fouls from contact: shooting fouls, charges/blocking, reach-ins | - |
+| now | shot-fake bite from closeout timing; screen-set without the velocity snap | - |
+| in flight | beat as hip-past (feature/beat-hip-past); pace with intention (feature/pace-intention) | - |
+| after beat | trap split through the gap; drive's first step to the free side; post game as bodies (seal, back-down, drop step) | beat |
+| after beat + arms | box-out as a race held by bracing; loose balls to the first hand on the path | beat, arms |
+| after pace | catch-to-shot gather from the hip turn and braking | pace |
+| then | pickup from geometry (feature/pickup-geometry, parked) | beat |
+
+Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
+once, after the waves merge, with a 512.
