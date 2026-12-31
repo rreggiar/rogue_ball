@@ -8492,6 +8492,77 @@ back-down, the drop-step fix the coordinator proposed, failed twice and is not c
   post trips' points is the kick-out, not the back-down. Both runs score the post man's own
   ending high. Samples are small. Probe: scratchpad post_eval/post_points.py.
 
+### Square, commit on a read (feature/post-bodies, 2026-12-31)
+
+User decisions (2026-12-31), after the shade failed twice:
+1. Square, commit on a read. Through the back-down the defender stays body on and square,
+   with no shade: the back-down is the committed one. When the post man starts a move, the
+   defender reads it after his read lag, then commits and slides to that side. The drop step
+   wins when he reads late or reads (or guesses) the wrong side. The machinery is the
+   perimeter beat's: the vision read lag (READ_LAG, READ_K), the beaten hold and `hip_beat`.
+2. Skill buys a faster, truer read, not a bigger commitment. On-ball D and awareness shorten
+   the read lag and raise the chance he reads the right side. A low-discipline defender may
+   guess a side as the move starts, before the read; a drop step to the other side beats it.
+
+Built (sim/post.py `read_spin`, `cut_off`, `read_lag`, `misread`, `gamble`; `Player.spin_read`):
+- Read lag: READ_LAG / (tilt(on-ball D, READ_K) x tilt(awareness, READ_K)). That is 0.15 s
+  even, 0.50 s at 0.2/0.2 and 0.05 s at 0.8/0.8.
+- Wrong side: SPIN_MISREAD 0.25 / (tilt(on-ball D) x tilt(awareness)), MISREAD_K 1, capped at
+  a coin flip. A gambler guesses at once, a coin flip, with chance GAMBLE 0.1 x
+  tilt(discipline, -2). All three are placeholders.
+- Committed right, he plays the man body on round the spin (sim/defense.py). Committed wrong,
+  he slides a body's width across his line to the rim, at his depth (`cut_off`), and stays
+  there until the drop step ends. Unread, he keeps the spot he had.
+- Spinner: he goes round the man's hip while the man is on his way to the rim (screens.py
+  `blocks`), and straight to it once he is not (`spun`).
+- Won (`DropStepped`) means either of two things: the man is off his way to the rim and
+  farther from it than he is, or `hip_beat` has beaten him. A wrong-side defender ends up
+  over 4 ft away (REACH), so `hip_beat` never fronts him. The spin is simply free, and that
+  is what wins.
+- DROP_BEAT is gone. `drop_beat` prices the same race: gamble/2 + (1 - gamble) x (misread +
+  (1 - misread) x late). Late means read lag + slide over half a body's width (from a
+  standstill, at his stance slide) > the spin (the longer of his run to the hip spot and his
+  hip turn, SPIN_K). The half width is fitted on the scenes: at full width, every even
+  matchup priced late while the scenes contained them.
+
+Scenes (read_scene.py, 40 reps; drop step at tick 20 after a back-down). Columns: price, then
+won of 40, then read right (won), then read wrong (won):
+- even big v big: .28, 7, 29 (0), 11 (7)
+- big v guard: .28, 9, 27 (0), 13 (9)
+- v stopper (on-ball D .9): .20, 4, 32 (0), 8 (4)
+- skilled big v poor big (D .2): .37, 15, 21 (0), 19 (15)
+- poor reader (D .2, awareness .2): .95, 34, 17 (16 late), 18 (18)
+- sharp reader (.8/.8): .17, 3, 35 (0), 5 (3)
+- gambler (discipline .1): .31, 8, 24 (0), 14 (8)
+
+Every wrong read that lost was stood up or stripped by the on-ball duel's dice (onball.py
+`_duel`: a PickedUp or KnockedLoose by the slid-away man, still within REACH and goal side).
+That is why each price runs above the scene rate. Fronting him there (`fronted_by`) is
+onball.py's call, not this branch's.
+
+Post skill does not change the outcome. The spin's run (0.66 s) outlasts its hip turn
+(0.50-0.74 s by post skill) only at the extremes, and no read in these scenes falls in that
+window.
+
+Back-down unchanged (ft/s): even 1.68, big v guard 3.06, strong v weak 3.03, weak v strong
+0.25, v stopper 0.48, guard v big 0.33.
+
+24 games (post_games.py, post_points.py). Columns: stance-bodies 5e85e08 / merge d44c928
+(the branch before the read) / branch:
+- pts/trip: 1.222 / 1.285 / 1.297
+- PostedUp per 100 trips: 20.4 / 18.0 / 16.8
+- Sealed: 2.7 / 2.1 / 2.1
+- DropStepped won/lost: 0.5/0.3 / 0.1/0.7 / 0.1/0.5
+- post trips pts/trip (n): 1.216 (153) / 1.259 (147) / 1.153 (131)
+- post-man-ended PPP (n): 1.219 (73) / 1.203 (74) / 1.071 (56)
+
+Drop steps are rare in games (0.6 per 100 trips), so these samples are small. The change is
+odds-bearing (the autopilot's drop-step price changed): refit the pars.
+
+test_assists seed 3 made one unassisted basket on the merge d44c928, before the read. It
+passes on both parents. It moves to seed 11 (assisted 58/74 = .78 on 5e85e08, 47/62 = .76 on
+the branch).
+
 ## The gather from the body (feature/body-gather, 2026-12-31)
 
 Geometry audit item 6. On the base a catch rolled shot-ready (READY_SHARE 0.6, tilted by skill
