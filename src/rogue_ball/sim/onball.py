@@ -38,7 +38,7 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   front of a drive) duels when he meets it, off the schedule. That meeting can contain or
   pick him up, but not strip him: strip exposure is time on the ball, carried by the
   scheduled duels, so defenders trading the ball don't multiply the strips.
-- strip odds: the defender's hands and length against the handler's handle; a handler
+- strip odds: the defender's hands against the handler's handle; a handler
   without composure coughs it up more; a gambler (low discipline) reaches more. Those are
   the odds at a protected dribble against a man GUARD_DISTANCE off; the duel scales them by
   where the ball actually is (`ball_in_reach`): nearer his hand, a man tight on him or the
@@ -57,7 +57,7 @@ not let be. His man, on him, goes at the ball on a schedule that tightens with t
 and no containment: he is not attacking anyone.
 
 A move (`point`) also puts the ball across in front of the defender for its next duel
-(`ball_in_reach`): against a man at GUARD_DISTANCE it is about three times nearer his hand
+(`ball_in_reach`): against an average arm at GUARD_DISTANCE it is about twice as near his hand
 than a protected dribble. The move costs what the turn costs: speed (movement.py), the
 ground a straight drive would have made.
 
@@ -80,6 +80,7 @@ from dataclasses import dataclass
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.carom import knocked_loose
+from rogue_ball.sim.common_fouls import reach
 from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.events import (
     BeatenOnBall,
@@ -94,7 +95,7 @@ from rogue_ball.sim.readiness import readiness
 from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.stall import stall, standing, stood
 from rogue_ball.sim.stance import REACH
-from rogue_ball.sim.state import BallHeld, BreakDefense, GameState, Player, Trapping
+from rogue_ball.sim.state import BallHeld, Body, BreakDefense, GameState, Player, Trapping
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ CROSS_BEATEN = 2.0  # placeholder: a move by an even handle doubles his beaten o
 CROSS_K = 3.0  # handle vs on-ball D on the move's beaten odds: x1.1 at 0.3 vs 0.5, x3.6 at 0.7
 DRIBBLE_OUT = 0.5  # placeholder: feet the dribble is out from the handler's body
 FINGERTIP = 0.5  # feet: the nearest the ball comes to a defender's hand (body to body)
+AVERAGE_ARM = Body().wingspan_in / 24.0  # feet: an average man's reach (sim/common_fouls.py `reach`)
 SOLD_SHARE = 0.5  # placeholder: a defender carried this share of his top speed along the run left is fully sold
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
@@ -210,9 +212,7 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
     both are average and built alike. `post`: the handler is backing down (see the module docstring)."""
     d, h = defender.profile, holder.profile
     gamble = tilt(d.discipline, -GAMBLE_K)
-    length = (defender.body.wingspan_in / holder.body.wingspan_in) ** 2
-    strip = (BASE_STRIP * edge(d.hands, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K)
-             * gamble * length)
+    strip = BASE_STRIP * edge(d.hands, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K) * gamble
     if post:
         advantage = (holder.body.weight_lb / defender.body.weight_lb) ** 2
         skill = edge(h.finishing, d.on_ball_d, SKILL_K)
@@ -287,13 +287,16 @@ def move_odds(odds: DuelOdds, defender: Player, holder: Player) -> DuelOdds:
 
 def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:
     """How much nearer the defender's hand the ball is than in the duel the odds are
-    priced at (`duel_odds`: a protected dribble against a man GUARD_DISTANCE off): the
-    multiple on the strip odds. The dribble is DRIBBLE_OUT from the handler's body, on his
-    far side from the defender, or crossing in front of him on a move (`in_front`)."""
+    priced at (`duel_odds`: a protected dribble against an average arm GUARD_DISTANCE off):
+    the multiple on the strip odds. The dribble is DRIBBLE_OUT from the handler's body, on
+    his far side from the defender, or crossing in front of him on a move (`in_front`); his
+    hand is out at his reach (sim/common_fouls.py `reach`: half his wingspan), so a long
+    man gets to a ball a short one cannot."""
     out = holder.body.radius + DRIBBLE_OUT
     gap = defender.position.distance_to(holder.position)
-    ball = max(gap - out if in_front else gap + out, FINGERTIP)
-    return (GUARD_DISTANCE + out) / ball
+    ball = gap - out if in_front else gap + out
+    priced = GUARD_DISTANCE + out - AVERAGE_ARM
+    return priced / max(ball - reach(defender), FINGERTIP)
 
 
 def beaten_ticks(defender: Player) -> int:

@@ -29,7 +29,7 @@ from rogue_ball.sim.onball import (
     point,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallInFlight, BreakDefense, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, Body, BreakDefense, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -326,15 +326,19 @@ def test_the_strip_goes_with_where_the_ball_is(pair):
     """Spec change (2026-12-30, stage 4 on-ball as bodies): a move tripled the strip odds,
     more for a poor handle (a rule). Now the ball's place does it: crossing in front of the
     defender it is nearer his hand than a protected dribble, the more so the tighter he is,
-    and a man sagged off reaches it less. The handle's own risk is `duel_odds`, everywhere."""
+    and a man sagged off reaches it less. The handle's own risk is `duel_odds`, everywhere.
+    (2026-12-31, feature/beat-hip-past: measured from his hand, out at his reach, not his
+    body, so the wingspan's edge is where his hand gets to, not a squared ratio on the odds;
+    priced against an average arm.)"""
     _, defender, holder = pair
+    defender = replace(defender, body=replace(defender.body, wingspan_in=Body().wingspan_in))
     at = lambda gap: replace(defender, position=Point(holder.position.x - gap, holder.position.y))
-    out = holder.body.radius + DRIBBLE_OUT
+    long = lambda gap: replace(at(gap), body=replace(defender.body, wingspan_in=90.0))
     assert ball_in_reach(at(GUARD_DISTANCE), holder, False) == pytest.approx(1.0)
-    assert ball_in_reach(at(GUARD_DISTANCE), holder, True) \
-        == pytest.approx((GUARD_DISTANCE + out) / (GUARD_DISTANCE - out))
-    assert ball_in_reach(at(2.5), holder, True) > ball_in_reach(at(3.5), holder, True) > 1.0
+    assert ball_in_reach(at(GUARD_DISTANCE), holder, True) > 1.0
+    assert ball_in_reach(at(5.5), holder, True) > ball_in_reach(at(6.0), holder, True)
     assert ball_in_reach(at(6.0), holder, False) < 1.0
+    assert ball_in_reach(long(6.0), holder, False) > ball_in_reach(at(6.0), holder, False)
 
 
 def test_a_move_beats_only_a_defender_who_bit_on_the_run_it_left(pair):
