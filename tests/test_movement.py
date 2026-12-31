@@ -134,7 +134,7 @@ def test_a_runner_sidesteps_a_standing_man_on_the_side_he_is_already_on():
     state = five_out_vs_man()
     runner = _running(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
     wall = _at(state.player("away-1"), Point(35.0, 25.5))  # just right-of-path (larger y)
-    v = anticipate(runner, _toward(runner), (wall,))
+    v = anticipate(runner, _toward(runner), (wall,), runner.target)
     assert v.y < 0.0  # goes by on the low-y side
     assert abs((v.x ** 2 + v.y ** 2) ** 0.5 - 15.0) < 1e-9  # a sidestep, not a brake
 
@@ -146,7 +146,7 @@ def test_anyone_passes_behind_a_man_crossing_his_path():
     state = five_out_vs_man()
     runner = _running(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
     crossing = replace(_at(state.player("away-1"), Point(35.0, 25.5)), velocity=Point(0.0, -6.0))
-    assert anticipate(runner, _toward(runner), (crossing,)).y > 0.0
+    assert anticipate(runner, _toward(runner), (crossing,), runner.target).y > 0.0
 
 
 def test_no_sidestep_when_the_way_is_clear_or_the_meeting_is_beyond_the_horizon():
@@ -155,7 +155,7 @@ def test_no_sidestep_when_the_way_is_clear_or_the_meeting_is_beyond_the_horizon(
     aside = _at(state.player("away-1"), Point(35.0, 30.0))
     far = _at(state.player("away-2"), Point(20.0, 25.0))  # 20 ft at 15 ft/s: past HORIZON
     v = _toward(runner)
-    assert anticipate(runner, v, (aside, far)) == v
+    assert anticipate(runner, v, (aside, far), runner.target) == v
 
 
 def test_two_men_running_at_each_other_both_give_and_pass():

@@ -98,16 +98,17 @@ def time_to_contact(p: Player, v: Point, o: Player) -> float | None:
     return (closing - math.sqrt(disc)) / a
 
 
-def _reading_time(p: Player, now: Point) -> float:
-    """How far ahead p reads bodies coming: HORIZON, or less if he stops at his target before
-    then (no route on from it), since he will not be where he would meet a man beyond it."""
+def _reading_time(p: Player, now: Point, stop: Point) -> float:
+    """How far ahead p reads bodies coming: HORIZON, or less if he stops at `stop` (the spot
+    he steers to, inside the lines) before then with no route on from it, since he will not
+    be where he would meet a man beyond it."""
     pace = _length(now)
     if p.route or pace == 0.0:
         return HORIZON
-    return min(HORIZON, p.position.distance_to(p.target) / pace)
+    return min(HORIZON, p.position.distance_to(stop) / pace)
 
 
-def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
+def anticipate(p: Player, v: Point, bodies: tuple[Player, ...], stop: Point) -> Point:
     """`v`, p's desired velocity, turned off every one of the `bodies` he would meet
     before he stops or within HORIZON seconds (`_reading_time`, `time_to_contact`), going
     on as both are moving now (his momentum, not his wish, says where he will be: a man
@@ -122,7 +123,7 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
     if speed == 0.0:
         return v
     now = p.velocity
-    reading = _reading_time(p, now)
+    reading = _reading_time(p, now, stop)
     coming = sorted((t, i) for i, o in enumerate(bodies)
                     if o.id != p.assignment  # the man he guards: he means to meet him
                     and (t := time_to_contact(p, now, o)) is not None and t < reading)
@@ -261,7 +262,7 @@ def steer(p: Player, dt: float, inside: bool = False,
     # fastest speed from which the player can still brake to a stop within `dist`
     speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
-    desired = _into_bodies(p, anticipate(p, desired, bodies), bodies)
+    desired = _into_bodies(p, anticipate(p, desired, bodies, target), bodies)
     braked, going = desired, p.velocity
     if inside:
         braked = _short_of_lines(p.position, desired, p.acceleration, dt)
