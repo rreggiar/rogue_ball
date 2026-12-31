@@ -107,7 +107,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gait import RUN, run_speed
+from rogue_ball.sim.gait import run_share, run_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -793,7 +793,7 @@ def meet_run(state: GameState, mate: Player, at: Point, ticks: int) -> tuple[Poi
             return at, left
         top = p.max_speed * (sprint_multiple(p) if pushing(state) else 1.0
                              if rim_run(state, p) or p.position.distance_to(p.target)
-                             > run_speed(p) * left else RUN)
+                             > run_speed(p) * left else run_share(p))
         position, velocity = steer(replace(p, max_speed=top), dt, inside=True)
         p = replace(p, position=position, velocity=velocity)
     return p.position, 0.0

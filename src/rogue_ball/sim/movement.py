@@ -45,6 +45,7 @@ Only the inbounder, taking the ball out, means to cross; and a bump (contact.py)
 still put a man over.
 """
 
+import itertools
 import math
 
 from rogue_ball import court
@@ -53,8 +54,9 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.dribble import dribbling, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
-from rogue_ball.sim.gait import JOG, RECOVER_FROM, RUN, run_speed
+from rogue_ball.sim.gait import RECOVER_FROM, jog_share, on_time, run_share, run_speed
 from rogue_ball.sim.hips import BACKPEDAL, STANCE_BACK, in_gait, in_stance
+from rogue_ball.sim.possession import SETTLED_WITHIN
 from rogue_ball.sim.screens import knows_of, round_screen
 from rogue_ball.sim.spacing import _busy, still_cast
 from rogue_ball.sim.state import (
@@ -77,6 +79,8 @@ AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 TOUCHING = 1e-6  # feet between bodies: contact.py leaves met bodies just touching
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
 MISSED_BY = 3.0  # feet: this close and moving away from it, he has gone by the waypoint
+A_STEP = 3.0  # placeholder: feet: a free man farther than this off his spot is out of the offense
+CLOSING = 1.0  # feet per second: a handler closing on the rim slower than this is not bringing it up
 RIM_RUN = 5.0  # feet from the rim: a run to a spot this close is a run at the rim (CUT_STOP 4,
 #   DRIVE_STOP 3; the blocks, 9 ft, are not)
 
@@ -407,6 +411,69 @@ def jogging(state: GameState, p: Player, cast: set[str]) -> bool:
             and ball.holder != p.id and not _busy(state, p, cast))
 
 
+def way_left(p: Player) -> float:
+    """Feet `p` has still to go: to his target and on along his route."""
+    stops = (p.position, p.target, *p.route)
+    return sum(a.distance_to(b) for a, b in itertools.pairwise(stops))
+
+
+def deadline(state: GameState, p: Player, dt: float, cast: set[str]) -> float | None:
+    """Seconds until the offense's action needs `p`, off the ball, where he is going; None
+    if nothing waits on him. The running play's next step waiting on him (its trigger is
+    his) needs him now; one waiting on the clock (`after`) needs the play's men moving by
+    the time it runs out. Bringing the ball up (held short of SETTLED_WITHIN), everyone's
+    spot is needed when the handler gets there, at the speed he is closing on the rim; once
+    it is up, a man going to a spot of the shape (free, or sent there by an alignment call or
+    a relocation, not by the play) more than A_STEP off it is out of the offense and is
+    needed now, while one within a step drifts (`jogging`). A man with a job the play is not
+    waiting on runs it (sim/gait.py)."""
+    ball = state.ball
+    if p.team is not state.offense or not isinstance(ball, BallHeld) or ball.holder == p.id:
+        return None
+    running = state.play
+    if running is not None and running.index < len(running.play.steps) and p.id in running.cast:
+        trigger = running.play.steps[running.index].trigger
+        by = running.cast[trigger.by - 1] if trigger.by and trigger.by <= len(running.cast) else None
+        if by == p.id:
+            return 0.0
+        if trigger.kind == "after":
+            return max(0.0, trigger.seconds - (state.tick - running.step_tick) * dt)
+    handler = state.player(ball.holder)
+    to_rim = handler.position.distance_to(state.basket)
+    if to_rim <= SETTLED_WITHIN:  # the ball is up: the shape is needed now
+        shape = not _busy(state, p, cast) or (p.sent and p.id not in cast)
+        return 0.0 if shape and way_left(p) > A_STEP else None
+    ux, uy = ((state.basket.x - handler.position.x) / to_rim,
+              (state.basket.y - handler.position.y) / to_rim)
+    closing = handler.velocity.x * ux + handler.velocity.y * uy
+    return (to_rim - SETTLED_WITHIN) / closing if closing > CLOSING else None
+
+
+def gait_shares(state: GameState, dt: float) -> dict[str, float]:
+    """Each man's top speed this tick as a share of his pace (sim/gait.py): a sprint (a
+    push, getting back, recovering), a burst (`bursting`), on time for a man the action
+    needs (`deadline`, `on_time`), else a jog (`jogging`) or a run, by his effort. A
+    defender chasing a man on time keeps up with him: he goes at the man's share, if more."""
+    sprint = {team for team, on in ((state.offense, pushing(state)),
+                                    (state.offense.opponent, getting_back(state))) if on}
+    cast = still_cast(state)
+    burst = bursting(state, dt)
+    shares: dict[str, float] = {}
+    timed: dict[str, float] = {}  # men on time, and their shares
+    for p in sorted(state.players, key=lambda q: q.team is not state.offense):
+        if p.team in sprint or running_back(state, p) or recovering(state, p):
+            shares[p.id] = sprint_multiple(p)
+        elif p.id in burst:
+            shares[p.id] = 1.0
+        else:
+            eta = deadline(state, p, dt, cast)
+            if eta is not None:
+                timed[p.id] = on_time(p, way_left(p), eta)
+            share = timed.get(p.id) or (jog_share(p) if jogging(state, p, cast) else run_share(p))
+            shares[p.id] = max(share, timed.get(p.assignment, 0.0) if p.assignment else 0.0)
+    return shares
+
+
 def passed(p: Player) -> bool:
     """He is through his waypoint: within PASS_THROUGH, or within MISSED_BY and moving away."""
     gap = p.position.distance_to(p.target)
@@ -430,18 +497,16 @@ def update_movement(state: GameState, dt: float) -> GameState:
     only at the pace his back-down wins (`hold_ground`, sim/post.py). Every step runs in
     the man's gait (sim/hips.py: slower across and backward than ahead of his hips, and
 backward slower still for the ball's defender in stance).
-    A real burst goes at his pace (`bursting`), a man with no job jogs (`jogging`), and
-    every other job runs (sim/gait.py). A dribbler turns and stops his run with only his
+    A real burst goes at his pace (`bursting`), a man the action needs on time goes as fast
+    as that takes (`deadline`), a man with no job jogs (`jogging`), and every other job
+    runs (sim/gait.py, `gait_shares`). A dribbler turns and stops his run with only his
     handle's share of his acceleration (sim/dribble.py `footwork`).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
-    sprint = {team for team, on in ((state.offense, pushing(state)),
-                                    (state.offense.opponent, getting_back(state))) if on}
     ball = state.ball
     stopped = (ball.holder if isinstance(ball, BallHeld) and ball.picked_up and not ball.stride
                else None)
     taking_out = ball.inbounder if isinstance(ball, BallDead | BallOut) else None
-    cast = still_cast(state)
-    burst = bursting(state, dt)
+    shares = gait_shares(state, dt)
     players = []
     for p in state.players:
         if p.aloft_until > state.tick:  # off his feet: nothing to push against
@@ -458,10 +523,7 @@ backward slower still for the ball's defender in stance).
             continue
         if p.id == stopped:  # no step but the ones that stop him: he brakes where he is
             p = replace(p, target=p.position, route=())
-        sprints = p.team in sprint or running_back(state, p) or recovering(state, p)
-        top = p.max_speed * (sprint_multiple(p) if sprints else 1.0 if p.id in burst
-                             else JOG if jogging(state, p, cast) else RUN)
-        mover = replace(p, max_speed=top)
+        mover = replace(p, max_speed=p.max_speed * shares[p.id])
         way = round_screen(state, p)
         if way != p.target:  # round a screen on the way, carrying his speed through it
             mover = replace(mover, target=way, route=(p.target, *p.route))

@@ -1,18 +1,28 @@
 import itertools
 import math
+import random
 from dataclasses import replace
 
 import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.commands import CallPlay
 from rogue_ball.sim.contact import separate
 from rogue_ball.sim.dribble import FOOTWORK, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
-from rogue_ball.sim.movement import anticipate, in_the_way, steer, update_movement
+from rogue_ball.sim.gait import jog_share, run_share
+from rogue_ball.sim.movement import (
+    anticipate,
+    gait_shares,
+    in_the_way,
+    steer,
+    update_movement,
+)
+from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallOut
-from rogue_ball.sim.step import DT
+from rogue_ball.sim.state import BallHeld, BallOut, Team
+from rogue_ball.sim.step import DT, step
 
 
 def speed(v: Point) -> float:
@@ -284,3 +294,51 @@ def test_footwork_grows_with_the_handle_to_all_of_his_acceleration():
     assert shares == sorted(shares)
     assert shares[2] == pytest.approx(FOOTWORK)
     assert shares[-1] == 1.0
+
+
+def _sent_off(state, pid, by: Point):
+    p = state.player(pid)
+    moved = replace(p, target=Point(p.position.x + by.x, p.position.y + by.y))
+    return replace(state, players=tuple(moved if q.id == pid else q for q in state.players))
+
+
+def test_a_free_man_off_his_spot_in_the_half_court_goes_at_his_pace():
+    """The ball is up: a man more than a step off his spot is out of the offense and is
+    needed there now (user, 2026-12-31: "4 was taking too long to get to his spot")."""
+    state = _sent_off(five_out_vs_man(), "home-4", Point(0.0, -20.0))
+    assert gait_shares(state, DT)["home-4"] == 1.0
+
+
+def test_a_free_man_within_a_step_of_his_spot_drifts_at_a_jog():
+    state = _sent_off(five_out_vs_man(), "home-4", Point(0.0, -2.0))
+    assert gait_shares(state, DT)["home-4"] == pytest.approx(jog_share(state.player("home-4")))
+
+
+def test_bringing_it_up_the_shape_is_timed_to_the_handler():
+    """Short of the half court a man goes at what gets him to his spot when the handler
+    gets there, at least his run."""
+    state = five_out_vs_man()
+    h = state.player("home-1")
+    rim = state.basket
+    far = Point(rim.x + 60.0, rim.y)  # 60 ft out: 30 ft to bring it up, at 10 ft/s: 3 s
+    h = replace(h, position=far, target=rim, velocity=Point(-10.0, 0.0))
+    state = replace(state, players=tuple(h if q.id == h.id else q for q in state.players))
+    near = _sent_off(state, "home-4", Point(0.0, -15.0))  # 5 ft/s: his run is more
+    assert gait_shares(near, DT)["home-4"] == pytest.approx(run_share(near.player("home-4")))
+    late = _sent_off(state, "home-4", Point(0.0, -42.0))  # 14 ft/s
+    p = late.player("home-4")
+    assert gait_shares(late, DT)["home-4"] == pytest.approx(min(1.0, 14.0 / p.max_speed))
+
+
+def test_the_play_waiting_on_its_screener_sends_him_at_his_pace():
+    state = step(five_out_vs_man(), [CallPlay(Team.HOME, load_playbook()["high pick and roll"])],
+                 random.Random(0)).state
+    assert state.player("home-5").screen_for == "home-1"
+    assert gait_shares(state, DT)["home-5"] == 1.0
+
+
+def test_more_motor_jogs_and_runs_harder():
+    p = five_out_vs_man().player("home-4")
+    lazy, keen = (replace(p, profile=replace(p.profile, motor=m)) for m in (0.2, 0.8))
+    assert jog_share(lazy) < jog_share(p) < jog_share(keen)
+    assert run_share(lazy) < run_share(p) < run_share(keen) < 1.0
