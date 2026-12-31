@@ -7822,3 +7822,34 @@ ball is. BASE_STRIP refit to the user-approved 1.64 per 100 (strips.py, the meth
 0.316: STRIP_LOST stays 0.31. Pars re-measured at 0.0100: plain holds pred 1.190 real 1.185
 (se .005), OWN_PAR 1.209, GLASS_PAR 0.146, GLASS_SD 0.781, TRIP_SD 0.552: no refit.
 test_replay's seed moved 3 -> 21. Suite: 1531 passed.
+
+### Route choice through screens, stage 5 (refactor/route-choice, 2026-12-31)
+
+Stage 5 of docs/physicality_eval.md. Over, under or lock stays the defender's strategy
+(`chase.pick`: his read of the shooter, under the coach's coverage), and it sets where he is
+going: fighting over, his man (he follows his man's path); under, beneath the screener.
+Which way round the screener's body he steps is now geometry (`screens.over_spot`): the
+shorter of the two ways (`round_spots`) to where he is going that no standing body (slower
+than STANDING, 3 ft/s, placeholder) stands in; if both are shut, the shorter, and he meets
+the body. Before, the side was a rule keyed off the technique. For one screener the two
+give the same side. A second screener or a parked teammate beside the first now shuts a
+side. A first version aimed a trailer at his coverage spot, not his man: the shorter way
+then went under, and the high PnR handler's widest gap on his man fell to 4.8 ft
+(test_playrunner needs over 5.0). Over aims at the man.
+
+Spain retried off the geometry (stage5/edge.py: the roller's best lead in ft, Spain minus
+high PnR, mean of 8 seeds):
+
+| shape | drop | hedge | switch |
+|---|---|---|---|
+| beside the lane, main c841775 | 3.23 | 2.87 | 0.37 |
+| beside the lane, route choice | 3.23 | 2.29 | 0.37 |
+| stacked at the top (park/spain-stack), route choice | 1.76 | -6.29 | 0.20 |
+
+The stacked shape still loses, now for a reason the geometry shows (stage5/spain.py, drop,
+seed 1): the 2 starts about 5 ft behind the roller on the same line and runs the same
+speed, so the roller reaches the drop big first and the 2 arrives after the meeting.
+Against a hedge the 2 stands in the way of the guard recovering and of the roll. Spain
+keeps its beside-the-lane shape: it beats the plain roll under every coverage. Stacking
+works only if the 2 leaves before the roll, which is a play-design question for the user,
+not a mechanic.
