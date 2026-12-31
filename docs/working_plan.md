@@ -8204,3 +8204,60 @@ geometry. The user added all of it to the stance-bodies goal, in parallel where 
 
 Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
 once, after the waves merge, with a 512.
+
+### Fouls from contact (feature/contact-fouls, 2026-12-31)
+
+Fouls are the contacts the bodies make, judged by who ran into whom (sim/contact_fouls.py);
+the crew then calls or misses each (sim/referees.py, CHARGE and BLOCKING_FOUL added, a miss
+plays on). No zone rate: the old FOUL_AT / FOUL_K-by-distance in sim/shooting.py is gone.
+
+- Shot: from the release, the shooter in the air for sqrt(2h/g) of his vertical; each
+  defender carries on at his run, braking at his acceleration (none off his feet). His body
+  meeting the shooter's in that window is a hit at their closing speed, capped at his own
+  run (verticality: a still man, one giving ground, one who stops in time is clean). Foul =
+  1 - exp(-hit / FOUL_SPEED) x discipline, x finishing near the rim. ShotOdds.foul is this,
+  so the autopilot prices the same contact.
+- Drive (step, after the bodies move, before contact.py parts them): the holder's body
+  overlapping a defender's. A set man (under 3 ft/s, hips within 60 degrees of square,
+  outside the restricted area) the holder ran into: a charge (dead-ball turnover, sideline
+  throw-in, not a team foul). A man moving into the holder: a blocking foul (a shooting foul
+  on a gather; else `personal_foul`, the bonus or the offense keeps it). Leaning (a tick of
+  steering) is not a hit.
+- Fit (scratchpad fouls_eval/fit.py, 12 games with fouls off: 695 trips, 691 shots, 1355 body
+  hits; then FOUL_SPEED in the loop at 10/15/12): FOUL_SPEED 12, BLOCK_SPEED 195,
+  CHARGE_SPEED 265. Bodies bump about twice a trip; nearly all of it is let go.
+
+NBA 2022-23 (data/raw, read-only): FTA/FGA 0.266 (game.csv, 2460 team-games), PF 20.0 per
+team-game; play-by-play (1106 games): shooting fouls 21.1, charges 0.99 per game (both
+teams), so ~10.3 shooting fouls and ~0.48 charges per 100 trips per team.
+
+24 games (pairs, PYTHONHASHSEED=0, scratchpad fouls_eval/fouls_games.py):
+
+| | base 03e9587 | contact fouls | NBA |
+|---|---|---|---|
+| trips | 1394 | 1408 | |
+| pts/trip | 1.174 | 1.133 | |
+| FTA / 100 trips | 18.3 | 24.4 | ~23 |
+| FTA / FGA | 0.201 | 0.274 | 0.266 |
+| shooting fouls / 100 trips | 9.6 | 11.2 | ~10.3 |
+| charges / 100 trips | 0 | 0.50 | ~0.48 |
+| blocks + personal off the shot / 100 | 0 | 0.71 | (P.FOUL ~5.6, mostly off-ball) |
+| and-1s / 100 trips | 1.87 | 2.84 | |
+| fouled / attempt: rim, short, mid, three | .20 .15 .01 .003 | .13 .21 .19 .08 | ~.21 .14 .05 .011 (old fit) |
+| attempts: rim, short, mid, three | 522 173 73 606 | 264 134 122 850 | |
+
+What the geometry says: the totals land on the NBA's, the zones do not. Body contact at the
+arc is too common (closeouts arrive at full tilt, about 9% of threes meet a body with fouls
+off) and at the rim too rare (the rim foul is mostly a hand on the arm, not a body). With
+the rim foul premium gone from the odds the autopilot moved half its rim attempts out to the
+arc; pts/trip falls 0.04. Open:
+
+- Pars need a refit (odds-bearing: ShotOdds.foul changed by zone). Not refit here.
+- Hand contact on the shot (a hand on the arm or the ball side) waits on the arms envelope
+  (feature/arms-envelope); body-only contact under-fouls the rim until then.
+- Reach-ins wait on the strip as a hand path (sim/onball.py, feature/beat-hip-past owns it):
+  the hook is a hand envelope meeting the body before the ball, in contact_fouls.
+- The autopilot does not price drive charges or blocks; a block on a gather has no
+  continuation (no and-1); a shooter's own run into a set man at the release is not a charge.
+- Off-ball fouls (holds, illegal screens, loose-ball) are not modeled: 12.4 called fouls
+  per 100 trips vs the NBA's ~20.
