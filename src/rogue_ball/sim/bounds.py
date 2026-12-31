@@ -93,8 +93,8 @@ def call_the_lines(state: GameState, tick_hz: int) -> tuple[GameState, list[Even
     """Call a holder out of bounds, or back in the backcourt, or a loose pass rolled out;
     keep frontcourt status."""
     ball = state.ball
-    if isinstance(ball, BallLoose) and ball.passed_by is not None:
-        at = ball_position(state)
+    if isinstance(ball, BallLoose) and ball.passed_by is not None and ball.path is None:
+        at = ball_position(state)  # on a path it is out where it touches (sim/rebounding.py)
         if court.out_of_bounds(at):
             log.debug("tick %d loose pass from %s out at (%.1f, %.1f)", state.tick,
                       ball.passed_by, at.x, at.y)

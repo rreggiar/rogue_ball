@@ -53,7 +53,7 @@ from rogue_ball.sim.events import (
 )
 from rogue_ball.sim.hands import depth, lunge, reach_at, top, vertical
 from rogue_ball.sim.pass_types import PassType, height
-from rogue_ball.sim.passing import PASS_SPEED, launch_pass, throwable
+from rogue_ball.sim.passing import PASS_SPEED, launch_pass, throwable, velocity
 from rogue_ball.sim.possession import change_possession
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Player, ball_position
@@ -209,17 +209,6 @@ def resolve_steal(state: GameState, rng: random.Random,
     stolen = PassStolen(state.tick, defender.id, ball.passer)
     state = change_possession(state, defender.team, defender.id)
     return state, [stolen, PossessionStarted(state.tick, str(state.offense), state.possession)]
-
-
-def velocity(ball: BallInFlight, frac: float, seconds: float) -> tuple[float, float, float]:
-    """The pass's velocity (ft/s) `frac` of the way through its `seconds` of flight."""
-    run = ball.start.distance_to(ball.end) / seconds
-    a = math.atan2(ball.end.y - ball.start.y, ball.end.x - ball.start.x)
-    df = 0.01
-    rise = (height(ball.pass_type, min(frac + df, 1.0), seconds)
-            - height(ball.pass_type, max(frac - df, 0.0), seconds)) \
-        / ((min(frac + df, 1.0) - max(frac - df, 0.0)) * seconds)
-    return run * math.cos(a), run * math.sin(a), rise
 
 
 def jump_lane(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
