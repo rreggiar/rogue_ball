@@ -6,8 +6,9 @@ import pytest
 
 from rogue_ball import court
 from rogue_ball.court import Point
+from rogue_ball.sim.contact import separate
 from rogue_ball.sim.driving import INSIDE_LINES
-from rogue_ball.sim.movement import detour, in_the_way, steer, update_movement
+from rogue_ball.sim.movement import anticipate, in_the_way, steer, update_movement
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallOut
 from rogue_ball.sim.step import DT
@@ -117,36 +118,61 @@ def _at(p, pos, target=None):
     return replace(p, position=pos, target=target or pos, velocity=Point(0.0, 0.0))
 
 
-def test_detour_aims_for_the_shoulder_on_the_side_he_is_already_on():
+def _toward(p, speed=15.0):
+    dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
+    d = (dx * dx + dy * dy) ** 0.5
+    return Point(dx / d * speed, dy / d * speed)
+
+
+def _running(p, pos, target):
+    """At `pos`, running at 15 ft/s for `target`."""
+    p = _at(p, pos, target)
+    return replace(p, velocity=_toward(p))
+
+
+def test_a_runner_sidesteps_a_standing_man_on_the_side_he_is_already_on():
     state = five_out_vs_man()
-    runner = _at(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
+    runner = _running(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
     wall = _at(state.player("away-1"), Point(35.0, 25.5))  # just right-of-path (larger y)
-    aim = detour(runner, (wall,))
-    assert aim is not None and aim.y < wall.position.y  # goes by on the low-y side
-    clear = runner.body.radius + wall.body.radius
-    assert aim.distance_to(wall.position) > clear
+    v = anticipate(runner, _toward(runner), (wall,))
+    assert v.y < 0.0  # goes by on the low-y side
+    assert abs((v.x ** 2 + v.y ** 2) ** 0.5 - 15.0) < 1e-9  # a sidestep, not a brake
 
 
-def test_a_roller_slips_behind_a_man_crossing_his_lane():
-    """The same wall, but crossing to the low-y side: a roller goes by behind him (high
-    y, the side he is leaving), where anyone else takes the side he is already on. Standing
-    still, the wall is passed as for anyone (fix/deeper-arc-spots, 2026-12-29)."""
+def test_anyone_passes_behind_a_man_crossing_his_path():
+    """Crossing to the low-y side, the man is passed behind him (high y, the side he is
+    leaving): where the prediction puts the runner, not a rule for rollers (spec change,
+    refactor/physics-core: only a roller did this under the old static detour)."""
     state = five_out_vs_man()
-    runner = _at(state.player("home-5"), Point(40.0, 25.0), Point(20.0, 25.0))
-    wall = replace(_at(state.player("away-1"), Point(35.0, 25.5)), velocity=Point(-4.0, -6.0))
-    assert detour(runner, (wall,)).y < wall.position.y
-    rolling = replace(runner, rolling=True)
-    assert detour(rolling, (wall,)).y > wall.position.y
-    standing = replace(wall, velocity=Point(0.0, 0.0))
-    assert detour(rolling, (standing,)).y < wall.position.y
+    runner = _running(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
+    crossing = replace(_at(state.player("away-1"), Point(35.0, 25.5)), velocity=Point(0.0, -6.0))
+    assert anticipate(runner, _toward(runner), (crossing,)).y > 0.0
 
 
-def test_no_detour_when_the_path_is_clear_or_the_blocker_is_past_the_target():
+def test_no_sidestep_when_the_way_is_clear_or_the_meeting_is_beyond_the_horizon():
     state = five_out_vs_man()
-    runner = _at(state.player("home-1"), Point(40.0, 25.0), Point(30.0, 25.0))
+    runner = _running(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
     aside = _at(state.player("away-1"), Point(35.0, 30.0))
-    beyond = _at(state.player("away-2"), Point(28.0, 25.0))
-    assert detour(runner, (aside, beyond)) is None
+    far = _at(state.player("away-2"), Point(20.0, 25.0))  # 20 ft at 15 ft/s: past HORIZON
+    v = _toward(runner)
+    assert anticipate(runner, v, (aside, far)) == v
+
+
+def test_two_men_running_at_each_other_both_give_and_pass():
+    state = five_out_vs_man()
+    a = _at(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
+    b = _at(state.player("home-2"), Point(30.0, 25.2), Point(50.0, 25.2))
+    state = replace(state, players=tuple(a if p.id == a.id else b if p.id == b.id
+                                         else replace(p, position=Point(80.0, 5.0 + 4 * i),
+                                                      target=Point(80.0, 5.0 + 4 * i))
+                                         for i, p in enumerate(state.players)))
+    closest = 99.0
+    for _ in range(40):
+        state = separate(update_movement(state, DT))
+        pa, pb = state.player(a.id), state.player(b.id)
+        closest = min(closest, pa.position.distance_to(pb.position) - pa.body.radius - pb.body.radius)
+    assert closest > 0.0  # they never touched
+    assert state.player(a.id).position.x < 26.0 and state.player(b.id).position.x > 44.0
 
 
 def test_a_screener_heads_straight_at_the_defender_he_means_to_hit():

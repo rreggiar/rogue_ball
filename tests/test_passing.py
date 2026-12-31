@@ -264,11 +264,15 @@ def test_a_loose_pass_is_a_race_without_the_defensive_edge():
 def test_a_receiver_caught_at_a_run_slows_over_ticks_within_his_acceleration():
     """Stage 1b (docs/physicality_eval.md): a catch on the move ends in a stop his body
     can make, not a dead stop: his speed falls by no more than his acceleration allows
-    each tick until he is at rest."""
+    each tick until he is at rest. His man is put out of the play: a closeout run into him
+    is a collision (sim/contact.py), not his braking."""
     from rogue_ball.court import Point
     from rogue_ball.sim.passing import resolve_flight
 
     state = _running(five_out_vs_man(), "home-2", Point(60.0, 25.0))
+    away = Point(80.0, 45.0)
+    state = replace(state, players=tuple(replace(q, position=away, target=away)
+                                         if q.id == "away-2" else q for q in state.players))
     p = state.player("home-2")
     after, _ = resolve_flight(_arriving(state, p.position), TICK_HZ)
     assert after.ball.holder == "home-2"

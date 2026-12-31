@@ -1,10 +1,12 @@
 """Player locomotion: "arrive" steering under speed and acceleration limits.
 
-A player whose straight path to his target runs into another body, opponent or teammate,
-steers for that body's shoulder instead (the side he is already on), keeping his speed for
-the real target. Whether he gets by is then a race: the other's own steering may cut him
-off, and body contact (contact.py) stops him running through. A handler coming off his
-screener brushes the screener's shoulder the same way.
+A player reads the bodies around him, opponents and teammates, HORIZON seconds ahead: if
+the way he wants to go would meet one (`time_to_contact`, from both men's velocities), he
+sidesteps across the closing line to the side the prediction puts him on, keeping his speed
+(`anticipate`), so two men crossing each give a little and pass instead of colliding. What
+the dodge does not clear, body contact (contact.py) resolves as a collision, and a man
+touching a body does not run on into it (`_into_bodies`): he slides along it. A body he
+means to hit he does not dodge: a screener heads straight at his man (`in_the_way`).
 
 A route's waypoints are run through, not stopped at: a player slows into a waypoint only
 as much as the turn there needs (`corner_speed`: none going straight on, to a stop for an
@@ -66,7 +68,7 @@ from rogue_ball.sim.three_seconds import INSIDE_HOLD
 from rogue_ball.sim.transition import ahead_of_play, getting_back, running_back
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
-LOOKAHEAD = 8.0  # feet: bodies farther along the path than this are not avoided yet
+HORIZON = 1.0  # seconds ahead a player reads a body coming at him. Placeholder
 AVOID_MARGIN = 0.3  # feet of daylight kept when going around a body
 TOUCHING = 1e-6  # feet between bodies: contact.py leaves met bodies just touching
 PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns for the next
@@ -79,39 +81,61 @@ def _length(v: Point) -> float:
     return math.hypot(v.x, v.y)
 
 
-def detour(p: Player, bodies: tuple[Player, ...]) -> Point | None:
-    """The shoulder of the nearest body blocking p's straight path, or None if clear. A
-    body standing on his target (he would overlap it there) blocks it too.
+def time_to_contact(p: Player, v: Point, o: Player) -> float | None:
+    """Seconds until `p`, going at `v`, would touch `o` going on as he is (within the summed
+    radii and AVOID_MARGIN); 0 if already that close and closing; None if never."""
+    rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
+    wx, wy = v.x - o.velocity.x, v.y - o.velocity.y  # p's velocity relative to o
+    reach = p.body.radius + o.body.radius + AVOID_MARGIN
+    closing = rx * wx + ry * wy
+    c = rx * rx + ry * ry - reach * reach
+    if c <= 0.0:
+        return 0.0 if closing > 0.0 else None
+    a = wx * wx + wy * wy
+    disc = closing * closing - a * c
+    if a == 0.0 or closing <= 0.0 or disc < 0.0:
+        return None
+    return (closing - math.sqrt(disc)) / a
 
-    A roller (`p.rolling`) dives at the rim: a body crossing his lane he slips behind, on
-    the shoulder the man is leaving, so he stays on his line. Going round the front, he
-    chases the man across the floor. Spain vs drop, seed 1 (fix/deeper-arc-spots,
-    2026-12-29): the released guard ran down the lane at (-11, +3.5) ft/s ahead of the
-    roller, who took his front shoulder and was carried out to y 33, wide of the drop big and
-    the back screen. A man not crossing is passed on the side the roller is already on."""
-    dx, dy = p.target.x - p.position.x, p.target.y - p.position.y
-    length = math.hypot(dx, dy)
-    if length < ARRIVE_EPS:
-        return None
-    ux, uy = dx / length, dy / length
-    blocker, blocker_along, blocker_side = None, math.inf, 0.0
+
+def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
+    """`v`, p's desired velocity, turned off the first of the `bodies` he would meet within
+    HORIZON seconds (`time_to_contact`) going on as both are moving now (his momentum, not
+    his wish, says where he will be: a man turning round still carries his run): a sidestep
+    across the closing line, to the side he would be on at the contact, the sharper the
+    sooner it comes, at the speed he wants. Passing
+    behind a man crossing his path, in front of one moving away, around a man standing:
+    all are where the prediction puts him, so no side is a rule (a roller slips behind the
+    guard crossing his lane; fix/deeper-arc-spots, 2026-12-29). Everyone moving does this,
+    so two players closing share the dodge."""
+    speed = _length(v)
+    if speed == 0.0:
+        return v
+    first, soonest = None, HORIZON
+    now = p.velocity
     for o in bodies:
-        rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
-        along = rx * ux + ry * uy
-        side = ux * ry - uy * rx  # > 0: the body is left of the path
-        clear = p.body.radius + o.body.radius + AVOID_MARGIN
-        on_target = math.hypot(along - length, side) < p.body.radius + o.body.radius
-        if 0.0 < along <= LOOKAHEAD and (along <= length or on_target) \
-                and abs(side) < clear and along < blocker_along:
-            blocker, blocker_along, blocker_side = o, along, side
-    if blocker is None:
-        return None
-    clear = p.body.radius + blocker.body.radius + AVOID_MARGIN
-    away = -1.0 if blocker_side > 0 else 1.0  # pass on the side p is already on
-    crossing = ux * blocker.velocity.y - uy * blocker.velocity.x  # > 0: moving to p's left
-    if p.rolling and crossing != 0.0:
-        away = -1.0 if crossing > 0 else 1.0  # behind him: the side he is leaving
-    return Point(blocker.position.x - uy * clear * away, blocker.position.y + ux * clear * away)
+        t = time_to_contact(p, now, o)
+        if t is not None and t < soonest:
+            first, soonest = o, t
+    if first is None:
+        return v
+    o, t = first, soonest
+    wx, wy = now.x - o.velocity.x, now.y - o.velocity.y
+    w = math.hypot(wx, wy) or 1.0
+    ux, uy = wx / w, wy / w  # the closing line
+    fx = p.position.x + now.x * t - (o.position.x + o.velocity.x * t)  # where he'd be, from o
+    fy = p.position.y + now.y * t - (o.position.y + o.velocity.y * t)
+    along = fx * ux + fy * uy
+    sx, sy = fx - along * ux, fy - along * uy  # its part across the closing line
+    side = math.hypot(sx, sy)
+    if side < 1e-9:  # dead on: step to the side he stands on (left, for a tie)
+        rx, ry = p.position.x - o.position.x, p.position.y - o.position.y
+        left = (ux * ry - uy * rx) >= 0.0
+        sx, sy, side = (-uy, ux, 1.0) if left else (uy, -ux, 1.0)
+    push = speed * (1.0 - t / HORIZON)
+    nx, ny = v.x + sx / side * push, v.y + sy / side * push
+    n = math.hypot(nx, ny) or 1.0
+    return Point(nx / n * speed, ny / n * speed)
 
 
 def corner_speed(p: Player) -> float:
@@ -173,15 +197,32 @@ def _into_bodies(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
     return v
 
 
-def steer(p: Player, dt: float, aim: Point | None = None, inside: bool = False,
+def free_spot(p: Player, spot: Point, bodies: tuple[Player, ...]) -> Point:
+    """`spot`, or, if one of the `bodies` stands on it (nearer than their summed radii), the
+    nearest place to it he can stand: that body's edge on his side. No
+    one stands where another man is; he arrives beside him instead of running into him."""
+    for o in bodies:
+        reach = p.body.radius + o.body.radius
+        if o.position.distance_to(spot) < reach:
+            gap = o.position.distance_to(p.position)
+            if gap == 0.0:
+                return spot
+            return Point(o.position.x + (p.position.x - o.position.x) / gap * reach,
+                         o.position.y + (p.position.y - o.position.y) / gap * reach)
+    return spot
+
+
+def steer(p: Player, dt: float, inside: bool = False,
           bodies: tuple[Player, ...] = ()) -> tuple[Point, Point]:
-    """Next (position, velocity): head for the target (via `aim`, if going around someone),
-    slowing for his route's next turn, or to stop at its end, and not running on into any
-    of the `bodies` he is touching (`_into_bodies`). Minding the
-    lines (`inside`), the target and the aim are kept INSIDE_LINES inside them and he runs
+    """Next (position, velocity): head for the target, slowing for his route's next turn,
+    or to stop at its end (beside a body standing on it: `free_spot`), stepping round the
+    `bodies` he sees coming (`anticipate`) and
+    not running on into any he is touching (`_into_bodies`). Minding the
+    lines (`inside`), the target is kept INSIDE_LINES inside them and he runs
     at no line faster than he can stop short of it (`_short_of_lines`), braking for it
     before turning."""
-    target = court.keep_inside(p.target, INSIDE_LINES) if inside else p.target
+    target = free_spot(p, p.target, bodies)
+    target = court.keep_inside(target, INSIDE_LINES) if inside else target
     dx, dy = target.x - p.position.x, target.y - p.position.y
     dist = math.hypot(dx, dy)
     max_dv = p.acceleration * dt
@@ -189,12 +230,8 @@ def steer(p: Player, dt: float, aim: Point | None = None, inside: bool = False,
         return target, Point(0.0, 0.0)
     # fastest speed from which the player can still brake to a stop within `dist`
     speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
-    if aim is not None:
-        aim = court.keep_inside(aim, INSIDE_LINES) if inside else aim
-        dx, dy = aim.x - p.position.x, aim.y - p.position.y
-        dist = math.hypot(dx, dy)
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
-    desired = _into_bodies(p, desired, bodies)
+    desired = _into_bodies(p, anticipate(p, desired, bodies), bodies)
     braked, going = desired, p.velocity
     if inside:
         braked = _short_of_lines(p.position, desired, p.acceleration, dt)
@@ -348,8 +385,7 @@ def update_movement(state: GameState, dt: float) -> GameState:
                              else JOG if jogging(state, p, cast) else RUN)
         mover = replace(p, max_speed=top)
         bodies = in_the_way(state, p)
-        pos, vel = steer(mover, dt, detour(p, bodies), inside=p.id != taking_out,
-                         bodies=bodies)
+        pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies)
         if p.contained_until > state.tick:
             pos, vel = hold_ground(p.position, vel, state.basket, p.contain_pace,
                                    p.acceleration, dt)
