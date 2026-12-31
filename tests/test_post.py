@@ -15,15 +15,11 @@ from rogue_ball.sim.events import (
     Sealed,
 )
 from rogue_ball.sim.post import (
-    BASE_DROP,
-    BASE_GAIN,
-    BASE_SEAL,
     POST_HOLD,
     POST_RANGE,
-    drop_odds,
-    gain_odds,
+    back_down_pace,
+    drop_beat,
     post_spot,
-    seal_odds,
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import shot_odds
@@ -110,23 +106,26 @@ def test_off_the_ball_he_gives_up_the_block_when_the_entry_does_not_come():
 
 
 def test_size_strength_and_skill_set_the_contests():
+    """Spec change (2026-12-31, feature/post-bodies: the back-down is the braced bodies'
+    pace, not gain dice, and the seal is geometric, sim/post.py): a lighter, weaker or
+    less skilled defender gives ground faster; a stronger or more skilled post man takes it
+    faster; the drop step's price rides on post against on-ball D."""
     state = post_up_state()
     big, guard = state.player("home-5"), state.player("away-5")
-    even = replace(guard, body=big.body, profile=replace(guard.profile, on_ball_d=0.5))
+    even = replace(guard, body=big.body, profile=replace(guard.profile, on_ball_d=0.5,
+                                                         strength=big.profile.strength))
     big = replace(big, profile=replace(big.profile, post=0.5))
-    assert gain_odds(big, even) == pytest.approx(BASE_GAIN)
-    assert seal_odds(big, even) == pytest.approx(BASE_SEAL)
-    assert drop_odds(big, even) == pytest.approx(BASE_DROP)
+    assert back_down_pace(big, even) > 0.0
     small = replace(even, body=Body(height_in=75.0, weight_lb=190.0, wingspan_in=78.0))
-    assert gain_odds(big, small) > gain_odds(big, even)
-    assert seal_odds(big, small) > seal_odds(big, even)
+    assert back_down_pace(big, small) > back_down_pace(big, even)
+    weak = replace(even, profile=replace(even.profile, strength=0.1))
+    assert back_down_pace(big, weak) > back_down_pace(big, even)
     skilled = replace(big, profile=replace(big.profile, post=0.9))
-    assert gain_odds(skilled, even) > gain_odds(big, even)
-    assert drop_odds(skilled, even) > drop_odds(big, even)
+    assert back_down_pace(skilled, even) > back_down_pace(big, even)
+    assert drop_beat(skilled, even) > drop_beat(big, even)
     stopper = replace(even, profile=replace(even.profile, on_ball_d=0.9))
-    assert drop_odds(big, stopper) < drop_odds(big, even)
-    quick = replace(big, acceleration=big.acceleration * 1.3)
-    assert drop_odds(quick, even) > drop_odds(big, even)
+    assert back_down_pace(big, stopper) < back_down_pace(big, even)
+    assert drop_beat(big, stopper) < drop_beat(big, even)
 
 
 def test_a_post_shot_is_squared_by_the_move_and_rides_on_the_post_rating():
@@ -177,19 +176,20 @@ def test_backing_down_a_lighter_man_gains_more_ground_and_never_picks_up_the_dri
 
 
 def test_a_drop_step_spins_past_his_man_or_stands_him_up():
+    """Spec change (2026-12-31, feature/post-bodies: the drop step is a run round the
+    man's hip, not a roll, so it takes the spin's time, and a spin that does not get past
+    leaves him a contained driver, not picked up on the block)."""
     won = lost = 0
     for seed in range(30):
-        state, events = run(post_up_state(), 3, seed,
-                            commands={0: [PostUp("home-5")], 2: [PostMove("home-5", "drop step")]})
+        state, events = run(post_up_state(), 50, seed,
+                            commands={0: [PostUp("home-5")], 20: [PostMove("home-5", "drop step")]})
         drop = next(e for e in events if isinstance(e, DropStepped))
+        assert not state.player("home-5").posting
         if drop.won:
             won += 1
             assert any(isinstance(e, BeatenOnBall) for e in events)
-            assert not state.player("home-5").posting
-            assert state.player("away-5").held_until > state.tick
         else:
             lost += 1
-            assert state.ball.picked_up and state.player("home-5").posting
     assert won and lost
 
 
