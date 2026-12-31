@@ -11,8 +11,10 @@ him (nearer the rim), not still reacting, has a contest plan for it (`takeoff`):
 
 - on his feet: he can be stopped (below screens.STANDING) within CONTEST_REACH (the block
   reach, sim/shooting.py) of the shooter by the release, as his acceleration and top speed
-  allow. He jumps with the release, so he leaves his feet at `release_in`. A set man close
-  in is this man: he is fakeable at the gather.
+  allow, and his braking distance from the run he has (`braking_distance`) ends short of
+  the shooter's body. He jumps with the release; a set man close in is this man, fakeable
+  at the gather. A man still running must decide by his brake point (past it he can no
+  longer stop short of the shooter), so the faster he comes the sooner he must decide.
 - carried: he cannot stop in time but his speed carries him within reach by the release, a
   closeout flying in. He must leave his feet as he comes into reach (or at the release, if
   later). His closeout is already his jump: he is committed.
@@ -20,7 +22,7 @@ him (nearer the rim), not still reacting, has a contest plan for it (`takeoff`):
   not jump at a real shot, so he does not jump at the fake.
 
 Then whether he bites is his read (`bite_odds`), the one die. His read takes his reaction
-time (sim/reaction.py, awareness); the share of it still to come when he must leave his feet
+time (sim/reaction.py, awareness); the share of it still to come when he must decide
 is how blind he goes (`blind`), and a committed man goes fully blind. He bites at
 MISREAD of BITE with his full read, rising to BITE fully blind; a gambler (low discipline)
 bites more, and the fake is as good as the shot it shows (his skill from where he stands,
@@ -90,22 +92,34 @@ def stopped_cover(speed: float, accel: float, top: float, seconds: float) -> flo
     return (peak * peak - speed * speed) / (2.0 * accel) + peak * cruise + peak * peak / (2.0 * accel)
 
 
+def braking_distance(speed: float, accel: float) -> float:
+    """Feet a man at `speed` runs on while braking at `accel` to below STANDING (the braking
+    of sim/movement.py `steer`)."""
+    return max(0.0, speed * speed - STANDING * STANDING) / (2.0 * accel)
+
+
 def takeoff(state: GameState, defender: Player, holder: Player) -> tuple[float, bool] | None:
-    """(seconds until he leaves his feet, committed) in `defender`'s contest of the shot the
-    fake shows, were it real; None if he would not jump at it (the module docstring)."""
+    """(seconds until he must decide to leave his feet, committed) in `defender`'s contest
+    of the shot the fake shows, were it real; None if he would not jump at it (the module
+    docstring)."""
     seconds = release_in(state, holder)
-    short = defender.position.distance_to(holder.position) - CONTEST_REACH
+    gap = defender.position.distance_to(holder.position)
+    short = gap - CONTEST_REACH
     speed = closing_speed(defender, holder)
     cover = stopped_cover(speed, defender.acceleration, defender.max_speed, seconds)
-    if cover is not None and short <= cover:
-        return seconds, False  # on his feet: he jumps with the release
+    room = max(0.0, gap - defender.body.radius - holder.body.radius)  # short of the shooter
+    stop = braking_distance(speed, defender.acceleration)
+    if cover is not None and short <= cover and stop <= room:
+        if speed <= STANDING:
+            return seconds, False  # set: he jumps with the release
+        return min(seconds, (room - stop) / speed), False  # he must decide by his brake point
     if short <= speed * seconds:
-        return min(seconds, max(0.0, short) / speed), True  # carried in: he goes as he arrives
+        return min(seconds, max(0.0, short) / max(speed, 1e-9)), True  # carried in: he goes as he arrives
     return None
 
 
 def blind(state: GameState, defender: Player, holder: Player) -> float | None:
-    """Share of his read still to come when he must leave his feet (1: none of it, or
+    """Share of his read still to come when he must decide (1: none of it, or
     committed); None if he would not jump at the shot."""
     plan = takeoff(state, defender, holder)
     if plan is None:

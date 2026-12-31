@@ -93,8 +93,9 @@ def test_the_drive_goes_by_the_open_shoulder_of_a_man_off_the_line():
 
 
 def test_a_set_defender_can_bite_on_the_fake_but_less_than_one_unset():
-    """Spec change (user, 2026-12-27): a set man is not immune to the fake; he bites at
-    SET_BITE of the odds, below any closeout still flying at him."""
+    """Spec change (user, 2026-12-27): a set man is not immune to the fake; he bites less
+    than any closeout still flying at him. (2026-12-31, feature/fake-timing: the spec stays;
+    SET_BITE is gone, his odds are his read of the shot he would jump with, sim/fake.py.)"""
     state = five_out_vs_man()
     set_man = _wing_catch(_in_front(state, 3.0, 0.0))
     set_man = replace(set_man, players=tuple(
