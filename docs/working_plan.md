@@ -7753,3 +7753,51 @@ Placeholders to fit from tracking later: STANCE, STANCE_K, ROUND_WIDE. Pricing t
 pred 1.190 real 1.194 (se .005, n 11145); OWN_PAR 1.210, TRIP_SD 0.569, GLASS_PAR 0.171,
 GLASS_SD 0.788. Within a rounding step of REST_PAR 1.19 / OWN_PAR 1.21 / GLASS_SD 0.80: no
 refit. Edged holds still overpriced (1.286 / 1.172), as at stage 1.
+
+### On-ball as bodies, stage 4 (refactor/onball-as-bodies, 2026-12-30)
+
+Stage 4 of docs/physicality_eval.md.
+
+- **Beats are momentum.** A man reacting to a beat, a fake or a seal (`held_until`) takes no
+  new step: he brakes on the run he had (sim/movement.py) instead of freezing in place, and
+  in contact he is off balance (BLIND_MASS of his weight; sim/contact.py), so the driver
+  who beat him bumps him aside. The pass-through for the handler (`_going_by`) and the
+  planted (infinite-mass) held man are gone.
+- **A fake's biter is aloft** (`aloft_until`, sim/fake.py): his run carries him for
+  FAKE_TICKS, then he lands and brakes.
+- **The strip is where the ball is.** `move_odds` no longer multiplies the strip
+  (CROSS_STRIP, CROSS_STRIP_K removed). `ball_in_reach` scales the strip odds by how near
+  the dribble is to the defender's hand: DRIBBLE_OUT (0.5 ft, placeholder) out from the
+  handler's body, crossing in front of him on a move, protected behind it otherwise, no
+  nearer than FINGERTIP (0.5 ft, placeholder); 1.0 for a protected dribble at
+  GUARD_DISTANCE. A move still wrong-foots only a man who bit on the run (beaten odds).
+- **Kept as dice:** the pickup, the outcome of the in-front meeting.
+
+Drive probe (stage4/beat.py, 400 reps, base = stage 3 head):
+
+| | KnockedLoose | PickedUp | beaten | rim | timeout | post-beat gap ft | ground gained ft | contained ft/s |
+|---|---|---|---|---|---|---|---|---|
+| stage 3 | 24 | 73 | 269 | 4 | 30 | 2.80 | 11.97 | 4.09 |
+| stage 4 | 23 | 75 | 268 | 4 | 30 | 3.17 | 7.52 | 4.08 |
+
+Beat and strip rates are unchanged. A beaten man is now a body the handler has to go round,
+so he gains less straight-line ground in the 1.5 s after the beat (7.5 vs 12.0 ft) and
+opens a wider gap (3.2 vs 2.8 ft).
+
+**Contain stays a pace (`contain_pace` / `hold_ground`), with a reason.** Five tries to make
+the contain out of bodies (200-400 reps each; base rim 1/200, contained 4.1 ft/s):
+
+| try | rim | contained ft/s |
+|---|---|---|
+| no hold | 77/200 | 13.6 |
+| + carry the handler's velocity | 77/200 | 13.7 |
+| + stance slide cap (STANCE_PACE 0.7) | 60/200 | 11.4 |
+| + hold-ground in contact (lateral carry only) | 59-86/200 | 10.4 |
+| braced stance in contact (STANCE x weight) + mirroring spot | 122/400 | 9.7 |
+
+The cause is the force law, not the tuning. With constant acceleration, a driver pushing
+and a defender braking with equal force glide on together at constant speed (momentum is
+conserved), so the defender backpedals to the rim. A real contain needs propulsion that
+fades with speed (a·(1 - v/vmax)) while braking stays at full force. That is a sim-wide
+change to the movement core, and it would recalibrate every gait. It is left for its own
+measured experiment; until then `contain_pace` is the one on-ball rule left.

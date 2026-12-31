@@ -150,6 +150,13 @@ frees himself by going round (`round_screen`); an unseen screener is walked into
 (se .0077) vs main 1.1595: within noise. The floppy needed a `came_off` trigger in place of
 the hold it waited on. Details: working_plan.md, "Screens as bodies, stage 3".
 
+**Stage 4 result (2026-12-30).** Beats are momentum (the beaten man brakes on his run, off
+balance in contact), a fake's biter is aloft, and the strip odds scale with where the ball is
+(`ball_in_reach`). Beat and strip rates are unchanged on the drive probe. The pickup stays
+dice. The contain stays a pace: it needs a force-velocity propulsion law (propulsion fading
+with speed, braking at full force), a core change left for its own experiment. Details:
+working_plan.md, "On-ball as bodies, stage 4".
+
 ## Open
 
 - What causes the 6.8 non-hold jerks per player-minute (target flips vs. `separate`'s velocity
