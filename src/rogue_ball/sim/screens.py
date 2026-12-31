@@ -59,6 +59,7 @@ log = logging.getLogger(__name__)
 SCREEN_OFFSET = 3.0  # feet beside the defender being screened (just out of contact)
 CONTACT = 2.5  # feet: body contact with a set screener
 SET_WITHIN = 0.75  # feet from the spot counts as arrived
+STANDING = 3.0  # feet per second: a body slower than this stands in a way round. Placeholder
 SCREEN_HOLD = 8  # ticks a screen costs a defender who saw it coming (`hold_ticks` estimate)
 BLINDSIDE_HOLD = 16  # ticks it costs one who never saw it (`hold_ticks` estimate)
 SCREEN_K = 2.0  # screening vs navigation: x0.55 to x1.8 for 0.8 / 0.2 against an average
@@ -228,25 +229,43 @@ def blocks(screener: Player, d: Player, to: Point) -> bool:
     return abs(bx * sy - by * sx) / math.sqrt(length2) < screener.body.radius + d.body.radius
 
 
-def over_spot(screener: Player, d: Player, to: Point) -> Point:
-    """Round the screener toward `to`: beside him, square off `d`'s line to him, on the side
-    `to` is on, clear of his body by a berth that a poor navigator swings up to ROUND_WIDE
-    wider (`navigation`)."""
+def round_spots(screener: Player, d: Player) -> tuple[Point, Point]:
+    """The two ways round the screener for `d`: beside him, square off `d`'s line to him,
+    one each side, clear of his body by a berth that a poor navigator swings up to
+    ROUND_WIDE wider (`navigation`)."""
     rx, ry = screener.position.x - d.position.x, screener.position.y - d.position.y
     r = math.hypot(rx, ry) or 1.0
     px, py = -ry / r, rx / r  # square to his line to the screener
-    if px * (to.x - screener.position.x) + py * (to.y - screener.position.y) < 0.0:
-        px, py = -px, -py  # toward the side he is going
     clear = screener.body.radius + d.body.radius + ROUND_WIDE * (1.0 - navigation(d))
-    return Point(screener.position.x + px * clear, screener.position.y + py * clear)
+    at = screener.position
+    return (Point(at.x + px * clear, at.y + py * clear),
+            Point(at.x - px * clear, at.y - py * clear))
+
+
+def over_spot(state: GameState, screener: Player, d: Player, to: Point) -> Point:
+    """The way round the screener `d` takes to `to`: the shorter of the two (`round_spots`)
+    that no other body stands in (one on the move will be gone: STANDING); if a body stands in both, the shorter (he meets it).
+    Where he is going is his technique's (`to`: sim/chase.py); the way round is the
+    geometry: a stacked second screener or a teammate shuts a side."""
+    def length(spot: Point) -> float:
+        return d.position.distance_to(spot) + spot.distance_to(to)
+
+    def free(spot: Point) -> bool:
+        return all(spot.distance_to(o.position) >= o.body.radius + d.body.radius
+                   for o in state.players if o.id not in (d.id, screener.id)
+                   and math.hypot(o.velocity.x, o.velocity.y) < STANDING)
+
+    ways = sorted(round_spots(screener, d), key=length)
+    return next((w for w in ways if free(w)), ways[0])
 
 
 def round_screen(state: GameState, p: Player) -> Point:
     """Where `p` heads this tick: round the nearest set screen of the other side's that
     stands on his line to his target (`blocks`) and that he sees or knows is there
-    (`knows_of`); else his target. He goes round on his man's side when fighting over it
-    (his technique, sim/chase.py, is anything but under), else on his target's
-    (`over_spot`). One he does not know of he runs into (sim/contact.py)."""
+    (`knows_of`), the shorter free way (`over_spot`) to where he is going: his man, if he
+    is fighting over it on his man's path (his technique, sim/chase.py: anything but
+    under), else his target; with no screen in his way, his target. One he does not know of
+    he runs into (sim/contact.py)."""
     walls = [s for s in state.players
              if s.screen_set and s.team is not p.team and blocks(s, p, p.target)
              and (sees(p, s.position) or knows_of(state, p, s))]
@@ -254,7 +273,7 @@ def round_screen(state: GameState, p: Player) -> Point:
         return p.target
     s = min(walls, key=lambda s: s.position.distance_to(p.position))
     over = p.chase not in (None, "under") and p.assignment is not None
-    return over_spot(s, p, state.player(p.assignment).position if over else p.target)
+    return over_spot(state, s, p, state.player(p.assignment).position if over else p.target)
 
 def knows_of(state: GameState, defender: Player, screener: Player) -> bool:
     """`defender` knows a set screen of `screener` is there though he may not see it: he
