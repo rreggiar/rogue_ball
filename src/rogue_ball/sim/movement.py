@@ -102,16 +102,6 @@ def time_to_contact(p: Player, v: Point, o: Player) -> float | None:
     return (closing - math.sqrt(disc)) / a
 
 
-def _contact_time(p: Player, now: Point, v: Point, o: Player) -> float | None:
-    """`time_to_contact` on his momentum (`now`); 0 for a body he is already on that the
-    way he wants to go (`v`) runs into, though the two move together: a driver held up by
-    a man giving ground as fast as he comes still means to get round him."""
-    t = time_to_contact(p, now, o)
-    if t is None and time_to_contact(p, v, o) == 0.0:
-        return 0.0
-    return t
-
-
 def _reading_time(p: Player, now: Point, stop: Point) -> float:
     """How far ahead p reads bodies coming: HORIZON, or less if he stops at `stop` (the spot
     he steers to, inside the lines) before then with no route on from it, since he will not
@@ -140,7 +130,7 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...], stop: Point) -> 
     reading = _reading_time(p, now, stop)
     coming = sorted((t, i) for i, o in enumerate(bodies)
                     if o.id != p.assignment  # the man he guards: he means to meet him
-                    and (t := _contact_time(p, now, v, o)) is not None and t < reading)
+                    and (t := time_to_contact(p, now, o)) is not None and t < reading)
     for _, i in reversed(coming):
         v = _off_the_cone(p, v, bodies[i], now)
     return v
