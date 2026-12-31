@@ -8892,3 +8892,33 @@ the reject test asserts the run's end is at the rim (dated spec change). Full su
 -n 4): 1583 passed, 9 failed: the 4 goldens (regenerated next), test_handoff navigator, and
 test_boxout crashers, test_post seal and mismatch, test_autopilot back-to-the-rim catch,
 all four failing on bf78e5f itself.
+
+## Three-point targets by defender distance (2026-12-31)
+
+User decision 2026-12-31: lower the open-three rate rather than raise CONTESTED_FACTOR,
+after verifying the NBA numbers.
+
+NBA league 3P% by closest defender, NBA.com tracking as embedded per player in
+3pointapp.github.io/3point-app (summed makes over attempts across all listed players;
+league attempts match the season's full 3PA, e.g. 85,323 in 2023-24). Share of attempts
+in brackets.
+
+| season | 0-2 ft | 2-4 ft | 4-6 ft | 6+ ft | all |
+|---|---|---|---|---|---|
+| 2020-21 | .287 (1%) | .305 (11%) | .356 (40%) | .391 (48%) | .367 |
+| 2021-22 | .321 (0%) | .287 (11%) | .340 (41%) | .381 (48%) | .354 |
+| 2022-23 | .293 (0%) | .294 (10%) | .346 (40%) | .387 (49%) | .361 |
+| 2023-24 | .271 (0%) | .296 (10%) | .350 (37%) | .391 (52%) | .366 |
+| 2024-25 | .293 (0%) | .293 (10%) | .341 (39%) | .389 (51%) | .360 |
+
+Targets: ~.29 / .295 / .345 / .387, share ~1 / 10 / 39 / 50%.
+
+Sim on feature/arms-envelope (72 games, predicted odds): .314 / .324 / .400 / .421,
+share 1 / 26 / 18 / 54%. So every band runs .03-.055 high, the 4-6 ft band most, and the
+sim takes 2.5x the NBA share of 2-4 ft threes and half its 4-6 ft share. The tight-to-open
+spread (.097) already matches the NBA's (.092): the contest curve is not the problem, the
+open level and the shot mix are. The earlier remembered ".32/.34/.36/.38" was wrong.
+
+To do with the final par refit: lower OPEN_THREE to the 6+ ft target, check the 4-6 ft
+band, and find why 2-4 ft threes are so common (closeouts arriving, or the shooter's
+price of a contested look).
