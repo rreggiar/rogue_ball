@@ -188,6 +188,7 @@ class Hud:
     ratings: Table | None = None  # the ratings overview, drawn over the court (rogue_ball/ratings.py)
     ratings_legend: str = ""  # its footer
     box_score: tuple[TeamBox, ...] = ()  # drawn bottom-right when given (rogue_ball/box_score.py)
+    confirm: str = ""  # a question drawn in the middle of the screen (rogue_ball/quit_confirm.py)
 
 
 def _clock_left(state: GameState, now: float) -> float | None:
@@ -800,6 +801,14 @@ def _draw_lines(surface, face: Typeface, lines: Sequence[str], left: float, top:
         surface.blit(w, (left, top + i * LINE_HEIGHT))
 
 
+def _draw_confirm(surface, face: Typeface, question: str) -> None:
+    """`question` on a panel in the middle of the screen."""
+    text = face.render(question, TEXT)
+    rect = text.get_rect(center=(surface.get_width() / 2, surface.get_height() / 2))
+    panel(surface, rect.inflate(6 * PANEL_PAD, 4 * PANEL_PAD))
+    surface.blit(text, rect)
+
+
 def feed_left(window_width: float, text_width: float) -> float:
     """Where the feed's text starts so its panel sits FEED_MARGIN from the right edge,
     whatever the window's width."""
@@ -924,3 +933,5 @@ def draw_frame(surface: pygame.Surface, proj: IsoProjection, font: pygame.font.F
         surface.blit(text, text.get_rect(midtop=(surface.get_width() / 2, 12)))
     if hud.ratings is not None:
         draw_ratings(surface, font, hud.ratings, hud.ratings_legend, LINE_HEIGHT)
+    if hud.confirm:
+        _draw_confirm(surface, face, hud.confirm)
