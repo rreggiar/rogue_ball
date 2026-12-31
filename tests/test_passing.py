@@ -259,3 +259,25 @@ def test_a_loose_pass_is_a_race_without_the_defensive_edge():
     got = [e for e in result.events if isinstance(e, LooseBallRecovered)]
     assert got and got[0].player == "away-2" and not got[0].offensive
     assert got[0].passer == "home-1" and result.state.offense is not state.offense
+
+
+def test_a_receiver_caught_at_a_run_slows_over_ticks_within_his_acceleration():
+    """Stage 1b (docs/physicality_eval.md): a catch on the move ends in a stop his body
+    can make, not a dead stop: his speed falls by no more than his acceleration allows
+    each tick until he is at rest."""
+    from rogue_ball.court import Point
+    from rogue_ball.sim.passing import resolve_flight
+
+    state = _running(five_out_vs_man(), "home-2", Point(60.0, 25.0))
+    p = state.player("home-2")
+    after, _ = resolve_flight(_arriving(state, p.position), TICK_HZ)
+    assert after.ball.holder == "home-2"
+    brake = p.acceleration / TICK_HZ
+    speeds = []
+    for _ in range(TICK_HZ):
+        v = after.player("home-2").velocity
+        speeds.append(math.hypot(v.x, v.y))
+        after = step(after, [], random.Random(0)).state
+    assert speeds[0] == pytest.approx(15.0)
+    assert all(a - b <= brake + 1e-9 for a, b in zip(speeds, speeds[1:]))
+    assert speeds[1] > 0.0 and speeds[-1] < 0.5

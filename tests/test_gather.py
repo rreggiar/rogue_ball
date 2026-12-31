@@ -109,3 +109,39 @@ def test_a_man_caught_standing_still_gathers_where_he_stands():
     for _ in range(math.ceil(UNREADY_GATHER * TICK_HZ) - 2):
         state = step(state, [], random.Random(0)).state
     assert state.player("home-2").position == before
+
+
+def _speeds(state, pid, ticks):
+    """`pid`'s speed now and after each of `ticks` steps with no commands."""
+    speeds = []
+    for _ in range(ticks + 1):
+        v = state.player(pid).velocity
+        speeds.append(math.hypot(v.x, v.y))
+        state = step(state, [], random.Random(0)).state
+    return speeds
+
+
+def test_a_man_caught_on_a_run_away_from_the_rim_brakes_through_his_gather_and_shoots():
+    """Stage 1b (docs/physicality_eval.md): a shot on the catch from a run across the
+    floor is not in stride; he pulls up at his acceleration, never faster, comes to rest
+    within his braking distance, and the shot still goes."""
+    from rogue_ball.court import Point
+
+    state = caught(False)
+    rim = state.basket
+    at = Point(rim.x + 22.0, rim.y - 8.0)
+    me = replace(state.player("home-2"), position=at, target=Point(at.x, at.y + 20.0),
+                 velocity=Point(0.0, 12.0))
+    state = replace(state, players=tuple(me if p.id == "home-2" else p for p in state.players))
+    shooting = step(state, [Shoot("home-2")], random.Random(0)).state
+    assert shooting.ball.picked_up and not shooting.ball.stride
+    speeds = _speeds(shooting, "home-2", 12)
+    brake = me.acceleration / TICK_HZ
+    assert all(0.0 <= a - b <= brake + 1e-9 for a, b in zip(speeds, speeds[1:]))
+    assert speeds[0] > 0.0 and speeds[-1] == 0.0
+    assert shot_tick(state) is not None
+
+
+def test_a_shot_in_stride_still_goes():
+    state = _catching_on_the_move(12.0)
+    assert shot_tick(state) is not None
