@@ -8250,7 +8250,7 @@ teams), so ~10.3 shooting fouls and ~0.48 charges per 100 trips per team.
 | fouled / attempt: rim, short, mid, three | .20 .15 .01 .003 | .07 .18 .14 .07 | ~.21 .14 .05 .011 (old fit) |
 | attempts: rim, short, mid, three | 522 173 73 606 | 266 157 99 820 | |
 
-Charges are a handful a run (0.15-0.51 per 100 trips over the five 24-game runs: 2-7 each).
+Charges are a handful a run (0.15-0.51 per 100 trips over the four 24-game runs of the sweep, 2-7 each).
 
 What the geometry says: the totals land on the NBA's, the zones do not. Body contact at the
 arc is too common (closeouts arrive at full tilt and the shooter's release meets them) and
