@@ -200,3 +200,28 @@ def test_a_handler_goes_by_the_defender_he_just_beat():
     walled = separate(replace(state, players=tuple(
         replace(p, dueled_by=None) if p.id == "home-1" else p for p in state.players)))
     assert walled.player("home-1").velocity.x == pytest.approx(0.0)
+
+
+def test_a_handler_comes_off_his_ball_screener_without_going_through_him():
+    """Teammates collide, so the screener is a body to the handler too: driving off the high
+    screen as the user would, he gets by him (beyond him, along the line from where he stood
+    when it was set) and never overlaps him."""
+    from rogue_ball.bench import ScreenUser
+
+    state, rng = five_out_vs_man(), random.Random(0)
+    commands = [CallPlay(Team.HOME, load_playbook()["high pick and roll"])]
+    user, start, beyond, closest = ScreenUser(), None, [], []
+    for _ in range(120):
+        result = step(state, commands, rng)
+        state, commands = result.state, user(result.state, result.events)
+        handler, screener = state.player("home-1"), state.player("home-5")
+        if start is None and any(e.kind == "ScreenSet" for e in result.events):
+            start, set_at = handler.position, screener.position
+        if start is not None:
+            gap = start.distance_to(set_at)
+            beyond.append(((handler.position.x - start.x) * (set_at.x - start.x)
+                           + (handler.position.y - start.y) * (set_at.y - start.y)) / gap - gap)
+        closest.append(handler.position.distance_to(screener.position)
+                       - handler.body.radius - screener.body.radius)
+    assert max(beyond) > 2.0
+    assert min(closest) >= -1e-6
