@@ -128,6 +128,7 @@ from rogue_ball.sim.onball import (
     BASE_STRIP,
     DUEL_TICKS,
     ON_THE_MOVE,
+    ball_in_reach,
     duel_odds,
     in_post,
     stand_risk,
@@ -917,7 +918,8 @@ def _closing_out(state: GameState, holder: Player) -> bool:
 
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
     """A drive's worth: over DRIVE_DUELS duels against the nearest defender not frozen
-    (`duel_odds`), the share that beats him is worth the better of the look at the drive's
+    (`duel_odds`, the strip as near as the ball is to his hand: `ball_in_reach`), the share
+    that beats him is worth the better of the look at the drive's
     end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
@@ -929,6 +931,8 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
     odds = duel_odds(defender, holder, in_post(state, holder))
+    reach = ball_in_reach(defender, holder, in_front=False)  # the dribble where he has it now
+    odds = replace(odds, strip=min(odds.strip * reach, 1.0 - odds.beaten))
     decided = odds.beaten + odds.strip
     ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
     beat = ends * odds.beaten / decided
