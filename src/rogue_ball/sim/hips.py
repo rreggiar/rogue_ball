@@ -26,13 +26,14 @@ His hips turn at HIP_TURN of his turn rate, by his lead foot (`update_hips`), to
   on the rim side of the line through his hips): the race is long, so he opens up and
   runs. A man standing on his spot squares to his eyes, except:
 - a shooter waiting for the ball (`spot_up`: off the ball on the team that has it, or has
-  it in the air to a teammate): standing or shuffling on his spot, he sets his feet toward
-  the rim while his eyes stay on the ball, so a catch there needs less of a turn (sim/gather.py
-  `turn_seconds`). How far toward the rim, from his eyes, is his skill at the shot from
+  it in the air to a teammate, and on his spot, within SET_WITHIN of it): he sets his
+  feet toward the rim while his eyes stay on the ball, so a catch there needs less of a
+  turn (sim/gather.py `turn_seconds`). How far toward the rim, from his eyes, is his skill at the shot from
   there (ZONE_SKILL, sim/shooting.py) and his awareness (reading that it may come):
   SPOT_SET for an average man, tilted by each (SPOT_K); a good shooter who reads it sits
   square to the rim and stays there as the ball moves round, a poor or unaware one drifts
-  with his eyes and pays the turn on the catch. Running to his spot he opens up as anyone.
+  with his eyes and pays the turn on the catch. Farther from his spot (relocating, cutting,
+  running a play's part) he squares to his eyes or opens up and runs, as anyone.
 
 A man still reacting (`held_until`) or off his feet (`aloft_until`) turns nothing.
 
@@ -67,6 +68,7 @@ HIP_TURN = 1.0  # placeholder: share of his turn rate his hips turn at
 STANCE_WITHIN = 4.0  # placeholder: feet: the ball's defender this close to the handler is in stance
 SPOT_SET = 0.6  # placeholder: share of the way from his eyes to the rim an average shooter sets his feet waiting for the ball
 SPOT_K = 1.5  # placeholder: per rating of his shot skill from his spot, and of his awareness, on SPOT_SET
+SET_WITHIN = 3.0  # placeholder: feet: this close to his spot a man waiting for the ball is on it
 SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
@@ -152,20 +154,21 @@ def opens_up(p: Player, drift: Point = Point(0.0, 0.0), squared: float | None = 
 
 def spot_up(state: GameState, p: Player) -> float:
     """The share of the way from his eyes to the rim `p` sets his feet, waiting for the
-    ball: 0 unless his team has it (held by a teammate, or a pass in the air); else
-    SPOT_SET tilted by his skill at the shot from where he stands and his awareness
+    ball: 0 unless his team has it (held by a teammate, or a pass in the air) and he is
+    within SET_WITHIN of his spot; else SPOT_SET tilted by his skill at the shot from where he stands and his awareness
     (SPOT_K), at most all the way."""
     ball = state.ball
     if p.team is not state.offense or not isinstance(ball, BallHeld | BallInFlight) \
-            or (isinstance(ball, BallHeld) and ball.holder == p.id):
+            or (isinstance(ball, BallHeld) and ball.holder == p.id) \
+            or p.position.distance_to(p.target) > SET_WITHIN:
         return 0.0
     skill = getattr(p.profile, ZONE_SKILL[zone_at(p.position, state.basket)[0]])
     return min(1.0, SPOT_SET * tilt(skill, SPOT_K) * tilt(p.profile.awareness, SPOT_K))
 
 
 def set_hips(state: GameState, p: Player) -> float:
-    """Where `p` squares his hips standing or shuffling on his spot: his eyes, turned
-    toward the rim by his `spot_up` share."""
+    """Where `p` squares his hips if he does not open up: his eyes, turned toward the rim
+    by his `spot_up` share."""
     share = spot_up(state, p)
     if share <= 0.0:
         return p.heading
