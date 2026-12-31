@@ -27,7 +27,8 @@ screen for a man who is bursting (Spain's back screen on the roll), a handler's 
 defense the ball's man (mirroring him, and the closeout while the pass is in the air),
 help, a trap, a load, a lane jump, clearing the lane on a three-seconds count, and the man
 of anyone bursting (trailing a cutter); everyone while a shot or a loose ball is up; and a
-pass's receiver who would not meet it at his run. Every other job runs (RUN of his pace,
+pass's receiver who would not meet it at his run. A man boxing out (sim/boxout.py) goes
+at his pace tilted by his motor (sim/gait.py `effort`). Every other job runs (RUN of his pace,
 12.5 ft/s at 16): a screen, a post-up, a hand-off run, a relocation, a play's move,
 off-ball defense, bringing it up without a push (the wings and the ball run alike, so the
 outlet's receiver still catches it past half court, sim/breaks.py `wants_outlet`). A man
@@ -57,7 +58,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.dribble import dribbling, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
-from rogue_ball.sim.gait import RECOVER_FROM, jog_share, on_time, run_share, run_speed
+from rogue_ball.sim.gait import RECOVER_FROM, effort, jog_share, on_time, run_share, run_speed
 from rogue_ball.sim.hips import BACKPEDAL, SLIDE, in_gait, in_stance, stance_gait
 from rogue_ball.sim.possession import SETTLED_WITHIN
 from rogue_ball.sim.screens import knows_of, round_screen
@@ -461,11 +462,14 @@ def gait_shares(state: GameState, dt: float) -> dict[str, float]:
                                     (state.offense.opponent, getting_back(state))) if on}
     cast = still_cast(state)
     burst = bursting(state, dt)
+    boxers = {b.defender for b in state.boxing}
     shares: dict[str, float] = {}
     timed: dict[str, float] = {}  # men on time, and their shares
     for p in sorted(state.players, key=lambda q: q.team is not state.offense):
         if p.team in sprint or running_back(state, p) or recovering(state, p):
             shares[p.id] = sprint_multiple(p)
+        elif p.id in boxers:
+            shares[p.id] = effort(p)  # boxing out: as hard as his motor takes him
         elif p.id in burst:
             shares[p.id] = 1.0
         else:
