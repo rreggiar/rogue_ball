@@ -108,22 +108,24 @@ def _reading_time(p: Player, now: Point) -> float:
 
 
 def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
-    """`v`, p's desired velocity, turned off the first of the `bodies` he would meet before
-    he stops or within HORIZON seconds (`_reading_time`, `time_to_contact`) going on as both are moving now (his momentum, not
-    his wish, says where he will be: a man turning round still carries his run): a sidestep
-    across the closing line, to the side he would be on at the contact, the sharper the
-    sooner it comes, at the speed he wants. Passing
-    behind a man crossing his path, in front of one moving away, around a man standing:
-    all are where the prediction puts him, so no side is a rule (a roller slips behind the
-    guard crossing his lane; fix/deeper-arc-spots, 2026-12-29). Everyone moving does this,
-    so two players closing share the dodge. How far he turns is `_off_the_cone`."""
+    """`v`, p's desired velocity, turned off every one of the `bodies` he would meet
+    before he stops or within HORIZON seconds (`_reading_time`, `time_to_contact`), going
+    on as both are moving now (his momentum, not his wish, says where he will be: a man
+    turning round still carries his run). Each turn is the least that misses that body
+    (`_off_the_cone`), the soonest applied last so it wins. Passing behind a man crossing
+    his path, in front of one moving away, around a man standing: all are where the
+    prediction puts him, so no side is a rule. Everyone moving does this, so two players
+    closing share the dodge. A defender does not swerve round the man he guards: that is
+    the body he means to meet (`separate` takes the contact), as a screener heads at the
+    defender he means to hit (`in_the_way`)."""
     speed = _length(v)
     if speed == 0.0:
         return v
     now = p.velocity
     reading = _reading_time(p, now)
     coming = sorted((t, i) for i, o in enumerate(bodies)
-                    if (t := time_to_contact(p, now, o)) is not None and t < reading)
+                    if o.id != p.assignment  # the man he guards: he means to meet him
+                    and (t := time_to_contact(p, now, o)) is not None and t < reading)
     for _, i in reversed(coming):
         v = _off_the_cone(p, v, bodies[i], now)
     return v
