@@ -21,7 +21,7 @@ trigger = { screen_set = 4 }
 actions = [{ do = "use_screen", role = 2, off = 4 }]
 
 [[steps]]
-trigger = { after = 1.5 }
+trigger = { came_off = 2 }  # once he has read one of them, however long the traffic takes
 actions = [
     { do = "pop", role = 4, to = { slot = 4 } },
     { do = "pop", role = 5, to = { slot = 5 } },

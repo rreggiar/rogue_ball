@@ -17,6 +17,9 @@ moves on and the screener becomes his outlet), `after` once enough seconds have 
 `arrived` once that role has reached where he was sent (ARRIVED), `handed_off` once that
 role has handed the ball off and the receiver has turned the corner. A `handoff` action sends
 the receiver at the ball handler (sim/handoff.py); handing it over stays the caller's.
+`came_off` once that role has made his read off one of his screens (`ComeOff`) or, with no
+read made, run RUB_OFF past one, farther from the rim (a floppy's screeners hold until he
+has, not for a set time, since traffic decides when he gets there),
 `attack` once that role drives at the rim with the ball (an isolation's clear-out holds until
 he goes; if the ball leaves him first, a pass or a pull-up, the play is over: `PlayEnded`). A step whose
 screen trigger has not held within its PATIENCE (the screen never got there, or was never
@@ -73,7 +76,7 @@ CENTER_BAND = 5.0  # feet either side of the middle of the floor: the ball is in
 # handler's choosing to come off it (3 s).
 # An isolation's attack: placeholder seconds of size-up before the floor is spaced again.
 PATIENCE = {"screen_set": 6.0, "screen_used": 9.0, "arrived": 6.0, "handed_off": 6.0,
-            "attack": 8.0}
+            "attack": 8.0, "came_off": 9.0}
 ARRIVED = 1.5  # feet from where he was sent: an `arrived` trigger holds
 
 
@@ -181,6 +184,8 @@ def _triggered(state: GameState, running: RunningPlay, trigger: Trigger, tick_hz
         return not me.route and me.position.distance_to(me.target) <= ARRIVED
     if trigger.kind == "handed_off":
         return handed_off(state, state.player(_role_id(state, trigger.by)))
+    if trigger.kind == "came_off":
+        return _came_off(state, state.player(_role_id(state, trigger.by)))
     if trigger.kind == "attack":
         return _has_ball(state, _role_id(state, trigger.by)) and \
             state.player(_role_id(state, trigger.by)).target.distance_to(state.basket) \
@@ -210,6 +215,16 @@ def _screen_used(state: GameState, screener: Player) -> bool:
     if isinstance(ball, BallHeld) and ball.picked_up and ball.holder == screener.screen_for:
         return True
     return level
+
+
+def _came_off(state: GameState, runner: Player) -> bool:
+    """He has read one of his off-ball screens, or run RUB_OFF past one (farther from the
+    rim than its screener) without reading it."""
+    rim = state.basket
+    return runner.came_off is not None or any(
+        s.screen_for == runner.id and s.screen_set and s.screen_at is not None
+        and runner.position.distance_to(rim) > s.position.distance_to(rim) + RUB_OFF
+        for s in state.team(runner.team))
 
 
 def _has_ball(state: GameState, pid: str) -> bool:
