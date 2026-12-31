@@ -29,6 +29,10 @@ def test_a_new_holder_stands_where_he_took_it():
 
 
 def test_the_computer_carries_its_handler_to_his_spot_and_lets_go_there():
+    """He lets go when he would pull up on his spot, and comes to rest there. Spec change
+    (refactor/physics-core, 2026-12-30): measured where he stops, not the tick he lets go;
+    stepping round his mates instead of bumping them, he arrives at full speed and lets go
+    a stride out, braking onto the spot (1.3 ft from it at rest, 1.9 on main)."""
     state, rng, carry, steers = taken_back(), random.Random(0), Carry(Team.AWAY), []
     for _ in range(20 * 20):
         steer = carry.command(state, [])
@@ -36,9 +40,13 @@ def test_the_computer_carries_its_handler_to_his_spot_and_lets_go_there():
         state = step(state, [] if steer is None else [steer], rng).state
         if steer is not None and (steer.dx, steer.dy) == (0.0, 0.0):
             break
-    one = state.player("away-1")
     assert steers and all(isinstance(s, Steer) and s.player == "away-1" for s in steers)
-    assert (steers[-1].dx, steers[-1].dy) == (0.0, 0.0)  # let go on his spot
+    assert (steers[-1].dx, steers[-1].dy) == (0.0, 0.0)  # let go as he pulls up on his spot
+    for _ in range(2 * 20):
+        if state.player("away-1").velocity == Point(0.0, 0.0):
+            break
+        state = step(state, [], rng).state
+    one = state.player("away-1")
     assert one.position.distance_to(spot_for(state, one)) <= ARRIVE + 1.0
     assert carry.command(state, []) is None  # brought up: his play takes over
 

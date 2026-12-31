@@ -116,35 +116,52 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
     behind a man crossing his path, in front of one moving away, around a man standing:
     all are where the prediction puts him, so no side is a rule (a roller slips behind the
     guard crossing his lane; fix/deeper-arc-spots, 2026-12-29). Everyone moving does this,
-    so two players closing share the dodge."""
+    so two players closing share the dodge. How far he turns is `_off_the_cone`."""
     speed = _length(v)
     if speed == 0.0:
         return v
     now = p.velocity
-    first, soonest = None, _reading_time(p, now)
-    for o in bodies:
-        t = time_to_contact(p, now, o)
-        if t is not None and t < soonest:
-            first, soonest = o, t
-    if first is None:
+    reading = _reading_time(p, now)
+    coming = sorted((t, i) for i, o in enumerate(bodies)
+                    if (t := time_to_contact(p, now, o)) is not None and t < reading)
+    for _, i in reversed(coming):
+        v = _off_the_cone(p, v, bodies[i], now)
+    return v
+
+
+def _off_the_cone(p: Player, v: Point, o: Player, now: Point) -> Point:
+    """`v` kept out of the cone of velocities that would carry p into `o` (relative to o,
+    the directions within the angle his reach subtends; a half-plane once they are that
+    close): unchanged if it already misses, else turned onto the cone's edge on the side
+    his momentum (`now`) is taking him, the least change that clears, at the speed he
+    wants if that edge allows it. A man alongside only stops closing and slides along;
+    one dead ahead is gone round just wide enough."""
+    speed = _length(v)
+    rx, ry = o.position.x - p.position.x, o.position.y - p.position.y
+    r = math.hypot(rx, ry)
+    if r < 1e-9:
         return v
-    o, t = first, soonest
-    wx, wy = now.x - o.velocity.x, now.y - o.velocity.y
-    w = math.hypot(wx, wy) or 1.0
-    ux, uy = wx / w, wy / w  # the closing line
-    fx = p.position.x + now.x * t - (o.position.x + o.velocity.x * t)  # where he'd be, from o
-    fy = p.position.y + now.y * t - (o.position.y + o.velocity.y * t)
-    along = fx * ux + fy * uy
-    sx, sy = fx - along * ux, fy - along * uy  # its part across the closing line
-    side = math.hypot(sx, sy)
-    if side < 1e-9:  # dead on: step to the side he stands on (left, for a tie)
-        rx, ry = p.position.x - o.position.x, p.position.y - o.position.y
-        left = (ux * ry - uy * rx) >= 0.0
-        sx, sy, side = (-uy, ux, 1.0) if left else (uy, -ux, 1.0)
-    push = speed * (1.0 - t / HORIZON)
-    nx, ny = v.x + sx / side * push, v.y + sy / side * push
-    n = math.hypot(nx, ny) or 1.0
-    return Point(nx / n * speed, ny / n * speed)
+    ax, ay = rx / r, ry / r  # toward o
+    reach = p.body.radius + o.body.radius  # touching: where `free_spot` lets him stand
+    half = math.asin(reach / r) if r > reach else math.pi / 2
+    wx, wy = v.x - o.velocity.x, v.y - o.velocity.y  # what he wants, relative to o
+    w = math.hypot(wx, wy)
+    if w < 1e-9 or math.acos(max(-1.0, min(1.0, (wx * ax + wy * ay) / w))) >= half:
+        return v
+    mx, my = now.x - o.velocity.x, now.y - o.velocity.y  # where momentum takes him
+    cross = ax * my - ay * mx
+    if abs(cross) < 1e-9:  # dead on: the side his wish leans to, left for a tie
+        cross = ax * wy - ay * wx
+    turn = half if cross >= 0.0 else -half
+    ex = ax * math.cos(turn) - ay * math.sin(turn)  # the cone's edge on that side
+    ey = ax * math.sin(turn) + ay * math.cos(turn)
+    ox, oy = o.velocity.x, o.velocity.y
+    b = ox * ex + oy * ey
+    disc = b * b - (ox * ox + oy * oy) + speed * speed
+    along = -b + math.sqrt(disc) if disc >= 0.0 else -1.0  # along the edge at his speed
+    if along <= 0.0:
+        along = max(0.0, wx * ex + wy * ey)  # o too quick that way: the nearest miss
+    return Point(ox + ex * along, oy + ey * along)
 
 
 def corner_speed(p: Player) -> float:
