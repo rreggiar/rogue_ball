@@ -10,21 +10,32 @@ from rogue_ball.sim.autopilot import DefensiveCoach, OffensiveCoach, run_offense
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
 from rogue_ball.sim.glass import BACK_SPOTS, CRASH_DEPTH, FOLLOW_WITHIN, back_spot, send_to_glass
+from rogue_ball.sim.miss_read import read_ticks
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import SHORT_WITHIN
-from rogue_ball.sim.state import BallLoose, BallShot, Glass, GlassCalls, Team
+from rogue_ball.sim.state import BallLoose, BallShot, Glass, GlassCalls, Team, ball_position
 from rogue_ball.sim.step import step
 
 RIM = court.LEFT_RIM  # home attacks it
 
 
+def read(state):
+    """Everyone watches the shot, up long enough for all of them to read it.
+    (2026-12-31, feature/crasher-read: a crasher heads in once he has read the miss.)"""
+    late = max(read_ticks(p) for p in state.players)
+    state = replace(state, tick=state.ball.launch_tick + late)
+    ball = ball_position(state)
+    return replace(state, players=tuple(replace(p, heading=p.position.angle_to(ball))
+                                        for p in state.players))
+
+
 def shot_up(glass: Glass):
-    """Home five-out with a three in the air and `glass` called."""
+    """Home five-out with a three in the air and `glass` called, read by all."""
     state = five_out_vs_man()
     shooter = state.player("home-1")
-    ball = BallShot("home-1", shooter.position, RIM, state.tick, state.tick + 20,
+    ball = BallShot("home-1", shooter.position, RIM, state.tick, state.tick + 40,
                     made=False, points=3)
-    return replace(state, ball=ball, glass=GlassCalls(home=glass))
+    return read(replace(state, ball=ball, glass=GlassCalls(home=glass)))
 
 
 def by_distance(state):
@@ -67,7 +78,7 @@ def _shooter_inside(glass: Glass, feet: float = 6.0):
     at = court.Point(RIM.x + feet, RIM.y + 1.0)
     players = tuple(replace(p, position=at, target=at) if p.id == "home-1" else p
                     for p in state.players)
-    return replace(state, players=players, ball=replace(state.ball, start=at))
+    return read(replace(state, players=players, ball=replace(state.ball, start=at)))
 
 
 def test_get_back_sends_the_shooter_back_even_from_under_the_rim():
@@ -170,3 +181,11 @@ def test_on_get_back_nobody_chases_the_carom():
     state = replace(state, ball=BallLoose(RIM, landing, state.tick, state.tick + 10, "home-1", 6.0))
     after = step(state, [], random.Random(0)).state
     assert all(p.target != landing for p in after.team(Team.HOME))
+
+
+def test_a_crasher_heads_in_only_once_he_has_read_the_miss():
+    state = shot_up(Glass.CRASH)
+    big = state.player("home-5")
+    early = replace(state, tick=state.ball.launch_tick + read_ticks(big) - 1)
+    assert send_to_glass(early).player("home-5").target == big.target
+    assert send_to_glass(state).player("home-5").target.distance_to(RIM) <= CRASH_DEPTH + 1e-9

@@ -11,6 +11,7 @@ from rogue_ball.sim.boxout import box_out, sealed
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.contact import separate
 from rogue_ball.sim.events import BoxedOut, Rebound
+from rogue_ball.sim.miss_read import read_ticks
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallLoose, BallShot, BoxingOut, Glass, GlassCalls
 from rogue_ball.sim.step import step
@@ -37,7 +38,7 @@ def read_it(state, *ids):
     shooter = state.player("home-1").position
     players = tuple(replace(p, heading=p.position.angle_to(shooter)) if p.id in ids else p
                     for p in state.players)
-    late = max(boxout.read_ticks(state.player(i)) for i in ids)
+    late = max(read_ticks(state.player(i)) for i in ids)
     return replace(state, players=players, tick=state.tick + late)
 
 
@@ -72,7 +73,7 @@ def test_a_good_rebounder_reads_the_miss_sooner():
     boxer = five_out_vs_man().player("away-5")
     good = replace(boxer, profile=replace(boxer.profile, rebounding=0.8))
     poor = replace(boxer, profile=replace(boxer.profile, rebounding=0.2))
-    assert boxout.read_ticks(good) < boxout.read_ticks(boxer) < boxout.read_ticks(poor)
+    assert read_ticks(good) < read_ticks(boxer) < read_ticks(poor)
 
 
 def test_nobody_boxes_out_a_safety():

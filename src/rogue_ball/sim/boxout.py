@@ -8,11 +8,8 @@ defender guarding him if that defender is within BOX_REACH of him, else from the
 free defender within BOX_REACH who is near the paint (BOX_PAINT of the rim). A defender
 who releases for the break (rebounding.release_targets) boxes nobody: that is the trade.
 
-A box-out is the boxer's own read and run. He reads the miss (`has_read`) once he sees the
-ball (sim/vision.py `sees`) and has had his read time since it went up (or, for a man
-going after a carom he was not crashing for, since it came off the rim): his reaction time
-(sim/reaction.py, his awareness) shortened by his rebounding (READ_K), so a good
-rebounder finds his man first. Until then he plays his defense and boxes nobody. He runs
+A box-out is the boxer's own read and run. He reads the miss as a crasher does
+(sim/miss_read.py `has_read`); until then he plays his defense and boxes nobody. He runs
 to his man as hard as his motor takes him (sim/gait.py `effort`, in sim/movement.py
 `gait_shares`), and turns his back into him (sim/hips.py `hips_target`).
 
@@ -37,33 +34,13 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import BoxedOut, Event
 from rogue_ball.sim.glass import glass_roles
 from rogue_ball.sim.hips import hip_past
-from rogue_ball.sim.profile import tilt
-from rogue_ball.sim.reaction import reaction_ticks
+from rogue_ball.sim.miss_read import has_read
 from rogue_ball.sim.rebounding import crashers, release_targets
-from rogue_ball.sim.state import BallLoose, BallShot, BoxingOut, GameState, Player, ball_position
-from rogue_ball.sim.vision import sees
+from rogue_ball.sim.state import BallLoose, BallShot, BoxingOut, GameState, Player
 
 BOX_REACH = 8.0  # feet from a crasher: a defender this close can box him out
 BOX_PAINT = 16.0  # feet from the rim: a defender this close boxes out a crasher he is not guarding
 SEAL_GAP = 0.5  # feet between bodies within which a boxer is still on his man (an arm bar)
-READ_K = 1.0  # placeholder: rebounding's tilt on his read time, x0.61 worst .. x1.65 best
-READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the read clock
-
-
-def read_ticks(defender: Player) -> int:
-    """Ticks `defender` takes to read a miss: his reaction time (awareness), shorter the
-    better a rebounder he is."""
-    return round(reaction_ticks(defender, READ_HZ) / tilt(defender.profile.rebounding, READ_K))
-
-
-def has_read(state: GameState, defender: Player) -> bool:
-    """`defender` has read the miss: he sees the ball and has had his `read_ticks` since it
-    was launched (the shot, or the carom off the rim). A missed free throw he has watched
-    all the way from the line, longer than any read."""
-    ball = state.ball
-    watched = isinstance(ball, BallLoose) and ball.free_throw
-    read = watched or state.tick - ball.launch_tick >= read_ticks(defender)
-    return read and sees(defender, ball_position(state))
 
 
 def _crashing(state: GameState) -> list[Player]:

@@ -9,7 +9,7 @@ A team's glass call (`SetGlass`) says who chases the miss and who gets back on d
 - get back: all five get back, the shooter too, wherever he shot from.
 
 Crashers head in to CRASH_DEPTH feet of the rim on their own side, to be first to the
-carom. Safeties get back to spots at their own end: the shooter takes the spot nearest
+carom, once each has read the miss (sim/miss_read.py), as the boxers do. Safeties get back to spots at their own end: the shooter takes the spot nearest
 the rim he shot at, and the man already farthest back takes the deepest.
 
 The trade is risk / reward / miss, as with pressure. Crashing wins more offensive
@@ -24,6 +24,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetGlass
 from rogue_ball.sim.events import GlassSet
+from rogue_ball.sim.miss_read import has_read
 from rogue_ball.sim.setup import BASKETS, spot_from_rim
 from rogue_ball.sim.state import BallShot, GameState, Glass, Player, Team
 
@@ -83,13 +84,13 @@ def back_targets(state: GameState, safeties: list[Player], shooter: str | None) 
 
 
 def send_to_glass(state: GameState) -> GameState:
-    """While the shot is up, point the shooting team's crashers at the rim and its safeties
-    back."""
+    """While the shot is up, point the shooting team's crashers at the rim once each has
+    read the miss (sim/miss_read.py), and its safeties back."""
     ball = state.ball
     if not isinstance(ball, BallShot):
         return state
     crashing, safeties = glass_roles(state, ball.shooter, ball.start.distance_to(ball.end))
-    targets = {p.id: crash_spot(p.position, state.basket) for p in crashing}
+    targets = {p.id: crash_spot(p.position, state.basket) for p in crashing if has_read(state, p)}
     targets |= back_targets(state, safeties, ball.shooter)
     players = tuple(replace(p, target=targets[p.id], route=()) if p.id in targets else p
                     for p in state.players)
