@@ -7692,3 +7692,17 @@ per 100 trips; longest trip 44.6 s (no freezes). Contacts now include intended d
 his-man contact (opp-hisman). Computer assisted share (seeds 0-15) .89 -> .72 (2a2e9d5);
 test_assists re-seeded (logged in its docstring). Pts/trip is down ~.02 (~2 se): the
 decision pars (REST_PAR, OWN_PAR, GOOD_LOOK) are due a refit per the stage plan.
+
+**Pars re-measured at e1b5323** (parrefit/measure.py, 128 games, method of 2026-12-29):
+plain holds pred 1.180 real 1.204 (se .005, n 10578; 1.194 at the last refit, fixed point
+~1.20); OWN_PAR 1.216; GLASS_PAR 0.154; TRIP_SD 0.555; GLASS_SD 0.789. All within a rounding
+step of the current constants: no refit. Edged holds still overpriced (1.275 / 1.193).
+
+**Where the ~.02 goes** (xp/shots.py and xp/ends.py, 96 games, per 100 trips, main -> head):
+trips 5289 -> 5436 (+2.8%), shots 100.8 -> 98.9, xP/shot 1.216 -> 1.220, ShotMade 42.86 ->
+42.62, ShotMissed 47.42 -> 45.40, Rebound 48.1 -> 46.2, PassStarted 342.9 -> 331.0,
+DriveStarted 139.3 -> 134.2, BeatenOnBall 108.3 -> 100.5, Helped 90.4 -> 84.3, BoxedOut
+223 -> 200; turnovers about even (PassStolen 5.24 -> 4.56, BallStripped 1.72 -> 1.95,
+KnockedLoose 5.80 -> 6.22). Shot quality is unchanged; trips are shorter, with fewer
+passes, drives and second shots. Not tuned: no par is off, and the standard rules out a rule
+to put the shots back.
