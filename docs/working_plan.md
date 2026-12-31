@@ -8169,3 +8169,19 @@ clears 19 times on the base, 8 here; but seeds share the opening, and by the han
 cut, so a marginal three-second escape the handler's path tips, not a cost of the cut itself.
 Suite (after the goldens): 1567 passed; failing are the roller test above and the handoff
 navigator (already failing on stance-bodies); the two Spain tests failing on the base pass.
+
+### Stance bodies merged build: 512 and pars (76f694d, 2026-12-31)
+
+Lead-foot hip turn (feature/lead-foot-turn), strength and the dribble's cut (feature/handle-cut)
+merged on the hips-follow-eyes fix. Pickup from geometry (feature/pickup-geometry) parked: it
+follows the beat as hip-past.
+
+512 (striprefit/strips.py, pool 6): 1.1847 (se .0072) / xP 1.2102, trips 29721; per 100 trips
+BeatenOnBall 97.4, Crossed 44.1, BallStripped 1.90, PickedUp 17.8, PassStolen 4.45, ShotTaken
+99.1. Against stage 5 (1.1644 se .0077 / xP 1.1864, trips 27850): +.020 pts/trip (~1.9 se of
+the difference), +.024 xP, +6.7% trips. The rise is in xP, i.e. shot quality, with more trips.
+
+Pars (parrefit/measure.py, 128 games): OWN_PAR 1.213 (constant 1.21); plain holds pred 1.190
+real 1.199 (se .005, n 10578; REST_PAR 1.19); TRIP_SD 0.535 (0.56); GLASS_PAR 0.119 (0.15),
+GLASS_SD 0.747 (0.80). REST_PAR, OWN_PAR, GOOD_LOOK hold: no refit. The glass pars drifted
+(GLASS_SD 0.79 -> 0.75 over the stages); rebounding tuning is on hold, so they are left.
