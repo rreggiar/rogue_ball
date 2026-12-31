@@ -8202,6 +8202,243 @@ geometry. The user added all of it to the stance-bodies goal, in parallel where 
 | after pace | catch-to-shot gather from the hip turn and braking | pace |
 | then | pickup from geometry (feature/pickup-geometry, parked) | beat |
 
+Rebounding hold lifted (user, 2026-12-31): box-outs, boards and loose balls go geometric,
+augmented by ability, and DEFENSIVE_EDGE / FREE_THROW_EDGE shrink or go as position carries
+them, fit to NBA ORB%. Box-out and boards start now; loose balls follow the arms envelope.
+Pars refit once, after the waves merge, with a 512.
+## Pace and intention (feature/pace-intention, 2026-12-31)
+
+User (2026-12-31): "players should move with pace and intention when they are running a play or
+getting into alignments -- this can also be determined in part by an effort attribute"; on build
+76f694d (log stance04.jsonl): "4 was taking too long to get to his spot and thus couldn't run
+offense I wanted". Measured there: home-4 (14.4 ft/s, motor 0.60) more than 4 ft off his spot 53%
+of the half court, moving at a median 8.5 ft/s: the no-job jog (0.6 x pace).
+
+What changed (sim/gait.py, sim/movement.py `deadline`, `gait_shares`):
+- On time: a man the offense's action needs goes at the share of his pace that gets him there
+  in time (`on_time`: dist / eta, at least his run, at most his pace). The clock is the play's
+  and the floor's: the running play's next step waits on him (its trigger is his role): now; it
+  waits on seconds (`after`): those seconds; bringing the ball up (held short of SETTLED_WITHIN),
+  the handler's time to get there at the speed he is closing on the rim; once the ball is up, a
+  man going to a spot of the shape (free, or sent by an alignment call or a relocation, not by
+  the play) more than A_STEP (3 ft, placeholder) off it: now. Within a step he drifts at a jog.
+  A man with a job nothing waits on runs it, as before.
+- A defender chasing a man on time keeps up: he goes at the man's share if it is more.
+- Effort: motor tilts the jog and the run (`effort`, EFFORT_K 0.3 placeholder: x0.86 to x1.16);
+  `run_speed` (race estimates) and the autopilot's meet-the-pass projection read the tilted run.
+- The pin-down's cutter, with his screener now on time, rubbed past him at 3.26 ft and never
+  read the screen (READ_AT 3.0): READ_AT is now the play's own RUB_OFF (3.5 ft), one distance
+  for "come off the screen".
+- hips.py `opens_up` untouched: it prices the turn at his pace, and the long moves that were
+  jogged now go at it, so the mismatch the brief suspected is mostly gone (long moves > 15 ft
+  are 84% run hips-open, 13% slide).
+
+Measured (pace_eval/pace.py 24 games, home4.py 12, plays.py 36, scr_games.py 72; base 76f694d
+vs this branch, same seeds; trajectories diverge, so these are independent samples):
+
+| | base | pace-intention |
+|---|---|---|
+| live time <1 / 1-6 / 6-11.6 / 11.6-16 / >16 ft/s | 21.3 / 22.1 / 26.3 / 17.8 / 12.4% | 21.6 / 21.8 / 22.8 / 17.7 / 16.1% |
+| HC set-up: all four off-ball within 2 ft, median (p75) | 3.70 s (5.30) | 2.75 s (4.30) |
+| HC off-ball > 4 ft off spot, all / bigs | 41% / 48% | 36% / 45% |
+| speed while off spot, median | 9.4 ft/s | 12.1 ft/s |
+| user roster's home-4: > 4 ft off spot; speed while off median | 55%; 8.6 ft/s | 45%; 11.6 ft/s |
+| plays with a screen set; call to set, median | 41%; 2.20 s | 37%; 2.15 s |
+| pts/trip (72 games, ~4300 trips) | 1.180 | 1.208 |
+| ScreenSet / Screened per 100 trips (72 games) | 20.8 / 6.7 | 19.4 / 6.1 |
+| BeatenOnBall / PickedUp per 100 trips (72 games) | 93.6 / 16.9 | 92.4 / 16.2 |
+
+The base check of home-4 reproduces the user's log (55% vs 53%, 8.6 vs 8.5 ft/s). He is still
+off his spot 45% of the time: of that, 47% is free re-aligning (now at his pace), 28% cut routes
+and 19% plays' sends, which run. Time above 11.6 ft/s rises 30 -> 34% of live time; the tracking
+quoted in sim/gait.py is ~6%, so the sim was already far above it before this branch. The >16
+band's rise is mostly pushes (pushing ticks among offense men far from their spot 42 -> 57%),
+not explained here. pts/trip +0.028 is about one standard error; race estimates read the
+effort-tilted run and the off-screen read distance moved, so the decision pars may need a refit
+(not refit here).
+
+Suite: 1570 passed; failing only the 4 goldens (regenerated last) and the handoff navigator
+(already failing on stance-bodies).
+### The beat is the hip getting past (feature/beat-hip-past, 2026-12-31)
+
+The drive's beat is no longer a duel roll. `onball.hip_beat` tracks the defender fronting
+the handler (the nearest within REACH with the handler REARM in front of his hips,
+`Player.fronted_by`) and emits BeatenOnBall the tick the handler's hip passes his while
+attacking. The beaten man is then held for his reaction (`beaten_ticks`, awareness); the
+duel keeps only the strip and pickup rolls. What decides the race:
+
+- handler: first step, top speed, the dribble's cut (`dribble.footwork`, handle). (A
+  steer round a man giving ground in front of him was tried and reverted: see the review
+  follow-up below.)
+- on_ball_d sets the stance body, each a tilt around today's value (STANCE_K 0.6,
+  placeholder): slide share and stance retreat (`hips.stance_gait`), stance hip turn
+  (`update_hips`), and the read of the handler's run (`vision.read_run`: a lag of
+  READ_LAG 0.15 s at average, READ_K 2.0 → 0.27 s at 0.2, 0.083 s at 0.8; it was 0.1). A longer read
+  ahead was tried first and rejected: the read is U-shaped (avg/avg beaten 97% at 0 s,
+  80% at 0.1, 50% at 0.25, 88% at 0.4; 40 jittered drives each), so "reads farther" is
+  not "defends better"; a shorter lag is.
+- wingspan: the strip's ball distance is now from his hand (half his wingspan,
+  `common_fouls.reach`), priced against an average arm; the squared wingspan ratio on the
+  strip odds is gone. The guard range (REACH, STANCE_WITHIN) is still a fixed 4 ft.
+- moves: `move_odds`, `sold`, CROSS_BEATEN, CROSS_K, SOLD_SHARE are removed; a move still
+  emits Crossed and puts the ball in front for the strip.
+- pricing: `onball.drive_beat` replaces the two-duel beaten share in `drive_value` and
+  the options label: DRIVE_BEAT 0.19 at even (the old priced level, kept so the pars hold),
+  log-odds slope DRIVE_BEAT_K 4 per point of handle minus on_ball_d (from the follow-up's sweep; 8 from the first),
+  times the burst² and unset edges. The post keeps its rolled beat.
+  `press_favour` and `stop_odds` still rank by `duel_odds.beaten` (open).
+
+Measured (8G/16G caps; sweep = `beat_hp/sweep.py`, the drive scene with the defender's
+start jittered ±3 ft across, ±1.5 ft deep, 80 drives per pair):
+
+| handle:obd | 0.2:.5 | .35:.5 | .5:.5 | .65:.5 | .8:.5 | .5:.2 | .5:.35 | .5:.65 | .5:.8 | .8:.8 | .2:.2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| beaten % | 52.5 | 63.8 | 65.0 | 96.2 | 100 | 98.8 | 91.2 | 57.5 | 40.0 | 85.0 | 85.0 |
+
+Monotone both ways. Steep above average handle and below average on_ball_d. Without the
+jitter the scene is one geometry per pair and each pair is 0 or 100%. The stage-4
+`beat.py` 400 (dead-on, all average) now gives 0 beats: KnockedLoose 65, PickedUp 232,
+rim 41, timeout 62 (base: 26 / 86 / beaten 270 / rim 5 / timeout 13). Dead on, an
+average driver cannot get round an average defender.
+
+24 games (PYTHONHASHSEED=0), per 100 trips:
+
+| step | trips | pts/trip | BeatenOnBall | PickedUp |
+|---|---|---|---|---|
+| base 76f694d | — | 1.168 | 92.5 | 16.8 |
+| hip beat only | 1384 | 1.164 | 95.0 | 16.2 |
+| + stance slide/retreat | 1351 | 1.174 | 91.0 | 19.8 |
+| + go round, hip turn, read lag, reaction | 1446 | 1.174 | 84.4 | 16.6 |
+| + drive_beat pricing | 1443 | 1.184 | 85.7 | 17.5 |
+| + arm reach strip | 1461 | 1.175 | 85.6 | 16.1 |
+
+Refit: the priced beat level is unchanged at even, but its slope on handle minus on_ball_d
+is now 8 (log-odds) against `duel_odds`' SKILL_K 2, and discipline no longer enters.
+pts/trip moved +0.007 and drive choices will shift by matchup, so REST_PAR/OWN_PAR/
+GOOD_LOOK should be refit (not done here).
+
+Open: guard range from wingspan; `press_favour`/`stop_odds` on the old beaten odds;
+the trap's split and the post's beat still roll; the stagger/shade of the stance (item 1)
+was not built. The sweep was steep enough that the handle effect was almost a switch above
+0.65 (smoothed in the follow-up below).
+
+Suite (16G, -n 4, before the goldens): 10 failed, 1558 passed. The 4 goldens (regenerated
+next). New against base: test_driving `test_a_quick_guard_beats_a_slow_big_off_the_dribble`
+(the guard-sized defender is never got past dead on, so no arrivals to average) and
+`test_help_covers_the_slow_bigs_beaten_drive` (open arrivals 16 under help vs 19 kept home;
+spec wants 5 fewer); test_hips `test_a_defender_square_in_front_holds_a_driver_to_his_backpedal`
+(the driver now goes round the scripted guard and gets out of his stance);
+test_offscreens `test_the_chosen_cutter_runs_the_cut_on_his_side[floppy]`; test_playrunner
+`test_spain_frees_the_roller_more_than_the_plain_pick_and_roll[hedge-0.5]` (9.2 vs 10.8 + 0.5)
+and `test_a_switching_defense_takes_most_of_spains_edge`. The base's handoff navigator and
+`test_a_roller_clears_out_after_the_pick_and_roll` pass here.
+
+#### Review follow-up: moves win, the dial is smooth (2026-12-31)
+
+Moves, measured with `beat_hp/moves.py` and `beat_hp/grid.py`: the cross is a scripted
+Steer 50/70/90 degrees off the rim line AT 0-12 ticks into the drive, back to the rim
+after HOLD 4/6/8 ticks (117 moves per pair); straight is the plain Drive. Before the
+changes below, dead on: the cross won 26.5% at average and the straight drive 0, but
+handle was a switch: at 0.65 the straight drive beat an average man 100% dead on, at
+0.5 never. The cause was the round-the-man steer (`movement._contact_time`): pressed into
+the defender, the driver slid along him on his momentum's side and the defender mirrored
+him, a wobble of ±0.3 ft at ±4 ft/s that grew into a beat once the handler's cut passed
+about 0.8 of the defender's turn. Extra read lag or a stance cut for the defender only
+moved the threshold (the straight drive dead on went 0 to 90% between neighbouring
+values). Reverted, a straight drive dead on is held and only a change of direction beats
+him; READ_LAG 0.1 to 0.15 s (a reaction, not a tuning of the wobble) lifts the average
+cross from 9% to 27%.
+
+| handle:obd | .2:.5 | .35:.5 | .5:.5 | .65:.5 | .8:.5 | .5:.2 | .5:.35 | .5:.65 | .5:.8 | .8:.8 | .2:.2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dead on, straight % | 0 | 0 | 0 | 0 | 0 | 100 | 0 | 0 | 0 | 0 | 100 |
+| dead on, cross % | 0 | 10.3 | 27.4 | 56.4 | 88.0 | 84.6 | 49.6 | 12.8 | 0 | 33.3 | 48.7 |
+| jittered, straight % | 47.9 | 51.3 | 56.4 | 77.8 | 87.2 | 89.7 | 77.8 | 43.6 | 25.6 | 41.0 | 77.8 |
+| jittered, cross % | 16.2 | 24.8 | 38.5 | 74.4 | 90.6 | 91.5 | 69.2 | 18.8 | 10.3 | 38.5 | 65.0 |
+| sweep.py (80, ±3 ft) % | 51.2 | 55.0 | 61.2 | 78.8 | 88.8 | 88.8 | 78.8 | 50.0 | 32.5 | 48.8 | 78.8 |
+
+A move made before contact (AT 0-2 ticks, the face-up jab) is what beats; one made into
+his chest, once held, mostly does not. Jittered, the scripted cross does worse than the
+straight drive at low handle: it goes to a random side and gives away the start's head
+start. On-ball D 0.2 is beaten straight dead on (his 0.27 s read lets the drive's own
+sway grow). `beat.py` 400 (dead on, straight, average): beaten 0, KnockedLoose 65,
+PickedUp 229, rim 47, timeout 59.
+
+24 games (PYTHONHASHSEED=0), per 100 trips:
+
+| step | trips | pts/trip | BeatenOnBall | PickedUp |
+|---|---|---|---|---|
+| revert + READ_LAG 0.15 | 1442 | 1.168 | 78.6 | 14.3 |
+| + DRIVE_BEAT_K 4 | 1431 | 1.189 | 79.4 | 14.7 |
+
+pts/trip is within a standard error (about 0.027 at 1440 trips) of base 1.168 either
+way; BeatenOnBall is 13 per 100 trips under base (92.5), all from drives at a square man
+no longer rolled past. Pars not refit.
+
+Tests: `test_driving` `test_a_quick_guard_beats_a_slow_big_off_the_dribble` now counts
+open arrivals (14 of 20 on the slow big, 0 on a guard his size, whose straight drive is
+held and never arrives to average) and `test_driver_who_beats_his_man_reaches_the_rim_zone`
+runs 3.5 s (the weak man is beaten 2 s in, 17 ft out, not on the first step): dated spec
+changes. The revert fixed `test_hips` backpedal, `test_offscreens` floppy and the help
+test. Still failing: test_playrunner's Spain-vs-hedge pair. The beat is no longer dice,
+so the 8 seeds are one scene: the hedger is got past at tick 105 (base: rolled at 90)
+with the roller already ahead, held for his reaction, and the back screen has no one to
+catch; plain 13.0 ft vs Spain 10.1 (a help tag ends Spain's roll sooner), switch 0.1 vs
+hedge -2.5. And the base's own failure, test_handoff's navigator.
+
+
+## The gather from the body (feature/body-gather, 2026-12-31)
+
+Geometry audit item 6. On the base a catch rolled shot-ready (READY_SHARE 0.6, tilted by skill
+and confidence) and gathered in 0.4 s or 0.8 s. Now `ready_up` (sim/gather.py) reads his body at
+the catch: the hip turn to the rim from `Player.squared`, at HIP_TURN x `hip_turn_rate`
+(hips.py, stance.py, reused unchanged), and the braking of the speed not carrying him into his
+shot (`brake_seconds`: velocity less his run at the rim, over his acceleration; all of it if he
+reached back), together (`set_seconds` = the longer); then the release, RELEASE 0.27 s for an
+average shooter, x0.78 best .. x1.28 worst by his skill at the shot from there (ZONE_SKILL,
+RELEASE_K 0.5). `BallHeld.gather` stores the seconds; `ready` (the Reader acts on the catch)
+is now setting within the release. RELEASE was fit once so the mean gather stays at the old
+0.56 s (first pass at 0.35 gave 0.636). Confidence no longer speeds the gather; it stays on the
+contest. swaps.py's "before a ready shooter's release" reads RELEASE.
+
+Probe (gather_eval/probe.py: home-2 behind the arc, defender 12 ft off toward the rim, Shoot
+on the catch; base rolls, so every case is the same coin there):
+
+| catch | base release | branch release | branch contest |
+|---|---|---|---|
+| set, facing the rim | 0.80 s (roll; mean 0.56) | 0.30 s | 14.0 ft |
+| set, side on (90 deg) | same | 0.60 s | 9.9 ft |
+| set, back to the rim | same | 0.95 s | 3.8 ft |
+| running across, 12 ft/s | same | 0.75 s | 7.3 ft |
+| running into it, 8 ft/s | same | 0.30 s | 12.1 ft |
+| running away, 10 ft/s | same | 0.95 s | 5.2 ft |
+
+Games (gather_eval/cs.py, 48 computer games = seeds 0-47 in two 24-game runs, base 1f9230c vs
+branch; catch-and-shoot = a shot within 2 s of a catch with no dribble; "moving" = released
+at 3 ft/s or more):
+
+| | base | body-gather |
+|---|---|---|
+| trips; pts/trip | 2895; 1.202 | 2913; 1.178 |
+| gather mean; p10 / p50 / p90 | 0.555; 0.40 / 0.40 / 0.80 | 0.562; 0.32 / 0.52 / 0.83 |
+| catches shot-ready (Reader acts at once) | 61% | 51% |
+| catch-and-shoot share of shots | 67.1% | 70.3% |
+| C&S contest at release, gather <0.45 / 0.45-0.6 / 0.6-0.8 / >0.8 s | 8.46 / - / - / 5.73 ft | 10.11 / 6.64 / 4.41 / 4.16 ft |
+| 3P% C&S set; C&S moving; not C&S | .414 (1247); .458 (48); .392 (125) | .389 (1413); .322 (59); .304 (115) |
+| mean gather: caught >3 ft from his spot (9%); at >=8 ft/s (20%); <3 ft/s | 0.582; 0.576; 0.544 | 0.575; 0.550; 0.560 |
+
+The contest now falls with the gather (10 ft quick, 4 ft slow), where the roll split it only in
+two. On average a man caught on the move is no slower than one standing: most catches on the
+run are with his hips along it and toward the rim, and a man standing has his hips with his
+eyes on the passer, so his turn is the usual cost (8 games: median turn 0.22 s, about 60 deg; it is the longer of the two on 75% of catches). The slow
+4 (running across or away to his spot when the ball comes) is the 0.75-0.95 s rows. pts/trip
+-0.024 is under one standard error of the difference (~0.03); the 3P% moves are 1-2 standard
+errors each. Odds-bearing (gather time moves contests and the Reader's cadence): the decision
+pars need a refit; not refit here.
+
+Open: a spot-up shooter's hips follow his eyes (hips.py `hips_target`), so nobody waits with
+his feet to the rim and his eyes on the ball; that would cut the turn for a set shooter and
+is a hips.py change, left for its owner.
 Rebounding mechanics convert; DEFENSIVE_EDGE / FREE_THROW_EDGE are not refit (hold). Pars refit
 once, after the waves merge, with a 512.
 

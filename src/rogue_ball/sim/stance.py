@@ -22,7 +22,6 @@ import math
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.onball import REACH
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
@@ -32,6 +31,7 @@ LINE_PULL = 1.0  # a line's pull on a handler standing on it
 LINE_SPAN = 10.0  # feet: a line farther than this pulls nothing
 LEAD_GAIN = 1.5  # an average defender's foot is all the way up once the pull across is 2/3
 LEAD_K = 2.0  # on-ball D: x0.37 (worst) to x2.7 (best) of LEAD_GAIN
+REACH = 4.0  # feet: a defender this close to the ball is guarding it (sim/onball.py)
 DROP_STEP = 0.3  # hips turn 1 - DROP_STEP x |lead| as fast to the lead foot, 1 + to the back foot
 
 

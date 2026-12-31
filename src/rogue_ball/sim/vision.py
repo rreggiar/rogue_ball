@@ -9,6 +9,10 @@ from rogue_ball.sim.state import GameState, Player, Scheme
 
 VISION_HALF_ANGLE = math.radians(75)  # 150 deg of useful view
 GLANCE_AFTER_TICKS = 15  # 0.75 s at 20 Hz: an average defender who lost his man turns to find him
+READ_LAG = 0.15  # placeholder: seconds an average on-ball defender's read of his man's run lags it
+READ_K = 2.0  # on_ball_d's tilt on that lag: 0.27 s at 0.2, 0.083 s at 0.8
+SAME_RUN = 0.01  # ft/s: a read this close to his man's run is the run
+READ_DT = 1.0 / 20  # seconds a tick (sim/step.py TICK_HZ)
 AWARENESS_K = 1.0  # glance: 0.6x to 1.6x GLANCE_AFTER_TICKS across the rating range
 
 
@@ -44,15 +48,27 @@ def plays_man(state: GameState, player: Player) -> bool:
             and state.calls[player.team] is Scheme.MAN)
 
 
+def read_run(p: Player, man: Player) -> Point:
+    """p's read of his man's run (`Player.man_run`) a tick on: it closes on the man's
+    velocity with a lag of READ_LAG, shorter the better his on-ball D (READ_K). A slow
+    read keeps sliding the way the man was going after he cuts."""
+    share = min(1.0, READ_DT * tilt(p.profile.on_ball_d, READ_K) / READ_LAG)
+    run, v = p.man_run, man.velocity
+    if math.hypot(v.x - run.x, v.y - run.y) < SAME_RUN:
+        return v
+    return Point(run.x + (v.x - run.x) * share, run.y + (v.y - run.y) * share)
+
+
 def update_memory(state: GameState) -> GameState:
-    """Man defenders refresh `man_seen` only while their man is in view, or rolling to
-    the rim (the roll is what a screener's defender watches)."""
+    """Man defenders refresh `man_seen` and their read of his run (`read_run`) only while
+    their man is in view, or rolling to the rim (the roll is what a screener's defender
+    watches)."""
     players = []
     for p in state.players:
         if plays_man(state, p):
             man = state.player(p.assignment)
             if p.man_seen is None or man.rolling or sees(p, man.position):
-                p = replace(p, man_seen=man.position, unseen_ticks=0)
+                p = replace(p, man_seen=man.position, unseen_ticks=0, man_run=read_run(p, man))
             else:
                 p = replace(p, unseen_ticks=p.unseen_ticks + 1)
         elif p.man_seen is not None:

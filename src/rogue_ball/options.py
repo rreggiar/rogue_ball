@@ -67,7 +67,7 @@ from rogue_ball.sim.inbound import COUNT_SECONDS, count
 from rogue_ball.sim.lanes import lane_risk
 from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.offscreens import READS
-from rogue_ball.sim.onball import duel_odds, in_post
+from rogue_ball.sim.onball import drive_beat, duel_odds, in_post
 from rogue_ball.sim.pickup import pickups_text
 from rogue_ball.sim.post import can_post, drop_odds, gain_odds, post_defender
 from rogue_ball.sim.shooting import shot_odds
@@ -100,15 +100,17 @@ def _pass_choice(state: GameState, passer: str, mate: str, verb: str) -> tuple[A
 
 
 def _drive_label(state: GameState, holder_id: str) -> str:
-    """'drive at 5: beat 34%, strip 0.4%': per-duel odds against the nearest defender;
-    'post up at 5: ...' close to the rim, where the post odds apply."""
+    """'drive at 5: beat 34%, strip 0.4%': the drive's beat share (`drive_beat`) and the
+    per-duel strip against the nearest defender; 'post up at 5: ...' close to the rim,
+    where the post duel's odds apply."""
     holder = state.player(holder_id)
     defender = min(state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
     post = in_post(state, holder)
     odds = duel_odds(defender, holder, post)
     return (f"{'post up' if post else 'drive'} at {defender.id.split('-')[1]}: "
-            f"beat {odds.beaten:.0%}, strip {odds.strip:.1%}")
+            f"beat {odds.beaten if post else drive_beat(defender, holder):.0%}, "
+            f"strip {odds.strip:.1%}")
 
 
 def post_choices(state: GameState, holder_id: str) -> list[tuple[Action, str]]:

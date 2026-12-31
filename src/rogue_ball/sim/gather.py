@@ -1,10 +1,18 @@
 """The catch and the gather: a shot off a catch goes up only once the shooter has gathered.
 
-On the catch (`ready_up`) the receiver is shot-ready or not: feet and hands set for the ball
-before it arrives. The odds are READY_SHARE for an average player and rise with the
-skill of the shot he catches it for (ZONE_SKILL: a three for a man behind the arc) and
-with his confidence, READY_K on the log-odds per rating each. A ready catch gathers in
-READY_GATHER, an unready one in UNREADY_GATHER, from the catch.
+On the catch (`ready_up`) his body sets how long until his shot can go up (`gather_time`):
+first he squares his hips to the rim (`turn_seconds`: from the way they face at the catch,
+at HIP_TURN of his hip turn rate, sim/hips.py and sim/stance.py) and sheds the speed that
+is not carrying him into his shot (`brake_seconds`: what is not toward the rim, at his
+acceleration; a man who reached back for a ball behind his run sheds it all), the two
+together, in the same steps; then the release itself (`release_seconds`): RELEASE for an
+average shooter, quicker for a better one at the shot he catches it for (ZONE_SKILL: a
+three for a man behind the arc), RELEASE_K. A man who arrived on his spot, stopped and
+square, releases at once; one still running to it when the ball comes, or caught with
+his back to the rim, takes the time his body needs, and the closeout runs meanwhile. He
+caught it shot-ready (`BallHeld.ready`) when setting his feet and hips takes him no longer
+than the release itself: he was squared up for it, and read the floor while it was in the
+air (sim/autopilot.py `Reader`).
 
 A Shoot inside the gather is not refused: he is committed (`gather_shot`). His dribble is
 gone, he brakes to a stop where his momentum lets him (`Player.pull_up`; sim/movement.py),
@@ -34,43 +42,64 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.driving import CUT_STOP
 from rogue_ball.sim.events import CommandRejected, Event
-from rogue_ball.sim.profile import AVERAGE
+from rogue_ball.sim.facing import wrap_angle
+from rogue_ball.sim.hips import HIP_TURN
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.shooting import (
     SHORT_WITHIN,
     ZONE_SKILL,
     launch_shot,
-    zone_of,
+    zone_at,
 )
+from rogue_ball.sim.stance import hip_turn_rate
 from rogue_ball.sim.state import BallHeld, GameState, Player
 
 log = logging.getLogger(__name__)
 
-READY_SHARE = 0.6  # placeholder: share of catches an average player is shot-ready for
-READY_K = 2.0  # log-odds per rating, skill and confidence each: 0.31 worst .. 0.84 best
-READY_GATHER = 0.4  # placeholder seconds, catch to release, ready (NBA catch-and-shoot ~0.4-0.6)
-UNREADY_GATHER = 0.8  # placeholder seconds, catch to release, feet and hands to set
+RELEASE = 0.27  # placeholder seconds, set to release, average shooter (fit: the mean gather stays 0.56 s)
+RELEASE_K = 0.5  # per rating of the shot's skill: x0.78 (best) .. x1.28 (worst) of RELEASE
 STEP_OUT_PACE = 0.5  # placeholder: share of top speed he steps out from behind the board at
 STRIDE_SPEED = 5.0  # placeholder ft/s toward the rim: caught going at it this fast, he finishes in stride
 
 
-def ready_odds(state: GameState, receiver_id: str) -> float:
-    """Chance `receiver_id`, catching it where he stands, is shot-ready."""
-    profile = state.player(receiver_id).profile
-    skill = getattr(profile, ZONE_SKILL[zone_of(state, receiver_id)[0]])
-    logit = (math.log(READY_SHARE / (1.0 - READY_SHARE))
-             + READY_K * (skill - AVERAGE) + READY_K * (profile.confidence - AVERAGE))
-    return 1.0 / (1.0 + math.exp(-logit))
+def release_seconds(state: GameState, player: Player) -> float:
+    """Seconds from set to release: RELEASE, tilted by his skill at the shot from where
+    he stands (RELEASE_K)."""
+    skill = getattr(player.profile, ZONE_SKILL[zone_at(player.position, state.basket)[0]])
+    return RELEASE * tilt(skill, -RELEASE_K)
 
 
-def gather_seconds(ready: bool) -> float:
-    return READY_GATHER if ready else UNREADY_GATHER
+def turn_seconds(state: GameState, player: Player) -> float:
+    """Seconds to square his hips to the rim from the way they face now (sim/hips.py)."""
+    to_rim = player.position.angle_to(state.basket)
+    off = abs(wrap_angle(to_rim - player.squared))
+    return off / (HIP_TURN * hip_turn_rate(player, to_rim))
+
+
+def brake_seconds(state: GameState, player: Player, reached_back: bool = False) -> float:
+    """Seconds to shed the speed not carrying him into his shot: all but his run at the
+    rim, at his acceleration; all of it if he reached back for the ball."""
+    into = 0.0 if reached_back else max(0.0, _toward_rim(state, player))
+    a = player.position.angle_to(state.basket)
+    off = math.hypot(player.velocity.x - into * math.cos(a), player.velocity.y - into * math.sin(a))
+    return off / player.acceleration
+
+
+def set_seconds(state: GameState, player: Player, reached_back: bool = False) -> float:
+    """Seconds to set his feet and hips for the shot: the turn and the braking, together."""
+    return max(turn_seconds(state, player), brake_seconds(state, player, reached_back))
+
+
+def gather_time(state: GameState, player: Player, reached_back: bool = False) -> float:
+    """Seconds from a catch to the release for `player` as his body is now: set, then
+    release (module docstring)."""
+    return set_seconds(state, player, reached_back) + release_seconds(state, player)
 
 
 def expected_gather(state: GameState, receiver_id: str) -> float:
-    """Seconds from the catch to the release, on average, for `receiver_id` caught where
+    """Seconds from the catch to the release for `receiver_id` caught as he is now, where
     he stands: what a passer can count on."""
-    p = ready_odds(state, receiver_id)
-    return p * READY_GATHER + (1.0 - p) * UNREADY_GATHER
+    return gather_time(state, state.player(receiver_id))
 
 
 def _toward_rim(state: GameState, player: Player) -> float:
@@ -96,22 +125,30 @@ def stride_spot(state: GameState, player: Player, time: float) -> Point:
     return Point(player.position.x + run * math.cos(a), player.position.y + run * math.sin(a))
 
 
-def ready_up(state: GameState, rng: random.Random) -> GameState:
-    """On the tick of a catch: roll whether he caught it shot-ready. A man who reached back
-    for a ball behind his run (sim/passing.py) is not."""
+def ready_up(state: GameState) -> GameState:
+    """On the tick of a catch: his gather from his body as it is (`gather_time`), and
+    whether he was set for it (shot-ready: setting takes no longer than his release). A man who reached back for a ball behind his
+    run (sim/passing.py) sheds all his speed."""
     ball = state.ball
     if not (isinstance(ball, BallHeld) and ball.caught == state.tick):
         return state
-    ready = rng.random() < ready_odds(state, ball.holder) and not ball.reached_back
-    return replace(state, ball=replace(ball, ready=ready))
+    receiver = state.player(ball.holder)
+    setting = set_seconds(state, receiver, ball.reached_back)
+    shot = release_seconds(state, receiver)
+    log.debug("tick %d %s catches: set %.2f s, release %.2f s", state.tick, ball.holder, setting, shot)
+    return replace(state, ball=replace(ball, gather=setting + shot, ready=setting <= shot))
 
 
 def gathering_left(state: GameState, tick_hz: int) -> float:
-    """Seconds the holder still needs before a shot can go up (0 when gathered)."""
+    """Seconds the holder still needs before a shot can go up (0 when gathered). A gather
+    not yet taken at the catch (`ready_up`) is his body's as it is now."""
     ball = state.ball
     if not isinstance(ball, BallHeld) or ball.caught is None:
         return 0.0
-    done = ball.caught + math.ceil(gather_seconds(ball.ready) * tick_hz)
+    gather = ball.gather
+    if gather is None:
+        gather = gather_time(state, state.player(ball.holder), ball.reached_back)
+    done = ball.caught + math.ceil(gather * tick_hz)
     return max(0, done - state.tick) / tick_hz
 
 

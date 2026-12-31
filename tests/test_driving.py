@@ -39,8 +39,10 @@ def drive(seconds: float = 3.0, driver: str = "home-1", on_ball_d: float | None 
 def test_driver_who_beats_his_man_reaches_the_rim_zone():
     """Spec change (iso refine, 2026-12-18): out of a face-up he now beats the weak man on
     his first step, 20 feet out, and normal help has time to meet him; kept home, it does
-    not, and he gets there."""
-    state, events = drive(seconds=2.75, on_ball_d=0.0, help_=Help.STAY_HOME)  # a weak man
+    not, and he gets there. Spec change (2026-12-31, feature/beat-hip-past): the first step
+    here is straight at a square man, which holds him; the weak man's slow read loses the
+    race 2 s in, 17 ft out, so he gets there at 3.2 s, not 2.75."""
+    state, events = drive(seconds=3.5, on_ball_d=0.0, help_=Help.STAY_HOME)  # a weak man
     assert events[0].kind == "DriveStarted"
     driver = state.player("home-1")
     assert driver.position.distance_to(state.basket) <= DRIVE_STOP + 0.2
@@ -84,16 +86,13 @@ def _drive_at(slot: int, seed: int, help_: Help = Help.STAY_HOME) -> float | Non
     return None
 
 
-def _mean_contest(slot: int, seeds: int = 20, help_: Help = Help.STAY_HOME) -> float:
-    contests = [c for c in (_drive_at(slot, k, help_) for k in range(seeds)) if c is not None]
-    return sum(contests) / len(contests)
-
-
 def test_a_quick_guard_beats_a_slow_big_off_the_dribble():
-    """The duel's odds, not a rule: a slow big is beaten more often, so on average the
-    driver arrives at the rim more open than against a guard his size (help kept home, so
-    the duel alone: 17.9 vs 10.7 ft, seeds 0-19)."""
-    assert _mean_contest(5) > _mean_contest(1) + 2.0
+    """The race, not a rule: the guard gets his hip past a slow big and arrives open far
+    more often than against a guard his size (help kept home, so the duel alone).
+    Spec change (2026-12-31, feature/beat-hip-past): the beat is the hip race, not a roll,
+    and a straight drive at a square man his size is held, so that drive never arrives to
+    average its contest (0 of 20 open vs 14 of 20 on the big); counts open arrivals."""
+    assert _open_arrivals(5) >= _open_arrivals(1) + 10
 
 
 def _open_arrivals(slot: int, seeds: int = 20, help_: Help = Help.STAY_HOME) -> int:
@@ -257,7 +256,7 @@ def _sagged(state, feet: float):
 
 def test_a_drive_out_of_a_face_up_starts_with_a_move():
     """Spec (iso refine, 2026-12-18): sized up, his first step is a move on his man (onball
-    `move_odds`); a man sagged off out of reach gives him no one to wrong-foot."""
+    `point`); a man sagged off out of reach gives him no one to wrong-foot."""
     state = five_out_vs_man()
     assert faced_up(state, state.player("home-1"))
     after = step(state, [Drive("home-1")], random.Random(0)).state

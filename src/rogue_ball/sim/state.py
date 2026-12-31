@@ -65,6 +65,7 @@ class Player:
     assignment: str | None = None  # defenders: the offensive player they guard
     man_seen: Point | None = None  # man defenders: where they last saw their man
     unseen_ticks: int = 0  # man defenders: ticks since they last saw their man
+    man_run: Point = Point(0.0, 0.0)  # man defenders: his man's velocity as he reads it, lagging it (sim/vision.py)
     route: tuple[Point, ...] = ()  # waypoints after `target`, taken in order on arrival
     screen_for: str | None = None  # offense: the teammate he is screening for
     screen_side: str = "right"  # left / right of the screened player as he faces the rim,
@@ -84,6 +85,7 @@ class Player:
     contained_until: int = 0  # offense: tick until which his post defender holds his back-down (sim/post.py)
     contain_pace: float = 0.0  # feet per second: his speed toward the rim while held (sim/post.py); a drive's contain is the bodies' (sim/hips.py)
     dueled_by: str | None = None  # offense: the defender of his last on-ball duel
+    fronted_by: str | None = None  # offense: the defender in front of his hip, who is beaten when it gets past (sim/onball.py `hip_beat`)
     moved_at: int | None = None  # offense: tick of his last move on the ball, a hard redirect (sim/onball.py)
     moved_from: Point | None = None  # offense: the unit heading that move turned off; None from a stand
     in_lane_since: int | None = None  # tick his three-second count began, on offense or defense (sim/three_seconds.py)
@@ -125,11 +127,12 @@ class BallHeld:
     holder: str
     picked_up: bool = False  # he has stopped his dribble: he can pass or shoot, not move
     caught: int | None = None  # tick he caught it off a pass: his gather runs from here (sim/gather.py)
-    ready: bool = False  # shot-ready on that catch: a short gather
+    gather: float | None = None  # seconds from that catch to his release, from his body at it (sim/gather.py)
+    ready: bool = False  # he was set for that catch: feet and hips (sim/gather.py)
     shot_at: int | None = None  # tick his gathered shot goes up: he is committed to it
     stride: bool = False  # gathering that shot in his steps to the rim: he keeps moving
     handoff_to: str | None = None  # the teammate he hands it to once in reach (sim/handoff.py)
-    reached_back: bool = False  # he caught a pass thrown behind his run: not shot-ready (sim/passing.py)
+    reached_back: bool = False  # he caught a pass thrown behind his run: he sheds all his speed (sim/passing.py)
     faked_at: int | None = None  # tick he shot-faked on this hold: one fake a hold (sim/fake.py)
     dribbled: bool = False  # he has put it on the floor this hold; not yet: triple threat (sim/dribble.py)
     bitten: tuple[str, ...] = ()  # the defenders who left their feet on his fake (sim/fake.py)

@@ -144,7 +144,12 @@ def outcomes(state, seeds=400):
             assert after.ball.picked_up
         else:
             seen["contained"] += 1  # spec change 2026-12-31, feature/stance-gait: the
-            assert after == state  # two bodies are the trap; the dice set no contain pace
+            # two bodies are the trap; the dice set no contain pace. (2026-12-31,
+            # feature/beat-hip-past: he notes who is in front of his hip, `hip_beat`.)
+            holder = after.player("home-1")
+            assert replace(after, players=tuple(
+                replace(p, fronted_by=None) if p.id == holder.id else p
+                for p in after.players)) == state
     return seen
 
 

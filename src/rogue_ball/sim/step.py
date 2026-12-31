@@ -233,7 +233,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     events.extend(flight_events)
     state, handoff_events = exchange(state, rng)
     events.extend(handoff_events)
-    state = ready_up(state, rng)
+    state = ready_up(state)
     state, shot_events = resolve_shot(state, rng, TICK_HZ)
     events.extend(shot_events)
     state, free_throw_events = resolve_free_throws(state, rng, TICK_HZ)

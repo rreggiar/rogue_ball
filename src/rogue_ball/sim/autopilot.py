@@ -107,7 +107,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gait import RUN, run_speed
+from rogue_ball.sim.gait import run_share, run_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -129,6 +129,7 @@ from rogue_ball.sim.onball import (
     DUEL_TICKS,
     ON_THE_MOVE,
     ball_in_reach,
+    drive_beat,
     duel_odds,
     in_post,
     stand_risk,
@@ -147,6 +148,7 @@ from rogue_ball.sim.passing import (
     thrown_sd,
 )
 from rogue_ball.sim.periods import game_seconds_left
+from rogue_ball.sim.playrunner import RUB_OFF
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.post import (
@@ -347,7 +349,11 @@ def relocation(state: GameState, team: Team) -> Relocate | None:
     return Relocate(mate.id)
 
 
-READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
+# Feet from his screener: a cutter reads his man as he gets this near, at the screen: as near
+# as the play counts him come off it (sim/playrunner.py RUB_OFF). It was 3.0, a knife edge:
+# with screeners on time (feature/pace-intention, 2026-12-31) the pin-down's cutter rubbed
+# past his screener at 3.26 ft, 1.2 ft of daylight between the bodies, and never read it.
+READ_AT = RUB_OFF
 CUTTER_LANDS = (25.0, 50.0)  # feet from the rim, degrees off the baseline line: where a pin-down frees him
 STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
 
@@ -794,7 +800,7 @@ def meet_run(state: GameState, mate: Player, at: Point, ticks: int) -> tuple[Poi
             return at, left
         top = p.max_speed * (sprint_multiple(p) if pushing(state) else 1.0
                              if rim_run(state, p) or p.position.distance_to(p.target)
-                             > run_speed(p) * left else RUN)
+                             > run_speed(p) * left else run_share(p))
         position, velocity = steer(replace(p, max_speed=top), dt, inside=True)
         p = replace(p, position=position, velocity=velocity)
     return p.position, 0.0
@@ -918,9 +924,10 @@ def _closing_out(state: GameState, holder: Player) -> bool:
 
 
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
-    """A drive's worth: over DRIVE_DUELS duels against the nearest defender not frozen
-    (`duel_odds`, the strip as near as the ball is to his hand: `ball_in_reach`), the share
-    that beats him is worth the better of the look at the drive's
+    """A drive's worth: against the nearest defender not frozen, the share stripped over
+    DRIVE_DUELS duels (`duel_odds`, the strip as near as the ball is to his hand:
+    `ball_in_reach`) and, of the rest, the share that beats him (`drive_beat`, the bodies'
+    race as measured) is worth the better of the look at the drive's
     end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
@@ -931,13 +938,18 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
     defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
-    odds = duel_odds(defender, holder, in_post(state, holder))
+    post = in_post(state, holder)
+    odds = duel_odds(defender, holder, post)
     reach = ball_in_reach(defender, holder, in_front=False)  # the dribble where he has it now
     odds = replace(odds, strip=min(odds.strip * reach, 1.0 - odds.beaten))
-    decided = odds.beaten + odds.strip
-    ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
-    beat = ends * odds.beaten / decided
-    lost = ends * odds.lost / decided
+    if post:  # the post duel still rolls its beat (sim/post.py)
+        decided = odds.beaten + odds.strip
+        ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
+        beat, lost = ends * odds.beaten / decided, ends * odds.lost / decided
+    else:
+        stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
+        lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
+        beat = (1.0 - stripped) * drive_beat(defender, holder)
     first = None if set_ball_screen(state, holder) else open_shoulder(state, holder)
     first = first or holder.position
     stop = drive_target(first, state.basket)
