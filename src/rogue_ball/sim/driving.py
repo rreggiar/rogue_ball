@@ -111,6 +111,12 @@ def launch_drive(state: GameState, cmd: Drive) -> tuple[GameState, Event]:
     return replace(state, players=players), event
 
 
+def path_end(p: Player) -> Point:
+    """Where `p`'s run ends: the last of his route's waypoints, else his target. A drive
+    with a first step targets the step and routes on to the rim."""
+    return p.route[-1] if p.route else p.target
+
+
 def first_step(state: GameState, driver: Player) -> Point | None:
     """The drive's first step: past the nearest defender in front of him (goal side, within
     SHOULDER_RANGE) by one side of his body, on the side that gives the driver the most
