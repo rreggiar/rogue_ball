@@ -7706,3 +7706,11 @@ DriveStarted 139.3 -> 134.2, BeatenOnBall 108.3 -> 100.5, Helped 90.4 -> 84.3, B
 KnockedLoose 5.80 -> 6.22). Shot quality is unchanged; trips are shorter, with fewer
 passes, drives and second shots. Not tuned: no par is off, and the standard rules out a rule
 to put the shots back.
+
+**Par refit (user, 2026-12-30).** At REST_PAR 1.20 / OWN_PAR 1.22 / GOOD_LOOK 1.34 / GLASS_SD
+0.79: plain holds pred 1.200 real 1.181 (se .005, n 11253), OWN_PAR 1.209, GLASS_PAR 0.186,
+TRIP_SD 0.577, GLASS_SD 0.800. The hold's fixed point lies between 1.18 (real 1.204) and
+1.20 (real 1.181): REST_PAR 1.19. OWN_PAR, GOOD_LOOK and GLASS_SD re-measured at their old
+values and stay. 512 at the refit: 1.1595 (se .0076) / xP 1.1832, trips 28174; BeatenOnBall
+105.9, Crossed 43.2, PickedUp 17.6, PassStolen 4.89, ShotTaken 99.4 per 100 trips. Unchanged
+from 1.1620 within noise: the scoring shift is the shorter trips, not the pars.
