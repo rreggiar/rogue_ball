@@ -7,6 +7,7 @@ import pytest
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.sim.autopilot import shot_value
+from rogue_ball.sim.boxout import box_out
 from rogue_ball.sim.commands import Shoot
 from rogue_ball.sim.events import FreeThrow, PossessionStarted, ShootingFoul, ShotMade
 from rogue_ball.sim.fouls import (
@@ -19,7 +20,6 @@ from rogue_ball.sim.fouls import (
     resolve_free_throws,
 )
 from rogue_ball.sim.periods import game_seconds_left, start_game
-from rogue_ball.sim.rebounding import DEFENSIVE_EDGE, FREE_THROW_EDGE, board_weight
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.shooting import launch_shot, resolve_shot, shot_odds
 from rogue_ball.sim.state import (
@@ -29,6 +29,8 @@ from rogue_ball.sim.state import (
     BallHeld,
     BallLoose,
     BallShot,
+    Glass,
+    GlassCalls,
     Team,
 )
 from rogue_ball.sim.step import TICK_HZ, step
@@ -45,9 +47,12 @@ def _rate(state, pid, **ratings):
         for p in state.players))
 
 
-def _at(feet, defender_off=None):
+def _at(feet, defender_off=None, closing=10.0):
     """home-1 `feet` in front of the rim facing it; away-1 `defender_off` feet goal-side of
-    him (else at half court with the rest)."""
+    him (else at half court with the rest), running at him at `closing` ft/s.
+
+    (2026-12-31, feature/contact-fouls: a foul is a body run into the shooter, sim/contact_fouls.py;
+    a still man on top of him is vertical, so the fouling fixtures give away-1 a run at him.)"""
     s = five_out_vs_man()
     rim = s.basket
     s = _move(s, "home-1", Point(rim.x + feet, rim.y))
@@ -57,6 +62,8 @@ def _at(feet, defender_off=None):
         s = _move(s, f"away-{i}", Point(court.HALF_LENGTH, 5.0 + 8 * i))
     if defender_off is not None:
         s = _move(s, "away-1", Point(rim.x + feet - defender_off, rim.y))
+        s = replace(s, players=tuple(replace(p, velocity=Point(closing, 0.0)) if p.id == "away-1"
+                                     else p for p in s.players))
     return replace(s, ball=BallHeld("home-1"))
 
 
@@ -76,8 +83,29 @@ def test_a_man_on_top_of_the_shooter_fouls_him_and_an_open_shot_is_not_fouled():
     assert shot_odds(_at(3.0), "home-1").foul == 0.0
 
 
-def test_contact_is_likelier_at_the_rim_than_on_a_jumper():
-    assert shot_odds(_at(3.0, 1.0), "home-1").foul > 2 * shot_odds(_at(20.0, 1.0), "home-1").foul
+def test_a_man_who_stays_vertical_or_stops_in_time_does_not_foul():
+    """(2026-12-31, feature/contact-fouls: verticality, from the bodies' runs.)"""
+    assert shot_odds(_at(3.0, 1.0, closing=0.0), "home-1").foul == 0.0
+    assert shot_odds(_at(3.0, 1.0, closing=-5.0), "home-1").foul == 0.0  # giving ground
+    assert shot_odds(_at(3.0, 4.0, closing=4.0), "home-1").foul == 0.0  # stops short
+    assert shot_odds(_at(3.0, 1.0, closing=15.0), "home-1").foul > \
+        shot_odds(_at(3.0, 1.0, closing=5.0), "home-1").foul
+
+
+def test_a_man_running_past_the_shooter_does_not_foul_him():
+    """(2026-12-31, feature/contact-fouls: the bodies' paths through the air time.)"""
+    s = _at(3.0, 2.5, closing=0.0)
+    past = replace(s, players=tuple(replace(p, velocity=Point(0.0, 15.0)) if p.id == "away-1"
+                                    else p for p in s.players))
+    assert shot_odds(past, "home-1").foul == 0.0
+
+
+def test_the_same_contact_fouls_alike_at_the_rim_and_on_a_jumper():
+    """(2026-12-31, feature/contact-fouls: replaces "contact is likelier at the rim than on
+    a jumper", a zone rate. Contact is likelier at the rim because help arrives there late,
+    which is geometry's; the same run into the shooter is the same foul anywhere.)"""
+    assert shot_odds(_at(3.0, 1.0), "home-1").foul == \
+        pytest.approx(shot_odds(_at(20.0, 1.0), "home-1").foul)
 
 
 def test_an_undisciplined_defender_fouls_more_and_a_finisher_draws_more():
@@ -211,12 +239,15 @@ def test_drawing_the_foul_is_worth_points_to_the_shot():
         shot_value(_rate(s, "away-1", discipline=1.0), "home-1")
 
 
-def test_the_lane_spots_are_the_defense_s_edge_on_a_missed_free_throw():
-    """A defender's weight off a free throw is FREE_THROW_EDGE, not the live-ball
-    DEFENSIVE_EDGE: he is already on the inside spot."""
+def test_a_missed_free_throw_is_boxed_out_from_the_lane_spots():
+    """(2026-12-31, feature/geometric-boards: FREE_THROW_EDGE is gone. The defense's inside
+    position off a missed free throw is the lane spots themselves and the box-outs from
+    them, as on any miss: sim/boxout.py.)"""
     s, _ = resolve_free_throws(_arriving_free_throw(1), _Rolls(0.99), TICK_HZ)
-    defender = s.player("away-1")
-    spot = s.ball.end
-    live = replace(s, ball=replace(s.ball, free_throw=False))
-    ratio = board_weight(live, defender, spot) / board_weight(s, defender, spot)
-    assert ratio == pytest.approx(DEFENSIVE_EDGE / FREE_THROW_EDGE)
+    end = s.ball.end
+    s = _move(replace(s, glass=GlassCalls(home=Glass.CRASH)), "home-3", Point(end.x + 4.0, end.y - 4.0))
+    after, _ = box_out(s)
+    (b,) = [b for b in after.boxing if b.man == "home-3"]
+    boxer = after.player(b.defender)
+    assert boxer.team is not after.offense
+    assert boxer.target.distance_to(end) < after.player("home-3").position.distance_to(end)

@@ -26,6 +26,7 @@ import math
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.events import (
     Backcourt,
+    Charge,
     CommonFoul,
     DefensiveThreeSeconds,
     Event,
@@ -64,7 +65,7 @@ OVERTIME_SECONDS = 60.0  # in proportion to the NBA's 5 minutes against its 12-m
 NBA_PERIOD_SECONDS = 720.0  # the NBA's 12-minute quarter (rule 5-II.1)
 STOP_ON_MAKES_SECONDS = 120.0  # NBA rule 5-V.2.b: the clock stops on makes in the last 2:00
 # of the 4th and of overtime. NBA seconds: the sim's window is `late_seconds` of it.
-WHISTLES = (ShootingFoul, CommonFoul, ShotClockViolation, ThreeSeconds, DefensiveThreeSeconds,
+WHISTLES = (ShootingFoul, CommonFoul, Charge, ShotClockViolation, ThreeSeconds, DefensiveThreeSeconds,
             OutOfBounds, Backcourt, FiveSeconds,
             TimeoutCalled)  # the calls that stop the clock (rule 5-V.1)
 

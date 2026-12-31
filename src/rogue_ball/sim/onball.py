@@ -327,7 +327,9 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
 
 def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
     """The beat (module docstring): the nearest defender within REACH with the handler
-    REARM or more in front of his hips is the one fronting him (`Player.fronted_by`); when
+    REARM or more in front of his hips, and himself in front of the handler's (face to
+    face: a man chasing from behind is not in his way, and his hips turning as he trails
+    is no beat), is the one fronting him (`Player.fronted_by`); when
     the handler's hip gets past his (`hip_past`) while he attacks (on the move, not
     retreating), that defender is beaten. Past him by less than REARM back the other way,
     he is not in front again: a hip flickering on the line is one beat."""
@@ -351,7 +353,8 @@ def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
     if front is None:
         near = [d for d in state.team(holder.team.opponent)
                 if d.position.distance_to(holder.position) <= REACH
-                and d.held_until <= state.tick and hip_ahead(d, holder) >= REARM]
+                and d.held_until <= state.tick and hip_ahead(d, holder) >= REARM
+                and hip_ahead(holder, d) > 0.0]
         man = min(near, key=lambda d: d.position.distance_to(holder.position), default=None)
         front = None if man is None else man.id
     if front != holder.fronted_by:
