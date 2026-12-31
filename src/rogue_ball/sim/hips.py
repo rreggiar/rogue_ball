@@ -38,8 +38,8 @@ from rogue_ball.sim.state import BallHeld, GameState, Player
 
 SLIDE = 0.7  # placeholder: share of his pace running across his hips
 BACKPEDAL = 0.18  # placeholder: share of his pace running back over his heels (fit: the contain)
-HIP_TURN = 0.5  # placeholder: share of his turn rate his hips turn at
-STANCE_WITHIN = 6.0  # placeholder: feet: the ball's defender this close to the handler is in stance
+HIP_TURN = 1.0  # placeholder: share of his turn rate his hips turn at
+STANCE_WITHIN = 4.0  # placeholder: feet: the ball's defender this close to the handler is in stance
 SAME_SPOT = 0.05  # feet: closer than this, a spot has no direction from him
 
 
