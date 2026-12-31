@@ -69,6 +69,7 @@ RESET = 3.0  # feet a set ball screen may be off its spot before it is lifted an
 BERTH = 3.0  # feet wide of his screener's hip a handler with no feel for it comes off (`berth`)
 SKEW = math.radians(40.0)  # off square at the worst screener's set, none from an average one up. Placeholder
 TOP_SIDE = 1.0  # feet off the handler toward the screen side: his man there has iced the screen. Placeholder
+ROUND_WIDE = 1.5  # placeholder feet: the worst navigator's extra berth going round a screener
 BACK_LEAD = 0.5  # placeholder seconds: a back screen for a roller is set this far ahead of him
 
 
@@ -212,6 +213,56 @@ def hold_ticks(defender: Player, screener: Player, warned: bool = False) -> int:
     return max(1, round(base * weight * craft))
 
 
+def blocks(screener: Player, d: Player, to: Point) -> bool:
+    """The screener's body stands on `d`'s line to `to`: he is between them, and the line
+    passes within their two body radii of him."""
+    ax, ay = d.position.x, d.position.y
+    bx, by = to.x - ax, to.y - ay
+    length2 = bx * bx + by * by
+    if length2 == 0.0:
+        return False
+    sx, sy = screener.position.x - ax, screener.position.y - ay
+    along = (sx * bx + sy * by) / length2
+    if not 0.0 < along < 1.0:
+        return False
+    return abs(bx * sy - by * sx) / math.sqrt(length2) < screener.body.radius + d.body.radius
+
+
+def over_spot(screener: Player, d: Player, to: Point) -> Point:
+    """Round the screener toward `to`: beside him, square off `d`'s line to him, on the side
+    `to` is on, clear of his body by a berth that a poor navigator swings up to ROUND_WIDE
+    wider (`navigation`)."""
+    rx, ry = screener.position.x - d.position.x, screener.position.y - d.position.y
+    r = math.hypot(rx, ry) or 1.0
+    px, py = -ry / r, rx / r  # square to his line to the screener
+    if px * (to.x - screener.position.x) + py * (to.y - screener.position.y) < 0.0:
+        px, py = -px, -py  # toward the side he is going
+    clear = screener.body.radius + d.body.radius + ROUND_WIDE * (1.0 - navigation(d))
+    return Point(screener.position.x + px * clear, screener.position.y + py * clear)
+
+
+def round_screen(state: GameState, p: Player) -> Point:
+    """Where `p` heads this tick: round the nearest set screen of the other side's that
+    stands on his line to his target (`blocks`) and that he sees or knows is there
+    (`knows_of`); else his target. He goes round on his man's side when fighting over it
+    (his technique, sim/chase.py, is anything but under), else on his target's
+    (`over_spot`). One he does not know of he runs into (sim/contact.py)."""
+    walls = [s for s in state.players
+             if s.screen_set and s.team is not p.team and blocks(s, p, p.target)
+             and (sees(p, s.position) or knows_of(state, p, s))]
+    if not walls:
+        return p.target
+    s = min(walls, key=lambda s: s.position.distance_to(p.position))
+    over = p.chase not in (None, "under") and p.assignment is not None
+    return over_spot(s, p, state.player(p.assignment).position if over else p.target)
+
+def knows_of(state: GameState, defender: Player, screener: Player) -> bool:
+    """`defender` knows a set screen of `screener` is there though he may not see it: he
+    was warned of it (`warned`) or is reading it off the ball (sim/chase.py)."""
+    return (screener.screen_set and screener.team is not defender.team
+            and (defender.chase is not None or warned(state, defender, screener)))
+
+
 def navigation(defender: Player) -> float:
     """How well `defender` gets through a screen, 0..1: his awareness (seeing it, picking
     the way round) and his on-ball D (fighting over it, staying attached), equally."""
@@ -334,16 +385,9 @@ def catch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
             if d.assignment == s.id or s.id in d.screened_by or d.held_until > state.tick \
                     or jumped(state, d, s) or goes_under(state, d, s):
                 continue
-            if walled(d, s, wall_facing(s, state)):
-                hold = hold_ticks(d, s, warned(state, d, s))
-                ball = state.ball
-                if (d.assignment == s.screen_for and isinstance(ball, BallHeld)
-                        and ball.holder == s.screen_for):  # a ball screen: tight or wide
-                    hold = max(1, round(hold * squeeze(state, s)))
-                players[d.id] = replace(d, held_until=state.tick + hold,
-                                        screened_by=d.screened_by + (s.id,),
-                                        velocity=Point(0.0, 0.0))
-                events.append(Screened(state.tick, d.id, s.id, hold))
+            if walled(d, s, wall_facing(s, state)):  # he met the wall: the contact is the screen
+                players[d.id] = replace(d, screened_by=d.screened_by + (s.id,))
+                events.append(Screened(state.tick, d.id, s.id))
     return replace(state, players=tuple(players[p.id] for p in state.players)), events
 
 

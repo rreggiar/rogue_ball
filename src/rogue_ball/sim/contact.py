@@ -42,10 +42,13 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.driving import INSIDE_LINES
+from rogue_ball.sim.profile import AVERAGE, edge
 from rogue_ball.sim.state import BallHeld, GameState, Player, Team
 from rogue_ball.sim.vision import sees
 
 SEPARATE_PASSES = 32  # a squeeze against a planted player halves its overlap each pass
+STANCE = 3.0  # placeholder: a set screener braced meets a man with this many times his weight
+STANCE_K = 2.0  # his screening against an average one's moves it x0.55 to x1.8 (as SCREEN_K)
 BLIND_MASS = 0.3 / 0.7  # share of his weight an unbraced (blind) defender meets a man with:
 #   an even man running into a still one he cannot see keeps 0.7 of his speed into him
 
@@ -95,6 +98,8 @@ def _inverse_mass(p: Player, other: Player, tick: int, offense: Team,
     his weight if he is blind to him, else his weight."""
     if p.held_until > tick:
         return 0.0
+    if p.screen_set:  # set and braced: his stance is his strength (`STANCE`)
+        return 1.0 / (p.body.weight_lb * STANCE * edge(p.profile.screening, AVERAGE, STANCE_K))
     mass = p.body.weight_lb * (BLIND_MASS if _blind(p, other, offense, tick, boxing) else 1.0)
     return 1.0 / mass
 

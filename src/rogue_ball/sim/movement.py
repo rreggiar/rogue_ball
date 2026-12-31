@@ -53,6 +53,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.gait import JOG, RECOVER_FROM, RUN, run_speed
+from rogue_ball.sim.screens import knows_of, round_screen
 from rogue_ball.sim.spacing import _busy, still_cast
 from rogue_ball.sim.state import (
     BallDead,
@@ -66,6 +67,7 @@ from rogue_ball.sim.state import (
 )
 from rogue_ball.sim.three_seconds import INSIDE_HOLD
 from rogue_ball.sim.transition import ahead_of_play, getting_back, running_back
+from rogue_ball.sim.vision import sees
 
 ARRIVE_EPS = 0.1  # feet: within this, and slow enough, a player is snapped onto the target
 HORIZON = 1.0  # seconds ahead a player reads a body coming at him. Placeholder
@@ -279,11 +281,16 @@ def steer(p: Player, dt: float, inside: bool = False,
 
 
 def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
-    """Bodies p steers around: everyone else on the floor, except that a screener on his
-    way to set a screen heads straight at the defender he means to hit."""
+    """Bodies p steers around: everyone else on the floor, except a set screen of the
+    other side's that he neither sees (`sees`) nor knows is there (`knows_of`): a defender
+    with his back to it runs into it, and that contact is the screen. A screener on his way
+    to set a screen heads straight at the defender he means to hit."""
     return tuple(o for o in state.players
-                 if o.id != p.id and (p.screen_for is None or o.team is p.team
-                                      or o.assignment != p.screen_for))
+                 if o.id != p.id
+                 and (not o.screen_set or o.team is p.team or sees(p, o.position)
+                      or knows_of(state, p, o))
+                 and (p.screen_for is None or o.team is p.team
+                      or o.assignment != p.screen_for))
 
 
 def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration: float,
@@ -416,6 +423,9 @@ def update_movement(state: GameState, dt: float) -> GameState:
         top = p.max_speed * (sprint_multiple(p) if sprints else 1.0 if p.id in burst
                              else JOG if jogging(state, p, cast) else RUN)
         mover = replace(p, max_speed=top)
+        way = round_screen(state, p)
+        if way != p.target:  # round a screen on the way, carrying his speed through it
+            mover = replace(mover, target=way, route=(p.target, *p.route))
         bodies = in_the_way(state, p)
         pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies)
         if p.contained_until > state.tick:

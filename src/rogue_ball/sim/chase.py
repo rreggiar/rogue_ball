@@ -198,7 +198,8 @@ def _play_ball_screen(state: GameState, d: Player, man: Player, screener: Player
                       rng: random.Random) -> Player:
     """Over or under his man's ball screen, picked once per screen: over a man whose
     jumper is average or better, else read (`pick`); under, he heads beneath the screener
-    (over, the coverage already has him on the ball)."""
+    (over, the coverage already has him on the ball, and he goes round the screener's body
+    on the way: screens.round_screen)."""
     if d.chase is None and gives_up(d, man)["under"] >= AVERAGE:
         d = replace(d, chase="trail")  # nobody goes under a man who can shoot
     elif d.chase is None:
@@ -208,3 +209,4 @@ def _play_ball_screen(state: GameState, d: Player, man: Player, screener: Player
     if d.chase == "under" and d.held_until <= state.tick:
         d = replace(d, target=under_spot(state, screener))
     return d
+

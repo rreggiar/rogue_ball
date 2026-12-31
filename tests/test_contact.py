@@ -137,6 +137,24 @@ def test_a_screened_defender_walls_a_man_he_cannot_see():
     assert separate(state).player("home-1").velocity.x == pytest.approx(0.0)
 
 
+def _into_set_screen(screening):
+    """away-1 runs at 12 ft/s into home-5, set on a screen, with this screening."""
+    state = _place(five_out_vs_man(), away_1=Point(40.0, 25.0), home_5=Point(41.8, 25.0))
+    return replace(state, players=tuple(
+        replace(p, velocity=Point(12.0, 0.0)) if p.id == "away-1"
+        else replace(p, screen_set=True, screen_for="home-1",
+                     profile=replace(p.profile, screening=screening)) if p.id == "home-5"
+        else p for p in state.players))
+
+
+def test_a_set_screener_meets_a_runner_braced_and_the_better_screener_gives_less():
+    """A set screener is braced: a man who runs into him loses most of his speed, and a
+    skilled screener (STANCE, by his screening) stops him more and gives less ground."""
+    poor, good = separate(_into_set_screen(0.2)), separate(_into_set_screen(0.9))
+    assert good.player("away-1").velocity.x < poor.player("away-1").velocity.x < 12.0 / 2
+    assert good.player("home-5").position.x < poor.player("home-5").position.x
+
+
 def test_teammates_collide():
     state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), home_5=Point(40.5, 25.0))
     after = separate(state)

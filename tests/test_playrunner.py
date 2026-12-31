@@ -11,8 +11,8 @@ from rogue_ball.sim.events import PlayBroken, PlayEnded
 from rogue_ball.sim.playrunner import PATIENCE, advance_play
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.possession import slot_spot
-from rogue_ball.sim.screens import BLINDSIDE_HOLD, screen_spot
-from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
+from rogue_ball.sim.screens import screen_spot
+from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.spacing import still_cast
 from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import TICK_HZ, step
@@ -175,11 +175,11 @@ CLEAN_ROLL = 1
 
 
 def test_spain_back_screen_catches_the_rollers_defender_from_behind():
+    """(Spec change, 2026-12-30, screens as bodies: no fixed blindside hold to check; he
+    runs into the back screen with his back to it.)"""
     _, events = _roller_lead(SPAIN, Coverage.DROP, CLEAN_ROLL)
     (back,) = [e for e in events if e.kind == "Screened" and e.screener == "home-2"]
-    # blindside, scaled by the 2's weight against the 5's
-    weight = ARCHETYPES[2].body.weight_lb / ARCHETYPES[5].body.weight_lb
-    assert back.defender == "away-5" and back.hold_ticks == round(BLINDSIDE_HOLD * weight)
+    assert back.defender == "away-5"
 
 
 @pytest.mark.parametrize(("coverage", "margin"), [(Coverage.DROP, 1.5), (Coverage.HEDGE, 0.5)])

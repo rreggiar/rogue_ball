@@ -416,9 +416,8 @@ class CameOff(Event):
 
 @dataclass(frozen=True)
 class Screened(Event):
-    defender: str
-    screener: str
-    hold_ticks: int
+    defender: str  # met a set screen of `screener`'s: what it costs him is the contact and the
+    screener: str  # way round (sim/contact.py, sim/chase.py), not a fixed hold
 
 
 @dataclass(frozen=True)

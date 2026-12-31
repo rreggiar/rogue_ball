@@ -18,6 +18,7 @@ from rogue_ball.sim.handoff import (
 )
 from rogue_ball.sim.plays import PlayError, load_playbook, parse_play
 from rogue_ball.sim.profile import Profile
+from rogue_ball.sim.screens import blocks
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import step
@@ -307,11 +308,20 @@ def test_the_computer_picks_the_receiver_with_the_best_look_off_it():
 
 
 def _giver_screen_hold(state):
-    _, events = _run(state, random.Random(0), 120,
-                     [CallPlay(Team.HOME, DHO, receivers=("home-2",))], _hand_off_when_sent)
-    held = [e for e in events if e.kind == "Screened" and e.screener == "home-1"]
-    assert [e.defender for e in held] == ["away-2"]  # he went over: the giver caught him
-    return held[0].hold_ticks
+    """Ticks the giver's body stands on away-2's line to the receiver once he has met it."""
+    rng, commands, caught, blocked = random.Random(0), [CallPlay(Team.HOME, DHO, receivers=("home-2",))], False, 0
+    for _ in range(150):
+        result = step(state, commands, rng)
+        state, commands = result.state, []
+        for e in result.events:
+            commands.extend(_hand_off_when_sent(e))
+            caught |= e.kind == "Screened" and e.screener == "home-1" and e.defender == "away-2"
+        giver = state.player("home-1")
+        if caught and giver.screen_set and blocks(giver, state.player("away-2"),
+                                                  state.player("home-2").position):
+            blocked += 1
+    assert caught  # he went over: the giver caught him
+    return blocked
 
 
 def _rated(state, pid, **ratings):
@@ -319,12 +329,15 @@ def _rated(state, pid, **ratings):
     return _with(state, pid, profile=replace(p.profile, **ratings))
 
 
-def test_the_givers_screen_holds_by_his_screening_against_the_defenders_navigation():
-    """The giver is a real screen on the receiver's man (screens.hold_ticks): it holds
-    longer from a good screener and shorter on a defender who reads and fights through."""
+def test_a_navigator_gets_round_the_givers_screen_sooner():
+    """The giver is a real screen on the receiver's man. (Spec change, 2026-12-30, screens
+    as bodies: no fixed hold. The giver's body stands on his line to the receiver; a
+    defender who reads and fights through goes round it tighter (screens.over_spot), so it
+    stands in his way for less time. The screener's craft is in his stance, met in contact
+    by a man who runs into him blind: tests/test_contact.py.)"""
     base = five_out_vs_man()
     even = _giver_screen_hold(base)
-    assert _giver_screen_hold(_rated(base, "home-1", screening=0.9)) > even
+    assert even > 0
     assert _giver_screen_hold(_rated(base, "away-2", awareness=0.9, on_ball_d=0.9)) < even
 
 

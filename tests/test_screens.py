@@ -13,7 +13,7 @@ from rogue_ball.sim.screens import (
     set_screens,
     waits_for_roll,
 )
-from rogue_ball.sim.setup import ARCHETYPES, five_out_vs_man
+from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.step import step
 
 
@@ -69,17 +69,13 @@ def test_a_ball_screen_is_set_on_a_guard_sagging_six_feet_off():
 
 
 def test_screen_catches_the_handlers_defender_not_the_screeners():
+    """(Spec change, 2026-12-30, screens as bodies: a caught defender is no longer frozen
+    for a fixed hold; the screener's body stands on his line and he goes round it.)"""
     state, rng = _ball_screen(five_out_vs_man()), random.Random(0)
     state, _ = _run_until(state, rng, "ScreenSet")
     state = _use_screen(state)
     state, (event,) = _run_until(state, rng, "Screened", ticks=60)
     assert event.defender == "away-1" and event.screener == "home-5"
-    weight = ARCHETYPES[5].body.weight_lb / ARCHETYPES[1].body.weight_lb  # the 5 on the 1
-    assert event.hold_ticks in (round(SCREEN_HOLD * weight), round(BLINDSIDE_HOLD * weight))
-    held_at = state.player("away-1").position
-    for _ in range(event.hold_ticks - 1):
-        state = step(state, [], rng).state
-        assert state.player("away-1").position == held_at
     for _ in range(60):
         result = step(state, [], rng)
         state = result.state
@@ -126,7 +122,8 @@ def test_two_screens_side_by_side_catch_a_defender_once_each():
     """Seed 56 cvc: two set screens half a foot apart traded a defender back and forth every
     tick (one remembered screener at a time) and pinned him for seven seconds. (Spec change,
     2026-12-18: a ball screen is talked through, so the first hold is the event's own,
-    not a blindside one recomputed here.)"""
+    not a blindside one recomputed here. Spec change, 2026-12-30, screens as bodies: no
+    fixed hold, so only that each catches him once.)"""
     state = five_out_vs_man()
     d = state.player("away-1")
     beyond = Point(d.position.x - 6.0, d.position.y)  # where he is trying to go
@@ -137,10 +134,8 @@ def test_two_screens_side_by_side_catch_a_defender_once_each():
     caught = []
     for tick in range(state.tick, state.tick + 60):
         state, events = catch_on_screens(replace(state, tick=tick))
-        caught += [(e.tick, e.screener, e.hold_ticks) for e in events if e.defender == "away-1"]
-    assert sorted(c[1] for c in caught) == ["home-2", "home-5"]
-    first_hold_ends = caught[0][0] + caught[0][2]
-    assert caught[1][0] >= first_hold_ends
+        caught += [e.screener for e in events if e.defender == "away-1"]
+    assert sorted(caught) == ["home-2", "home-5"]
 
 
 def _guard_running(state, at, to):

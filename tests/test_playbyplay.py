@@ -84,7 +84,7 @@ def test_game_clock():
     (AlignmentSet(20, "home", "horns"), "00:01  home offense: horns"),
     (PlayCalled(20, "home", "spain pick and roll"), "00:01  home runs spain pick and roll"),
     (ScreenSet(20, "home-5", "home-1"), "00:01  home 5 sets a screen for 1"),
-    (Screened(20, "away-1", "home-5", 16), "00:01  away 1 is caught on the screen"),
+    (Screened(20, "away-1", "home-5"), "00:01  away 1 is caught on the screen"),
     (Switched(20, "away-1", "away-5"), "00:01  away 1 and 5 switch"),
     (TimeoutCalled(20, "home", False, 6), "00:01  timeout home (6 left)"),
     (TimeoutCalled(20, "away", True, 1), "00:01  timeout away, to the 28 (1 left)"),

@@ -54,6 +54,7 @@ from rogue_ball.sim.events import (
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.readiness import readiness
+from rogue_ball.sim.screens import blocks
 from rogue_ball.sim.setup import (
     BURST_ATHLETICISM,
     SPEED_ATHLETICISM,
@@ -212,7 +213,8 @@ def screen_scene(dose: Dose, rng: random.Random | None = None) -> GameState:
 class ScreenRep:
     used: bool  # the screen was set and used within SCREEN_LIMIT
     caught: bool  # the screen caught the guard
-    hold_ticks: int  # how long it held him (0 if not caught)
+    hold_ticks: int  # ticks the screener's body stood on his line to the handler once he met
+    # it (screens.blocks; 0 if not caught)
     separation: tuple[float, ...]  # feet, handler to guard, at each SEPARATION_AT (nan: ball gone)
     back_s: float  # seconds from the use until the guard is back in front (defense.guard_back);
     # nan if not within RECOVER_LIMIT
@@ -249,21 +251,25 @@ def screen_rep(dose: Dose, seed: int, drive: bool = False) -> ScreenRep:
     handler, guard, screener = (SCREEN_ROLES[r] for r in ("handler", "guard", "screener"))
     play = load_playbook()[PICK_AND_ROLL]
     commands: list = [CallPlay(state.offense, play)]
-    hold, used_at, seps, back = 0, None, {}, math.nan
+    hold, caught, used_at, seps, back = 0, False, None, {}, math.nan
     marks = {round(s * TICK_HZ): s for s in SEPARATION_AT}
     for _ in range(round((SCREEN_LIMIT + RECOVER_LIMIT) * TICK_HZ)):
         result = step(state, commands, rng)
         commands, state = [], result.state
         for e in result.events:
             if isinstance(e, Screened) and e.defender == guard and e.screener == screener:
-                hold = e.hold_ticks
+                caught = True
             if isinstance(e, ScreenSet) and e.screener == screener and used_at is None:
                 commands = [Drive(handler)]  # off the screen
             if isinstance(e, PlayStepped) and e.play == PICK_AND_ROLL and e.step == 2:
                 used_at = state.tick  # the roll fires on screen_used
                 commands = [] if drive else [Steer(handler, 0.0, 0.0)]
             if isinstance(e, PlayBroken):
-                return ScreenRep(False, hold > 0, hold, (), math.nan)
+                return ScreenRep(False, caught, hold, (), math.nan)
+        s = state.player(screener)
+        if caught and s.screen_set and blocks(s, state.player(guard),
+                                              state.player(handler).position):
+            hold += 1
         if used_at is None:
             if state.tick / TICK_HZ > SCREEN_LIMIT:
                 break
@@ -278,8 +284,8 @@ def screen_rep(dose: Dose, seed: int, drive: bool = False) -> ScreenRep:
         if since >= round(RECOVER_LIMIT * TICK_HZ):
             break
     if used_at is None:
-        return ScreenRep(False, hold > 0, hold, (), math.nan)
-    return ScreenRep(True, hold > 0, hold,
+        return ScreenRep(False, caught, hold, (), math.nan)
+    return ScreenRep(True, caught, hold,
                      tuple(seps.get(s, math.nan) for s in SEPARATION_AT), back)
 
 
