@@ -12,6 +12,7 @@ from rogue_ball.sim.autopilot import Computer
 from rogue_ball.sim.events import (
     Backcourt,
     BallStripped,
+    Charge,
     EventLog,
     FiveSeconds,
     OutOfBounds,
@@ -115,7 +116,7 @@ def simulate(seed: int, ticks: int, out: Path, roster_seed: int | None = None) -
                     turnovers[state.player(e.holder).team] += 1
                 elif isinstance(e, FiveSeconds):
                     turnovers[state.player(e.inbounder).team] += 1
-                elif isinstance(e, ShotClockViolation):
+                elif isinstance(e, ShotClockViolation | Charge):
                     turnovers[state.player(e.holder).team] += 1
                 elif isinstance(e, ThreeSeconds | OutOfBounds | Backcourt):
                     turnovers[state.player(e.player).team] += 1

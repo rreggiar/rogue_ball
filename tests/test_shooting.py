@@ -132,14 +132,20 @@ def test_shot_without_ball_rejected():
 def test_misses_go_to_both_kinds_of_rebound():
     """(2026-12-31, feature/geometric-boards: a miss out of bounds, a team rebound, is
     skipped. It happened on the base too (seeds 8, 19, 35, over the backboard), but both
-    kinds were seen first; without the box-out roll the seeds draw other caroms.)"""
+    kinds were seen first; without the box-out roll the seeds draw other caroms.)
+    (2026-12-31, feature/contact-fouls: a man crashing into the rebounder as he secures
+    it can foul him (sim/contact_fouls.py), so the defensive board's PossessionStarted comes
+    right after it, not necessarily last; a closeout run into the shooter can foul the
+    three, and a fouled miss goes to the line.)"""
     # a big near the rim gives the offense a chance at the board (from five-out it has none)
     inside = move(five_out_vs_man(), "home-5", Point(court.LEFT_RIM.x + 5.0, 21.0))
     seen = set()
     for seed in range(200):
         state, events = run_shot(seed, state=inside)
-        if events[0].made or not any(isinstance(e, Rebound) for e in events):
+        if events[0].made or events[0].fouled:  # a fouled miss goes to the line
             continue
+        if not any(isinstance(e, Rebound) for e in events):
+            continue  # off a body and out: a team rebound
         kinds = [type(e) for e in events[1:] if not isinstance(e, BoxedOut)]  # box-outs interleave
         board = next(e for e in events if isinstance(e, Rebound))
         assert kinds[:2] == [ShotMissed, Rebound]
@@ -150,7 +156,7 @@ def test_misses_go_to_both_kinds_of_rebound():
         else:
             assert board.player.startswith("away-")
             assert state.offense is Team.AWAY and state.possession == 2
-            assert kinds[-1] is PossessionStarted
+            assert kinds[2] is PossessionStarted
         seen.add(board.offensive)
         if seen == {True, False}:
             return
