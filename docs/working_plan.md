@@ -8476,6 +8476,21 @@ back-down, the drop-step fix the coordinator proposed, failed twice and is not c
   That last gap is large and odds-bearing: refit the pars.
 - Inherited from bf78e5f (they fail there too): test_post mismatch kick-out, test_boxout
   crashers, test_autopilot back-to-rim catch, test_handoff navigator.
+- Contact (2026-12-31): `separate` (sim/contact.py `_resolve`) only touches overlapping pairs, and
+  only their closing velocity on the line between them: a mass-weighted inelastic collision.
+  The defender's reversal on the spin tick is the post man's first spin step, 3.2 ft/s straight
+  into him: the hip spot is beside the defender, and the drop step saw no body to go round
+  (`anticipate` skipped the man on him). Tried, one each, with lean attempt 1, and reverted: the
+  spinner going round him (`anticipate` on during a drop step), and a contact that only cancels
+  each body's own closing speed with no push passed on. Scenes: 0 beats of 20 in every matchup,
+  either way. The no-push contact also kills the lean, which is closing speed while they touch,
+  and every push the docstring relies on (screens, box-outs, a beaten man bumped aside). Not kept.
+- Post-trip points after the touch, 24 games, bf78e5f v branch, per post trip: kick-outs 0.353 v
+  0.838 (44 v 58 shots, 11 v 27 made, 3 v 12 fouled). The post man's own shots: rim 0.343 v
+  0.197, short 0.294 v 0.350. Second chances 0.255 v 0.231. Episodes the post man ends himself
+  (Synergy-style post-ups): PPP 1.255 (n 47) v 1.302 (n 53); NBA is about 0.9-1.0. The rise in
+  post trips' points is the kick-out, not the back-down. Both runs score the post man's own
+  ending high. Samples are small. Probe: scratchpad post_eval/post_points.py.
 
 ## The gather from the body (feature/body-gather, 2026-12-31)
 
