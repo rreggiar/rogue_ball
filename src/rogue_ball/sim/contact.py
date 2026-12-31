@@ -15,8 +15,8 @@ push takes longer to recover from and a bigger body is harder to move.
 Some bodies are immovable for a contact (infinite mass): they take no velocity and give no
 ground, and the other takes all of both.
 
-- A player held on a screen (`held_until`) is planted. If both are planted they meet by
-  weight.
+- A set screener is braced: he meets a man with STANCE times his weight, more for a better
+  screener (`_inverse_mass`). Not infinite: a runner at full tilt moves him a little.
 - A line backs a man up: one whose share of the overlap would push him nearer a sideline or
   baseline than INSIDE_LINES, the room players keep from them (sim/movement.py), has his back
   to it and is immovable; the other gives it all. Otherwise a scrum under the rim would shove
@@ -31,9 +31,10 @@ is bumped aside and the offensive man runs on past. The exception is the man he 
 a box-out (sim/boxout.py): his back is to him on purpose, and they meet by weight. A screener
 is never bumped this way: his contact is the screen.
 
-The defender just beaten on the ball (frozen, sim/onball.py) and the handler who beat him do
-not collide while the defender is frozen: the handler goes by, so a beat is not a wall that
-the driver must steer around (nor one he shoves ahead of him).
+A man still reacting (`held_until`: beaten on the ball, faked, sold; sim/onball.py) has no
+new step yet and no base under him: he meets a man with BLIND_MASS of his weight, so the
+driver who beat him bumps him aside and goes by. Where the beat leaves him is his own
+momentum, not a rule.
 """
 
 import math
@@ -43,7 +44,7 @@ from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.profile import AVERAGE, edge
-from rogue_ball.sim.state import BallHeld, GameState, Player, Team
+from rogue_ball.sim.state import GameState, Player, Team
 from rogue_ball.sim.vision import sees
 
 SEPARATE_PASSES = 32  # a squeeze against a planted player halves its overlap each pass
@@ -83,24 +84,24 @@ def _kept_in(p: Player, v: Point) -> Point:
 
 def _blind(defender: Player, man: Player, offense: Team, tick: int,
            boxing: frozenset[tuple[str, str]] = frozenset()) -> bool:
-    """`defender` is touching offensive `man` without seeing him, and is not planted. A
-    screener is not: his contact is the screen (sim/screens.py), and he may not move it.
+    """`defender` is touching offensive `man` without seeing him. A screener is not: his
+    contact is the screen (sim/screens.py), and he may not move it.
     Nor is a defender holding `man` on a box-out: his back is to him on purpose
     (sim/boxout.py)."""
     return (man.team is offense and defender.team is not offense and man.screen_for is None
-            and defender.held_until <= tick and (defender.id, man.id) not in boxing
+            and (defender.id, man.id) not in boxing
             and not sees(defender, man.position))
 
 
 def _inverse_mass(p: Player, other: Player, tick: int, offense: Team,
                   boxing: frozenset[tuple[str, str]]) -> float:
-    """1 / the mass `p` meets `other` with: none (immovable) if he is planted, a share of
-    his weight if he is blind to him, else his weight."""
-    if p.held_until > tick:
-        return 0.0
+    """1 / the mass `p` meets `other` with: a braced screener's stance, BLIND_MASS of his
+    weight if he is blind to him or caught off balance (`held_until`: beaten, faked, still
+    reacting), else his weight."""
     if p.screen_set:  # set and braced: his stance is his strength (`STANCE`)
         return 1.0 / (p.body.weight_lb * STANCE * edge(p.profile.screening, AVERAGE, STANCE_K))
-    mass = p.body.weight_lb * (BLIND_MASS if _blind(p, other, offense, tick, boxing) else 1.0)
+    unbraced = p.held_until > tick or _blind(p, other, offense, tick, boxing)
+    mass = p.body.weight_lb * (BLIND_MASS if unbraced else 1.0)
     return 1.0 / mass
 
 
@@ -109,12 +110,6 @@ def _against_the_line(p: Player, away: Point, overlap: float) -> bool:
     pushed = Point(p.position.x + away.x * overlap, p.position.y + away.y * overlap)
     room = court.to_lines(pushed)
     return room < INSIDE_LINES and room < court.to_lines(p.position)
-
-
-def _going_by(a: Player, b: Player, tick: int, holder: str | None) -> bool:
-    """One of them has the ball and has just beaten the other on it: frozen, his duelist."""
-    return any(x.id == holder and x.dueled_by == y.id and y.held_until > tick
-               for x, y in ((a, b), (b, a)))
 
 
 def _resolve(a: Player, b: Player, tick: int, offense: Team,
@@ -155,14 +150,13 @@ def separate(state: GameState) -> GameState:
     """Resolve every overlapping pair (`_resolve`): passes in player order, up to
     SEPARATE_PASSES, until none overlap (one pass can push a player back into someone)."""
     players = list(state.players)
-    holder = state.ball.holder if isinstance(state.ball, BallHeld) else None
     boxing = frozenset((b.defender, b.man) for b in state.boxing if b.held)
     for _ in range(SEPARATE_PASSES):
         moved = False
         for i in range(len(players)):
             for j in range(i + 1, len(players)):
                 a, b = players[i], players[j]
-                if not _overlap(a, b) or _going_by(a, b, state.tick, holder):
+                if not _overlap(a, b):
                     continue
                 players[i], players[j] = _resolve(a, b, state.tick, state.offense, boxing)
                 moved = True

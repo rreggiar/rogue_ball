@@ -23,7 +23,7 @@ the on-ball duel: `onball.duel_every`); the two players' profiles and bodies dec
   `onball.deep_pickup` is for drives), but he is in the lane, where the three-second
   count runs (sim/three_seconds.py).
 - drop step (`PostMove`): one roll, BASE_DROP x (burst ratio)^2 x post against on-ball D.
-  A win spins him past his man (frozen, `onball.beaten_ticks`; help reads the beat as for
+  A win spins him past his man (caught reacting, `onball.beaten_ticks`; help reads the beat as for
   a drive) to the rim, no longer posting; a loss stands him up: he picks up his dribble,
   still posting, and has the turnaround or the kick out left.
 - face up (`PostMove`): he turns to the rim and plays as any handler would.
@@ -134,7 +134,7 @@ def post_spot(state: GameState, player: Player) -> Point:
 
 
 def post_defender(state: GameState, holder: Player) -> Player | None:
-    """The opponent on his back: nearer the rim than him, within REACH, not frozen; the
+    """The opponent on his back: nearer the rim than him, within REACH, not still reacting; the
     nearest such one. No speed needed, unlike the on-ball duel's (`onball.ball_defender`)."""
     rim = state.basket
     behind = [d for d in state.team(holder.team.opponent)

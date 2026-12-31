@@ -393,7 +393,9 @@ def passed(p: Player) -> bool:
 
 def update_movement(state: GameState, dt: float) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
-    A player held on a screen (or beaten on the ball) does not move. A handler who has
+    A man still reacting (`held_until`: beaten on the ball, faked) takes no new step: he
+    brakes on the run he had, wherever it carries him; one off his feet (`aloft_until`,
+    biting on a fake) cannot even brake, and flies on at the speed he left the floor. A handler who has
     picked up his dribble, unless he is gathering a shot in stride (`gather.in_stride`),
     takes no step but the ones that stop him: he brakes at his acceleration, his target
     where he is each tick, and comes to rest his braking distance on (`Player.pull_up`,
@@ -414,8 +416,17 @@ def update_movement(state: GameState, dt: float) -> GameState:
     burst = bursting(state, dt)
     players = []
     for p in state.players:
-        if p.held_until > state.tick:
-            players.append(replace(p, velocity=Point(0.0, 0.0)))
+        if p.aloft_until > state.tick:  # off his feet: nothing to push against
+            pos = Point(min(max(p.position.x + p.velocity.x * dt, -court.BASELINE_APRON),
+                            court.LENGTH + court.BASELINE_APRON),
+                        min(max(p.position.y + p.velocity.y * dt, -court.SIDELINE_APRON),
+                            court.WIDTH + court.SIDELINE_APRON))
+            players.append(replace(p, position=pos))
+            continue
+        if p.held_until > state.tick:  # beaten, faked, sealed: no new step, no base
+            pos, vel = steer(replace(p, target=p.position, route=()), dt,
+                             inside=p.id != taking_out)  # he brakes on the run he had
+            players.append(replace(p, position=pos, velocity=vel))
             continue
         if p.id == stopped:  # no step but the ones that stop him: he brakes where he is
             p = replace(p, target=p.position, route=())

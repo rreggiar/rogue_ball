@@ -12,8 +12,9 @@ once each:
   good as the shot it shows (his skill from where he stands, `shooting.skill_factor`): a
   non-shooter's fake is not respected.
 
-A man who bites has left his feet: frozen for the fake and then the beaten freeze
-(`onball.beaten_ticks`), so the holder can go by him. The ball keeps who bit
+A man who bites has left his feet: aloft for the fake, his closeout carrying him on at
+the speed he had, then landing to brake on it for the beaten time (`onball.beaten_ticks`),
+so the holder can go by him; how far by is how hard he was coming (sim/movement.py). The ball keeps who bit
 (`BallHeld.bitten`) so the screen shows him leave his feet (render/motion.py).
 
 A fake from triple threat (he has not dribbled this hold, sim/dribble.py) keeps his dribble:
@@ -43,7 +44,7 @@ GAMBLE_K = 1.0  # discipline: a gambler leaves his feet more
 
 
 def fakeable(state: GameState, holder: Player) -> list[Player]:
-    """The opponents a fake can sell: in front of him within FAKE_RANGE, not frozen."""
+    """The opponents a fake can sell: in front of him within FAKE_RANGE, not still reacting."""
     rim = state.basket
     return [d for d in state.team(holder.team.opponent)
             if d.position.distance_to(holder.position) <= FAKE_RANGE
@@ -72,7 +73,8 @@ def shot_fake(state: GameState, cmd: ShotFake,
                                  held_until=state.tick + FAKE_TICKS)}
     for d in fakeable(state, holder):
         if rng.random() < bite_odds(state, d, holder):
-            frozen[d.id] = replace(d, held_until=state.tick + FAKE_TICKS + beaten_ticks(d))
+            frozen[d.id] = replace(d, held_until=state.tick + FAKE_TICKS + beaten_ticks(d),
+                                   aloft_until=state.tick + FAKE_TICKS)
             events.append(FakeBit(state.tick, d.id, holder.id))
             log.debug("tick %d %s bites on %s's fake", state.tick, d.id, holder.id)
     players = tuple(frozen.get(p.id, p) for p in state.players)

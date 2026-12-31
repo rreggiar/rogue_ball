@@ -131,10 +131,16 @@ def test_a_defender_who_cannot_see_his_man_gives_most_of_the_ground():
     assert gave == pytest.approx(overlap * _blind_share(before))
 
 
-def test_a_screened_defender_walls_a_man_he_cannot_see():
-    state = replace(_blind_bump(), players=tuple(
+def test_a_defender_still_reacting_is_off_balance_and_gives_as_a_blind_one():
+    """Spec change (2026-12-30, stage 4 on-ball as bodies): a held man was planted, a
+    wall. Nobody is held on a screen any more (a set screener is a braced body), and a man
+    held reacting to a beat or a fake has no base under him: he gives as a blind one."""
+    before = replace(_blind_bump(), players=tuple(
         replace(p, held_until=10_000) if p.id == "away-1" else p for p in _blind_bump().players))
-    assert separate(state).player("home-1").velocity.x == pytest.approx(0.0)
+    after = separate(before)
+    gave = after.player("away-1").position.distance_to(before.player("away-1").position)
+    overlap = before.player("home-1").body.radius + before.player("away-1").body.radius - 1.5
+    assert gave == pytest.approx(overlap * _blind_share(before))
 
 
 def _into_set_screen(screening):
@@ -203,21 +209,21 @@ def test_a_player_squeezed_against_a_planted_one_ends_up_overlapping_nobody():
             assert o.position.distance_to(d.position) >= o.body.radius + d.body.radius - 1e-6
 
 
-def test_a_handler_goes_by_the_defender_he_just_beat():
-    """He and the frozen defender he beat do not collide: no wall, no shove. Any other frozen
-    defender is still a wall."""
+def test_a_handler_bumps_by_the_defender_he_just_beat():
+    """Spec change (2026-12-30, stage 4 on-ball as bodies): they did not collide (a rule).
+    Now the beaten defender, still reacting, has no base: the handler bumps him aside and
+    keeps most of his speed, as off a blind man, and gives far less ground than he takes."""
     state = _place(five_out_vs_man(), home_1=Point(40.0, 25.0), away_1=Point(41.0, 25.0))
     state = replace(state, ball=BallHeld("home-1"), players=tuple(
         replace(p, held_until=10_000) if p.id == "away-1"
         else replace(p, velocity=Point(10.0, 0.0), dueled_by="away-1") if p.id == "home-1"
         else p for p in state.players))
     after = separate(state)
-    assert after.player("home-1").position == Point(40.0, 25.0)
-    assert after.player("away-1").position == Point(41.0, 25.0)
-    assert after.player("home-1").velocity == Point(10.0, 0.0)
-    walled = separate(replace(state, players=tuple(
-        replace(p, dueled_by=None) if p.id == "home-1" else p for p in state.players)))
-    assert walled.player("home-1").velocity.x == pytest.approx(0.0)
+    h0, d0 = state.player("home-1"), state.player("away-1")
+    share = h0.body.weight_lb / (h0.body.weight_lb + BLIND_MASS * d0.body.weight_lb)
+    assert after.player("home-1").velocity.x == pytest.approx(10.0 * share)
+    assert after.player("away-1").position.distance_to(d0.position) \
+        > after.player("home-1").position.distance_to(h0.position)
 
 
 def test_a_handler_comes_off_his_ball_screener_without_going_through_him():

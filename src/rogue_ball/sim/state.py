@@ -75,7 +75,8 @@ class Player:
     screen_flipped: bool = False  # offense: he has flipped this screen to the other side (`FlipScreen`)
     came_off: str | None = None  # offense: the off-ball screener whose screen he has read
     rolling: bool = False  # offense: rolling to the rim off a screen (until he arrives)
-    held_until: int = 0  # tick until which he cannot move (caught on a screen)
+    held_until: int = 0  # tick until which he takes no new step: reacting to a beat or a fake (sim/movement.py)
+    aloft_until: int = 0  # tick until which his feet are off the floor: his run carries him (sim/fake.py)
     screened_by: tuple[str, ...] = ()  # defense: screeners who already caught him (or he switched)
     chase: str | None = None  # defense: how he plays his man's off-ball screen (sim/chase.py)
     contained_until: int = 0  # offense: tick until which his on-ball defender holds him in
