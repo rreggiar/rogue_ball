@@ -8386,3 +8386,67 @@ with the roller already ahead, held for his reaction, and the back screen has no
 catch; plain 13.0 ft vs Spain 10.1 (a help tag ends Spain's roll sooner), switch 0.1 vs
 hedge -2.5. And the base's own failure, test_handoff's navigator.
 
+
+## Post from bodies (feature/post-bodies, 2026-12-31)
+
+User (2026-12-31): "actions would then work from the geometry instead of needing their own rules,
+augmented by player ability". The post game was dice and a freeze (seal odds, gain odds and a
+`contained_until` / `contain_pace` hold on the back-down, drop-step odds). Now:
+
+- Back-down (sim/post.py `back_down_pace`, `back_down`): the post man drives with LEVERAGE x his
+  `braced_mass` tilted by post (LEAN_K) against the defender's `braced_mass` tilted by on-ball D
+  (BRACE_K); the pair gives ground at BACKPEDAL x his pace x (1 - brace / drive), only while
+  touching. `hold_ground`, `contain_pace`, `contained_until` and BACK_PACE are gone. The defender
+  plays him body on (sim/defense.py `body_on`: goal side, LEAN into him, read by touch, not
+  ahead). A posting driver takes no open shoulder and does not swerve round the man on him.
+- Seal (`seal`, `seal_spot`): the post man puts his body on his man's line to the ball; touching
+  there and `screens.blocks` true, he is sealed. Fronting / three-quartering stay the deny call.
+- Drop step (`drop_step`, `hip_spot`, `spun`): no longer posting, he runs round the man's hip
+  (`spin_side`), bursting; the beat is `onball.hip_beat` (hip past). Post skill tilts the spin's
+  hip turn (hips.py SPIN_K) and its cut (dribble.py `footwork`); the defender keeps leaning where
+  he was for his read lag (defense.py `spin_unread`).
+- Pricing: the autopilot and the options menu read `back_down_pace` and `drop_beat`.
+
+Scenes (post_eval/scene.py, 20 reps a row; base 57f9030 40 reps): back-down ft/s
+
+| matchup | base | branch |
+|---|---|---|
+| big v big even | 1.07 | 1.68 |
+| big v guard (switch) | 1.75 | 3.06 |
+| big v wing | 1.30 | 2.31 |
+| strong v weak big | 1.07 | 3.03 (rim) |
+| weak v strong big | 1.06 | 0.25 |
+| skilled big v big | 2.04 | 2.52 |
+| big v stopper | 0.80 | 0.48 |
+| guard v big | 0.92 | 0.33 |
+
+No pickups or strips on 2 s of back-down in either.
+
+24 games (post_eval/post_games.py, PYTHONHASHSEED=0, same seeds; trajectories diverge):
+
+| | base 57f9030 | branch |
+|---|---|---|
+| trips; pts/trip | 1435; 1.187 | 1444; 1.229 |
+| PostedUp / Sealed / DropStepped per 100 trips | 8.0 / 1.3 / 0.3 | 8.2 / 0.6 / 0.5 |
+| drop step won / lost per 100 | 0.1 / 0.2 | 0.0 / 0.5 |
+| post touches per 100 | 6.3 | 6.8 |
+| touch outcomes per 100: shot / pass / face up / turnover | 3.69 / 1.74 / 0.07 / 0.07 | 3.81 / 1.80 / 0.21 / 0.21 |
+| pts/trip on post trips (n) | 1.375 (80) | 1.471 (87) |
+| post pts/trip by weight ratio 0.9-1.1 / 1.1-1.3 / >=1.3 | 1.12 (32) / 1.72 (18) / 1.54 (28) | 1.44 (27) / 1.32 (22) / 1.50 (36) |
+| game back-down ft/s by braced ratio 0.9-1.1 / 1.1-1.3 / >=1.3 | 0.85 / 2.29 / 2.19 | 3.41 / 3.26 / 4.36 |
+
+Game back-down ft/s counts all posting-dribble ground toward the rim (backing into room
+included), on 7-20 s per bin: thin. Post samples are small (n 80-87); the pts/trip gap is
+within noise.
+
+Open:
+- The drop step never beats a body-on defender (scenes: 0 of 20 in every matchup, including
+  post 0.9 v on-ball D 0.2; games 0.0 won per 100). Traces: the defender on the inside track
+  slides (SLIDE x pace) and re-centres on the man's line to the rim as fast as the spin goes
+  round him; hip_ahead stays at the bodies' radius sum. Tried and reverted: a fixed hip spot, a
+  per-tick hip spot, a deeper or a flat hip spot, hips open to the spin, a burst, a top-side
+  shade (TOP_SIDE 10-30 deg: beats only for post 0.9 v D 0.2 and lets every back-down slide by).
+  Needs a decision on what the defender gives up to a spin (a post stance / lead foot, his lean
+  off a back-down). tests/test_post.py `test_a_drop_step_spins_past_his_man_or_stands_him_up`
+  fails on it. `drop_beat` (DROP_BEAT 0.3) is an unfitted placeholder that overprices the move.
+- Odds-bearing: the decision pars (REST_PAR / OWN_PAR / GOOD_LOOK) need a refit; not done here.
