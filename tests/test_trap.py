@@ -12,7 +12,6 @@ from rogue_ball.sim.defense import DROP_DEPTH, tag_spot
 from rogue_ball.sim.load import load_the_roll
 from rogue_ball.sim.onball import (
     TRAP_PICKUP,
-    TRAP_SPLIT,
     TRAP_STRIP,
     duel,
     duel_odds,
@@ -111,14 +110,16 @@ def test_the_trap_ends_when_the_ball_leaves():
 
 
 def test_trap_odds_add_both_defenders():
+    """(2026-12-31, feature/split-and-first-step: the split is no roll; it is the hip
+    getting past both trappers, `hip_beat`, so the trap duel prices no beat.)"""
     state = screen_for_the_ball()
     holder, other, trapper = (state.player(i) for i in ("home-1", "away-1", "away-5"))
     a, b = duel_odds(other, holder), duel_odds(trapper, holder)
     odds = trap_odds(other, trapper, holder)
     assert odds.strip == pytest.approx((a.strip + b.strip) * TRAP_STRIP)
-    assert odds.beaten == pytest.approx(min(a.beaten, b.beaten) * TRAP_SPLIT)
+    assert odds.beaten == 0.0
     assert odds.pickup == pytest.approx((a.pickup + b.pickup) * TRAP_PICKUP)
-    assert odds.strip > a.strip and odds.beaten < a.beaten
+    assert odds.strip > a.strip
 
 
 def trapped(picked_up=False):
@@ -148,16 +149,17 @@ def outcomes(state, seeds=400):
             # feature/beat-hip-past: he notes who is in front of his hip, `hip_beat`.)
             holder = after.player("home-1")
             assert replace(after, players=tuple(
-                replace(p, fronted_by=None) if p.id == holder.id else p
+                replace(p, fronted_by=()) if p.id == holder.id else p
                 for p in after.players)) == state
     return seen
 
 
 def test_a_standing_handler_far_out_is_trapped_into_every_outcome():
     """Standing still, 25 ft from the rim: no ordinary duel would fire, the trap does, and
-    it can make him pick up out there."""
+    it can make him pick up out there. (2026-12-31, feature/split-and-first-step: no split
+    from the duel: a split is his hip getting past both, and standing he is past no one.)"""
     seen = outcomes(trapped())
-    assert set(seen) == {"strip", "split", "pickup", "contained"}
+    assert set(seen) == {"strip", "pickup", "contained"}
 
 
 def test_with_his_dribble_picked_up_a_trapped_handler_can_only_be_stripped():

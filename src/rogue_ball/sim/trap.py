@@ -13,9 +13,10 @@ A trap starts by a call, in man (zone traps are not modelled):
   from his own side. The call says a double comes, so it is not held to the help budget;
   the help call still sets who is cheap. Calling it off ends the trap.
 
-While it lasts (`state.trapping`), the trapper crowds the handler TRAP_GAP from him (in a
+While it lasts (`state.trapping`), the trapper crowds the handler TRAP_GAP from where he
+reads him going (`read_ball`: his read lags the run by his on-ball D) (in a
 blitz on his man's side, the screen's: where the handler means to go; in a double on the
-side he comes from), and the handler's defender
+side he comes from), in stance on the ball (sim/hips.py), and the handler's defender
 stays on him as usual: the duel between them
 and the handler is a trap duel (sim/onball.py). Once the trap is on, the others notice
 after their reaction time, and the cheapest, by help's budget (sim/help.py), leaves his
@@ -23,15 +24,15 @@ man to tag the trapper's: he goes goal side of him. So the call sets how often a
 comes; the profiles set what it wins (the duel) and what it gives up (the rotation, and
 the pass out of it).
 
-The trap ends when the ball leaves the handler (a pass, a shot, a strip) or he splits it
-(the trapper is frozen, beaten); then each defender goes back to his man, and the trapper
+The trap ends when the ball leaves the handler (a pass, a shot, a strip) or he gets his
+hip past the trapper (sim/onball.py `hip_beat`: the trapper is beaten, reacting); then each defender goes back to his man, and the trapper
 and the rotator trade men if that saves them time (`help.trade`).
 """
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetDouble
-from rogue_ball.sim.defense import reads_screen, tag_spot
+from rogue_ball.sim.defense import READ_AHEAD, reads_screen, tag_spot
 from rogue_ball.sim.events import DoubleSet, Event, Rotated, Trapped
 from rogue_ball.sim.help import HELP_BUDGET, cost, noticed, rotate_spot, trade
 from rogue_ball.sim.possession import in_frontcourt
@@ -80,18 +81,25 @@ def pick_doubler(state: GameState, t: Trapping, hz: int) -> Player | None:
     defender aside): his run to the handler plus the man he leaves."""
     holder = state.player(t.holder)
     options = [d for d in noticed(state, t.since, hz, {t.holder}) if d.assignment is not None]
-    return min(options, key=lambda d: cost(state, d, crowd_spot(holder, d.position)),
+    return min(options, key=lambda d: cost(state, d, crowd_spot(holder.position, d.position)),
                default=None)
 
 
-def crowd_spot(holder: Player, toward: Point) -> Point:
-    """TRAP_GAP from the handler, on the side of `toward`."""
-    apart = toward.distance_to(holder.position)
+def crowd_spot(at: Point, toward: Point) -> Point:
+    """TRAP_GAP from the handler at `at`, on the side of `toward`."""
+    apart = toward.distance_to(at)
     if apart == 0.0:
         return toward
     f = TRAP_GAP / apart
-    return Point(holder.position.x + (toward.x - holder.position.x) * f,
-                 holder.position.y + (toward.y - holder.position.y) * f)
+    return Point(at.x + (toward.x - at.x) * f, at.y + (toward.y - at.y) * f)
+
+
+def read_ball(trapper: Player, holder: Player) -> Point:
+    """Where the trapper reads the handler going: READ_AHEAD along his read of the run
+    (`Player.man_run`, sim/vision.py: a trapper's eyes are on the ball, lagging it by his
+    on-ball D), as the ball's own defender guards him (sim/defense.py `read_man`)."""
+    run = trapper.man_run
+    return Point(holder.position.x + run.x * READ_AHEAD, holder.position.y + run.y * READ_AHEAD)
 
 
 def pick_rotator(state: GameState, t: Trapping, hz: int) -> Player | None:
@@ -129,7 +137,7 @@ def steer(state: GameState, t: Trapping) -> GameState:
     holder = state.player(t.holder)
     trapper = state.player(t.trapper)
     side = trapper.position if t.double else state.player(trapper.assignment).position
-    targets = {trapper.id: crowd_spot(holder, side)}
+    targets = {trapper.id: crowd_spot(read_ball(trapper, holder), side)}
     if t.rotator is not None and trapper.assignment is not None:
         man = state.player(trapper.assignment)
         targets[t.rotator] = rotate_spot(state, man) if t.double \

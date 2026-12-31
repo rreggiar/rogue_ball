@@ -46,8 +46,8 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - pickup odds: on-ball defense against the handler's handle; a composed handler keeps
   his dribble alive more.
 - `duel_odds` still prices a beat (burst and handle against on-ball defense; in the post,
-  weight and finishing) for the post duel, the trap's split and the autopilot's pricing;
-  the drive's beat itself is `hip_beat`'s.
+  weight and finishing) for the post duel; the drive's beat and the trap's split are
+  `hip_beat`'s, and the autopilot prices them by `drive_beat`.
 - retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
   giving the ground himself, so he is neither contained nor blowing by anyone.
 
@@ -65,11 +65,17 @@ Trapped (sim/trap.py: the trapper and another defender both within REACH), the d
 trap duel, moving or standing, on the trapper's schedule, from both defenders' odds:
 
 - strip: their strip odds summed, x TRAP_STRIP.
-- split: the lesser of their beaten odds x TRAP_SPLIT (he has to beat both); both are
-  caught reacting and he is loose.
 - pickup: their pickup odds summed, x TRAP_PICKUP, anywhere on the floor.
 - contained: nothing happens; two bodies around him are the trap. With his dribble picked
   up only the strip is rolled.
+
+The split is no roll: it is the beat (`hip_beat`) against both trappers. Both front him;
+his body has to get through the gap between theirs (no body runs through another,
+sim/movement.py) or round one of them, and his hip past both of theirs. Each one passed is
+beaten and held for his reaction. A tight trap, the bodies touching, leaves no gap a man
+fits through; a late or loose one does. What decides it is the beat's race: his first
+step, speed and cut (handle) against their slides, retreats and reads (on-ball D: the
+trapper is in stance on the ball too, sim/hips.py `in_stance`).
 """
 
 import logging
@@ -131,7 +137,6 @@ DRIBBLE_OUT = 0.5  # placeholder: feet the dribble is out from the handler's bod
 FINGERTIP = 0.5  # feet: the nearest the ball comes to a defender's hand (body to body)
 AVERAGE_ARM = Body().wingspan_in / 24.0  # feet: an average man's reach (sim/common_fouls.py `reach`)
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
-TRAP_SPLIT = 0.5  # x the lesser of their beaten odds
 TRAP_PICKUP = 1.5  # x their pickup odds summed
 # Measured, not fitted: the share of knock-aways the defense comes up with (466 of 1490 on
 # the 512 at BASE_STRIP 0.0165); the offense keeps the rest, in bounds or out off the
@@ -292,12 +297,12 @@ def trap_pair(state: GameState) -> tuple[Player, Player] | None:
 
 
 def trap_odds(other: Player, trapper: Player, holder: Player) -> DuelOdds:
-    """The trap duel's odds, from both defenders' (see the module docstring)."""
+    """The trap duel's odds, from both defenders' (see the module docstring). No beat: the
+    split is the bodies' (`hip_beat`)."""
     a, b = duel_odds(other, holder), duel_odds(trapper, holder)
     strip = min((a.strip + b.strip) * TRAP_STRIP, 1.0)
-    split = min(min(a.beaten, b.beaten) * TRAP_SPLIT, 1.0 - strip)
-    pickup = min((a.pickup + b.pickup) * TRAP_PICKUP, 1.0 - strip - split)
-    return DuelOdds(strip=strip, beaten=split, pickup=pickup)
+    pickup = min((a.pickup + b.pickup) * TRAP_PICKUP, 1.0 - strip)
+    return DuelOdds(strip=strip, beaten=0.0, pickup=pickup)
 
 
 def trap_duel(state: GameState, rng: random.Random, other: Player,
@@ -312,13 +317,7 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
         return knocked_loose(state, holder.id, trapper.id, rng)  # off the trapper's hand
     if state.ball.picked_up:
         return state, []
-    if roll < odds.strip + odds.beaten:
-        events: list[Event] = []
-        for d in (other, trapper):
-            state = _update(state, replace(d, held_until=state.tick + beaten_ticks(d)))
-            events.append(BeatenOnBall(state.tick, holder.id, d.id))
-        return state, events
-    if roll < odds.strip + odds.beaten + odds.pickup:
+    if roll < odds.strip + odds.pickup:
         stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, trapper.id)]
@@ -326,11 +325,12 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
 
 
 def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
-    """The beat (module docstring): the nearest defender within REACH with the handler
-    REARM or more in front of his hips is the one fronting him (`Player.fronted_by`); when
-    the handler's hip gets past his (`hip_past`) while he attacks (on the move, not
-    retreating), that defender is beaten. Past him by less than REARM back the other way,
-    he is not in front again: a hip flickering on the line is one beat."""
+    """The beat (module docstring): every defender within REACH with the handler REARM or
+    more in front of his hips is fronting him (`Player.fronted_by`): his own man, and in a
+    trap both trappers. When the handler's hip gets past one's (`hip_past`) while he
+    attacks (on the move, not retreating), that man is beaten; past both trappers, he has
+    split the trap. Past one by less than REARM back the other way, he is not in front of
+    him again: a hip flickering on the line is one beat."""
     ball = state.ball
     if not isinstance(ball, BallHeld) or ball.picked_up:
         return state, []
@@ -338,22 +338,22 @@ def hip_beat(state: GameState) -> tuple[GameState, list[Event]]:
     if holder.posting:
         return state, []  # a posting handler's duel is the back-down (sim/post.py)
     events: list[Event] = []
-    front = holder.fronted_by
-    if front is not None:
+    attacking = _speed(holder) >= ON_THE_MOVE and not retreating(state, holder)
+    still: list[str] = []
+    for front in holder.fronted_by:
         d = state.player(front)
         if d.position.distance_to(holder.position) > REACH:
-            front = None
-        elif hip_past(d, holder):
-            front = None
-            if _speed(holder) >= ON_THE_MOVE and not retreating(state, holder):
-                state = _update(state, replace(d, held_until=state.tick + beaten_ticks(d)))
-                events.append(BeatenOnBall(state.tick, holder.id, d.id))
-    if front is None:
-        near = [d for d in state.team(holder.team.opponent)
-                if d.position.distance_to(holder.position) <= REACH
-                and d.held_until <= state.tick and hip_ahead(d, holder) >= REARM]
-        man = min(near, key=lambda d: d.position.distance_to(holder.position), default=None)
-        front = None if man is None else man.id
+            continue
+        if not hip_past(d, holder):
+            still.append(front)
+        elif attacking:
+            state = _update(state, replace(d, held_until=state.tick + beaten_ticks(d)))
+            events.append(BeatenOnBall(state.tick, holder.id, d.id))
+    new = [d for d in state.team(holder.team.opponent)
+           if d.id not in holder.fronted_by and d.held_until <= state.tick
+           and d.position.distance_to(holder.position) <= REACH and hip_ahead(d, holder) >= REARM]
+    front = tuple(sorted([*still, *(d.id for d in new)],
+                         key=lambda i: state.player(i).position.distance_to(holder.position)))
     if front != holder.fronted_by:
         state = _update(state, replace(holder, fronted_by=front))
     return state, events
