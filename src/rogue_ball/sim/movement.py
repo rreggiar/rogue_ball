@@ -98,9 +98,18 @@ def time_to_contact(p: Player, v: Point, o: Player) -> float | None:
     return (closing - math.sqrt(disc)) / a
 
 
+def _reading_time(p: Player, now: Point) -> float:
+    """How far ahead p reads bodies coming: HORIZON, or less if he stops at his target before
+    then (no route on from it), since he will not be where he would meet a man beyond it."""
+    pace = _length(now)
+    if p.route or pace == 0.0:
+        return HORIZON
+    return min(HORIZON, p.position.distance_to(p.target) / pace)
+
+
 def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
-    """`v`, p's desired velocity, turned off the first of the `bodies` he would meet within
-    HORIZON seconds (`time_to_contact`) going on as both are moving now (his momentum, not
+    """`v`, p's desired velocity, turned off the first of the `bodies` he would meet before
+    he stops or within HORIZON seconds (`_reading_time`, `time_to_contact`) going on as both are moving now (his momentum, not
     his wish, says where he will be: a man turning round still carries his run): a sidestep
     across the closing line, to the side he would be on at the contact, the sharper the
     sooner it comes, at the speed he wants. Passing
@@ -111,8 +120,8 @@ def anticipate(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
     speed = _length(v)
     if speed == 0.0:
         return v
-    first, soonest = None, HORIZON
     now = p.velocity
+    first, soonest = None, _reading_time(p, now)
     for o in bodies:
         t = time_to_contact(p, now, o)
         if t is not None and t < soonest:
@@ -199,16 +208,18 @@ def _into_bodies(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
 
 def free_spot(p: Player, spot: Point, bodies: tuple[Player, ...]) -> Point:
     """`spot`, or, if one of the `bodies` stands on it (nearer than their summed radii), the
-    nearest place to it he can stand: that body's edge on his side. No
-    one stands where another man is; he arrives beside him instead of running into him."""
+    nearest place to it he can stand: that body's edge on the spot's side (his own side if
+    the body stands dead on it). No one stands where another man is; he arrives beside him
+    instead of running into him, going round him if the spot lies beyond (`anticipate`)."""
     for o in bodies:
         reach = p.body.radius + o.body.radius
         if o.position.distance_to(spot) < reach:
-            gap = o.position.distance_to(p.position)
+            away = spot if o.position.distance_to(spot) > 1e-9 else p.position
+            gap = o.position.distance_to(away)
             if gap == 0.0:
                 return spot
-            return Point(o.position.x + (p.position.x - o.position.x) / gap * reach,
-                         o.position.y + (p.position.y - o.position.y) / gap * reach)
+            return Point(o.position.x + (away.x - o.position.x) / gap * reach,
+                         o.position.y + (away.y - o.position.y) / gap * reach)
     return spot
 
 
