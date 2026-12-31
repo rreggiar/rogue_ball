@@ -147,6 +147,7 @@ from rogue_ball.sim.passing import (
     thrown_sd,
 )
 from rogue_ball.sim.periods import game_seconds_left
+from rogue_ball.sim.playrunner import RUB_OFF
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.post import (
@@ -347,7 +348,11 @@ def relocation(state: GameState, team: Team) -> Relocate | None:
     return Relocate(mate.id)
 
 
-READ_AT = 3.0  # feet from his screener: a cutter reads his man as he gets this near, at the screen
+# Feet from his screener: a cutter reads his man as he gets this near, at the screen: as near
+# as the play counts him come off it (sim/playrunner.py RUB_OFF). It was 3.0, a knife edge:
+# with screeners on time (feature/pace-intention, 2026-12-31) the pin-down's cutter rubbed
+# past his screener at 3.26 ft, 1.2 ft of daylight between the bodies, and never read it.
+READ_AT = RUB_OFF
 CUTTER_LANDS = (25.0, 50.0)  # feet from the rim, degrees off the baseline line: where a pin-down frees him
 STAGGER_STEP = 3.0  # feet farther from the rim: a screen past another is the later one
 
