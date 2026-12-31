@@ -35,6 +35,7 @@ from rogue_ball.sim.events import (
     ShotMade,
     ShotTaken,
 )
+from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.state import BallHeld, Team
 from rogue_ball.sim.step import step
@@ -175,7 +176,7 @@ class Lab:
         ball = s.ball
         live = isinstance(ball, BallHeld) and ball.holder == w.handler and not ball.picked_up \
             and ball.shot_at is None
-        if live and s.player(w.handler).contained_until > s.tick:
+        if live and ball_defender(s) is not None:  # a man on the ball in front of him
             w.contained += 1
         reason = ""
         if not live:

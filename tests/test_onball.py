@@ -13,7 +13,6 @@ from rogue_ball.sim.onball import (
     BASE_PICKUP,
     BASE_STRIP,
     BEATEN_TICKS,
-    CONTAIN_PACE,
     DEEP_PICKUP,
     DRIBBLE_OUT,
     DUEL_TICKS,
@@ -21,12 +20,10 @@ from rogue_ball.sim.onball import (
     PRESS_DUEL_TICKS,
     ball_in_reach,
     beaten_ticks,
-    contain_pace,
     deep_pickup,
     duel,
     duel_every,
     duel_odds,
-    give_ground,
     in_post,
     move_odds,
     point,
@@ -54,7 +51,6 @@ def test_two_average_players_built_alike_duel_at_the_base_odds(pair):
     assert odds.beaten == pytest.approx(BASE_BEATEN)
     assert odds.pickup == pytest.approx(BASE_PICKUP)
     assert duel_every(state, holder, defender) == DUEL_TICKS
-    assert contain_pace(defender) == pytest.approx(CONTAIN_PACE * defender.max_speed)
     assert beaten_ticks(defender) == BEATEN_TICKS
 
 
@@ -72,11 +68,12 @@ def test_quick_hands_strip_more_and_a_rattled_handler_coughs_it_up(pair):
     assert duel_odds(defender, rated(holder, composure=0.1)).strip > base
 
 
-def test_a_good_on_ball_defender_is_beaten_less_and_contains_tighter(pair):
+def test_a_good_on_ball_defender_is_beaten_less(pair):
+    # spec change 2026-12-31, feature/stance-gait: the contain is the bodies' (sim/hips.py),
+    # so on-ball D no longer tightens a contain pace; it still sets the dice
     _, defender, holder = pair
     stopper = rated(defender, on_ball_d=0.9)
     assert duel_odds(stopper, holder).beaten < duel_odds(defender, holder).beaten
-    assert contain_pace(stopper) < contain_pace(defender)
 
 
 def test_a_gambler_strips_more_and_is_beaten_more(pair):
@@ -108,7 +105,9 @@ def test_the_press_raises_how_often_the_ball_is_attacked_in_the_backcourt(pair):
     assert duel_every(state, holder, defender) == PRESS_DUEL_TICKS
 
 
-def test_a_contained_handler_moves_no_faster_than_his_defender_gives_ground(pair):
+def test_a_contain_leaves_the_bodies_to_hold_him(pair):
+    """Spec change 2026-12-31, feature/stance-gait: a contain sets no pace on the handler;
+    the defender square in front of him holds him in (sim/hips.py, tests/test_hips.py)."""
     state, defender, holder = pair
     toward = state.basket
     holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0))
@@ -117,11 +116,10 @@ def test_a_contained_handler_moves_no_faster_than_his_defender_gives_ground(pair
     state = replace(state, tick=DUEL_TICKS * 3, players=tuple(
         {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
     assert random.Random(0).random() > BASE_STRIP + BASE_BEATEN + BASE_PICKUP  # a contain
-    state, events = duel(state, random.Random(0))
-    assert events == []
-    held = state.player(holder.id)
-    assert held.contained_until == state.tick + DUEL_TICKS
-    assert held.contain_pace == pytest.approx(contain_pace(defender))
+    after, events = duel(state, random.Random(0))
+    assert events == [] and after.ball == state.ball
+    held = after.player(holder.id)
+    assert held.dueled_by == defender.id and held.contained_until == 0
 
 
 def test_a_defender_new_to_the_ball_duels_when_he_meets_it(pair):
@@ -136,12 +134,10 @@ def test_a_defender_new_to_the_ball_duels_when_he_meets_it(pair):
     state = replace(state, tick=off_schedule, players=tuple(
         {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
     met, _ = duel(state, random.Random(0))
-    assert met.player(holder.id).contained_until > 0
     assert met.player(holder.id).dueled_by == defender.id
-    again = replace(met, tick=off_schedule + 1, players=tuple(
-        replace(p, contained_until=0) if p.id == holder.id else p for p in met.players))
-    after, events = duel(again, random.Random(0))
-    assert events == [] and after.player(holder.id).contained_until == 0
+    again = replace(met, tick=off_schedule + 1)
+    after, events = duel(again, _Lowest())  # a roll of 0 would beat him, had he rolled
+    assert events == [] and after == again
 
 
 class _Lowest(random.Random):
@@ -169,19 +165,10 @@ def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
     assert events[0].kind == "KnockedLoose"  # spec: a strip knocks it loose (sim/carom.py)
 
 
-def test_a_beat_frees_a_contained_handler(pair):
-    """Held in by a contain, then past his man off the schedule (help met him): nobody is
-    holding him in any more, so he drives at his own speed."""
-    state, defender, holder = pair
-    toward = state.basket
-    holder = replace(holder, velocity=Point(-10.0 if toward.x < holder.position.x else 10.0, 0.0),
-                     contained_until=DUEL_TICKS * 4, contain_pace=2.0)
-    near = Point(holder.position.x + (-3.0 if toward.x < holder.position.x else 3.0), 25.0)
-    defender = replace(defender, position=near)
-    players = tuple({holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players)
-    after, events = duel(replace(state, tick=DUEL_TICKS * 3 + 3, players=players), _Lowest())
-    assert [e.kind for e in events] == ["BeatenOnBall"]
-    assert after.player(holder.id).contained_until == 0
+# spec change 2026-12-31, feature/stance-gait: "a beat frees a contained handler" is gone
+# with the contain pace: a beaten defender held (`held_until`) is out of stance, so the
+# bodies free him (sim/hips.py).
+
 
 def test_in_the_post_size_and_finishing_win_the_duel_not_quickness_or_handle(pair):
     state, guard, holder = pair
@@ -213,9 +200,8 @@ def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):
         {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
     kinds = set()
     for seed in range(300):
-        after, events = duel(state, random.Random(seed))
+        _, events = duel(state, random.Random(seed))
         kinds |= {e.kind for e in events}
-        assert after.player(holder.id).contained_until == 0
     assert kinds == {"KnockedLoose"}  # spec: a strip knocks it loose; the race decides
 
 
@@ -251,25 +237,16 @@ def picking_up(pair):
     return duel(state, random.Random(pickup_seed(state)))
 
 
-def test_stopped_farther_out_he_keeps_his_dribble_and_is_contained(pair):
+def test_stopped_farther_out_he_keeps_his_dribble(pair):
+    # spec change 2026-12-31, feature/stance-gait: no contain pace is set; the bodies hold him
     state = driving_into(pair, from_rim=PICKUP_WITHIN + 5.0)
     state, events = duel(state, random.Random(pickup_seed(state)))
-    assert events == [] and state.ball.holder == "home-1"
-    assert state.player("home-1").contained_until > state.tick
+    assert events == [] and state.ball.holder == "home-1" and not state.ball.picked_up
 
 
-def test_inside_pickup_range_a_defender_gives_ground_in_proportion_to_what_is_left(pair):
-    """Spec (user, 2026-12-16: contained drives inch to the rim): a defender with his feet in
-    the paint stops backing up, so a contained drive stalls short of the rim."""
-    assert give_ground(PICKUP_WITHIN + 5.0) == 1.0 and give_ground(PICKUP_WITHIN) == 1.0
-    assert give_ground(PICKUP_WITHIN / 2) == pytest.approx(0.5)
-    state = driving_into(pair, from_rim=PICKUP_WITHIN / 2)
-    low = sum(vars(duel_odds(state.player("away-1"), state.player("home-1"))).values())
-    seed = next(s for s in range(1000) if random.Random(s).random() > low * deep_pickup(10.0))
-    state, events = duel(state, random.Random(seed))
-    assert events == []
-    assert state.player("home-1").contain_pace == pytest.approx(
-        contain_pace(state.player("away-1")) / 2)
+# spec change 2026-12-31, feature/stance-gait: `give_ground` is gone with the contain pace.
+# A contained drive stalls short of the rim on the bodies (the defender backpedals at
+# hips.BACKPEDAL of his top speed) and on the deepening pickup odds below.
 
 
 def test_the_deeper_a_contained_drive_the_likelier_the_pickup(pair):

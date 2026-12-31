@@ -7,14 +7,15 @@ the code is doing, not a guess at it:
 
 - defense: caught (held on a screen), beaten (frozen by a lost duel), help / rotate (the
   help episode, sim/help.py), trap / double / tag (the trap, sim/trap.py), tag roll / split
-  (the load behind a hedge or blitz, sim/load.py), on ball (the duel's defender, `contain` while holding the
-  handler in), zone, back (no assignment: transition), the screen coverage he is playing
+  (the load behind a hedge or blitz, sim/load.py), on ball (the duel's defender, `contain` while square in
+  front of the handler, sim/hips.py), zone, back (no assignment: transition), the screen coverage he is playing
   (drop / hedge / show: switch), on roll (his man is rolling), nail (sim/nail.py), low
   man (sim/lowman.py), else guard N.
 - offense: drive / ball (picked up, trapped, contained, triple threat: not yet dribbled) for the handler, screen N / set, roll, else space.
 """
 
 from rogue_ball.sim.defense import screen_coverage_target
+from rogue_ball.sim.hips import in_stance
 from rogue_ball.sim.lowman import low_men
 from rogue_ball.sim.matchups import matchups_text
 from rogue_ball.sim.nail import nail_defender
@@ -43,7 +44,8 @@ def _offense(state: GameState, p: Player) -> str:
             return "picked up"
         if trap_pair(state) is not None:
             return "trapped"
-        if p.contained_until > state.tick:
+        guard = ball_defender(state)
+        if guard is not None and in_stance(state, guard) is not None:
             return "contained"
         if not state.ball.dribbled:
             return "triple threat"
@@ -77,8 +79,7 @@ def _defense(state: GameState, d: Player) -> str:
         return "split"
     on_ball = ball_defender(state)
     if on_ball is not None and on_ball.id == d.id:
-        holder = state.player(state.ball.holder)
-        return "contain" if holder.contained_until > state.tick else "on ball"
+        return "contain" if in_stance(state, d) is not None else "on ball"
     if state.calls[d.team] is Scheme.ZONE_2_3:
         return "zone"
     if d.assignment is None:

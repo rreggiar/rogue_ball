@@ -70,6 +70,7 @@ from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.handlers import apply_handlers_call
 from rogue_ball.sim.handoff import approach, exchange, keep_it, release_givers, request_handoff
 from rogue_ball.sim.help import apply_help_call, help_the_ball
+from rogue_ball.sim.hips import update_hips
 from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal, throw
 from rogue_ball.sim.load import load_the_roll
@@ -281,6 +282,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state = line_up(state)
     state = start_dribble(state)
     state = set_lead(state)
+    state = update_hips(state, DT)
     state = update_movement(state, DT)
     state = separate(state)
     state = move_crew(state, TICK_HZ)

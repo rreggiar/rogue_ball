@@ -42,7 +42,9 @@ def test_arrives_and_stops(player, distance):
 
 
 def test_speed_and_acceleration_limits(player):
-    p = replace(player, target=Point(player.position.x + 40, player.position.y))
+    # spec change 2026-12-31, feature/stance-gait: a man runs at his top speed only ahead
+    # of his hips (sim/hips.py), and `steer` alone does not turn them: square him to the run
+    p = replace(player, target=Point(player.position.x + 40, player.position.y), hips=0.0)
     trail = walk(p, 120)
     for before, after in itertools.pairwise(trail):
         assert speed(after.velocity) <= p.max_speed + 1e-9
@@ -160,8 +162,10 @@ def test_no_sidestep_when_the_way_is_clear_or_the_meeting_is_beyond_the_horizon(
 
 def test_two_men_running_at_each_other_both_give_and_pass():
     state = five_out_vs_man()
-    a = _at(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0))
-    b = _at(state.player("home-2"), Point(30.0, 25.2), Point(50.0, 25.2))
+    # spec change 2026-12-31, feature/stance-gait: update_movement alone does not turn
+    # the hips (sim/hips.py), so each man starts square to his run
+    a = replace(_at(state.player("home-1"), Point(40.0, 25.0), Point(20.0, 25.0)), hips=math.pi)
+    b = replace(_at(state.player("home-2"), Point(30.0, 25.2), Point(50.0, 25.2)), hips=0.0)
     state = replace(state, players=tuple(a if p.id == a.id else b if p.id == b.id
                                          else replace(p, position=Point(80.0, 5.0 + 4 * i),
                                                       target=Point(80.0, 5.0 + 4 * i))

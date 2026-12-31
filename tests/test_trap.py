@@ -143,8 +143,8 @@ def outcomes(state, seeds=400):
             seen["pickup"] += 1
             assert after.ball.picked_up
         else:
-            seen["contained"] += 1
-            assert after.player("home-1").contain_pace == 0.0
+            seen["contained"] += 1  # spec change 2026-12-31, feature/stance-gait: the
+            assert after == state  # two bodies are the trap; the dice set no contain pace
     return seen
 
 

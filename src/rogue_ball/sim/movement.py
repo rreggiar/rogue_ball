@@ -53,6 +53,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import pushing, sprint_multiple
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.gait import JOG, RECOVER_FROM, RUN, run_speed
+from rogue_ball.sim.hips import in_gait
 from rogue_ball.sim.screens import knows_of, round_screen
 from rogue_ball.sim.spacing import _busy, still_cast
 from rogue_ball.sim.state import (
@@ -266,6 +267,7 @@ def steer(p: Player, dt: float, inside: bool = False,
     speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * p.acceleration * dist))
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
     desired = _into_bodies(p, anticipate(p, desired, bodies, target), bodies)
+    desired = in_gait(p.squared, desired, p.max_speed)
     braked, going = desired, p.velocity
     if inside:
         braked = _short_of_lines(p.position, desired, p.acceleration, dt)
@@ -295,9 +297,11 @@ def in_the_way(state: GameState, p: Player) -> tuple[Player, ...]:
 
 def hold_ground(start: Point, vel: Point, rim: Point, pace: float, acceleration: float,
                 dt: float) -> tuple[Point, Point]:
-    """A contained handler's step from `start`: his velocity toward `rim` cut to `pace`,
-    the ground his defender gives; across the floor or away from the rim he is free, but
-    not over a line (`_short_of_lines`: cutting his run at the rim can turn it outward)."""
+    """A held post-up's step from `start`: his velocity toward `rim` cut to `pace`, the
+    ground the back-down gains (sim/post.py); across the floor or away from the rim he is
+    free, but not over a line (`_short_of_lines`: cutting his run at the rim can turn it
+    outward). Only the post uses it, until strength in contact moves the back-down onto
+    the bodies as sim/hips.py moved the drive's contain."""
     to_rim = rim.distance_to(start)
     if to_rim == 0.0:
         return start, Point(0.0, 0.0)
@@ -401,8 +405,9 @@ def update_movement(state: GameState, dt: float) -> GameState:
     where he is each tick, and comes to rest his braking distance on (`Player.pull_up`,
     v^2 / 2a: 5.5 ft for a slot-1 guard at 17.5 ft/s). A stop is never instant. A pushing offense and
     a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
-    (harder with more motor); a contained handler gains ground
-    toward the rim only as fast as his defender gives it (`hold_ground`, `onball`).
+    (harder with more motor); a man backing down in the post gains ground toward the rim
+    only at the pace his back-down wins (`hold_ground`, sim/post.py). Every step runs in
+    the man's gait (sim/hips.py: slower across and backward than ahead of his hips).
     A real burst goes at his pace (`bursting`), a man with no job jogs (`jogging`), and
     every other job runs (sim/gait.py).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""

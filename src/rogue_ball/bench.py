@@ -14,7 +14,8 @@ Acts:
 - containment (`drive_rep`): five out against man, the 1 drives from the top at his
   defender. Ends at the first strip, beat or pickup by any defender, the rim, or
   DRIVE_LIMIT. Measures the outcome, where it ended, and the ground he gained toward the
-  rim per second while contained.
+  rim per second while contained: his defender on the ball (`onball.ball_defender`), in
+  front of him, the bodies holding him in (sim/hips.py).
 - screen navigation (`screen_rep`): the drill set ("mid screen left", drop), the high pick
   and roll called; the 1's defender fights over. The handler drives off the screen as it
   is set (the user's key) and stops once past it, or keeps driving at the rim. Measures how long the screen held the guard, the
@@ -51,6 +52,7 @@ from rogue_ball.sim.events import (
     ScreenSet,
     ShotTaken,
 )
+from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.profile import Profile
 from rogue_ball.sim.readiness import readiness
@@ -137,7 +139,7 @@ class DriveRep:
     outcome: str  # beaten | pickup | strip | rim | timeout; "other:" + it, by another defender
     end_to_rim: float  # feet from the rim where it ended
     seconds: float  # from the drive to the outcome
-    contained_s: float  # seconds he was held to his defender's contain pace
+    contained_s: float  # seconds his defender was on the ball in front of him
     contained_gain: float  # feet gained toward the rim while contained
 
 
@@ -149,7 +151,8 @@ def drive_rep(dose: Dose, seed: int) -> DriveRep:
     contained_ticks, gain, outcome = 0, 0.0, "timeout"
     for _ in range(round(DRIVE_LIMIT * TICK_HZ)):
         before = state.player(handler).position.distance_to(state.basket)
-        held = state.player(handler).contained_until > state.tick
+        on = ball_defender(state) if isinstance(state.ball, BallHeld) else None
+        held = on is not None and on.id == defender
         result = step(state, commands, rng)
         commands, state = [], result.state
         if held:

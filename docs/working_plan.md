@@ -7966,3 +7966,60 @@ Render only, driven by sim state (`Player.squared`, `lead`, `moved_at`, the Cros
 
 Hand-built pose sheets (before/after, game scale x3) are in the session scratchpad
 (render-stance/*.png).
+### A, stance gait: built (feature/stance-gait)
+
+`sim/hips.py`: `in_gait` caps each part of a run against the hips (ahead ≤ pace, across ≤
+SLIDE, back ≤ BACKPEDAL, all ≤ pace), applied in `movement.steer` after `_into_bodies`.
+`update_hips` runs before `update_movement`. It turns the hips at HIP_TURN × turn rate toward
+one of three things. The ball's defender in stance (`in_stance`: guarding the holder within
+STANCE_WITHIN, hip not past) squares out from the rim at his man. A post man squares to his
+eyes. Everyone else squares to his target. The hip turn is symmetric for now; the integrator
+wires in B's `hip_turn_rate`.
+
+The drive probe (stage4/beat.py, hold_ground off unless noted), per 200 drives:
+
+| try | config | KnockedLoose | PickedUp | beaten | rim | contained ft/s |
+|---|---|---|---|---|---|---|
+| base | hold on, no gait | 9 | 46 | 131 | 1 | 4.09 |
+| 1: cap the whole vector, linear in cos | SLIDE 0.7 BP 0.25 | 2 | 9 | 82 | 107 | 10.36 |
+| 1 | SLIDE 0.9 | – | 44 | 106 | 42 | 7.47 |
+| 1 | hips out from the rim at the man | – | – | – | 89 | 10.19 |
+| 2: per-axis (box) caps | BP 0.25 | 12 | 40 | 125 | 23 | 5.27 |
+| 2 | BP 0.2 | 13 | 43 | 131 | 13 | 4.46 |
+| 2 | BP 0.18 | 15 | 42 | 134 | 4 | 3.69 |
+| 2 | BP 0.15 | 15 | 43 | 136 | 1 | 3.21 |
+
+Try 1 failed because the whole-vector cap clipped the defender's backward-diagonal and
+killed his slide. Hips that face the man never let `hip_past` fire. In try 2 the contain
+emerges at ≈ BACKPEDAL × pace, because the driver cannot run through the defender
+(`_into_bodies`). Per 400 there is a cliff between BP 0.19 (rim 8, 3.82 ft/s) and 0.2 (rim 29,
+4.49), so 0.18 was chosen. SLIDE (0.5–1.0) moves only the post-beat gap. A braced mass in
+contact was not needed.
+
+Final values, per 400, measured after the contain pace was dropped. Here "contained" means
+`onball.ball_defender` is on him before a beat, and bench.drive_rep now measures the same way.
+
+| code | KnockedLoose | PickedUp | beaten | rim | timeout | gap 1.5 s | contained ft/s |
+|---|---|---|---|---|---|---|---|
+| base (hold_ground) | 18 | 79 | 269 | 4 | 30 | 3.19 | 2.96 |
+| SLIDE 0.7, BP 0.18, HIP_TURN 1.0, STANCE_WITHIN 4 | 26 | 85 | 268 | 8 | 13 | 4.16 | 3.53 |
+
+The contain pace is gone from the drive, the trap and the show. `onball` no longer sets
+`contained_until`/`contain_pace`, and CONTAIN_PACE, CONTAIN_K, `contain_pace` and
+`give_ground` are gone. `intent` reads contain from `in_stance`. Those fields and
+`movement.hold_ground` remain for the post back-down only (sim/post.py BACK_PACE), until C's
+strength in contact moves it onto the bodies.
+
+Lost: on-ball D no longer tightens the contain, which is now BACKPEDAL for everyone.
+Candidate: make the backpedal share depend on on_ball_d.
+
+Open, not relaxed (knock-ons of the gait on everyone):
+
+- test_handoff navigator: hold 3 vs 3 (base 3 vs 2). The edge is gone at every rating.
+- test_playrunner Spain: hedge 9.33 vs plain 8.86 + 0.5; switch edge 2.92 vs hedge 0.44 / 2.
+- test_carrying: he comes to rest 3.35 ft from his spot (limit 3.0). After letting go he
+  dodges home-1 at about 12.7 ft/s and runs 6 ft past his pull-up spot.
+
+These outcomes are chaotic in the hip constants: HIP_TURN 0.5/1/2/4 and STANCE_WITHIN 4/6
+each flip a different subset. With STANCE_WITHIN 6 the handoff defender stood "in stance"
+4.4 ft off his man and slid round the giver at 0.7 × pace; 4 ft removed that artifact.
