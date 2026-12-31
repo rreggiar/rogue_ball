@@ -17,10 +17,10 @@ in front:
   brakes to a stop (sim/movement.py: no step but the ones that stop him), then stands
   (pivoting) and can only pass or shoot (`BallHeld.picked_up`), with the shot clock
   running; a catch is a new dribble.
-- contained (the rest): the defender stays in front; until the next duel the handler
-  gains ground toward the rim no faster than the defender gives it (`contain_pace`). He
-  is free across the floor and away from it: he can probe, pull up or kick, and the next
-  duel can still beat the defender.
+- contained (the rest): nothing happens; the defender stays in front. The contain is the
+  bodies' (sim/hips.py): square to the driving line he slides with the handler, who cannot
+  run through him and so gains ground only as fast as the defender backpedals. He can
+  probe, pull up or kick, and the next duel can still beat the defender.
 
 Calls set how often a duel happens; the players' profiles set who wins it and by how much
 (sim/profile.py):
@@ -38,21 +38,13 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   ball crossing in front on a move, more; a man sagged off, less.
 - pickup odds: on-ball defense against the handler's handle; a composed handler keeps
   his dribble alive more.
-- a big showing on the ball (hedge, blitz: `defense.showing`) who is beaten is gone round
-  wide: he is caught reacting as usual, but the handler is held to his containing pace until the
-  next duel, the time the show buys the guard to get back in front.
 - beaten odds: burst (first step x top speed) and handle against on-ball defense; a
   gambler gets beaten more, and so does a defender not set (sim/readiness.py), up to
   1 + UNSET_BEATEN times as often. In the post (a handler inside the short zone, backing down),
   weight and finishing take the place of burst and handle: size and touch win there.
 - retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
   giving the ground himself, so he is neither contained nor blowing by anyone.
-- containment: the handler gains ground toward the rim at CONTAIN_PACE of the defender's
-  top speed, less for a better on-ball defender, and less the deeper he is: inside
-  PICKUP_WITHIN the defender has his feet in the paint and gives ground in proportion to
-  what is left (`give_ground`), so a contained drive stalls short of the rim, where the
-  duels go on (a pickup, a beat) and the handler has to stop for a floater or kick; a beaten defender reacts longer if he is slow to react
-  (awareness).
+- a beaten defender reacts longer if he is slow to react (awareness).
 
 Standing on the ball (sim/stall.py): a holder who stands past the stall count's start is
 not let be. His man, on him, goes at the ball on a schedule that tightens with the stall
@@ -80,7 +72,8 @@ trap duel, moving or standing, on the trapper's schedule, from both defenders' o
 - split: the lesser of their beaten odds x TRAP_SPLIT (he has to beat both); both are
   caught reacting and he is loose.
 - pickup: their pickup odds summed, x TRAP_PICKUP, anywhere on the floor.
-- contained: he gives no ground. With his dribble picked up only the strip is rolled.
+- contained: nothing happens; two bodies around him are the trap. With his dribble picked
+  up only the strip is rolled.
 """
 
 import logging
@@ -91,7 +84,7 @@ from dataclasses import dataclass
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.carom import knocked_loose
-from rogue_ball.sim.defense import GUARD_DISTANCE, showing
+from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.events import (
     BeatenOnBall,
     Crossed,
@@ -111,7 +104,6 @@ DUEL_TICKS = 10  # 0.5 s at 20 Hz between duels
 PRESS_DUEL_TICKS = 4  # 0.2 s: a press attacks the ball more often
 REACH = 4.0  # feet: a defender this close, goal side, is guarding the ball
 ON_THE_MOVE = 2.0  # feet per second: a handler slower than this is not attacking anyone
-CONTAIN_PACE = 0.25  # share of the defender's top speed he gives up toward the rim while containing
 BEATEN_TICKS = 10  # 0.5 s a beaten average defender takes no new step (reacting)
 STALL_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the stall count
 
@@ -133,7 +125,6 @@ SKILL_K = 2.0  # hands vs handle, handle vs on-ball D
 COMPOSURE_K = 1.0
 GAMBLE_K = 1.0  # discipline: a gambler strips and gets beaten more
 MOTOR_K = 1.0  # incidence
-CONTAIN_K = 0.5  # on-ball D tightens the contain pace
 AWARENESS_K = 1.0  # recovery from a beat
 UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times as often
 CROSS_TURN = 60.0  # degrees between where he was headed and where he is pointed: a move
@@ -287,11 +278,6 @@ def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:
     return (GUARD_DISTANCE + out) / ball
 
 
-def contain_pace(defender: Player) -> float:
-    """Feet per second of ground toward the rim this defender gives while containing."""
-    return defender.max_speed * CONTAIN_PACE / tilt(defender.profile.on_ball_d, CONTAIN_K)
-
-
 def beaten_ticks(defender: Player) -> int:
     return max(1, round(BEATEN_TICKS / tilt(defender.profile.awareness, AWARENESS_K)))
 
@@ -345,9 +331,7 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
         stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, trapper.id)]
-    held = replace(holder, contained_until=state.tick + duel_every(state, holder, trapper),
-                   contain_pace=0.0)
-    return _update(state, held), []
+    return state, []
 
 
 def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
@@ -389,12 +373,6 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
     if roll < odds.strip + odds.beaten:
         reacting = replace(defender, held_until=state.tick + beaten_ticks(defender))
         beaten = [*moves, BeatenOnBall(state.tick, holder.id, defender.id)]
-        if showing(state, defender):  # round the show, but wide: time for the guard
-            holder = replace(holder, contained_until=state.tick + every,
-                             contain_pace=contain_pace(defender) * give_ground(to_rim))
-        else:  # past his man: nobody is holding him in any more
-            holder = replace(holder, contained_until=0, contain_pace=0.0)
-        state = _update(state, holder)
         return _update(state, reacting), beaten
     pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - odds.beaten)
     if to_rim <= PICKUP_WITHIN and roll < odds.strip + odds.beaten + pickup:
@@ -402,9 +380,7 @@ def duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [*moves, PickedUp(state.tick, holder.id, defender.id)]
     log.debug("tick %d: %s contains %s", state.tick, defender.id, holder.id)
-    held = replace(holder, contained_until=state.tick + every,
-                   contain_pace=contain_pace(defender) * give_ground(to_rim))
-    return _update(state, held), moves
+    return state, moves
 
 
 DEAD_LOSS = 0.05  # placeholder: a dead dribble's cost, the chance its forced, harried pass is lost
@@ -467,12 +443,6 @@ def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, lis
         state = replace(state, ball=replace(ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
     return state, []
-
-
-def give_ground(to_rim: float) -> float:
-    """Share of his contain pace a defender gives a handler `to_rim` feet out: all of it
-    beyond PICKUP_WITHIN, then in proportion to the ground left."""
-    return min(1.0, to_rim / PICKUP_WITHIN)
 
 
 def deep_pickup(to_rim: float) -> float:
