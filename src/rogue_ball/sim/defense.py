@@ -20,6 +20,7 @@ from rogue_ball.sim.profile import AVERAGE, tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.stall import stall
 from rogue_ball.sim.state import (
+    BASE_RADIUS,
     PRESSURE_LEVEL,
     BallDead,
     BallHeld,
@@ -66,7 +67,8 @@ BACK_IN_FRONT = 4.0  # feet: a guard free of the screen and this close, goal sid
 MIDDLE = 2.0  # feet either side of the rim's line: the ball is in the middle of the floor
 SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
 ICE_SHOW = 2.0  # ice: feet from the handler, on the screen side, his man stands. Placeholder
-ICE_FORCE = 6.0  # ice: feet to the side away from the screen the big plays the ball from. Placeholder
+ICE_FORCE = 6.0  # ice at the top: feet to the side away from the screen the big plays the ball from. Placeholder
+STANCE_FLOOR = GUARD_DISTANCE - 2.0 * BASE_RADIUS  # feet of floor between two average bodies in a guard's stance
 NO_SHIFT = Point(0.0, 0.0)
 CLOSING_FROM = 6.0  # feet off his man with the ball: farther, he is closing out
 CLOSEOUT_ANGLE = math.radians(30.0)  # placeholder: how far off the line to the rim he comes
@@ -103,14 +105,26 @@ def goal_side(man: Point, rim: Point, distance: float) -> Point:
     return Point(man.x + distance * math.cos(a), man.y + distance * math.sin(a))
 
 
-def time_to_run(p: Player, dist: float, speed: float = 0.0) -> float:
+def time_to_run(p: Player, dist: float, speed: float = 0.0, top: float | None = None) -> float:
     """Seconds for `p` to run `dist` feet starting at `speed` (a standstill by default):
-    accelerating to his top speed, or only part way on a short run."""
-    speed = min(max(speed, 0.0), p.max_speed)
-    speeding_up = (p.max_speed ** 2 - speed ** 2) / (2.0 * p.acceleration)  # feet to top speed
+    accelerating to `top` (his top speed by default), or only part way on a short run."""
+    top = p.max_speed if top is None else top
+    speed = min(max(speed, 0.0), top)
+    speeding_up = (top ** 2 - speed ** 2) / (2.0 * p.acceleration)  # feet to top speed
     if dist < speeding_up:
         return (math.sqrt(speed ** 2 + 2.0 * p.acceleration * dist) - speed) / p.acceleration
-    return (p.max_speed - speed) / p.acceleration + (dist - speeding_up) / p.max_speed
+    return (top - speed) / p.acceleration + (dist - speeding_up) / top
+
+
+def run_distance(p: Player, seconds: float, speed: float = 0.0) -> float:
+    """Feet `p` runs in `seconds` starting at `speed`, accelerating to his top speed: the
+    inverse of `time_to_run`."""
+    speed = min(max(speed, 0.0), p.max_speed)
+    speeding_up = (p.max_speed - speed) / p.acceleration  # seconds to top speed
+    if seconds < speeding_up:
+        return speed * seconds + 0.5 * p.acceleration * seconds ** 2
+    return (p.max_speed ** 2 - speed ** 2) / (2.0 * p.acceleration) \
+        + (seconds - speeding_up) * p.max_speed
 
 
 def _toward(a: Point, b: Point, frac: float) -> Point:
@@ -238,6 +252,43 @@ def screen_side_angle(state: GameState, screened: Player, side: str) -> float:
     to his line to the rim."""
     sign = 1 if side == "right" else -1
     return screened.position.angle_to(state.basket) - sign * math.pi / 2
+
+
+def ice_contain_spot(state: GameState, defender: Player, handler: Player,
+                     screener: Player) -> Point | None:
+    """Ice on a side screen: the big takes the baseline away. The handler, iced away from a
+    screen set on his middle side, is sent down his baseline drive: straight down his side
+    of the floor to the rim's level (`None` when he is not wider than the lane, or the
+    screen is not on his middle side: no baseline to take away). The big stands on the
+    baseline side of the screen, below it, in the screener's lane (where he reads each), square
+    to the ball, and cuts the drive off by sliding across to it: after his reaction, across
+    the gap to the drive line less both bodies (his body in the way is enough), at SLIDE of
+    his pace (across his hips) from a standstill. He sits as deep below the handler as the
+    handler runs in that time, from the speed he already has down the drive at his burst
+    and pace (`run_distance`), and never closer than a guard's stance (STANCE_FLOOR between
+    the bodies) nor above the screen. So a quick, aware big sits up near the screen, a slow
+    one deeper, and against a quick handler deeper still. If the handler would reach the
+    rim's level first, there is no containing him (`None`: he drops)."""
+    from rogue_ball.sim.hips import SLIDE  # here: hips imports shooting, which imports back here
+
+    rim = state.basket
+    seen = read_point(state, defender, handler)
+    lane = read_point(state, defender, screener)
+    inside = lane.y - seen.y  # the screener, across from the handler's drive line
+    if abs(seen.y - rim.y) <= court.LANE_WIDTH / 2 or inside * (rim.y - seen.y) <= 0.0:
+        return None
+    down = 1.0 if rim.x > seen.x else -1.0  # toward his baseline, along the sideline
+    drive = abs(rim.x - seen.x)
+    wall = defender.body.radius + handler.body.radius
+    slide = max(abs(inside) - wall, 0.0)
+    beat = reaction_ticks(defender, READ_HZ) / READ_HZ \
+        + time_to_run(defender, slide, top=SLIDE * defender.max_speed)
+    going = handler.velocity.x * down  # his speed down the drive already
+    depth = max(run_distance(handler, beat, going), wall + STANCE_FLOOR,
+                (lane.x - seen.x) * down)
+    if depth > drive:
+        return None
+    return Point(seen.x + down * depth, lane.y)
 
 
 def ice_screen(state: GameState, guard: Player) -> Player | None:
