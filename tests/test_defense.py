@@ -196,7 +196,10 @@ def test_zone_closes_out_to_the_corner():
     state = zone_settled([Pass("home-1", "home-2")])
     state = settle(state, [Pass("home-2", "home-4")])
     corner = state.player("home-4").position
-    assert min(d.position.distance_to(corner) for d in state.team(Team.AWAY)) <= 4.0
+    # spec (2026-12-31): the zone closes out by the read (sim/closeout.py); stopping short
+    # he is at arm's length off the catch (an average build's 3.5 ft arm and the shooter's
+    # 1 ft body: 4.5 ft), so within 5 ft, not 4.
+    assert min(d.position.distance_to(corner) for d in state.team(Team.AWAY)) <= 5.0
 
 
 def test_switching_back_to_man_rematches():

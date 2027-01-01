@@ -669,6 +669,32 @@ def zone_spot(rim: Point, out: float, across: float) -> Point:
     return Point(rim.x + out * toward_half, rim.y + across)
 
 
+def zone_home(state: GameState, defenders: tuple[Player, ...], ball: Point) -> dict[str, Point]:
+    """Each zone defender's spot with the ball at `ball`, before anyone steps out to it
+    (`zone_2_3_targets`)."""
+    targets = {}
+    for d in defenders:
+        number = int(d.id.split("-")[1])
+        home = zone_spot(state.basket, *ZONE_2_3_SPOTS[number])
+        spot = _toward(home, ball, ZONE_SHIFT)
+        targets[d.id] = Point(home.x, spot.y) if number in ZONE_BACK_LINE else spot
+    return targets
+
+
+def zone_ball(state: GameState, at: Point) -> Point:
+    """The ball at `at` as the zone plays it: no farther out than ZONE_PICKUP_DEPTH."""
+    return no_deeper(at, state.basket, ZONE_PICKUP_DEPTH)
+
+
+def zone_on_ball(state: GameState, defenders: tuple[Player, ...], at: Point) -> str:
+    """Who steps out to the ball at `at`: the defender whose spot is nearest it, not held
+    on a screen (`zone_2_3_targets`)."""
+    ball = zone_ball(state, at)
+    targets = zone_home(state, defenders, ball)
+    free = [d.id for d in defenders if d.held_until <= state.tick] or list(targets)
+    return min(free, key=lambda pid: targets[pid].distance_to(ball))
+
+
 def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
     """Shift every spot ZONE_SHIFT of the way toward the ball: the guards in depth and
     width, the back line (ZONE_BACK_LINE) only across, so it stays at the rim with the ball
@@ -678,18 +704,37 @@ def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[st
     the ball steps out onto it (a forward, to the corner or short corner), unless he is
     held on a screen: then the next nearest does, so a screened zone still meets the ball.
     A ball beyond ZONE_PICKUP_DEPTH counts as being there: the zone waits for it rather
-    than picking it up full court (only a press does that, sim/transition.py)."""
-    ball = no_deeper(ball_position(state), state.basket, ZONE_PICKUP_DEPTH)
-    targets = {}
-    for d in defenders:
-        number = int(d.id.split("-")[1])
-        home = zone_spot(state.basket, *ZONE_2_3_SPOTS[number])
-        spot = _toward(home, ball, ZONE_SHIFT)
-        targets[d.id] = Point(home.x, spot.y) if number in ZONE_BACK_LINE else spot
+    than picking it up full court (only a press does that, sim/transition.py).
+
+    A zone defender closing out on a catch (sim/closeout.py: the one who steps out to the
+    ball where it is caught) reads it as a man defender does (spec, 2026-12-31: user, "yes,
+    zone and low man close out by the same read"): once he has read it he is the one on
+    the ball, stopping short or flying (`short_spot`, `fly_spot`)."""
+    ball = zone_ball(state, ball_position(state))
+    targets = zone_home(state, defenders, ball)
+    closer = next((d for d in defenders if d.closing is not None and d.closeout in (SHORT, FLY)
+                   and d.closing[0] == ball_man(state)), None)
+    if closer is not None:
+        man = state.player(closer.closing[0])
+        at = catch_point(state, man)
+        turn = -CLOSEOUT_ANGLE * help_side(state, closer, man)
+        targets[closer.id] = (short_spot(state, closer, man, at, turn) if closer.closeout == SHORT
+                              else fly_spot(state, closer, man, at, turn))
+        return targets
     free = [d.id for d in defenders if d.held_until <= state.tick] or list(targets)
     on_ball = min(free, key=lambda pid: targets[pid].distance_to(ball))
     targets[on_ball] = goal_side(ball, state.basket, GUARD_DISTANCE)
     return targets
+
+
+def ball_man(state: GameState) -> str | None:
+    """The man with the ball or the man it is thrown to."""
+    ball = state.ball
+    if isinstance(ball, BallHeld):
+        return ball.holder
+    if isinstance(ball, BallInFlight):
+        return ball.receiver
+    return None
 
 
 SchemeTargets = Callable[[GameState, tuple[Player, ...]], dict[str, Point]]

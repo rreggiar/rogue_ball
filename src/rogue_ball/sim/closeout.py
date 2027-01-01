@@ -3,8 +3,11 @@ off the line depending on their read of opponent ability and their own judgement
 
 When the ball goes to his man (thrown to him, or in his hands before he has dribbled) in
 the half court, out past the layup's reach (sim/shooting.py SHORT_WITHIN: his shot there
-is a jumper), with a man defender more than CLOSING_FROM off him, that defender is
-closing out (`Player.closing`). He runs the closeout as before (sim/defense.py
+is a jumper), with his closer more than CLOSING_FROM off him, that defender is closing
+out (`Player.closing`). His closer (`closer_for`) is his man defender, or in a zone the
+defender who steps out to the ball where it is caught (sim/defense.py `zone_on_ball`):
+the zone and the low man close out by the same read (user, 2026-12-31: "yes, zone and low
+man close out by the same read"; the low man was already a man defender closing out). He runs the closeout as before (sim/defense.py
 `closeout_spot`) until he has read it, after his reaction time (sim/reaction.py: awareness),
 and then commits to how he arrives (`Player.closeout`):
 
@@ -47,6 +50,7 @@ from rogue_ball.sim.defense import (
     fly_through,
     help_side,
     short_spot,
+    zone_on_ball,
 )
 from rogue_ball.sim.events import Event
 from rogue_ball.sim.fake import closing_speed
@@ -102,11 +106,35 @@ def flown(defender: Player, man: Player) -> bool:
     return defender.position.distance_to(man.position) <= by and closing_speed(defender, man) <= 0.0
 
 
-def _read(state: GameState, d: Player, to: tuple[str, Point] | None,
+def closer_for(state: GameState, man_id: str, at: Point) -> str | None:
+    """Who closes out on `man_id` catching at `at`: his man defender, or in a zone the one
+    who steps out to the ball there; None in other schemes."""
+    defending = state.offense.opponent
+    scheme = state.calls[defending]
+    if scheme is Scheme.MAN:
+        return next((d.id for d in state.team(defending) if d.assignment == man_id), None)
+    if scheme is Scheme.ZONE_2_3:
+        return zone_on_ball(state, state.team(defending), at)
+    return None
+
+
+def _taken(state: GameState, d: Player, man_id: str) -> bool:
+    """A teammate of `d` is already closing out on `man_id`."""
+    return any(p.id != d.id and p.closing is not None and p.closing[0] == man_id
+               for p in state.team(d.team))
+
+
+def _read(state: GameState, d: Player, to: tuple[str, Point] | None, closer: str | None,
           rng: random.Random) -> Player:
-    """`d` with his closeout started, read, flown by or ended this tick."""
-    if to is None or d.assignment != to[0] or state.transition \
-            or state.calls[d.team] is not Scheme.MAN:
+    """`d` with his closeout started, read, flown by or ended this tick. `closer`: who
+    closes out on the ball's man now (`closer_for`); a zone closer keeps his closeout
+    once started, as the ball's flight shifts the zone."""
+    zone = state.calls[d.team] is Scheme.ZONE_2_3
+    mine = to is not None and (d.assignment == to[0] if not zone
+                               else (d.closing is not None and d.closing[0] == to[0])
+                               or (d.id == closer and not _taken(state, d, to[0])))
+    if to is None or not mine or state.transition \
+            or state.calls[d.team] not in (Scheme.MAN, Scheme.ZONE_2_3):
         return replace(d, closing=None, closeout=None) if d.closing is not None else d
     man_id, at = to
     if d.closing is not None and d.closing[0] != man_id:
@@ -145,6 +173,7 @@ def read_closeouts(state: GameState, rng: random.Random) -> tuple[GameState, lis
     docstring)."""
     to = ball_to(state)
     defending = state.offense.opponent
-    players = tuple(_run_on(state, p, _read(state, p, to, rng)) if p.team is defending else p
-                    for p in state.players)
+    closer = closer_for(state, *to) if to is not None else None
+    players = tuple(_run_on(state, p, _read(state, p, to, closer, rng)) if p.team is defending
+                    else p for p in state.players)
     return replace(state, players=players), []

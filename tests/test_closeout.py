@@ -298,3 +298,26 @@ def test_stopping_short_he_arrives_balanced_at_arms_length_and_a_flyer_runs_by()
             fastest_near = max(fastest_near, math.hypot(closer.velocity.x, closer.velocity.y))
     assert fastest_near > 0.7 * closer.max_speed
     assert fly.player("away-2").closeout == FLOWN
+
+
+def test_a_zone_closes_out_on_a_catch_by_the_same_read():
+    """User, 2026-12-31: "yes, zone and low man close out by the same read". A skip to the
+    corner against the zone: the one who steps out to the catch (`zone_on_ball`) reads it,
+    stop short or fly, as a man defender does; nobody else closes out."""
+    from rogue_ball.sim.closeout import closer_for
+    from rogue_ball.sim.commands import Pass, SetDefense
+    from rogue_ball.sim.state import BallInFlight, Scheme
+
+    rng = random.Random(0)
+    state = step(five_out_vs_man(), [SetDefense(Team.AWAY, Scheme.ZONE_2_3)], rng).state
+    for _ in range(120):
+        state = step(state, [], rng).state
+    state = step(state, [Pass("home-1", "home-4")], rng).state
+    assert isinstance(state.ball, BallInFlight)
+    closer = closer_for(state, "home-4", state.ball.end)
+    seen = set()
+    for _ in range(20):
+        state = step(state, [], rng).state
+        seen |= {(d.id, d.closeout) for d in state.team(Team.AWAY) if d.closeout is not None}
+    assert {d for d, _ in seen} == {closer}
+    assert {m for _, m in seen} & {SHORT, FLY}
