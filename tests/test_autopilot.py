@@ -708,7 +708,10 @@ def test_the_scout_records_each_coverage_against_the_play_it_faced():
     from rogue_ball.sim.step import step
 
     book = load_playbook()
-    rng, state = random.Random(5), five_out_vs_man()
+    # spec (2026-12-31): seed 5 -> 6. With the closeout read and the backfill, the seed-5
+    # game runs 7 Spain trips in six minutes; seeds 1-8 run 11.1 a game (12.0 before), and
+    # the test needs enough trips to check the scout's books, not a count.
+    rng, state = random.Random(6), five_out_vs_man()
     spain = OffensiveCoach(Team.HOME, play_rate=1.0,
                            playbook={"spain pick and roll": book["spain pick and roll"]})
     computers = [Computer(Team.HOME, offense=spain), Computer(Team.AWAY)]
