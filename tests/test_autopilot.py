@@ -1726,6 +1726,22 @@ def test_one_man_downhill_puts_the_defender_who_stops_him_best_on_him():
     assert call_label(SetMatchup(Team.AWAY, 3, 5)) == "matchup 3 on 5"
 
 
+def test_downhill_cross_matches_the_rim_protector_onto_their_worst_shooter():
+    """User, 2027-01-01: "put your 5 on the worst corner shooter and let the 5 be the
+    lowman against a cross match". Only for a below-average shooter, and only when the
+    protector guards the rim better than the man on him now."""
+    from rogue_ball.sim.autopilot import Damage
+    from rogue_ball.sim.commands import SetMatchup
+
+    damage = [(Damage.DOWNHILL, "home-1"), (Damage.DOWNHILL, "home-2")]
+    state, coach = _hurt(damage)
+    state = _rated(_rated(state, "home-3", three=0.3), "away-5", contest=0.9)
+    assert coach.call(state, random.Random(0)) == [SetMatchup(Team.AWAY, 5, 3)]
+    state, coach = _hurt(damage)
+    state = _rated(_rated(state, "home-3", three=0.6), "away-5", contest=0.9)
+    assert SetMatchup(Team.AWAY, 5, 3) not in coach.call(state, random.Random(0))
+
+
 def test_the_stopper_already_on_him_leaves_the_matchup_and_moves_on():
     from rogue_ball.sim.autopilot import Damage
 
