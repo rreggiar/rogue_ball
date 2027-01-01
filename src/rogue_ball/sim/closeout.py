@@ -89,11 +89,14 @@ def time_left(state: GameState, man: Player) -> float:
     return gathering_left(state, HZ)
 
 
-def lean(state: GameState, defender: Player, man: Player, at: Point, rng: random.Random) -> float:
-    """His lean to fly (> 0) or stop short (module docstring)."""
+def lean(state: GameState, defender: Player, man: Player, at: Point,
+         rng: random.Random | None) -> float:
+    """His lean to fly (> 0) or stop short (module docstring); with no `rng`, his expected
+    lean (the read without its noise)."""
     p = defender.profile
     shooter = man.profile.three - man.profile.handle
-    shooter += rng.gauss(0.0, READ_NOISE / tilt(p.awareness, JUDGE_K))
+    if rng is not None:
+        shooter += rng.gauss(0.0, READ_NOISE / tilt(p.awareness, JUDGE_K))
     turn = -CLOSEOUT_ANGLE * help_side(state, defender, man)
     run = defender.position.distance_to(short_spot(state, defender, man, at, turn))
     late = run / defender.max_speed - time_left(state, man)
@@ -125,7 +128,7 @@ def _taken(state: GameState, d: Player, man_id: str) -> bool:
 
 
 def _read(state: GameState, d: Player, to: tuple[str, Point] | None, closer: str | None,
-          rng: random.Random) -> Player:
+          rng: random.Random | None) -> Player:
     """`d` with his closeout started, read, flown by or ended this tick. `closer`: who
     closes out on the ball's man now (`closer_for`); a zone closer keeps his closeout
     once started, as the ball's flight shifts the zone."""
@@ -168,12 +171,28 @@ def _run_on(state: GameState, was: Player, d: Player) -> Player:
     return d
 
 
-def read_closeouts(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]:
+def read_closeouts(state: GameState,
+                   rng: random.Random | None) -> tuple[GameState, list[Event]]:
     """Each defender's closeout this tick: started, read, flown by or ended (module
-    docstring)."""
+    docstring); with no `rng`, each read is the expected one (`lean`)."""
     to = ball_to(state)
     defending = state.offense.opponent
     closer = closer_for(state, *to) if to is not None else None
     players = tuple(_run_on(state, p, _read(state, p, to, closer, rng)) if p.team is defending
                     else p for p in state.players)
     return replace(state, players=players), []
+
+
+def read_by(state: GameState, tick: int) -> GameState:
+    """`state` at `tick`, the ball where it is now, with its closeouts as they stand then:
+    started now, and each closer committed at his own reaction time, if that comes by
+    `tick`, to his expected read (`read_closeouts` with no rng). How a look is priced
+    against the sim's own closeouts (sim/autopilot.py `defended`)."""
+    state, _ = read_closeouts(state, None)
+    reads = sorted({d.closing[1] + reaction_ticks(d, HZ) for d in state.team(state.offense.opponent)
+                    if d.closing is not None and d.closeout is None})
+    for t in reads:
+        if t > tick:
+            break
+        state, _ = read_closeouts(replace(state, tick=max(t, state.tick)), None)
+    return replace(state, tick=tick)

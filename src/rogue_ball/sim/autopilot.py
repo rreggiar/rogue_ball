@@ -64,6 +64,7 @@ from rogue_ball.sim.breaks import (
     wants_outlet,
 )
 from rogue_ball.sim.carrying import Carry
+from rogue_ball.sim.closeout import read_by
 from rogue_ball.sim.commands import (
     CallPlay,
     ComeOff,
@@ -93,7 +94,7 @@ from rogue_ball.sim.commands import (
     Shoot,
     ShotFake,
 )
-from rogue_ball.sim.defense import GUARD_DISTANCE, update_defense_targets
+from rogue_ball.sim.defense import GUARD_DISTANCE, chop, update_defense_targets
 from rogue_ball.sim.driving import (
     CUT_STOP,
     DRIVE_STOP,
@@ -118,11 +119,11 @@ from rogue_ball.sim.gather import (
 )
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
-from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks
+from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks, zone_backfill
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.lowman import low_man_help, sink_low_man
-from rogue_ball.sim.movement import rim_run, steer
+from rogue_ball.sim.movement import passed, rim_run, steer
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
@@ -1156,8 +1157,9 @@ def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameS
     """The defense `time` seconds on, with `shooter` holding the ball at `at`: each defender
     runs at the spot the sim's defense gives him there, by the sim's own target phases in
     its order (sim/step.py): his team's scheme (sim/defense.py: his man guarded by
-    pressure and help as he reads him, the shooter's own man closing out on the ball),
-    getting back in the break (sim/transition.py), the nail and low man (sim/nail.py,
+    pressure and help as he reads him, the shooter's own man closing out on the ball, by
+    his expected read of it once he has had his reaction, sim/closeout.py `read_by`), the
+    zone's backfill behind its closer (sim/help.py `zone_backfill`), getting back in the break (sim/transition.py), the nail and low man (sim/nail.py,
     sim/lowman.py) and, on a drive past its man, the helper (sim/help.py), once his reaction
     has read it, at his gait (sim/gait.py `chase_speed`: a sprint from over RECOVER_FROM, a
     run nearer), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
@@ -1167,8 +1169,9 @@ def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameS
     its looks over what they made by +.11 at the rim, +.17 short, +.30 mid, +.19 above
     the break (64 computer games on 2440e78, 2026-12-31): the nearest man was not the one
     the sim sent, nor was the shooter's own man frozen."""
-    look = _holding(state, shooter, at, state.tick + round(time * TICK_HZ))
-    look = sink_low_man(low_man_help(nail_help(get_back(update_defense_targets(look)))))
+    look = read_by(_holding(state, shooter, at, state.tick), state.tick + round(time * TICK_HZ))
+    look = zone_backfill(update_defense_targets(look), TICK_HZ)
+    look = sink_low_man(low_man_help(nail_help(get_back(look))))
     if driver(look) is not None:  # a drive past its man: the help comes (from now)
         h = state.helping
         if h is None or h.holder != shooter.id:
@@ -1181,19 +1184,27 @@ def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameS
         if p.team is shooter.team:
             moved.append(p)
             continue
-        target = look.player(p.id).target
+        there = look.player(p.id)
+        target = there.target
         # a helper leaves his man once he has read the drive; the rest play their man as
-        # they read him every tick (sim/defense.py `read_man`)
+        # they read him every tick (sim/defense.py `read_man`); a closer runs his closeout
+        # as he has read it (sim/closeout.py): braking in chop steps to stop short, or on
+        # through the shooter's shoulder (his route)
         wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id == helper else 0.0
-        mover = replace(p, max_speed=chase_speed(p, p.position.distance_to(target)))
+        mover = replace(p, max_speed=chase_speed(p, p.position.distance_to(target)),
+                        closing=there.closing, closeout=there.closeout)
+        aim, route = target, there.route
         for n in range(steps):
-            aim = target if n * LOOK_STEP >= wait else p.target
-            position, velocity = steer(replace(mover, target=aim, route=()), LOOK_STEP,
-                                       inside=True)
+            going = (aim, route) if n * LOOK_STEP >= wait else (p.target, ())
+            position, velocity = steer(replace(mover, target=going[0], route=going[1]),
+                                       LOOK_STEP, inside=True, plan=chop(mover))
             if position == mover.position and velocity == mover.velocity:
                 break  # standing at his spot: there he stays
             mover = replace(mover, position=position, velocity=velocity)
-        moved.append(replace(p, position=mover.position, velocity=mover.velocity, target=target))
+            if route and going[1] and passed(replace(mover, target=aim)):
+                aim, route = route[0], route[1:]  # by the shoulder: on through it
+        moved.append(replace(p, position=mover.position, velocity=mover.velocity, target=target,
+                             closing=there.closing, closeout=there.closeout))
     return replace(state, players=tuple(moved))
 
 

@@ -1455,17 +1455,21 @@ def test_on_a_moment_he_acts_only_on_an_advantage():
 
 def test_a_pass_is_priced_against_the_closeout():
     """The 2 stands open, his man 10 ft off. By the time the 2 has caught it and read it, his
-    man has closed to GUARD_DISTANCE and is set: the look is worth less than it stands now.
-    Moved 40 ft off, his man is still running when the shot goes up. (Spec change
-    2026-12-31, fix/look-pricing: he closes to the sim's closeout spot, `defended`, which the
-    pressure call sets about GUARD_DISTANCE off, not to GUARD_DISTANCE exactly, stepped as
-    the sim steps him, braking his last step.)"""
+    man has closed out as the sim's closer reads him: a driver who cannot shoot is met
+    short, set at arm's length; a shooter who cannot drive is flown at, the closer going by
+    his shoulder at his run. Either look is worth less than it stands now. Moved 40 ft
+    off, his man is still running when the shot goes up. (Spec change 2026-12-31,
+    fix/look-pricing: he closes to the sim's closeout spot, `defended`, stepped as the sim
+    steps him. Spec change 2026-12-31, feature/closeout-pricing: that spot is the one his
+    read of the closeout gives (sim/closeout.py `read_by`, the expected read), not the
+    old GUARD_DISTANCE spot: the look follows the sim's closeouts.)"""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import closed_out, value_at
-    from rogue_ball.sim.defense import GUARD_DISTANCE
+    from rogue_ball.sim.defense import FLY, SHORT
+    from rogue_ball.sim.hands import arm
     from rogue_ball.sim.readiness import readiness
 
-    def off(feet):
+    def off(feet, three, handle):
         state = five_out_vs_man()
         mate = state.player("home-2")
         rim = state.basket
@@ -1476,20 +1480,29 @@ def test_a_pass_is_priced_against_the_closeout():
         others = [d for d in state.team(Team.AWAY) if d is not man]
         state = replace(state, players=tuple(
             replace(p, position=at, target=at) if p is man
-            else replace(p, position=Point(rim.x, 0.0)) if p in others else p
+            else replace(p, position=Point(rim.x, 0.0)) if p in others
+            else replace(p, profile=replace(p.profile, three=three, handle=handle))
+            if p.id == "home-2" else p
             for p in state.players))
         return state, state.player("home-1"), state.player("home-2"), man.id
 
-    state, passer, mate, man = off(10.0)
+    state, passer, mate, man = off(10.0, three=0.2, handle=0.9)
     closed = closed_out(state, passer, mate, mate.position)
-    assert closed.player(man).position.distance_to(closed.player(man).target) < 0.15
-    assert closed.player(man).position.distance_to(mate.position) == pytest.approx(
-        GUARD_DISTANCE, abs=0.25)
-    assert readiness(closed.player(man), mate) > 0.95  # set, bar his last braking step
+    closer = closed.player(man)
+    assert closer.closeout == SHORT
+    assert closer.position.distance_to(mate.position) == pytest.approx(
+        arm(closer) + mate.body.radius, abs=0.25)
+    assert readiness(closer, mate) > 0.95  # set, bar his last braking step
     assert value_at(closed, mate.id, mate.position) < value_at(state, mate.id, mate.position)
-    state, passer, mate, man = off(40.0)
+    state, passer, mate, man = off(10.0, three=0.9, handle=0.2)
     closed = closed_out(state, passer, mate, mate.position)
-    assert closed.player(man).position.distance_to(mate.position) > GUARD_DISTANCE
+    closer = closed.player(man)
+    assert closer.closeout == FLY
+    assert math.hypot(closer.velocity.x, closer.velocity.y) > 0.7 * closer.max_speed
+    assert value_at(closed, mate.id, mate.position) < value_at(state, mate.id, mate.position)
+    state, passer, mate, man = off(40.0, three=0.5, handle=0.5)
+    closed = closed_out(state, passer, mate, mate.position)
+    assert closed.player(man).position.distance_to(mate.position) > arm(closer) + mate.body.radius
     assert closed.player(man).velocity != Point(0.0, 0.0)
 
 

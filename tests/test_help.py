@@ -15,7 +15,7 @@ from rogue_ball.sim.help import (
     zone_spot_read,
 )
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallInFlight, Help, Team
+from rogue_ball.sim.state import BallHeld, BallInFlight, Help, Team
 from rogue_ball.sim.step import step
 from rogue_ball.sim.swaps import swap_back
 
@@ -506,3 +506,26 @@ def test_the_zone_backfills_behind_its_closer():
 
 def test_an_aware_zone_backfill_goes_sooner():
     assert _zone_backfill_tick(0.95) < _zone_backfill_tick(0.5) < _zone_backfill_tick(0.2)
+
+
+def test_a_look_is_priced_against_the_zones_backfill_and_its_closers_read():
+    """Spec, 2026-12-31 (feature/closeout-pricing): the computer prices a look against the
+    sim's own defense (sim/autopilot.py `defended`), so against the zone's closeout as its
+    closer reads it and the backfill behind him once he has read it, not the zone
+    standing in its shape."""
+    from rogue_ball.sim.autopilot import defended
+    from rogue_ball.sim.defense import FLY, SHORT, update_defense_targets
+
+    state, closer = _zone_closing()
+    shooter = state.player("home-4")
+    look = defended(state, shooter, shooter.position, 1.0)
+    assert look.player(closer).closeout in (SHORT, FLY)
+    read = replace(state, tick=state.tick + HZ, ball=BallHeld("home-4", caught=state.tick),
+                   players=tuple(replace(p, closing=look.player(p.id).closing,
+                                         closeout=look.player(p.id).closeout)
+                                 for p in state.players))
+    shape = update_defense_targets(read)
+    filled = zone_backfill(shape, HZ)
+    backs = [p.id for p, q in zip(shape.players, filled.players) if p.target != q.target]
+    assert len(backs) == 1
+    assert look.player(backs[0]).target == filled.player(backs[0]).target
