@@ -36,6 +36,8 @@ from rogue_ball.sim.passing import (
     pass_speed,
     throwable,
     thrown_as,
+    thrown_sd,
+    toss_from,
 )
 from rogue_ball.sim.profile import sample_profile
 from rogue_ball.sim.setup import five_out_vs_man
@@ -179,6 +181,23 @@ def test_only_a_toss_specialist_throws_the_long_baseball_pass():
     assert PassType.TOSS not in throwable(tosser, TOSS_FROM - 1.0)
     assert PassType.CHEST not in throwable(passer, 60.0)  # beyond his chest pass's reach
     assert pass_seconds(tosser, 60.0) < pass_seconds(passer, 60.0)
+
+
+def test_the_toss_rating_is_continuous_nearer_and_truer_the_better_it_is():
+    """User, 2027-01-01: no threshold; the better his toss, the nearer he throws it from and
+    the truer it goes, the same for the pass he throws and the pass the autopilot prices."""
+    passer = replace(five_out_vs_man().player("home-5"), body=Body())
+    def rated(toss):
+        return replace(passer, profile=replace(passer.profile, toss=toss))
+    ladder = [rated(t) for t in (0.7, 0.75, 0.8, 0.85, 0.9)]
+    froms = [toss_from(p) for p in ladder]
+    assert froms == sorted(froms, reverse=True) and froms[2] == TOSS_FROM
+    sds = [thrown_sd(p, 60.0, PassType.TOSS) for p in ladder]
+    assert sds == sorted(sds, reverse=True)
+    assert toss_from(rated(0.5)) > 94.0  # an average man never throws it on a court's length
+    near = rated(0.9)
+    assert thrown_as(near, toss_from(near) + 1.0) is PassType.TOSS
+    assert thrown_as(rated(0.8), toss_from(near) + 1.0) is PassType.OVERHEAD
 
 
 def test_the_toss_is_rare_in_a_sampled_league():
