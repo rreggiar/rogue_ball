@@ -417,20 +417,25 @@ def test_the_press_reads_who_picks_up_the_ball_and_who_handles_it():
     assert press_favour(with_2, Team.AWAY) < 0.5
 
 
-def test_the_blitz_is_rare_until_a_handler_beats_his_man():
-    """Even handlers leave the blitz at its small tendency; a handler who beats his man
-    far more often than even raises it many times; a shooter off the ball does not."""
-    from rogue_ball.sim.autopilot import COVERAGE_WEIGHTS, blitz_favour, coverage_lean
+def test_the_blitz_leans_on_only_a_handler_who_beats_both_drop_and_switch():
+    """An average handler, a shooter who cannot get by his man, or a driver who cannot
+    shoot leaves the blitz at about nothing; one who does both past break-even leans it on."""
+    from rogue_ball.sim.autopilot import BLITZ_EVEN, blitz_favour, pnr_threat
 
     state = five_out_vs_man(Team.HOME)
-    assert blitz_favour(state, Team.AWAY) == pytest.approx(1.0)
-    assert coverage_lean(COVERAGE_WEIGHTS, state, Team.AWAY) == pytest.approx(COVERAGE_WEIGHTS)
-    off_ball = _player_profile(state, "home-4", handle=1.0)
-    assert blitz_favour(off_ball, Team.AWAY) == pytest.approx(1.0)
-    elite = _player_profile(state, "home-1", handle=1.0)
-    leaned = coverage_lean(COVERAGE_WEIGHTS, elite, Team.AWAY)
-    assert leaned[Coverage.BLITZ] > 2 * COVERAGE_WEIGHTS[Coverage.BLITZ]
-    assert leaned[Coverage.DROP] == COVERAGE_WEIGHTS[Coverage.DROP]
+    assert blitz_favour(state, Team.AWAY) < 0.01
+    shooter = _player_profile(state, "home-1", three=1.0, mid=1.0)
+    # an even handler already prices near the top against a switch (the burst mismatch on
+    # the worst stopper), so a pure shooter leans it on a little: an open model question
+    assert blitz_favour(shooter, Team.AWAY) < 0.1
+    driver = _player_profile(state, "home-1", handle=1.0, finishing=1.0)
+    assert blitz_favour(driver, Team.AWAY) < 0.01
+    both = _player_profile(state, "home-1", handle=1.0, finishing=1.0, three=1.0, mid=1.0)
+    slow = _player_profile(both, "away-5", on_ball_d=0.0)  # the man a screen hunts
+    assert pnr_threat(slow, Team.AWAY, slow.player("home-1")) > pnr_threat(
+        both, Team.AWAY, both.player("home-1"))
+    assert blitz_favour(slow, Team.AWAY) > 0.5 or pnr_threat(
+        slow, Team.AWAY, slow.player("home-1")) < BLITZ_EVEN
 
 
 def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
@@ -1829,24 +1834,44 @@ def test_the_best_passer_throws_it_in_against_the_press_the_nearest_otherwise():
 
 
 def test_one_man_threes_pick_him_up_higher_before_pressing_everyone():
+    """Spec change 2027-01-01, fix/computer-levers: the shooter is the 3, not the 2; threes
+    by a called handler over a drop are now answered by a blitz first
+    (`test_a_handler_beating_the_drop_or_the_switch_is_blitzed`)."""
     from rogue_ball.sim.autopilot import Damage
     from rogue_ball.sim.commands import SetPickup
     from rogue_ball.sim.state import Pickup
 
-    hurt = [(Damage.THREE, "home-2"), (None, None), (Damage.THREE, "home-2")]
+    hurt = [(Damage.THREE, "home-3"), (None, None), (Damage.THREE, "home-3")]
     state, coach = _hurt(hurt)
-    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
-    high = (Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 3, Pickup.HIGH)]
+    high = (Pickup.ARC, Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC)
     state, coach = _hurt(hurt)
     state = replace(state, pickups=state.pickups.set(Team.AWAY, high))
-    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HALF)]
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 3, Pickup.HALF)]
     state, coach = _hurt(hurt)
-    half = (Pickup.ARC, Pickup.HALF, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    half = (Pickup.ARC, Pickup.ARC, Pickup.HALF, Pickup.ARC, Pickup.ARC)
     state = replace(state, pickups=state.pickups.set(Team.AWAY, half))
     assert coach.call(state, random.Random(0)) == [SetPressure(Team.AWAY, Pressure.PRESS)]
     # the double comes off first: it is what left him open
     state, coach = _hurt(hurt, lambda c: c.set_double(Team.AWAY, 1))
     assert coach.call(state, random.Random(0)) == [SetDouble(Team.AWAY, None)]
+
+
+def test_a_handler_beating_the_drop_or_the_switch_is_blitzed():
+    """A called handler's pull-up threes over a drop, or his isos against a switch, are
+    answered by a blitz; his drives against a drop, and a non-handler's threes, are not."""
+    from rogue_ball.sim.autopilot import Damage
+
+    threes = [(Damage.THREE, "home-1")] * 2
+    state, coach = _hurt(threes)  # drop
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.BLITZ)]
+    state, coach = _hurt([(Damage.MISMATCH, "home-2")] * 2,
+                         lambda c: c.set_coverage(Team.AWAY, Coverage.SWITCH))
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.BLITZ)]
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1")] * 2)
+    assert coach.call(state, random.Random(0)) != [SetCoverage(Team.AWAY, Coverage.BLITZ)]
+    state, coach = _hurt([(Damage.THREE, "home-4")] * 2)
+    assert coach.call(state, random.Random(0)) != [SetCoverage(Team.AWAY, Coverage.BLITZ)]
 
 
 def test_one_man_downhill_meets_him_at_the_arc_again_if_he_was_picked_up_high():

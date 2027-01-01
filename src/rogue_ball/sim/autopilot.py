@@ -190,6 +190,7 @@ from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import (
     DEEP_THREE_FROM,
     OPEN_THREE,
+    open_two,
     shot_launched,
     shot_odds,
     skill_factor,
@@ -1983,11 +1984,18 @@ def glass_lean(weights: dict[Glass, float], players: tuple[Player, ...]) -> dict
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
 PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
 COVERAGE_WEIGHTS = {Coverage.DROP: 0.45, Coverage.HEDGE: 0.2, Coverage.SWITCH: 0.2,
-                    Coverage.ICE: 0.15, Coverage.BLITZ: 0.01}  # placeholder
-# Placeholder: how steeply the blitz's weight grows with the best handler's beat
-# (`blitz_favour`): the worse his man's odds of staying in front, the more a trap that
-# takes the ball from him is worth its 4-on-3 behind.
-BLITZ_K = 4.0
+                    Coverage.ICE: 0.15, Coverage.BLITZ: 0.5}  # placeholder; the blitz as leaned
+# The PnR threat (`pnr_threat`) at which a blitz would allow as many points as the better of
+# drop and switch. Measured 2027-01-01 (forced coverages, 64 games a coverage): no break-even
+# in the range rosters reach (threat 0.97-1.44; blitz never below the better of the two), so
+# it sits just past the top and the proactive blitz is about never. BLITZ_WIDTH (placeholder)
+# is how sharply the lean turns on around it.
+BLITZ_EVEN = 1.45
+BLITZ_WIDTH = 0.03
+# The damage that shows a handler beating a coverage: over a drop, the pull-up three; against
+# a switch, the iso (the man switched onto him, or his drive).
+EXPLOITS = {Coverage.DROP: (Damage.THREE,), Coverage.SWITCH: (Damage.MISMATCH, Damage.DOWNHILL)}
+PULL_UP_FROM = 17.0  # feet: the pull-up two a drop concedes, at the elbow
 BREAK_WEIGHTS = {BreakDefense.NORMAL: 0.6, BreakDefense.GET_BACK: 0.2,
                  BreakDefense.PRESS: 0.2}  # placeholder
 PUSH_GET_BACK = 3.0  # get back is this many times as likely against a team that pushes
@@ -2017,20 +2025,41 @@ def press_favour(state: GameState, team: Team) -> float:
     return (odds.strip / BASE_STRIP) / (drive_beat(picker, handler) / DRIVE_BEAT)
 
 
+def pnr_threat(state: GameState, team: Team, handler: Player) -> float:
+    """What `handler` makes of a ball screen against `team`'s coverages other than a blitz,
+    in expected points: the worse for him of
+    - drop: the big sits back and his man trails, so the pull-up is his (the better of his
+      open three, `open_three_value`, and his open pull-up two at PULL_UP_FROM), and
+    - switch: the iso against the man switched onto him, the one who stops him worst
+      (`stop_odds`): a beaten man is a drive past its man (LOOSE_BASE, LOOSE_SLOPE on his
+      open look at the rim), else the possession goes on (REST_PAR).
+    High only for a handler who is both a shooter and a driver: either coverage holds the
+    rest."""
+    profile = handler.profile
+    pull_up_two = 2.0 * open_two(PULL_UP_FROM) * skill_factor(profile, "mid", PULL_UP_FROM)
+    drop = max(open_three_value(profile), pull_up_two)
+    own = guarding_now(state, team, handler)
+    beat = max(stop_odds(d, handler) for d in state.team(team) if d.id != own.id)
+    rim = 2.0 * open_two(0.0) * skill_factor(profile, "rim", 0.0)
+    switch = beat * (LOOSE_BASE + LOOSE_SLOPE * rim) + (1.0 - beat) * REST_PAR
+    return min(drop, switch)
+
+
 def blitz_favour(state: GameState, team: Team) -> float:
-    """How badly `team` needs more than one man on the other team's best handler: the most
-    any of its called handlers beats the man on him, set (`stop_odds`), over an even
-    drive's beat (DRIVE_BEAT). 1.0 for average players built alike."""
+    """The blitz's lean on `team`'s coverage tendency: a logistic in the other team's most
+    threatening called handler's `pnr_threat` about BLITZ_EVEN, where a blitz and the
+    better of drop and switch allow the same: about 0 below it, toward 1 above."""
     other = team.opponent
-    handlers = [state.player(f"{other}-{slot}") for slot in state.handlers[other]]
-    return max(stop_odds(guarding_now(state, team, h), h) for h in handlers) / DRIVE_BEAT
+    threat = max(pnr_threat(state, team, state.player(f"{other}-{slot}"))
+                 for slot in state.handlers[other])
+    return 1.0 / (1.0 + math.exp(-(threat - BLITZ_EVEN) / BLITZ_WIDTH))
 
 
 def coverage_lean(weights: dict[Coverage, float], state: GameState,
                   team: Team) -> dict[Coverage, float]:
     """The coach's screen-coverage tendency leaned by the matchup: the blitz by
-    `blitz_favour` to the BLITZ_K, so it stays rare unless a handler beats his man."""
-    lean = {Coverage.BLITZ: blitz_favour(state, team) ** BLITZ_K}
+    `blitz_favour`, so only a handler who beats both drop and switch is blitzed."""
+    lean = {Coverage.BLITZ: blitz_favour(state, team)}
     return {c: w * lean.get(c, 1.0) for c, w in weights.items()}
 
 
@@ -2202,7 +2231,9 @@ class DefensiveCoach:
 
     def answers(self, kind: Damage, shooters: set[str],
                 state: GameState) -> list[tuple[str, object]]:
-        """His answers to one kind of damage, (family, call) in order (placeholder table):
+        """His answers to one kind of damage, (family, call) in order (placeholder table).
+        First: if one of their called handlers did it all through the drop's or the
+        switch's hole (`_exploited`), blitz him. Then:
 
         - downhill: in a zone, pack the paint, then go man. In man: off stay home, back to
           normal help first (stay home is what leaves the rim bare against shooters, and no
@@ -2220,6 +2251,25 @@ class DefensiveCoach:
           a zone goes man; if one man did it all, pick him up a notch higher (`HIGHER`:
           high, then half court); press shooters; help one notch less from normal.
         """
+        if self._exploited(kind, shooters, state):
+            return [(COVERAGE, Coverage.BLITZ), *self._answers(kind, shooters, state)]
+        return self._answers(kind, shooters, state)
+
+    def _exploited(self, kind: Damage, shooters: set[str], state: GameState) -> bool:
+        """One of the other team's called handlers did all the damage, in man, by the hole
+        in the coverage in force (EXPLOITS: the pull-up three over a drop, the iso against
+        a switch): the blitz takes the ball out of his hands first."""
+        calls = state.calls
+        if len(shooters) != 1 or calls[self.team] is not Scheme.MAN:
+            return False
+        if kind not in EXPLOITS.get(calls.coverage(self.team), ()):
+            return False
+        (shooter,) = shooters
+        other = self.team.opponent
+        return shooter.startswith(f"{other}-") and _slot_of(shooter) in state.handlers[other]
+
+    def _answers(self, kind: Damage, shooters: set[str],
+                 state: GameState) -> list[tuple[str, object]]:
         me, calls = self.team, state.calls
         man = calls[me] is Scheme.MAN
         coverage, help_ = calls.coverage(me), calls.help(me)
