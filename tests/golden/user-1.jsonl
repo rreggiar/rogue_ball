@@ -11,7 +11,7 @@
 {"kind": "PassStarted", "tick": 51, "passer": "home-2", "receiver": "home-4", "distance": 27.37, "arrival_tick": 64, "pass_type": "overhead"}
 {"kind": "PassCaught", "tick": 64, "passer": "home-2", "receiver": "home-4"}
 {"kind": "CutStarted", "tick": 76, "player": "home-3", "through": false}
-{"kind": "ShotTaken", "tick": 101, "shooter": "home-4", "zone": "corner3", "distance": 23.7, "contest": 0.67, "facing_off": 0.0, "probability": 0.2411, "made": false, "arrival_tick": 125, "dunk": false, "fouled": false, "expected": 0.7234}
+{"kind": "ShotTaken", "tick": 101, "shooter": "home-4", "zone": "corner3", "distance": 23.7, "contest": 0.67, "facing_off": 0.0, "probability": 0.2352, "made": false, "arrival_tick": 125, "dunk": false, "fouled": false, "expected": 0.7057}
 {"kind": "ShotMissed", "tick": 125, "shooter": "home-4"}
 {"kind": "Rebound", "tick": 131, "player": "away-4", "offensive": false}
 {"kind": "PossessionStarted", "tick": 131, "offense": "away", "possession": 2}
@@ -88,7 +88,7 @@
 {"kind": "PassCaught", "tick": 881, "passer": "away-4", "receiver": "away-3"}
 {"kind": "PlayCalled", "tick": 883, "team": "away", "play": "high pick and roll"}
 {"kind": "PlayStepped", "tick": 883, "play": "high pick and roll", "step": 1}
-{"kind": "ShotTaken", "tick": 887, "shooter": "away-3", "zone": "three", "distance": 24.9, "contest": 1.45, "facing_off": 0.0, "probability": 0.3333, "made": true, "arrival_tick": 912, "dunk": false, "fouled": false, "expected": 1.9242}
+{"kind": "ShotTaken", "tick": 887, "shooter": "away-3", "zone": "three", "distance": 24.9, "contest": 1.45, "facing_off": 0.0, "probability": 0.3246, "made": true, "arrival_tick": 912, "dunk": false, "fouled": false, "expected": 1.9087}
 {"kind": "ShotMade", "tick": 912, "shooter": "away-3", "points": 3, "home": 0, "away": 5}
 {"kind": "Assisted", "tick": 912, "passer": "away-4", "scorer": "away-3"}
 {"kind": "PossessionStarted", "tick": 912, "offense": "home", "possession": 7}

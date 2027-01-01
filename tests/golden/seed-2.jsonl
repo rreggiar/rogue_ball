@@ -20,7 +20,7 @@
 {"kind": "PassStarted", "tick": 104, "passer": "home-3", "receiver": "home-2", "distance": 5.94, "arrival_tick": 108, "pass_type": "chest"}
 {"kind": "PassCaught", "tick": 108, "passer": "home-3", "receiver": "home-2"}
 {"kind": "PostedUp", "tick": 121, "player": "home-5", "ball": false}
-{"kind": "ShotTaken", "tick": 124, "shooter": "home-2", "zone": "three", "distance": 25.41, "contest": 4.86, "facing_off": 0.0, "probability": 0.3957, "made": false, "arrival_tick": 149, "dunk": false, "fouled": true, "expected": 1.9075}
+{"kind": "ShotTaken", "tick": 124, "shooter": "home-2", "zone": "three", "distance": 25.41, "contest": 4.86, "facing_off": 0.0, "probability": 0.3853, "made": false, "arrival_tick": 149, "dunk": false, "fouled": true, "expected": 1.8884}
 {"kind": "ShootingFoul", "tick": 124, "shooter": "home-2", "defender": "away-2", "ref": "ref-2", "x": 17.9, "y": 48.2, "call": null}
 {"kind": "BoxedOut", "tick": 134, "defender": "away-3", "man": "home-3", "held": true}
 {"kind": "BoxedOut", "tick": 139, "defender": "away-4", "man": "home-4", "held": true}
@@ -58,7 +58,7 @@
 {"kind": "PassStarted", "tick": 607, "passer": "home-5", "receiver": "home-4", "distance": 5.64, "arrival_tick": 610, "pass_type": "chest"}
 {"kind": "PassCaught", "tick": 610, "passer": "home-5", "receiver": "home-4"}
 {"kind": "Switched", "tick": 612, "defender": "away-2", "other": "away-5"}
-{"kind": "ShotTaken", "tick": 619, "shooter": "home-4", "zone": "three", "distance": 32.52, "contest": 7.62, "facing_off": 0.0, "probability": 0.2103, "made": true, "arrival_tick": 648, "dunk": false, "fouled": false, "expected": 0.6309}
+{"kind": "ShotTaken", "tick": 619, "shooter": "home-4", "zone": "three", "distance": 32.52, "contest": 7.62, "facing_off": 0.0, "probability": 0.2028, "made": true, "arrival_tick": 648, "dunk": false, "fouled": false, "expected": 0.6085}
 {"kind": "BoxedOut", "tick": 639, "defender": "away-1", "man": "home-3", "held": true}
 {"kind": "BoxedOut", "tick": 641, "defender": "away-1", "man": "home-3", "held": false}
 {"kind": "BoxedOut", "tick": 642, "defender": "away-4", "man": "home-2", "held": true}
@@ -107,7 +107,7 @@
 {"kind": "PlayStepped", "tick": 878, "play": "stagger", "step": 3}
 {"kind": "Screened", "tick": 883, "defender": "home-3", "screener": "away-2"}
 {"kind": "CallMissed", "tick": 920, "call": "defensive three seconds", "player": "home-5", "ref": "ref-1", "x": 82.3, "y": 20.7}
-{"kind": "ShotTaken", "tick": 1007, "shooter": "away-3", "zone": "three", "distance": 27.37, "contest": 0.83, "facing_off": 0.0, "probability": 0.3288, "made": true, "arrival_tick": 1033, "dunk": false, "fouled": false, "expected": 0.9864}
+{"kind": "ShotTaken", "tick": 1007, "shooter": "away-3", "zone": "three", "distance": 27.37, "contest": 0.83, "facing_off": 0.0, "probability": 0.3197, "made": true, "arrival_tick": 1033, "dunk": false, "fouled": false, "expected": 0.959}
 {"kind": "BoxedOut", "tick": 1024, "defender": "home-5", "man": "away-5", "held": true}
 {"kind": "ShotMade", "tick": 1033, "shooter": "away-3", "points": 3, "home": 4, "away": 5}
 {"kind": "PossessionStarted", "tick": 1033, "offense": "home", "possession": 5}
@@ -120,7 +120,7 @@
 {"kind": "PlayCalled", "tick": 1168, "team": "home", "play": "horns"}
 {"kind": "PlayStepped", "tick": 1168, "play": "horns", "step": 1}
 {"kind": "Loaded", "tick": 1168, "defender": "away-3", "screener": "home-5"}
-{"kind": "ShotTaken", "tick": 1173, "shooter": "home-1", "zone": "three", "distance": 25.1, "contest": 3.94, "facing_off": 26.9, "probability": 0.3835, "made": false, "arrival_tick": 1198, "dunk": false, "fouled": false, "expected": 1.1506}
+{"kind": "ShotTaken", "tick": 1173, "shooter": "home-1", "zone": "three", "distance": 25.1, "contest": 3.94, "facing_off": 26.9, "probability": 0.3734, "made": false, "arrival_tick": 1198, "dunk": false, "fouled": false, "expected": 1.1203}
 {"kind": "BoxedOut", "tick": 1188, "defender": "away-3", "man": "home-4", "held": true}
 {"kind": "BoxedOut", "tick": 1194, "defender": "away-4", "man": "home-1", "held": true}
 {"kind": "ShotMissed", "tick": 1198, "shooter": "home-1"}
