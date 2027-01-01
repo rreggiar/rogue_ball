@@ -9710,3 +9710,34 @@ CONTESTED_FACTOR stays (user decision): the open rate moves.
   (the arrive rule and the guard spot are what they say); not changed. Open question for
   the user: an NBA closeout stops short (chop steps) at arm's length; the sim's closes to
   the 3 ft guard spot. Same threes carry the fouled-three excess (item 7).
+
+### 2. Rim contest
+
+No NBA rim FG by closest defender in the repo or data/raw (no tracking tables in the Kaggle
+nba.sqlite). Target used: the pbp rim figure already in shooting.py (2022-23, shots 0-4 ft:
+.654 made, 9.7% blocked). After item 1, 128 g: rim FG .643 (n 1578, se ~.012), blocked
+.105. By hand contest <2 / 2-2.8 / 2.8-4 / 4-6 / 6+ ft, made .47 / .71 / .79 / .83 / .88
+(odds .50 / .74 / .84 / .87 / .89); the old .77-.97 at a contest of 2.8 ft or less is gone.
+On target; nothing changed. The gradient has no NBA target to fit.
+
+### 3. BOARD_EDGE
+
+Target NBA ORB% .230 (.222-.240 by season). Live-miss ORB after item 1: .232 (n 3299, se
+~.007); TOUCH_SHARE 0.8 / 1.0: .234 / .234. The 48-game .210 was a small sample. On target;
+BOARD_EDGE stays 1.35.
+
+### 4. TOUCH_SHARE
+
+Target: NBA Lost Ball steals 2.59 per 100 possessions (2018-23). Trips are possessions (a
+new trip only on a change of possession). 128 g each:
+
+| TOUCH_SHARE | BallStripped /100 | PassStolen | steals | live-miss ORB | pts/trip |
+|---|---|---|---|---|---|
+| 0.5 (after item 1) | 3.65 | 3.45 | 7.10 | .232 | 1.186 |
+| 0.8 | 2.96 | 3.96 | 6.92 | .234 | 1.201 |
+| 1.0 | 2.94 | 3.65 | 6.59 | .234 | 1.200 |
+
+- Fit 0.8: the stripper still reads sooner than anyone (user decision), and the curve is
+  flat from 0.8 to 1.0, so 2.59 is out of its reach. The remaining 0.37 per 100 is not the
+  stripper's read (se ~0.2): it is how often the strip happens or who else gets there first.
+  Not tuned further.

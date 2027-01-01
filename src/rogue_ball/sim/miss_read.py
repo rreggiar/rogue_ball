@@ -27,7 +27,8 @@ from rogue_ball.sim.vision import sees
 
 READ_K = 1.0  # placeholder: rebounding's tilt on his read time, x0.61 worst .. x1.65 best
 READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the read clock
-TOUCH_SHARE = 0.5  # placeholder: of his reaction time, what the man who touched it still needs
+TOUCH_SHARE = 0.8  # fit: of his reaction time, what the man who touched it still needs
+# (docs/working_plan.md, "Final refit": BallStripped against the NBA's Lost Ball steals)
 TOUCH_K = 1.0  # hands' tilt on that read, x0.61 worst .. x1.65 best
 PASS_READ_K = 2.0  # awareness's further tilt on reading a pass's miss from the throw (steep)
 PASS_HANDS_K = 1.0  # hands' tilt on that read
