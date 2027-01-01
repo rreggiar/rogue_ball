@@ -11,6 +11,7 @@ from rogue_ball.sim.bounds import call_the_lines
 from rogue_ball.sim.boxout import box_out
 from rogue_ball.sim.breaks import apply_pace_call, fill_lanes, outlet_targets, run_up
 from rogue_ball.sim.chase import chase_screens
+from rogue_ball.sim.closeout import read_closeouts
 from rogue_ball.sim.commands import (
     CallPlay,
     CallTimeout,
@@ -268,6 +269,8 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
         events.extend(phase_events)
     state, swap_events = swap_back(state, rng, TICK_HZ)
     events.extend(swap_events)
+    state, closeout_events = read_closeouts(state, rng)
+    events.extend(closeout_events)
     state = update_defense_targets(state)
     state = chase_screens(state, rng)
     state = get_back(state)

@@ -62,6 +62,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.breaks import SPRINT_MOTOR_K, _lane, pushing, sprint_multiple
+from rogue_ball.sim.defense import chop
 from rogue_ball.sim.dribble import dribbling, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
 from rogue_ball.sim.gait import (
@@ -300,7 +301,7 @@ def free_spot(p: Player, spot: Point, bodies: tuple[Player, ...]) -> Point:
 
 def steer(p: Player, dt: float, inside: bool = False,
           bodies: tuple[Player, ...] = (), back: float = BACKPEDAL,
-          cut: float = 1.0, slide: float = SLIDE) -> tuple[Point, Point]:
+          cut: float = 1.0, slide: float = SLIDE, plan: float = 1.0) -> tuple[Point, Point]:
     """Next (position, velocity): head for the target, slowing for his route's next turn,
     or to stop at its end (beside a body standing on it: `free_spot`), stepping round the
     `bodies` he sees coming (`anticipate`) and
@@ -310,7 +311,9 @@ def steer(p: Player, dt: float, inside: bool = False,
     at no line faster than he can stop short of it (`_short_of_lines`), braking for it
     before turning. He runs in his gait (sim/hips.py `in_gait`), backpedalling at `back`
     of his pace and sliding at `slide` of it. Only `cut` of his acceleration turns or stops his run (`_cut_to`: a
-    dribbler's handle), so he brakes at that share for his stop and the lines."""
+    dribbler's handle), so he brakes at that share for his stop and the lines. He plans his stop
+    at `plan` of that braking (a closer's chop steps, sim/defense.py `chop`): below 1 he
+    slows sooner than he must and arrives balanced."""
     target = free_spot(p, p.target, bodies)
     target = court.keep_inside(target, INSIDE_LINES) if inside else target
     dx, dy = target.x - p.position.x, target.y - p.position.y
@@ -319,7 +322,7 @@ def steer(p: Player, dt: float, inside: bool = False,
     if dist <= ARRIVE_EPS and _length(p.velocity) <= brake * dt:
         return target, Point(0.0, 0.0)
     # fastest speed from which the player can still brake to a stop within `dist`
-    speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * brake * dist))
+    speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * brake * plan * dist))
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
     desired = _into_bodies(p, anticipate(p, desired, bodies, target), bodies)
     desired = _at_most(desired, speed)  # a dodge turns his run, it does not undo his braking
@@ -589,7 +592,8 @@ backward slower still for the ball's defender in stance).
     A real burst goes at his pace (`bursting`), a man the action needs on time goes as fast
     as that takes (`deadline`), a man with no job jogs (`jogging`), and every other job
     runs (sim/gait.py, `gait_shares`). A dribbler turns and stops his run with only his
-    handle's share of his acceleration (sim/dribble.py `footwork`).
+    handle's share of his acceleration (sim/dribble.py `footwork`); a closer stopping short
+    plans his stop at CHOP of his (sim/defense.py `chop`: chop steps, braking sooner).
     Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
     ball = state.ball
     stopped = (ball.holder if isinstance(ball, BallHeld) and ball.picked_up and not ball.stride
@@ -620,7 +624,7 @@ backward slower still for the ball's defender in stance).
         slide, back = stance_gait(p) if in_stance(state, p) is not None else (SLIDE, BACKPEDAL)
         cut = footwork(p) if dribbling(state, p) else 1.0
         pos, vel = steer(mover, dt, inside=p.id != taking_out, bodies=bodies, back=back,
-                         cut=cut, slide=slide)
+                         cut=cut, slide=slide, plan=chop(p))
         p = replace(p, position=pos, velocity=vel)
         if p.route and passed(p):
             p = replace(p, target=p.route[0], route=p.route[1:])

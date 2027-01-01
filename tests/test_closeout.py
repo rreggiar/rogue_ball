@@ -1,4 +1,5 @@
-"""The closeout angle, the drive's first step, and the shot fake."""
+"""The closeout angle, the closer's read (short or flying), the drive's first step, and
+the shot fake."""
 
 import math
 import random
@@ -10,9 +11,13 @@ from rogue_ball.court import Point
 from rogue_ball.input import DEFAULT_KEYMAP, FakeShot, action_to_command
 from rogue_ball.render.motion import takeoff_tick
 from rogue_ball.sim.autopilot import fake_value
+from rogue_ball.sim.closeout import lean
 from rogue_ball.sim.commands import Drive, ShotFake
 from rogue_ball.sim.defense import (
     CLOSING_FROM,
+    FLOWN,
+    FLY,
+    SHORT,
     closeout_spot,
     closing_out,
     goal_side,
@@ -21,7 +26,9 @@ from rogue_ball.sim.defense import (
 )
 from rogue_ball.sim.driving import _off_segment, first_step
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
+from rogue_ball.sim.hands import arm
 from rogue_ball.sim.onball import beaten_ticks
+from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallHeld, Team
 from rogue_ball.sim.step import step
@@ -211,3 +218,83 @@ def test_shift_s_is_the_shot_fake():
     state = _wing_catch()
     assert DEFAULT_KEYMAP["S"] == FakeShot()
     assert action_to_command(state, FakeShot(), Team.HOME) == ShotFake("home-2")
+
+
+def _read_state(three: float, handle: float, awareness: float = 0.5, discipline: float = 0.5):
+    """home-2 with the ball on the wing, his shot (`three`) against his drive (`handle`);
+    away-2 14 ft off him on his closeout line, standing, with `awareness`, `discipline`."""
+    state = _wing_catch(_in_front(five_out_vs_man(), 14.0, 0.0), closing=0.0,
+                        awareness=awareness, discipline=discipline)
+    return replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, three=three, handle=handle))
+        if p.id == "home-2" else p for p in state.players))
+
+
+def _committed(state, seed: int = 0, ticks: int = 20):
+    """Step until away-2 has read his closeout; the state then."""
+    rng = random.Random(seed)
+    for _ in range(ticks):
+        state = step(state, [], rng).state
+        if state.player("away-2").closeout is not None:
+            return state
+    raise AssertionError("away-2 never read his closeout")
+
+
+def test_a_closer_runs_a_shooter_off_the_line_and_stops_short_of_a_driver():
+    """User, 2026-12-31: closers stop short or run the shooter off the line by their read of
+    his ability. A shooter who cannot put it on the floor is flown at; a driver who cannot
+    shoot is met short, balanced at arm's length, after the closer's reaction."""
+    shooter = _committed(_read_state(three=0.9, handle=0.2, awareness=0.9))
+    driver = _committed(_read_state(three=0.2, handle=0.9, awareness=0.9))
+    assert shooter.player("away-2").closeout == FLY
+    assert driver.player("away-2").closeout == SHORT
+    closer = driver.player("away-2")
+    assert closer.closing == ("home-2", 1)
+    assert driver.tick - 1 >= reaction_ticks(closer, 20)
+
+
+def test_a_poor_judge_misreads_the_shooter_more_than_a_good_one():
+    """His judgement (awareness) sets how true he reads the shooter: on a shooter a shade
+    better off the catch than off the dribble, the least aware man stops short of him
+    (reading a driver) far more often than the most aware."""
+    def short_share(awareness: float) -> float:
+        state = _read_state(three=0.6, handle=0.5, awareness=awareness)
+        man, closer = state.player("home-2"), state.player("away-2")
+        at = man.position
+        rng = random.Random(1)
+        return sum(lean(state, closer, man, at, rng) <= 0.0 for _ in range(2000)) / 2000
+    assert short_share(0.9) + 0.15 < short_share(0.1)
+
+
+def test_a_gambler_flies_more_than_a_disciplined_closer():
+    def fly_share(discipline: float) -> float:
+        state = _read_state(three=0.5, handle=0.5, discipline=discipline)
+        man, closer = state.player("home-2"), state.player("away-2")
+        rng = random.Random(2)
+        return sum(lean(state, closer, man, man.position, rng) > 0.0 for _ in range(2000)) / 2000
+    assert fly_share(0.9) + 0.15 < fly_share(0.1)
+
+
+def test_stopping_short_he_arrives_balanced_at_arms_length_and_a_flyer_runs_by():
+    """Short: chop steps bring him to a stop at arm's length, his fingertips at the ball.
+    Fly: he goes by the shooter's shoulder at his run, the bodies clear, and is then by."""
+    short = _committed(_read_state(three=0.2, handle=0.9, awareness=0.9))
+    rng = random.Random(0)
+    for _ in range(40):
+        short = step(short, [], rng).state
+    closer, man = short.player("away-2"), short.player("home-2")
+    assert closer.closeout == SHORT
+    assert closer.position.distance_to(man.position) == pytest.approx(
+        arm(closer) + man.body.radius, abs=0.5)
+    assert math.hypot(closer.velocity.x, closer.velocity.y) < 1.0
+    fly = _committed(_read_state(three=0.9, handle=0.2, awareness=0.9))
+    fastest_near = 0.0
+    for _ in range(40):
+        fly = step(fly, [], rng).state
+        closer, man = fly.player("away-2"), fly.player("home-2")
+        gap = closer.position.distance_to(man.position)
+        assert gap >= closer.body.radius + man.body.radius  # he goes by, not through him
+        if gap < 4.0:
+            fastest_near = max(fastest_near, math.hypot(closer.velocity.x, closer.velocity.y))
+    assert fastest_near > 0.7 * closer.max_speed
+    assert fly.player("away-2").closeout == FLOWN

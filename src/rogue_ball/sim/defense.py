@@ -13,6 +13,7 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetCoverage, SetDefense, SetDeny, SetPressure
 from rogue_ball.sim.events import CoverageSet, DefenseSet, DenySet, Event, PressureSet, Switched
 from rogue_ball.sim.exposure import exposure
+from rogue_ball.sim.hands import arm
 from rogue_ball.sim.matchups import fits_crossed
 from rogue_ball.sim.pickup import pickup_depth
 from rogue_ball.sim.profile import AVERAGE, tilt
@@ -69,6 +70,12 @@ ICE_FORCE = 6.0  # ice: feet to the side away from the screen the big plays the 
 NO_SHIFT = Point(0.0, 0.0)
 CLOSING_FROM = 6.0  # feet off his man with the ball: farther, he is closing out
 CLOSEOUT_ANGLE = math.radians(30.0)  # placeholder: how far off the line to the rim he comes
+# How a closer commits to arrive (sim/closeout.py, `Player.closeout`): short, balanced at
+# arm's length; flying by at the shooter's shoulder; or already flown by him.
+SHORT, FLY, FLOWN = 1.0, -1.0, 0.0
+CHOP = 0.5  # placeholder: share of his braking a man stopping short plans his stop at (chop steps)
+FLY_CLEAR = 0.5  # placeholder feet between the bodies as a flyer goes by the shooter's shoulder
+RUN_THROUGH = 6.0  # placeholder feet past the shoulder a flyer runs on: he does not brake for it
 # Off the ball, a man behind his pickup point is played as if he stood SINK of the ground
 # his defender could cover while he runs to it inside it, but no deeper than SINK_FLOOR
 # feet out (`waiting_point`). Placeholders.
@@ -446,6 +453,12 @@ def man_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Po
             depth = pickup_depth(state, man)
             depth += stalled * max(0.0, man.position.distance_to(state.basket) - depth)
             targets[d.id] = no_deeper(targets[d.id], state.basket, depth)
+        if coverage is None and d.closing is not None and d.closing[0] == man.id \
+                and d.closeout in (SHORT, FLY):
+            at = catch_point(state, man)
+            turn = -CLOSEOUT_ANGLE * help_side(state, d, man)
+            targets[d.id] = (short_spot(state, d, man, at, turn) if d.closeout == SHORT
+                             else fly_spot(state, d, man, at, turn))
     return targets
 
 
@@ -503,6 +516,65 @@ def closeout_spot(state: GameState, defender: Player, man: Player, spot: Point) 
     dx, dy = spot.x - man.position.x, spot.y - man.position.y
     c, s = math.cos(turn), math.sin(turn)
     return Point(man.position.x + dx * c - dy * s, man.position.y + dx * s + dy * c)
+
+
+def catch_point(state: GameState, man: Player) -> Point:
+    """Where `man` has the ball to be closed out on: where a pass to him will be caught,
+    else where he stands with it."""
+    ball = state.ball
+    if isinstance(ball, BallInFlight) and ball.receiver == man.id:
+        return ball.end
+    return man.position
+
+
+def _turned(state: GameState, at: Point, turn: float) -> tuple[float, float]:
+    """The unit vector from `at` toward the rim, turned by `turn`."""
+    a = at.angle_to(state.basket) + turn
+    return math.cos(a), math.sin(a)
+
+
+def short_spot(state: GameState, defender: Player, man: Player, at: Point, turn: float) -> Point:
+    """Where a closer stopping short arrives (sim/closeout.py): on his closeout line (goal
+    side, turned `turn` off the rim's line, as `closeout_spot`) at arm's length from the
+    shooter at `at`: his fingertips at the ball, his body a step off to take away the
+    drive. He brakes for it in chop steps (`chop`)."""
+    ux, uy = _turned(state, at, turn)
+    gap = arm(defender) + man.body.radius
+    return Point(at.x + ux * gap, at.y + uy * gap)
+
+
+def fly_spot(state: GameState, defender: Player, man: Player, at: Point, turn: float) -> Point:
+    """Where a flying closer runs (sim/closeout.py): by the shooter's shoulder on the side he
+    takes away (the side `turn` turns his closeout line to), the two bodies FLY_CLEAR apart
+    going by. He runs on through it (`fly_through`), so he plans no stop there: he arrives
+    at his run, his hand at the shot, and the drive goes by him the other way."""
+    side = math.copysign(1.0, turn) if turn else (
+        1.0 if _cross(state, at, defender.position) >= 0.0 else -1.0)
+    ux, uy = _turned(state, at, side * math.pi / 2.0)
+    off = defender.body.radius + man.body.radius + FLY_CLEAR
+    return Point(at.x + ux * off, at.y + uy * off)
+
+
+def fly_through(defender: Player, shoulder: Point) -> Point:
+    """Where a flyer runs on to past the shoulder: RUN_THROUGH on along his run to it (the
+    waypoint after it in his route, sim/movement.py `corner_speed`)."""
+    run = defender.position.distance_to(shoulder)
+    if run == 0.0:
+        return shoulder
+    return Point(shoulder.x + (shoulder.x - defender.position.x) / run * RUN_THROUGH,
+                 shoulder.y + (shoulder.y - defender.position.y) / run * RUN_THROUGH)
+
+
+def _cross(state: GameState, at: Point, p: Point) -> float:
+    """> 0 if `p` is left of the line from `at` to the rim (looking at it)."""
+    rim = state.basket
+    return (rim.x - at.x) * (p.y - at.y) - (rim.y - at.y) * (p.x - at.x)
+
+
+def chop(p: Player) -> float:
+    """Share of his braking `p` plans his stop at (sim/movement.py `steer`): CHOP while
+    stopping short (chop steps: he starts braking sooner, to arrive balanced), else all."""
+    return CHOP if p.closeout == SHORT else 1.0
 
 
 def chasing(state: GameState, defender: Player, man: Player) -> bool:
