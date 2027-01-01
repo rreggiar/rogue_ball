@@ -161,6 +161,7 @@ from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import remaining
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import (
+    PULL_UP_INSIDE,
     BallHeld,
     BallInFlight,
     BallLoose,
@@ -637,9 +638,12 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             if not court.behind_backboard(drift, state.basket):  # his run takes him past it
                 values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, gather),
                                                     holder.id, spot)
-        else:
+        else:  # he pulls up: he brakes as he gathers, his own man closing on him too
+            stopped = pulled_up(state, holder.id, gather)
+            spot = stopped.player(holder.id).position
             values[Shoot(holder.id)] = shot_value(
-                turned(close_one(state, holder, at, gather), holder.id, gather), holder.id)
+                turned(close_one(stopped, holder, spot, gather, own=True), holder.id, gather),
+                holder.id)
         screen = set_ball_screen(state, holder)
         if _can_drive(state, holder) and (handling or handed_it(state, holder) or screen
                                           or _closing_out(state, holder)):
@@ -1117,13 +1121,42 @@ def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> Gam
     return close_one(state, mate, at, flight + expected_gather(caught, mate.id))
 
 
-def close_one(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
+def close_one(state: GameState, shooter: Player, at: Point, time: float,
+              own: bool = False) -> GameState:
     """The defense after the defender nearest `at` has run at it for `time` seconds
-    (`closed_in`, for him alone); the rest stay where they are."""
-    closer = min(state.team(shooter.team.opponent), key=lambda d: d.position.distance_to(at))
-    closed = closed_in(state, shooter, at, time).player(closer.id)
-    return replace(state, players=tuple(closed if p.id == closer.id else p
+    (`closed_in`, for him alone), and with `own` the shooter's own man too; the rest stay
+    where they are. A receiver pulling up off a catch on the run was priced against the
+    nearest alone, his own man left frozen: such shots were priced 1.77 and made 0.85 for
+    threes, 1.62 against 0.77 for twos (64 computer games on 2440e78, 2026-12-31)."""
+    defenders = state.team(shooter.team.opponent)
+    closers = {min(defenders, key=lambda d: d.position.distance_to(at)).id}
+    if own:
+        closers |= {d.id for d in defenders if d.assignment == shooter.id}
+    closed = closed_in(state, shooter, at, time)
+    return replace(state, players=tuple(closed.player(p.id) if p.id in closers else p
                                         for p in state.players))
+
+
+def pulled_up(state: GameState, player_id: str, time: float) -> GameState:
+    """The state after `player_id` has braked for `time` seconds at his acceleration, as a
+    holder does while he gathers to shoot (sim/gather.py: his target is his `pull_up`): at
+    it if he has stopped, else on along his run, still moving. Priced where he stood at his
+    full speed, a receiver caught on the run had every closer's contact projected into him:
+    a foul on 61% of such shots (seed 0 tick 2944 on 2440e78: priced 1.82, released 0.80)."""
+    p = state.player(player_id)
+    speed = math.hypot(p.velocity.x, p.velocity.y)
+    if speed == 0.0:
+        return state
+    if speed <= p.acceleration * time:
+        moved = replace(p, position=p.pull_up, velocity=Point(0.0, 0.0))
+    else:
+        run = speed * time - 0.5 * p.acceleration * time * time
+        ux, uy = p.velocity.x / speed, p.velocity.y / speed
+        left = speed - p.acceleration * time
+        moved = replace(p, position=court.keep_inside(
+            Point(p.position.x + ux * run, p.position.y + uy * run), PULL_UP_INSIDE),
+            velocity=Point(ux * left, uy * left))
+    return replace(state, players=tuple(moved if q.id == player_id else q for q in state.players))
 
 
 ARRIVED = 0.5  # feet: a defender this near his closeout spot is there

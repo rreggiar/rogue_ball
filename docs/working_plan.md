@@ -9831,3 +9831,46 @@ regular seasons (Kaggle), 3P by defender NBA.com tracking 2020-21 to 2024-25.
   items 1 and 7), PassStolen, fouls in all, fast-break points (half the NBA), pts/trip +.11.
 - Suite: 1602 passed; fails are the goldens (regenerated next) and the known
   test_handoff navigator.
+
+## Look pricing (fix/look-pricing, 2026-12-31)
+
+The computer overprices its looks, most of all away from the rim, and so shoots threes
+(.62 of FGA against the NBA's .38) and passes up short and mid twos. Probe: 64 computer
+games (scratchpad price/measure.py, seeds 0-63), each choose-priced unfouled FGA's priced
+Shoot value against its realized value (release xP + 0.16 a miss). NBA zone shares: rim .288,
+short (4-14 ft) .216, mid .112, three .384.
+
+| | 2440e78 | step 1 |
+|---|---|---|
+| pts/trip (se) | 1.202 (.021) | 1.192 (.021) |
+| TOV% | 9.8 | 9.9 |
+| rim / short / mid / three share | .234 / .091 / .056 / .619 | .213 / .099 / .050 / .639 |
+| rim priced - realized | +.111 | +.114 |
+| short | +.172 | +.226 |
+| mid | +.295 | +.277 |
+| corner 3 | +.040 | +.051 |
+| above-the-break 3 | +.193 | +.147 |
+| 3 off the catch | +.089 | +.079 |
+| 3 off the dribble | +.510 | +.378 |
+| 3, defender inside 4 ft | +.260 | +.242 |
+| s/game | 11.1 | 11.0 |
+
+Suite at 2440e78: 1606 passed, the known test_handoff navigator failing, 166 s (-n 4).
+
+### Step 1: a pull-up brakes, and his own man closes
+
+True pull-ups (Shoot on the decision tick, no gather) were priced right: threes 1.311
+against 1.339. The overpriced "dribble" shots were receivers caught on the run (dribble.py
+marks the catch tick dribbled, so the gather is still left, ~0.4 s): threes 1.774 against
+0.846, mids 1.621 against 0.765. They were priced where they stood, at full speed, against
+the defender nearest them alone, the shooter's own man frozen. Seed 0 tick 2944: priced 1.82
+with a foul on 61% (the closer's contact projected into a shooter running 15 ft/s); at
+release the shooter had braked to 7 ft/s, his own man was 5.9 ft off, 0.80.
+
+Now (`pulled_up`, `close_one(own=True)`) he is priced braked for the gather and against his
+own man closing as well. 3 off the dribble +.51 -> +.38. What is left is the closer: seed 6
+tick 5401, priced 1.94 with a foul on 64% from away-2, the nearest, projected 7.9 ft off
+and running at him; in the sim away-2 stayed on his own man, 13.8 ft off at release, 0.75.
+The nearest defender is not the man the sim sends (step 2).
+
+test_trap's doubled game drops to 20 possessions in seed 8 (needs > 20); left to the end.
