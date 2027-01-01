@@ -9642,3 +9642,32 @@ overrun = over the target by >2 ft and still carrying >2 ft/s.
   compares a speed exactly to max_speed).
 - Open: a moving target needs a smoothed read (like `man_run`) and a meet rather than a
   wait for a target coming at him. That is a design decision, not a tune.
+
+### Fixes 3 and 4, on the merged build (2026-12-31)
+
+Merged 561df89 (loose balls to the toucher, pass reads, reach-ins): m0 is that merge with
+fix 1. Same 24-game probe; then 48 games (seeds 0-47), final against 561df89.
+
+| build | half mph | trans mph | >0.8 pace half / trans | trans >0.8 by motor lo/mid/hi | trans >16 ft/s | true overrun | pts/trip | ORB% | fb pts/100 trips | live trans pts/trip | trans reach rim |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| m0 (561df89 + fix 1) | 4.51 | 7.94 | 0.167 / 0.480 | 0.447 / 0.472 / 0.522 | 0.307 | 947 (0.069) | 1.140 | 0.246 | 7.4 | 1.102 | 0.077 |
+| 3. push / get-back offer the sprint | 4.65 | 7.65 | 0.179 / 0.450 | 0.402 / 0.440 / 0.510 | 0.195 | 643 (0.048) | 1.133 | 0.235 | 6.2 | 1.205 | 0.060 |
+| 4. ball-up race only, motor-tilted bursts | 4.62 | 7.64 | 0.152 / 0.451 | 0.392 / 0.442 / 0.520 | 0.202 | 598 (0.046) | 1.099 | 0.205 | 4.9 | 1.056 | 0.058 |
+| 48 g: 561df89 | 4.64 | 7.96 | 0.178 / 0.485 | 0.454 / 0.485 / 0.518 | 0.322 | 2153 (0.079) | 1.150 | 0.244 | 7.4 | 1.163 | 0.070 |
+| 48 g: final | 4.58 | 7.67 | 0.152 / 0.456 | 0.403 / 0.442 / 0.520 | 0.202 | 1269 (0.048) | 1.135 | 0.210 | 6.1 | 1.129 | 0.061 |
+
+- 3 (`movement.racing`): the ball takes the sprint; a lane filler ahead of the defense, or a
+  defender ahead of the ball on a get-back call, takes it while his lead (his run against
+  his rival's sprint) is thinner than RACE_CUSHION (0.5 s, placeholder) tilted by motor.
+  Off a defensive board the wings are behind the defense and run: only the ball sprints.
+  Transition offense overruns 143 -> 46.
+- 4 (`movement.in_the_race`, `in_duel`): a shot up races its glass-call crashers and the
+  box-outs; a loose ball, its chasers and box-outs; the rest run. Bursts in a duel with
+  the ball (its man, his defender, help, trap, load) stay at pace; the rest go at
+  `effort`. Split: the race restriction alone (no tilt) gave ORB% 0.184, so the ORB drop is
+  the restriction. Releasers and safeties leave the paint at a run, not a burst, and more
+  bodies stay under the rim.
+- No collapse. Over 48 games fast-break points fall 18% (7.4 -> 6.1 per 100 trips),
+  the share of transition trips reaching the rim 0.070 -> 0.061, and pts/trip 1.150 -> 1.135.
+  ORB% 0.244 -> 0.210 needs the ORB-edge refit (BOARD_EDGE against NBA ORB%), and the
+  decision pars need refitting after the odds moved. Neither was tuned here.
