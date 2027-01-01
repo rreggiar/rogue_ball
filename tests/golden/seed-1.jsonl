@@ -18,7 +18,7 @@
 {"kind": "PassStarted", "tick": 117, "passer": "home-4", "receiver": "home-1", "distance": 6.07, "arrival_tick": 120, "pass_type": "chest"}
 {"kind": "PassCaught", "tick": 120, "passer": "home-4", "receiver": "home-1"}
 {"kind": "ShotTaken", "tick": 132, "shooter": "home-1", "zone": "short", "distance": 11.08, "contest": 0.21, "facing_off": 0.0, "probability": 0.2313, "made": false, "arrival_tick": 150, "dunk": false, "fouled": true, "expected": 1.2636}
-{"kind": "ShootingFoul", "tick": 132, "shooter": "home-1", "defender": "away-1", "ref": "ref-1", "x": 6.3, "y": 35.6}
+{"kind": "ShootingFoul", "tick": 132, "shooter": "home-1", "defender": "away-1", "ref": "ref-1", "x": 6.3, "y": 35.6, "call": null}
 {"kind": "FreeThrow", "tick": 228, "shooter": "home-1", "made": true, "home": 1, "away": 0}
 {"kind": "FreeThrow", "tick": 286, "shooter": "home-1", "made": true, "home": 2, "away": 0}
 {"kind": "PossessionStarted", "tick": 286, "offense": "away", "possession": 2}
