@@ -1,12 +1,13 @@
-"""Low man: the defender two passes away, low on the weak side, sits with a foot in the
+"""Low man: the weak side's lowest defender sits with a foot in the
 paint, so a drive or a roll to the rim meets him there.
 
 While the ball is out on the perimeter in the half court, the man defense sends the
-defender of the weak-side corner man (his man below the free-throw line extended, LOW_X,
-and out in the corner, CORNER_Y, on the side away from the ball; both corners with the
-ball in the middle) to his low spot. With the weak corner empty, the lowest weak-side
-defender is the low man: the defenders of the low men TWO_PASSES or more from the ball
-(docs/codebase_knowledge.md 3.7: "the weak side defender lowest on the floor"). To his
+weak side's low man to his low spot: on the side away from the ball (each side with the
+ball in the middle, MIDDLE), the defender whose man is lowest on the floor, nearest the
+baseline and below the free-throw line extended (LOW_X); the weak corner's when it is
+filled ("the weak side defender lowest on the floor", docs/codebase_knowledge.md 3.7;
+user, 2027-01-01: "Weak side corner defender becomes low man"), else the dunker's or the
+big's. With nobody low on the weak side, the sink below covers the rim. To his
 spot (`low_spot`), where the help literature puts him
 (docs/codebase_knowledge.md 3.7): with the ball below the free-throw line (the wing or a
 corner), on the rim line, the help-side line down the middle of the lane, a step above the
@@ -23,9 +24,10 @@ him in it. And by his man's shot from his spot (`leaving.shot_rating`, which pri
 help): off a poor shooter he sits in the paint, on a great one he stays home.
 
 A drive at the rim (`transition.driving_at_rim`) keeps them there: while the handler
-drives, the weak corner's defender holds or sinks to his spot instead of drifting back out
+drives, the weak side's low man holds or sinks to his spot instead of drifting back out
 to his man as the ball comes inside. The strong corner's stays home: nobody helps off the
-strong-side corner (3.7), unless the drive reaches the middle and both corners are weak. He goes back out on the kick, a closeout like any other.
+strong-side corner (3.7), unless the drive reaches the middle and both sides are weak.
+He goes back out on the kick, a closeout like any other.
 
 That is all the call does. When the handler beats his man, the help episode
 (sim/help.py) sends the cheapest helper, and the low man is often near enough to meet the
@@ -88,8 +90,6 @@ from rogue_ball.sim.state import (
 from rogue_ball.sim.transition import driving_at_rim
 
 LOW_X = 14.0  # feet out from the baseline's rim line: below the free-throw line extended
-TWO_PASSES = 28.0  # feet from the ball: his man is two passes away
-CORNER_Y = 15.0  # feet off the rim's line: nearer the corner three (22) than the lane (8)
 LOW_OUT = 6.0  # feet out from the rim, along the baseline axis: the low spot, ball at the top
 PAINT_IN = 7.0  # feet off the rim's line: a foot inside the paint (8 ft half-width)
 ARC_STEP = 1.0  # placeholder feet past the restricted arc: his spot on the rim line
@@ -109,10 +109,10 @@ def low_spot(state: GameState, man: Player) -> Point:
 
 
 def low_men(state: GameState) -> list[Player]:
-    """The defenders in their low spots now, if the call and the floor put any there: the
-    defender of the weak-side corner man (both corners' with the ball in the middle), on a
-    drive too, the strong corner staying home; with the weak corner empty, the defenders of
-    the low men two passes away (on a drive, all whose man is low)."""
+    """The defenders in their low spots now, if the call and the floor put any there: on the
+    weak side (both sides with the ball in the middle), the defender whose man is lowest on
+    the floor, below the free-throw line extended (LOW_X), the corner's when it is filled;
+    on a drive too, the strong side staying home. With none low there, the sink (`sinker`)."""
     defending = state.offense.opponent
     if state.transition or state.calls[defending] is not Scheme.MAN \
             or SHARE[state.calls.help(defending)] == 0.0 or not isinstance(state.ball, BallHeld):
@@ -135,17 +135,19 @@ def low_men(state: GameState) -> list[Player]:
                 and abs(man.position.x - rim.x) <= LOW_X
                 and man.position.distance_to(rim) > low_spot(state, man).distance_to(rim))
 
-    def weak_corner(d: Player) -> bool:
-        side = state.player(d.assignment).position.y - rim.y
-        return abs(side) >= CORNER_Y and (abs(ball_side) <= MIDDLE or side * ball_side < 0)
+    def side(d: Player) -> float:
+        return state.player(d.assignment).position.y - rim.y
 
-    def two_passes(d: Player) -> bool:
-        man = state.player(d.assignment)
-        return drive or man.position.distance_to(holder.position) >= TWO_PASSES
+    def height(d: Player) -> float:
+        return abs(state.player(d.assignment).position.x - rim.x)
 
-    candidates = [d for d in state.team(defending) if free(d)]
-    corners = [d for d in candidates if weak_corner(d)]
-    return corners or [d for d in candidates if two_passes(d)]
+    weak = [1.0, -1.0] if abs(ball_side) <= MIDDLE else [-1.0 if ball_side > 0 else 1.0]
+    lows = []
+    for w in weak:
+        mine = [d for d in state.team(defending) if free(d) and side(d) * w > MIDDLE]
+        if mine:
+            lows.append(min(mine, key=height))
+    return lows
 
 
 def low_share(state: GameState, d: Player) -> float:
