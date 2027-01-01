@@ -10332,3 +10332,119 @@ The se is about .010 on the options and .02-.04 on the shot zones. bfa7cfa, f2fc
   equals the open one. In the probe, flown closers realize like open threes (1.329 against
   1.339 for 6+ ft). `test_start_of_possession_lists_shoot_drive_and_four_passes` checks the
   label "beat 19%", which was DRIVE_BEAT's placeholder value; it now reads 21%.
+
+## Beat by duel (fix/beat-by-duel, 2026-12-31)
+
+From fix/price-truth 1f53d88. Probes: 64 computer games (truth/probe_duel.py, combo/report.py,
+truth/decompose.py), against f8.pkl (69c2233).
+
+### Cause and fix 1: the drive's beat (9848837)
+
+- Cause: the beat was a share (`drive_beat`: DRIVE_BEAT at an even matchup, x burst^2 x
+  unset), not the sim's duel. Above a burst x unset factor of 2.5 it priced .78 against .43
+  beaten (beatfit/measure2.py, 3654 chosen drives, 64 games). Across factor deciles it ran
+  from .10 to .91 while the sim's beat stayed between .37 and .57.
+- Fix: `autopilot.beats` runs the sim's duel forward for the driver and the men he has to
+  get past: `launch_drive`, then each tick `hip_beat`, `update_memory`,
+  `update_defense_targets`, `start_dribble`, `set_lead`, `update_hips`, `update_movement`,
+  `separate` and `update_facing`. It runs for the seconds `drive_run` prices the drive to
+  take. A walled-off drive keeps moving in the sim until he gives it up, so the clock would
+  run out first. The rest of the players stand. `update_movement`, `update_hips` and
+  `update_facing` take `only`. There is no roll: a strip stays priced apart (DRIVE_DUELS).
+  DRIVE_BEAT and `drive_beat` stay; press_favour, stop_odds and the options label use them.
+- Check: from the top of five_out_vs_man the run is tick for tick the sim's (duel/trace.py,
+  with `update_memory`). On drives he kept to the run's beat tick, the sim beat his man on
+  that tick (median and quartiles 0): .839 beaten against .987 priced. The rest were passes
+  chosen before the beat, with the wind-up carrying the hold past it. Only 4 of 139 were
+  strips.
+- Priced v realized by decile (beatfit/table2.py, 3654 drives; old = the share):
+
+| by | bin | real | old | new |
+|---|---|---|---|---|
+| all | | .467 | .371 | .660 |
+| factor | .13-.63 | .373 | .100 | .581 |
+| factor | .98-1.14 | .493 | .232 | .658 |
+| factor | 1.60-1.94 | .567 | .388 | .745 |
+| factor | 3.46-7.20 | .429 | .910 | .690 |
+| factor | > 2.5 | .433 | .784 | .689 |
+| run | 0 | .162 | .352 | 0 |
+| run | 1 | .619 | .380 | .988 |
+
+  New is over by the drives abandoned before the beat: 27% of run-1 drives ended in a pass
+  before it. That is a re-decision, not the duel.
+- Cost (duel/cost.py, seed 0, 14400 ticks): computers 4.96 s to 6.32 s a game, drive_value
+  1.66 s to 2.76 s.
+
+### Cause and fix 2: the look's shot foul (6c80456)
+
+- Paired looks and releases (pair/pair.py, cmp.py, swap.py, branch.py): the sim's release
+  odds match its contacts (.124 v .119 with a man inside 4 ft, .033 v .034 catch-and-shoot).
+  The overpricing is the look: .283 and .073. The fouler's hit at the look was 3.59 ft/s
+  against 1.44 at the release. His release position and velocity explain most of it (3.59
+  to 1.92), and the shooter's run the rest.
+- Cause: `defended` and `drive_run` stepped at LOOK_STEP, twice the sim's tick. A closer
+  planning his stop over 0.1 s braked late and met the shooter faster. Fix: step them at DT
+  and drop LOOK_STEP.
+- The crew's miss (referees.py) was left out of the price. It is about .05 of a shot foul.
+  `ShotOdds.missed` is `miss_odds` at the contact. `expected_points` and `carom_odds` price
+  a missed foul as play-on: the make still bothered, no free throws.
+- After (pair/p3.pkl, p4.pkl): catch-and-shoot three .058 priced v .042 at the release;
+  twos .183 v .191. A look where he is ready to shoot equals its release exactly. With a
+  man inside 4 ft the gap is all in the pull-up branch (gathering after the catch): .452 v
+  .246 with a closer, .172 v .057 with his own man in stance. `pulled_up` (full braking
+  along his run) and `defended`'s own steps (upright gait, hips frozen) each drift from the
+  sim's gather and the closers' gaits.
+- Cost: computers 6.94 s a game.
+
+### Before / after (64 games each)
+
+| | f8 (69c2233) | beat (d1) | beat + foul (d2) |
+|---|---|---|---|
+| pts/trip | 1.264 (.021) | 1.250 (.021) | 1.259 (.022) |
+| TOV% | 11.0 | 11.4 | 11.5 |
+| 3PA/FGA | .653 | .668 | .672 |
+| rim / short / mid / three (NBA .288/.216/.112/.384) | .197/.088/.062/.653 | .193/.075/.065/.668 | .196/.074/.058/.672 |
+| rim | +.035 | +.016 | +.024 |
+| short | +.104 | +.087 | +.063 |
+| mid | +.140 | +.119 | +.091 |
+| corner3 | +.037 | +.049 | +.038 |
+| three | +.054 | +.062 | +.040 |
+| 3 near<4 | +.205 | +.211 | +.183 |
+| 3 near<4 foul priced / called | .272 / .174 | .274 / .148 | .271 / .183 |
+| drive | +.002 | +.093 | +.106 |
+| pass | +.035 | +.036 | +.031 |
+| hold | -.049 | -.049 | -.036 |
+
+The drive's +.106 (decompose.py) breaks down as:
+- The beat is priced .638 against .516 beaten. The gap is the abandoned drives.
+- The end is priced 1.454 against a trip of 1.337 when he is beaten. It was 1.484 against
+  1.342 on f8, where the beat's underpricing (.398 v .485) hid it.
+
+### What is left (stopped here)
+
+- Priced is not within its se for every option, so the par refit was not run.
+- The 5 named tests pass on 6c80456, all 5, with the pars unchanged.
+  - 9848837 fixed `test_a_good_shooter_takes_the_look_a_poor_one_passes_up` and
+    `test_the_pass_goes_to_the_better_shooter`. `test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so`
+    passes from 6c80456.
+  - From the top (seed 0): shot fake 1.193, hold 1.190, drive 1.184, pass home-2 1.169,
+    home-3 1.120, Shoot .846, rest 1.19. The drive from the top no longer beats away-1:
+    1.73 priced by the share, .99 by the run.
+  - Read-lane share by awareness .2 / .5 / .8: .159 / .113 / .065.
+- The pull-up look's foul: the fix is the sim's own movement forward for the look (the
+  shooter braking to his pull_up and the closers in their gaits and hips, as `beats`
+  does). That rebuilds `defended`, the core of every look price, so it is left.
+- Twos: a blocked shot is never fouled (`launch_shot` rolls the block first), but
+  `expected_points` weighs the foul on every shot. Twos' release odds run over their
+  contacts: .191 v .155.
+- The drive's end value (+.12 when beaten) and the abandoned drives are the drive's gap now.
+- Suite on 6c80456 (goldens not yet regenerated): 10 failed, 1610 passed.
+  - The 4 goldens fail until they are regenerated.
+  - `test_a_pass_is_priced_against_the_closeout` and
+    `test_start_of_possession_lists_shoot_drive_and_four_passes` fail as on fix/price-truth.
+  - `test_a_navigator_gets_round_the_givers_screen_sooner` also fails at 1f53d88.
+  - New: 3 in test_replay.py (`test_a_rebuilt_game_stands_where_the_log_had_it`,
+    `..._replays_the_logs_shots_from_the_shooters_path`, `..._prints_a_line_a_shot_and_a_summary`).
+    The fixture's 2-minute seed-6 game has 5 home shots, but every one starts within 3 s of a
+    catch ("catch and finish"), so none can be replayed. The fixture's docstring moves to a
+    seed that has one. That is a test edit, so it is left.
