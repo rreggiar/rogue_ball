@@ -9831,3 +9831,68 @@ regular seasons (Kaggle), 3P by defender NBA.com tracking 2020-21 to 2024-25.
   items 1 and 7), PassStolen, fouls in all, fast-break points (half the NBA), pts/trip +.11.
 - Suite: 1602 passed; fails are the goldens (regenerated next) and the known
   test_handoff navigator.
+
+## Closeout read and help backfill (2026-12-31, feature/closeout-read)
+
+User, 2026-12-31: "closers either stop short or run the shooter off the line depending on
+their read of opponent ability and their own judgement level. Help should backfill, should
+be dependent on skill".
+
+- Closeout read (sim/closeout.py, geometry in sim/defense.py): a man closing from over
+  CLOSING_FROM on a catch beyond SHORT_WITHIN commits after his reaction time to stop
+  short (arm's length off the catch, braking early: steer `plan` = CHOP) or fly (aimed
+  at the shooter's shoulder, running through it). The lean is three - handle, plus how
+  late he is, plus a gambler's lean (low discipline), read with noise that shrinks with
+  awareness. No odds: the beat, fake, contest and readiness are the existing geometry.
+- Backfill (sim/help.py): after the rotation, the cheapest of the rest within HELP_BUDGET
+  sinks to split his man and the rotator's, as he reads them (`read_point`). A kick-out
+  to any man in the chain is a `load.scramble` race among helper, rotator and backfill.
+
+Probe: cvc, seeds 0-63, the same for both (scratchpad probe.py/tables.py).
+
+| | 2440e78 | closeout-read | NBA |
+|---|---|---|---|
+| pts/trip (se) | 1.202 (.021) | 1.206 (.021) | 1.095 |
+| 3PA/FGA | .619 | .650 | .384 |
+| FG3 | .359 | .360 | ~.36 |
+| fouled share of threes | .057 | .051 | ~.011 |
+| 3P <2 ft made (share) | .347 (2.3%) | .171 (1.5%) | .29 (1%) |
+| 3P 2-4 ft | .271 (21.9%) | .286 (17.5%) | .295 (10%) |
+| 3P 4-6 ft | .368 (19.7%) | .383 (24.6%) | .345 (39%) |
+| 3P 6+ ft | .390 (56.1%) | .378 (56.4%) | .387 (50%) |
+| closer speed at release, 2-4 / 4-6 ft (ft/s, median) | 6.3 / 11.3 | 9.2 / 7.4 | |
+| 2-4 ft threes with the closer over 3 ft/s | .777 | .888 | |
+| kick-out threes open (6+ ft) / made | .645 / .388 | .629 / .372 | |
+| zones rim / short / mid / corner3 / three | .234/.091/.056/.164/.455 | .212/.083/.055/.181/.469 | |
+| drives off closeouts: share / closer beaten / trip pts | .271 / .371 / 1.182 | .258 / .368 / 1.318 | |
+
+Closeouts (own man over 6 ft at the catch, half court), closeout-read:
+
+| mode | share | shot / drive / pass | near at shot | closer speed | fouled | 3P made | beaten on drives | drive trip pts |
+|---|---|---|---|---|---|---|---|---|
+| short | .262 | .420 / .306 / .257 | 5.9 ft | 8.4 | .026 | .393 | .506 | 1.294 |
+| fly | .264 | .591 / .244 / .153 | 6.6 ft | 14.7 | .082 | .417 | .513 | 1.265 |
+| none (zone, ended before the read) | .442 | .438 / .236 / .302 | 7.1 ft | 11.7 | .066 | .438 | .166 | 1.341 |
+
+Skill links:
+
+| tercile | low | mid | high |
+|---|---|---|---|
+| fly share by shooter three - handle | .216 | .471 | .729 |
+| fly share by closer awareness | .497 | .478 | .446 |
+| read matches the shooter (fly iff three > handle), by awareness | .653 | .695 | .697 |
+| fly share by closer discipline | .527 | .486 | .408 |
+| Rotated delay (s, median) by awareness | .35 | .25 | .20 |
+| Backfilled delay (s, median) by awareness | .35 | .30 | .20 |
+
+- 498 backfills in 1088 rotations; 1031 X-outs (a race on the throw) in 64 games.
+- The ladder shifted toward the NBA at the near end (<2 ft and 2-4 ft shares down, 4-6 up),
+  but 6+ ft is still 56% against 50%: the 14-16 ft gap at a kick-out catch is mostly not the
+  help chain's. Labelling the receiver's defender at the throw (32 games, all kick-out
+  threes): zone 299 (open .85), guard 455 (.36), low man 163 (.60), tag 49 (.61), help 32
+  (.78), rotate 23 (.78), backfill 4 (.25). The open ones come from zone, the sinking low
+  man and trap tags, not the help episode.
+- Fouled threes barely moved (.057 -> .051): flyers foul .082, short .026; the rate is still
+  5x the NBA's.
+- Stopping short does not yet buy containment: the short closer is beaten on .506 of drives
+  (flyers .513). It gives fewer threes (.420 vs .591) but not a better drive.
