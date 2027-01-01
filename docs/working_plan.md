@@ -9795,3 +9795,39 @@ calibration in measure.py), so none of them was refit.
   These change what the computer does; they are the user's call, not a spec edit here.
 - Committed: OWN_PAR 1.21 -> 1.23, GOOD_LOOK 1.33 -> 1.35, TRIP_SD 0.56 -> 0.70 (stable in
   both measurements; the suite holds). Left: REST_PAR 1.19, GLASS_PAR 0.15, GLASS_SD 0.80.
+
+### Stage C: 512 games, final (3aac26b) against 844e22a
+
+Same probe, seeds 0-511. Per 100 trips (trips are possessions). NBA: 2018-19 to 2022-23
+regular seasons (Kaggle), 3P by defender NBA.com tracking 2020-21 to 2024-25.
+
+| | 844e22a | final | NBA |
+|---|---|---|---|
+| trips | 29712 | 29229 | |
+| pts/trip (se) | 1.206 (.008) | 1.207 (.008) | 1.095 |
+| xP/trip | 1.208 | 1.210 | |
+| eFG | .560 | .554 | .534 |
+| 3PA/FGA | .626 | .618 | .384 |
+| FTA/FGA | .224 | .225 | .256 |
+| TOV% | 10.9 | 9.9 | 13.7 |
+| live-miss ORB | .239 | .233 | .230 |
+| steals (BallStripped / PassStolen) | 6.98 (3.61 / 3.37) | 6.06 (2.54 / 3.52) | 7.38 (2.59 Lost Ball / 4.79 Bad Pass) |
+| blocks | 4.31 | 4.54 | 4.70 |
+| fouls | 13.49 | 13.22 | 19.65 |
+| reach-ins + blocking fouls | 4.33 | 3.93 | ~3.9 |
+| 3P <2 ft made (share) | .271 (2%) | .254 (2%) | .29 (1%) |
+| 3P 2-4 ft | .286 (24%) | .278 (22%) | .295 (10%) |
+| 3P 4-6 ft | .359 (20%) | .369 (20%) | .345 (39%) |
+| 3P 6+ ft | .401 (54%) | .392 (56%) | .387 (50%) |
+| FG3 | .367 | .364 | ~.36 |
+| fouled share of threes | .062 | .062 | ~.011 |
+| rim FG (blocked) | .660 | .649 (.100) | .654 (.097) |
+| transition FGA share | .054 | .054 | |
+| fast-break pts | 6.10 | 6.04 | 12.97 |
+
+- pts/trip is flat: the 3P drop is paid back by fewer turnovers (TOV% 10.9 -> 9.9, BallStripped
+  3.61 -> 2.54). BallStripped at 512 games lands on the NBA's 2.59 (the 128-game 2.96 was noise).
+- Still off: 3PA rate (.62 vs .38), the 2-4 ft / 4-6 ft split and fouled threes (closeouts,
+  items 1 and 7), PassStolen, fouls in all, fast-break points (half the NBA), pts/trip +.11.
+- Suite: 1602 passed; fails are the goldens (regenerated next) and the known
+  test_handoff navigator.
