@@ -91,7 +91,7 @@ def test_jumped_skip_pass_is_stolen_or_gets_through():
     he gets a hand to but cannot hold is tipped loose (PassDeflected). Spec change
     (2027-01-01, discipline picks the gamble: sim/lanes.py `jump_bar`): the overhead skip
     rarely comes deep into an average wing's reach, so he jumps 8 placements in 20; a
-    gambler (discipline 0.0), who jumps for odds as low as 0.18, jumps 14."""
+    gambler (discipline 0.0), who jumps for odds as low as 0.11, jumps 17."""
     outcomes, jumped = {}, 0
     for seed in range(20):
         kinds, state = play_out_skip(seed, discipline=0.0)
@@ -107,7 +107,7 @@ def test_jumped_skip_pass_is_stolen_or_gets_through():
             assert "StealMissed" in kinds and isinstance(state.ball, BallInFlight) is False
             assert "PassMissed" in kinds or state.ball.holder == "home-4"
             outcomes["missed"] = True
-    assert jumped >= 13
+    assert jumped >= 15
     assert outcomes == {"stolen": True, "missed": True}
 
 
@@ -140,7 +140,7 @@ def test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier():
     # never by a sleeping one, on main 9ca0533 as on the branch. Never is the latest read.
     # Spec change (2027-01-01, discipline picks the gamble): the lazy skip never comes 0.3
     # deep into an average wing's reach, so neither jumps it at the average bar; gamblers
-    # (discipline 0.0, bar 0.18) still show the read: tick 8 for the sharp one, never asleep.
+    # (discipline 0.0, bar 0.11) still show the read: tick 8 for the sharp one, never asleep.
     reads = []
     for awareness in (0.0, 1.0):
         rated = _rated(lazy_skip(five_out_vs_man()), Team.AWAY, awareness=awareness,
@@ -154,7 +154,7 @@ def test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier():
 def test_a_gambler_jumps_the_lanes_a_disciplined_man_lets_go():
     """Discipline picks the gamble (user, 2027-01-01): the bar on the odds of a hand on the
     ball falls with discipline, so the same skip is jumped from more placements by a
-    gambler (14 of 20) than by a disciplined wing (3 of 20 at 1.0)."""
+    gambler (17 of 20 at 0.0) than by a disciplined wing (3 at 0.8, none at 1.0)."""
     p = five_out_vs_man().player("away-2")
     assert jump_bar(p) == JUMP_BAR
     assert jump_bar(replace(p, profile=replace(p.profile, discipline=0.0))) < JUMP_BAR

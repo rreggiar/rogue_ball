@@ -70,7 +70,10 @@ SKILL_K = 2.0  # hands vs passing
 LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
 IN_THE_WAY = 1.5  # placeholder feet: a low ball this close to where he stands is his
 JUMP_BAR = 0.3  # placeholder: the odds of a hand on it an average defender jumps for
-GAMBLE_K = 1.0  # discipline, as onball.GAMBLE_K: bar 0.18 at 0.0, 0.22 at 0.2, 0.41 at 0.8, 0.49 at 1.0
+# discipline: bar 0.11 at 0.0, 0.16 at 0.2, 0.55 at 0.8, 0.82 at 1.0. Steeper than
+# onball.GAMBLE_K (1.0: 0.18 to 0.49, never odds in his favour) so a disciplined man (0.8)
+# goes only for better than even odds and a gambler (0.2) for odds he will likely lose.
+GAMBLE_K = 2.0
 
 log = logging.getLogger(__name__)
 
