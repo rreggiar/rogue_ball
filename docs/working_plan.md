@@ -10618,3 +10618,109 @@ seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-
 / 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
 clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
 game moved, not the possessions' pace. The test is left as it is.
+
+## Defense truth (fix/defense-truth, 2027-01-01)
+
+From fix/loose-fit e07c191. The 512 at 3088d24 scores 1.273 pts/trip against the NBA's 1.095,
+on 3PA/FGA .660 v .384. Diagnosis on 64 games (pairs rosters, seeds 0-63), scratchpad
+dtruth/probe.py (truth/probe_duel.py plus each pass look's price, the shot's parts
+recomputed at release with `extra.detail`, half-court occupancy every 10 ticks), analysis
+dtruth/an.py, help episodes dtruth/helptrace.py. NBA by described type from the pbp archive
+(regular seasons 2018-19 to 2022-23, dtruth/nbatool/nba_types.py, `python3 -I`); the pbp text
+does not split catch-and-shoot from pull-up cleanly.
+
+### Where the points come from (e07c191)
+
+| zone | share | FG | pts/FGA | NBA share / FG / pts |
+|---|---|---|---|---|
+| rim | .250 | .732 | 1.464 | .288 / .659 / 1.318 |
+| short | .063 | .489 | .977 | .216 / .422 / .844 |
+| mid | .062 | .393 | .785 | .112 / .411 / .822 |
+| three | .625 | .412 | 1.236 | .384 / .359 / 1.077 |
+
+The catch-and-shoot three is the engine: 57% of FGA at 1.248 (nearest median 6.5 ft; NBA
+plain jump-shot threes 1.075). Drive finishes at the rim 13.6% at .758 FG, 1.516 (NBA drive
+layups .633, 1.265; blocked .085 v .105). Cuts and dump-offs .714 (NBA cuts .823). Pull-up
+mids .221 (NBA .425, n 68).
+
+### Twos: available, not chosen
+
+Half-court settled, the offense stands 21% short and 27% mid, and the holder decides from
+there 17% / 27% of the time. His own shot there is priced .78 (short) / .68 (mid) against a
+best other option of 1.28; a short look is offered in 48% of decisions, its best at .80 against
+the chosen 1.31 (within .05 of it 14%). The prices are near the NBA's (.84 / .82); the twos lose
+to threes at 1.02-1.25 and rim finishes at 1.4-1.5. Not a pricing fault: the threes and the rim
+are too cheap.
+
+### Rim: nobody home, help after the shot
+
+- Half-court settled, nobody within 6 ft of the rim 55% of ticks; the nearest defender to the
+  rim stands 7.2 ft off it. At release 22.5% of rim shots have no defender within 6 ft (made
+  .873).
+- Half-court drives with help sent make .780, those without .781: help changes nothing. The
+  beat comes .55 s before the release and help .25 s after the beat (REACT_TIME); at the
+  Helped tick the driver is 5.5 ft from the rim, the helper 9.1 ft from it and 7.2 ft from the
+  driver, his man 23.5 ft out. At release the helper is 4.5 ft off, 71% behind, contest 5.6 ft
+  (over OPEN_AT): no contest.
+- A third of helpers trail the driver when sent (driver 4.5 ft out, release 5 ticks later,
+  made .679): inside HELP_FLOOR + STEP, `meet_spot` met the driver where he was for any
+  defender within HELP_BUDGET (1.5 s).
+- Rim make rate by the nearest effective contest: .215 under .5 ft, .559 at .5-1.5, .728 at
+  1.5-3.1, .870 past OPEN_AT (42% of rim shots).
+
+### Contested threes (measured only)
+
+| nearest | share | made | p | base | cf | c (ft) |
+|---|---|---|---|---|---|---|
+| 0-2 ft | .02 | .317 | .253 | .430 | .635 | 0.41 |
+| 2-4 ft | .18 | .340 | .339 | .430 | .817 | 2.01 |
+| 4-6 ft | .27 | .410 | .394 | .427 | .943 | 3.47 |
+| 6+ ft | .52 | .428 | .412 | .415 | 1.000 | 10.8 |
+
+At 2-4 ft the nearest is set (readiness .82) and mostly in front (behind .35); the hand
+brings the 3.1 ft gap to 2.0 ft effective, closeness .43, cf .817. The NBA's .295 at 2-4 ft
+from a .430 base needs cf about .69. Wide-open threes are 52% of threes (NBA tracking about
+40%) and go in at .428 against .387 at a base of .415: the open rate itself runs high. Not
+tuned (OPEN_THREE, CONTESTED_FACTOR, OPEN_AT need the user).
+
+### Fixes, ranked by expected effect on pts/trip and mix
+
+1. Rim protection: a low man near the rim when the ball is off the lane (help depth, MAX_SAG,
+   who stays at the rim). Biggest lever on rim FG and blocks, and on the kick-out threes a
+   late helper opens. Basketball call: where help defenders stand.
+2. Help on the read of the drive, not after the beat (help starts when the on-ball man is
+   beaten, then a full REACT_TIME). Basketball call: when help leaves.
+3. The three's contest and open rate (cf at 2-4 ft .817 v about .69; open .428 v .387).
+   Constants the user owns.
+4. Closeout and rotation: 52% of threes wide open; kick-outs open two in three. Basketball call.
+5. Help inside the floor bounded by the late contest (below). Geometry only: implemented.
+
+### Step 1: bounded help inside the floor (57be63d)
+
+`meet_spot` inside HELP_FLOOR + STEP now meets the driver where he is only for a defender who
+gets there no more than LATE after the driver could reach the rim, the bound `late_spot`
+already puts on a late contest. 64 games against e07c191:
+
+| | e07c191 | fix |
+|---|---|---|
+| pts/trip | 1.316 | 1.293 |
+| eFG | .624 | .619 |
+| 3PA/FGA | .625 | .611 |
+| rim share / FG | .250 / .732 | .265 / .719 |
+| blocks/100 trips | 3.54 | 3.96 |
+| shooting fouls/100 | 9.54 | 9.30 |
+
+pts/trip se about .011 per run (same seeds). The five tests at the committed pars: 4 pass;
+`test_a_good_shooter_takes_the_look_a_poor_one_passes_up` fails, `0 < 0`: the .8 shooter
+shot 2 of 400 at e07c191 and 0 with the fix (1.0: 181 to 189); the fix makes the drive and
+the fake worth a little more (drives 66 to 73). The same test already fails at the measured
+fixed-point pars (loose-drive fit, step 2) and waits on the user's call there.
+
+### Step 2: suite
+
+`uv run pytest -q -n 4` on 57be63d (before the goldens): 8 failed, 1612 passed. The 4 goldens
+until regenerated; 3 known and awaiting the user (`test_a_pass_is_priced_against_the_closeout`,
+`test_start_of_possession_lists_shoot_drive_and_four_passes`,
+`test_a_navigator_gets_round_the_givers_screen_sooner`); and
+`test_a_good_shooter_takes_the_look_a_poor_one_passes_up` (above). The 3 in test_replay.py and
+`test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game` pass on this build.
