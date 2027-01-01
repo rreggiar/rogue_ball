@@ -1000,10 +1000,10 @@ def drive_run(state: GameState, holder: Player) -> tuple[Point, float]:
     stop = path_end(p)
     mover = replace(p, max_speed=p.max_speed * gait_shares(launched, DT)[holder.id])
     cut, clock = footwork(p), clock_left(state) or SHOT_CLOCK_SECONDS
-    for n in range(math.ceil(clock / LOOK_STEP)):  # no longer than the clock has
+    for n in range(math.ceil(clock / DT)):  # no longer than the clock has
         if mover.position.distance_to(stop) <= PASS_THROUGH:
-            return stop, n * LOOK_STEP
-        position, velocity = steer(mover, LOOK_STEP, inside=True, cut=cut)
+            return stop, n * DT
+        position, velocity = steer(mover, DT, inside=True, cut=cut)
         mover = replace(mover, position=position, velocity=velocity)
         if mover.route and passed(mover):
             mover = replace(mover, target=mover.route[0], route=mover.route[1:])
@@ -1260,9 +1260,6 @@ def to_the_shot(state: GameState, receiver: Player, flight: int) -> tuple[int, i
     return flight + gather, 1 + flight
 
 
-LOOK_STEP = 2 * DT  # seconds: a look's defense is stepped at half the sim's rate (cost)
-
-
 def defended(state: GameState, shooter: Player, at: Point, time: float,
              catch: float = 0.0) -> GameState:
     """The defense `time` seconds on, with `shooter` holding the ball at `at`: each defender
@@ -1286,7 +1283,10 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
     sim's do (sim/movement.py `anticipate`, `_into_bodies`): stepped through it, a closer
     met him at full run in the look where the sim's stopped on his body (a catch-and-shoot
     three priced fouled .060 against .047, .048 with his body; 581 threes, 16 computer
-    games on 7911498, 2026-12-31)."""
+    games on 7911498, 2026-12-31). Stepped at twice the sim's tick, a closer braked late
+    and met the shooter faster than the sim's: a three with a man inside 4 ft priced
+    fouled .283 against .124 at the release, a catch-and-shoot three .073 against .033
+    (1826 paired looks, 32 computer games on 9848837, 2026-12-31)."""
     held = _holding(state, shooter, at, state.tick, state.tick + round(catch * TICK_HZ))
     look = read_by(held, state.tick + round(time * TICK_HZ))
     look = zone_backfill(update_defense_targets(look), TICK_HZ)
@@ -1299,7 +1299,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
     helper = look.helping.helper if look.helping is not None else None
     burst, duel = bursting(look, DT), in_duel(look)
     body = (held.player(shooter.id),)  # no one runs through the shooter (`steer`'s bodies)
-    steps = round(time / LOOK_STEP)
+    steps = round(time / DT)
     moved = []
     for p in state.players:
         if p.team is shooter.team:
@@ -1315,11 +1315,11 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         mover = replace(p, closing=there.closing, closeout=there.closeout)
         aim, route = target, there.route
         for n in range(steps):
-            going = (aim, route) if n * LOOK_STEP >= wait else (p.target, ())
+            going = (aim, route) if n * DT >= wait else (p.target, ())
             pace = _pace(p, mover.position.distance_to(going[0]), burst, duel)
             position, velocity = steer(replace(mover, max_speed=pace, target=going[0],
                                                route=going[1]),
-                                       LOOK_STEP, inside=True, bodies=body, plan=chop(mover))
+                                       DT, inside=True, bodies=body, plan=chop(mover))
             if position == mover.position and velocity == mover.velocity:
                 break  # standing at his spot: there he stays
             mover = replace(mover, position=position, velocity=velocity)

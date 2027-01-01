@@ -52,18 +52,24 @@ LATE_SECONDS = 3.0  # past the release time, he shoots whether the lane is set o
 def expected_points(odds, shooter: Player) -> float:
     """Expected points of a shot with these `ShotOdds` (sim/shooting.py), free throws
     included: a clean make is worth its points; a fouled make (FOULED_MAKE of the odds)
-    its points and one free throw; a fouled miss two or three. A miss off the rim, and the
-    rebound of a missed last free throw, are left out."""
+    its points and one free throw; a fouled miss two or three. A foul the crew misses
+    (`ShotOdds.missed`, sim/referees.py) plays on: the make still bothered, no free throws.
+    A miss off the rim, and the rebound of a missed last free throw, are left out."""
     points = 3 if odds.three else 2
     ft = free_throw_odds(shooter)
     made = odds.probability * FOULED_MAKE
     fouled = made * (points + ft) + (1.0 - made) * points * ft
-    return (1.0 - odds.foul) * odds.probability * points + odds.foul * fouled
+    called = odds.foul * (1.0 - odds.missed)
+    return ((1.0 - odds.foul) * odds.probability * points + called * fouled
+            + (odds.foul - called) * made * points)
 
 
 def carom_odds(odds) -> float:
-    """That the shot comes off the rim live: missed and not fouled."""
-    return (1.0 - odds.foul) * (1.0 - odds.probability)
+    """That the shot comes off the rim live: missed and not fouled, or fouled, missed by
+    the crew and off the rim."""
+    called = odds.foul * (1.0 - odds.missed)
+    return ((1.0 - odds.foul) * (1.0 - odds.probability)
+            + (odds.foul - called) * (1.0 - odds.probability * FOULED_MAKE))
 
 
 def to_the_line(state: GameState, ball: BallShot, tick_hz: int) -> tuple[GameState, list[Event]]:

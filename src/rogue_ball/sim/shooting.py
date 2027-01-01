@@ -225,6 +225,7 @@ class ShotOdds:
     poster_make: float = 0.0  # that it goes in if he does
     foul: float = 0.0  # that it is fouled, if not blocked (sim/contact_fouls.py `shot_fouls`)
     fouler: str | None = None  # who would foul him: the defender whose hand hits him hardest
+    missed: float = 0.0  # the crew's odds of missing that foul (sim/referees.py `miss_odds`)
 
 
 def zone_of(state: GameState, shooter_id: str) -> tuple[str, float, bool]:
@@ -468,8 +469,13 @@ def shot_odds(state: GameState, shooter_id: str) -> ShotOdds:
                     1.0 - jumper_share(zone, distance))
     foul = 1.0 - math.prod(1.0 - p for p in by.values())
     fouler = max(by, key=by.get) if by else nearest.id
+    missed = 0.0
+    if foul > 0.0 and state.crew is not None:  # the crew's look at the contact (`_whistle_foul`)
+        a, b = shooter.position, state.player(fouler).position
+        missed = referees.miss_odds(state, referees.SHOOTING_FOUL,
+                                    Point((a.x + b.x) / 2, (a.y + b.y) / 2), (shooter_id, fouler))
     return ShotOdds(zone, distance, three, contest, off, probability, dunk, block, poster,
-                    poster_make, foul, fouler)
+                    poster_make, foul, fouler, missed)
 
 
 def blocks(state: GameState, shooter_id: str) -> dict[str, float]:
