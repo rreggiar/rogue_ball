@@ -636,17 +636,18 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         elif not gather:
             values[Shoot(holder.id)] = shot_value(state, holder.id)
         elif in_stride(state, holder):
-            spot = stride_spot(state, holder, gather)
+            left = to_release(gather)
+            spot = stride_spot(state, holder, left)
             drift = Point(at.x + holder.velocity.x * gather, at.y + holder.velocity.y * gather)
             if not court.behind_backboard(drift, state.basket):  # his run takes him past it
-                values[Shoot(holder.id)] = value_at(defended(state, holder, spot, gather),
+                values[Shoot(holder.id)] = value_at(defended(state, holder, spot, left),
                                                     holder.id, spot)
         else:  # he pulls up: he brakes as he gathers, his own man closing on him too
-            stopped = pulled_up(state, holder.id, gather)
+            left = to_release(gather)
+            stopped = pulled_up(state, holder.id, left)
             spot = stopped.player(holder.id).position
             values[Shoot(holder.id)] = shot_value(
-                turned(defended(stopped, holder, spot, gather), holder.id, gather),
-                holder.id)
+                turned(defended(stopped, holder, spot, left), holder.id, left), holder.id)
         screen = set_ball_screen(state, holder)
         if _can_drive(state, holder) and (handling or handed_it(state, holder) or screen
                                           or _closing_out(state, holder)):
@@ -1225,6 +1226,17 @@ def _holding(state: GameState, shooter: Player, at: Point, tick: int,
     there = replace(state.player(shooter.id), position=at, target=at, route=())
     return replace(state, tick=tick, ball=ball,
                    players=tuple(there if p.id == shooter.id else p for p in state.players))
+
+
+def to_release(gather: float) -> float:
+    """Seconds everyone moves between a Shoot chosen now, `gather` short of gathered, and
+    its release, as the sim plays it (sim/step.py): the command lands on the next tick,
+    when his gather is a tick shorter (sim/gather.py `gathering_left`), and the shot goes
+    up on its tick before anyone moves. Priced over the whole gather, the look gave every
+    closer a tick more to run and the shooter a tick more to stop: a pull-up three with a
+    man inside 4 ft priced fouled .43 against .22 at the release (86 of 507 gathering
+    threes, 16 computer games on e703542, 2026-12-31)."""
+    return max(0.0, gather - DT)
 
 
 def pulled_up(state: GameState, player_id: str, time: float) -> GameState:
