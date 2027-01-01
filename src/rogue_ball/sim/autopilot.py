@@ -1148,13 +1148,22 @@ def closed_out(state: GameState, passer: Player, mate: Player, at: Point,
     ball's flight and the receiver's gather on the catch, on the sim's ticks (`to_the_shot`).
     One closes out, his own man (measured: 0.9 defenders within 8 ft of a kick-out on the
     catch); everyone converging priced a kick-out at 0.65 against 0.96 on the catch, so a
-    collapsed paint was never kicked out of."""
+    collapsed paint was never kicked out of. He goes up having braked from the catch at
+    his acceleration, as a gatherer does (sim/gather.py: his target is his pull-up):
+    priced still running as he came to the ball, his run carried him into his closer (3.3
+    ft/s priced, 0.8 at the release; a three priced fouled .122 against .047, .102
+    braked: 581 catch-and-shoot threes, 16 computer games on dd87bed, 2026-12-31)."""
     there = replace(mate, position=at)
     caught = replace(state, players=tuple(there if p.id == mate.id else p for p in state.players))
     thrown = kind or usual_pass(state, passer, mate)
     flight = flight_ticks(pass_seconds(passer, passer.position.distance_to(at), thrown), TICK_HZ)
     moving, catch = to_the_shot(caught, there, flight)
-    return defended(state, mate, at, moving / TICK_HZ, catch=catch / TICK_HZ)
+    speed = math.hypot(mate.velocity.x, mate.velocity.y)
+    left = max(0.0, speed - mate.acceleration * (moving - flight) / TICK_HZ)
+    share = left / speed if speed else 0.0
+    up = replace(there, velocity=Point(mate.velocity.x * share, mate.velocity.y * share))
+    going_up = replace(state, players=tuple(up if p.id == mate.id else p for p in state.players))
+    return defended(going_up, mate, at, moving / TICK_HZ, catch=catch / TICK_HZ)
 
 
 def to_the_shot(state: GameState, receiver: Player, flight: int) -> tuple[int, int]:
