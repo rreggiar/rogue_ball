@@ -42,6 +42,7 @@ screener on the way is his path. Neither is exempt from the wall: the geometry d
 
 import logging
 import math
+from itertools import pairwise
 
 from rogue_ball import court
 from rogue_ball.court import Point
@@ -324,6 +325,47 @@ def walled(d: Player, screener: Player, facing: float) -> bool:
         return False  # moving away from it
     hx, hy = d.position.x + ahead * tx - at.x, d.position.y + ahead * ty - at.y
     return abs(-ny * hx + nx * hy) <= screener.body.radius + d.body.radius
+
+
+def catches(state: GameState, d: Player, screener: Player, path: list[Point]) -> bool:
+    """Whether `screener`'s screen catches `d` running `path` (from where he stands, each
+    point his target in turn), as `catch_on_screens` plays it: one it has caught already
+    is caught while the screener stands on his way (`blocks`); else the first point of
+    his run within CONTACT of the screener, running at the end of that leg, meets the
+    wall (`walled`). He runs a leg the screener stands on round him, the shorter free way
+    (`over_spot`), if he sees the screener or knows of the screen (`round_screen`).
+    The autopilot's estimate (user, 2027-01-01: it priced every screen as catching its
+    man; hand-offs caught 35%, off-ball reads 21%)."""
+    if screener.id in d.screened_by:
+        return blocks(screener, d, path[-1])
+    wall = wall_facing(screener, state)
+    aware = sees(d, screener.position) or knows_of(state, d, screener)
+    for a, b in pairwise([d.position, *path]):
+        legs = [a, b]
+        runner = replace(d, position=a, target=b)
+        if aware and blocks(screener, runner, b):
+            legs = [a, over_spot(state, screener, runner, b), b]
+        for p, q in pairwise(legs):
+            at = _meets(p, q, screener.position, CONTACT)
+            if at is not None:
+                return walled(replace(d, position=at, target=b), screener, wall)
+    return False
+
+
+def _meets(a: Point, b: Point, centre: Point, radius: float) -> Point | None:
+    """The first point of the run from `a` to `b` within `radius` of `centre`, if any."""
+    dx, dy = b.x - a.x, b.y - a.y
+    fx, fy = a.x - centre.x, a.y - centre.y
+    far = fx * fx + fy * fy - radius * radius
+    if far <= 0.0:
+        return a
+    length2 = dx * dx + dy * dy
+    half = fx * dx + fy * dy
+    disc = half * half - length2 * far
+    if length2 == 0.0 or disc < 0.0:
+        return None
+    t = (-half - math.sqrt(disc)) / length2
+    return Point(a.x + t * dx, a.y + t * dy) if 0.0 <= t <= 1.0 else None
 
 
 def set_screens(state: GameState) -> tuple[GameState, list[Event]]:
