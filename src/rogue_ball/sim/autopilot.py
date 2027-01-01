@@ -1983,7 +1983,11 @@ def glass_lean(weights: dict[Glass, float], players: tuple[Player, ...]) -> dict
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
 PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
 COVERAGE_WEIGHTS = {Coverage.DROP: 0.45, Coverage.HEDGE: 0.2, Coverage.SWITCH: 0.2,
-                    Coverage.ICE: 0.15}  # placeholder
+                    Coverage.ICE: 0.15, Coverage.BLITZ: 0.01}  # placeholder
+# Placeholder: how steeply the blitz's weight grows with the best handler's beat
+# (`blitz_favour`): the worse his man's odds of staying in front, the more a trap that
+# takes the ball from him is worth its 4-on-3 behind.
+BLITZ_K = 4.0
 BREAK_WEIGHTS = {BreakDefense.NORMAL: 0.6, BreakDefense.GET_BACK: 0.2,
                  BreakDefense.PRESS: 0.2}  # placeholder
 PUSH_GET_BACK = 3.0  # get back is this many times as likely against a team that pushes
@@ -2013,6 +2017,23 @@ def press_favour(state: GameState, team: Team) -> float:
     return (odds.strip / BASE_STRIP) / (drive_beat(picker, handler) / DRIVE_BEAT)
 
 
+def blitz_favour(state: GameState, team: Team) -> float:
+    """How badly `team` needs more than one man on the other team's best handler: the most
+    any of its called handlers beats the man on him, set (`stop_odds`), over an even
+    drive's beat (DRIVE_BEAT). 1.0 for average players built alike."""
+    other = team.opponent
+    handlers = [state.player(f"{other}-{slot}") for slot in state.handlers[other]]
+    return max(stop_odds(guarding_now(state, team, h), h) for h in handlers) / DRIVE_BEAT
+
+
+def coverage_lean(weights: dict[Coverage, float], state: GameState,
+                  team: Team) -> dict[Coverage, float]:
+    """The coach's screen-coverage tendency leaned by the matchup: the blitz by
+    `blitz_favour` to the BLITZ_K, so it stays rare unless a handler beats his man."""
+    lean = {Coverage.BLITZ: blitz_favour(state, team) ** BLITZ_K}
+    return {c: w * lean.get(c, 1.0) for c, w in weights.items()}
+
+
 def break_lean(weights: dict[BreakDefense, float], state: GameState,
                team: Team) -> dict[BreakDefense, float]:
     """The coach's break tendency leaned by the matchup: the press by `press_favour`, get
@@ -2030,8 +2051,8 @@ class DefensiveCoach:
 
     The opening call, at his first defensive possession (`open`), draws each from the
     coach's tendencies (`zone_rate`, `pressure_weights`, `coverage_weights`,
-    `break_weights`, `help`: placeholders for the coach model); the break call is leaned by
-    `break_lean`, and with a `scout` each but help by the points it has allowed in this
+    `break_weights`, `help`: placeholders for the coach model); the coverage is leaned by
+    `coverage_lean` (the blitz by the best handler), the break by `break_lean`, and with a `scout` each but help by the points it has allowed in this
     game (`Scout.lean`); an opponent whose three rating is DANGEROUS_THREE or better is
     picked up high (`open_pickups`); the one whose open three beats the possession going
     on by more than a deny costs is denied (`open_deny`). After that he changes a call
@@ -2078,7 +2099,8 @@ class DefensiveCoach:
         zone = schemes[Scheme.ZONE_2_3] / sum(schemes.values())
         scheme = Scheme.ZONE_2_3 if rng.random() < zone else Scheme.MAN
         pressure = _pick(_lean(self.scout, PRESSURE, self.pressure_weights), rng)
-        coverage = _pick(_lean(self.scout, COVERAGE, self.coverage_weights), rng)
+        coverage = _pick(_lean(self.scout, COVERAGE,
+                               coverage_lean(self.coverage_weights, state, self.team)), rng)
         break_call = _pick(_lean(self.scout, BREAK,
                                  break_lean(self.break_weights, state, self.team)), rng)
         calls: list[Command] = []
@@ -2297,7 +2319,7 @@ class DefensiveCoach:
             return []
         current = state.calls.coverage(self.team)
         # his tendencies, and the coverage he is in (a damage answer may be outside them)
-        tendency = dict(self.coverage_weights)
+        tendency = coverage_lean(self.coverage_weights, state, self.team)
         tendency.setdefault(current, sum(tendency.values()) / len(tendency))
         burned = {c for c in tendency if self.burned(name, c)}
         record = self.scout.lean(family, {c: 1.0 for c in tendency})

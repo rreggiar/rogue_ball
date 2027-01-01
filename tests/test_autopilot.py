@@ -417,6 +417,22 @@ def test_the_press_reads_who_picks_up_the_ball_and_who_handles_it():
     assert press_favour(with_2, Team.AWAY) < 0.5
 
 
+def test_the_blitz_is_rare_until_a_handler_beats_his_man():
+    """Even handlers leave the blitz at its small tendency; a handler who beats his man
+    far more often than even raises it many times; a shooter off the ball does not."""
+    from rogue_ball.sim.autopilot import COVERAGE_WEIGHTS, blitz_favour, coverage_lean
+
+    state = five_out_vs_man(Team.HOME)
+    assert blitz_favour(state, Team.AWAY) == pytest.approx(1.0)
+    assert coverage_lean(COVERAGE_WEIGHTS, state, Team.AWAY) == pytest.approx(COVERAGE_WEIGHTS)
+    off_ball = _player_profile(state, "home-4", handle=1.0)
+    assert blitz_favour(off_ball, Team.AWAY) == pytest.approx(1.0)
+    elite = _player_profile(state, "home-1", handle=1.0)
+    leaned = coverage_lean(COVERAGE_WEIGHTS, elite, Team.AWAY)
+    assert leaned[Coverage.BLITZ] > 2 * COVERAGE_WEIGHTS[Coverage.BLITZ]
+    assert leaned[Coverage.DROP] == COVERAGE_WEIGHTS[Coverage.DROP]
+
+
 def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
     from rogue_ball.sim.autopilot import Tally
 
