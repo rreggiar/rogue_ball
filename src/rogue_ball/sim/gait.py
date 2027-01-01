@@ -8,8 +8,10 @@ the speed rating: 14.5-17.5 ft/s by slot).
                             the rim, a roll, a read off a screen, on-ball defense and the
                             closeout, help, a trap, a load, a lane jump, chasing a man who
                             bursts, a rebound or a loose ball, meeting a pass he would miss
-    sprint  pace x `sprint_multiple`   a push, getting back (sim/transition.py
-                            `running_back`), a defender over RECOVER_FROM off his spot
+    sprint  pace x `sprint_multiple`   a race a push or get-back call needs won
+                            (sim/movement.py `racing`), behind the play in transition
+                            (sim/transition.py `running_back`), a defender over
+                            RECOVER_FROM off his spot
 
 Tracking puts game play far below a sprint: the 16 ft/s "sprint" band holds ~1% of ACB
 time and 11.6-16 ft/s ~5% (Ibanez et al. 2023), and high intensity is 8-11% of live time

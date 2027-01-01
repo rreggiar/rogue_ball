@@ -17,9 +17,12 @@ he does not circle back to touch it.
 
 How fast he goes is his gait (sim/gait.py), a share of his pace. A defender far from his
 spot (over RECOVER_FROM: back to his man after helping, or a closeout across the floor)
-sprints to it, as one getting back does, unless he is in transition ahead of the ball
+sprints to it, as one behind the play in transition does, unless he is in transition ahead of the ball
 (`transition.ahead_of_play`: he runs); arriving at full tilt leaves him unset
-(readiness.py), so the sprint buys ground, not a good contest.
+(readiness.py), so the sprint buys ground, not a good contest. A push or a get-back call
+makes the sprint available, not forced (`racing`): the ball takes it, and a man in a race
+takes it when his lead is thinner than his motor's cushion (`takes_sprint`: motor picks who
+sprints as well as how fast); the rest go on time or run.
 
 A real burst goes at his pace (`bursting`): a run at the rim (a drive, a cut, a dive, a
 back read), a roll, coming off a screen set for him (`using_screen`), a screener running to
@@ -55,12 +58,21 @@ import math
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.breaks import pushing, sprint_multiple
+from rogue_ball.sim.breaks import SPRINT_MOTOR_K, _lane, pushing, sprint_multiple
 from rogue_ball.sim.dribble import dribbling, footwork
 from rogue_ball.sim.driving import INSIDE_LINES
-from rogue_ball.sim.gait import RECOVER_FROM, effort, jog_share, on_time, run_share, run_speed
+from rogue_ball.sim.gait import (
+    RECOVER_FROM,
+    effort,
+    jog_share,
+    on_time,
+    run_share,
+    run_speed,
+    sprint_speed,
+)
 from rogue_ball.sim.hips import BACKPEDAL, SLIDE, in_gait, in_stance, stance_gait
 from rogue_ball.sim.possession import SETTLED_WITHIN
+from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.screens import knows_of, round_screen
 from rogue_ball.sim.spacing import _busy, still_cast
 from rogue_ball.sim.state import (
@@ -85,6 +97,7 @@ PASS_THROUGH = 1.0  # feet: this close to a waypoint, a player on a route turns 
 MISSED_BY = 3.0  # feet: this close and moving away from it, he has gone by the waypoint
 A_STEP = 3.0  # placeholder: feet: a free man farther than this off his spot is out of the offense
 CLOSING = 1.0  # feet per second: a handler closing on the rim slower than this is not bringing it up
+RACE_CUSHION = 0.5  # placeholder seconds: a lead thinner than this (by his motor) takes the sprint
 RIM_RUN = 5.0  # feet from the rim: a run to a spot this close is a run at the rim (CUT_STOP 4,
 #   DRIVE_STOP 3; the blocks, 9 ft, are not)
 
@@ -445,12 +458,11 @@ def deadline(state: GameState, p: Player, dt: float, cast: set[str]) -> float | 
 
 def gait_shares(state: GameState, dt: float) -> dict[str, float]:
     """Each man's top speed this tick as a share of his pace (sim/gait.py): a sprint (a
-    push, getting back, recovering), a box-out or a loose ball he is after at his effort, a
+    race the team's push or get-back call needs him to win, `racing`; getting back behind
+    the play; recovering), a box-out or a loose ball he is after at his effort, a
     burst (`bursting`), on time for a man the action needs (`deadline`, `on_time`), else a
     jog (`jogging`) or a run, by his effort. A
     defender chasing a man on time keeps up with him: he goes at the man's share, if more."""
-    sprint = {team for team, on in ((state.offense, pushing(state)),
-                                    (state.offense.opponent, getting_back(state))) if on}
     cast = still_cast(state)
     burst = bursting(state, dt)
     boxers = {b.defender for b in state.boxing}
@@ -458,7 +470,7 @@ def gait_shares(state: GameState, dt: float) -> dict[str, float]:
     shares: dict[str, float] = {}
     timed: dict[str, float] = {}  # men on time, and their shares
     for p in sorted(state.players, key=lambda q: q.team is not state.offense):
-        if p.team in sprint or running_back(state, p) or recovering(state, p):
+        if racing(state, p) or running_back(state, p) or recovering(state, p):
             shares[p.id] = sprint_multiple(p)
         elif p.id in boxers or p.id in chasers:
             shares[p.id] = effort(p)  # boxing out, or after a loose ball: as hard as his motor takes him
@@ -471,6 +483,46 @@ def gait_shares(state: GameState, dt: float) -> dict[str, float]:
             share = timed.get(p.id) or (jog_share(p) if jogging(state, p, cast) else run_share(p))
             shares[p.id] = max(share, timed.get(p.assignment, 0.0) if p.assignment else 0.0)
     return shares
+
+
+def takes_sprint(p: Player, lead: float) -> bool:
+    """`p`, a sprint on offer, takes it: his lead in his race (seconds he would beat his rival
+    by at a run) is thinner than his motor's cushion (RACE_CUSHION, tilted by motor as the
+    sprint is): a big motor keeps sprinting a lead a small one would coast."""
+    return lead < RACE_CUSHION * tilt(p.profile.motor, SPRINT_MOTOR_K)
+
+
+def _lead(p: Player, spot: Point, rival: Player) -> float:
+    """Seconds `p`, at his run, beats `rival`, at his sprint, to `spot` by."""
+    return rival.position.distance_to(spot) / sprint_speed(rival) \
+        - p.position.distance_to(spot) / run_speed(p)
+
+
+def racing(state: GameState, p: Player) -> bool:
+    """`p` takes the sprint his team's call offers, for a race that needs it. On a push: the
+    ball (its holder, or the man it is thrown to), and a lane filler ahead of his defender
+    (nearer the rim; with no man on him, the defender nearest his lane) whose lead to his
+    lane is thin (`takes_sprint`). On a get-back call: a defender ahead of the ball whose
+    lead to his spot over his man (else the ball) is thin. Men behind the play sprint whatever
+    the call (`running_back`); the rest go on time or run (`gait_shares`)."""
+    ball, rim = state.ball, state.basket
+    if p.team is state.offense and pushing(state):
+        if (isinstance(ball, BallHeld) and ball.holder == p.id) \
+                or (isinstance(ball, BallInFlight) and ball.receiver == p.id):
+            return True
+        lane = _lane(state, p, ball.holder if isinstance(ball, BallHeld) else None)
+        if lane is None or p.target != lane:
+            return False
+        defense = state.team(p.team.opponent)
+        rival = next((d for d in defense if d.assignment == p.id), None) \
+            or min(defense, key=lambda d: d.position.distance_to(lane))
+        return p.position.distance_to(rim) < rival.position.distance_to(rim) \
+            and takes_sprint(p, _lead(p, lane, rival))
+    if p.team is state.offense.opponent and getting_back(state):
+        rival = state.player(p.assignment) if p.assignment is not None else (
+            state.player(ball.holder) if isinstance(ball, BallHeld) else None)
+        return rival is not None and takes_sprint(p, _lead(p, p.target, rival))
+    return False
 
 
 def passed(p: Player) -> bool:
@@ -490,9 +542,9 @@ def update_movement(state: GameState, dt: float) -> GameState:
     picked up his dribble, unless he is gathering a shot in stride (`gather.in_stride`),
     takes no step but the ones that stop him: he brakes at his acceleration, his target
     where he is each tick, and comes to rest his braking distance on (`Player.pull_up`,
-    v^2 / 2a: 5.5 ft for a slot-1 guard at 17.5 ft/s). A stop is never instant. A pushing offense and
-    a defense getting back sprint, as does any defender behind the play in transition (the ball or his man)
-    (harder with more motor); a man backing down in the post closes on the man on his back
+    v^2 / 2a: 5.5 ft for a slot-1 guard at 17.5 ft/s). A stop is never instant. A push or a get-back
+    call offers the sprint to the men whose race needs it (`racing`), and any defender behind the play in
+    transition (the ball or his man) sprints (harder with more motor); a man backing down in the post closes on the man on his back
     only as fast as that man gives (`_into_bodies`; the push is sim/post.py `back_down`).
     Every step runs in
     the man's gait (sim/hips.py: slower across and backward than ahead of his hips, and
