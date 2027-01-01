@@ -159,7 +159,7 @@ UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times
 CROSS_TURN = 60.0  # degrees between where he was headed and where he is pointed: a move
 DRIBBLE_OUT = 0.5  # placeholder: feet the dribble is out from the handler's body
 FINGERTIP = 0.5  # feet: the nearest the ball comes to a defender's hand (body to body)
-REACH_FOUL = 0.015  # placeholder, fit: a swipe through the handler's body at the defender's
+REACH_FOUL = 0.013  # fit: a swipe through the handler's body at the defender's
 # shoulder (depth 1) meets the body this often, for an average defender (docs/working_plan.md,
 # "Reach-ins from the hand")
 CLEAN_K = 1.0  # on-ball D: a good defender's swipe finds the ball, x0.61 ... x1.65 the worst

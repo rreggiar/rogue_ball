@@ -9741,3 +9741,29 @@ new trip only on a change of possession). 128 g each:
   flat from 0.8 to 1.0, so 2.59 is out of its reach. The remaining 0.37 per 100 is not the
   stripper's read (se ~0.2): it is how often the strip happens or who else gets there first.
   Not tuned further.
+
+### 5. REACH_FOUL
+
+Target (user-confirmed): reach-ins plus blocking fouls, about 70% of the NBA's off-the-shot
+personal fouls, ~3.9 per 100 possessions. 128 g each (TOUCH_SHARE 0.8):
+
+| REACH_FOUL | reach-in /100 | blocking /100 | sum | pts/trip |
+|---|---|---|---|---|
+| 0.015 | 3.05 | 1.51 | 4.56 | 1.201 |
+| 0.011 | 2.11 | 1.49 | 3.60 | 1.180 |
+| 0.012 | 2.32 | 1.45 | 3.76 | 1.170 |
+| 0.013 (fit) | 2.50 | 1.47 | 3.96 | 1.174 |
+
+### 6. RACE_CUSHION
+
+No target: the Kaggle data has no tracking (no speed distribution). It stays at 0.5 s,
+placeholder.
+
+### 7. Fouled threes
+
+At REACH_FOUL 0.013, 128 g: .067 of threes fouled (n 4469) against the NBA's ~.011 (512 g
+base: .062). By nearest body <2 / 2-4 / 4-6 / 6+ ft: .136 / .173 / .065 / .011. The 6+ ft
+threes foul at the NBA rate; the excess is the 2-4 ft closeouts of item 1 (mostly
+catch-and-shoot, his own man still running in at the release, `shot_hit` meeting him in the
+air). The contact model does what it says (a man running into the shooter fouls); the open
+question is the closeout's stop (item 1). Not changed.
