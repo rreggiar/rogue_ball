@@ -81,7 +81,7 @@ Raw stats are *outcomes* of skill × role × team context. The sim needs *skill*
   |---|---|---|
   | pressure | defense | discipline |
   | on-ball duel | onball | handle, on_ball_d, hands, composure, discipline, motor, awareness, wingspan, burst |
-  | lane read / steal | lanes | awareness (reaction, and the cone that must see the passer); discipline (the odds of a hand he jumps for, `jump_bar`); hands vs passing; length in the geometry |
+  | lane read / steal | lanes | awareness (reaction, and the cone that must see the passer); discipline (the odds of a hand he jumps for, `jump_bar`); hands vs passing (CATCH 0.35, fit to NBA 7.38 stl/100); length in the geometry |
   | pass speed | passing | passing |
   | screen hold | screens | weight ratio, screening vs navigation (awareness, on_ball_d); ball screens talked through |
   | glance for his man; width of the sight cone | vision | awareness |

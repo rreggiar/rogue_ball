@@ -10681,3 +10681,25 @@ Jumps fall 19%, but the ones taken are deeper into the defender's reach: he wait
 later point on the lane, and the hand rate goes from .27 to .44. JUMP_BAR is a placeholder.
 Lowering it moves the average defender back toward the old jump-at-fingertips rule. This is
 not tuned here.
+
+### Piece 3: CATCH fit to NBA steals (7cf345c)
+
+User, 2027-01-01, "fit it", then "fit the catch". Fitting JUMP_BAR to 7.38 steals pushed it to
+about 0.02: 7.27 at 0, 7.54 at 0.05, 8.09 at 0.1, 8.49 at 0.2 and 8.81 at 0.3 stl/100, each
+±0.5. At that value every defender's bar is under 0.06, so discipline stops separating. The
+extra steals come from jumps that go deeper into the defender's reach, not from more jumps,
+so the success rate is fitted instead. JUMP_BAR stays a placeholder at 0.3, GAMBLE_K at 2.0.
+
+The bracket on CATCH, the odds an average defender holds an average pass he has a hand on:
+6.78 at 0.3, 7.90 at 0.4, 8.81 at 0.5 (se 0.40-0.52). Interpolated 0.354, set to 0.35.
+autopilot's miss pricing reads it through `lanes.steal_chance`.
+
+At 0.35 (64 games): 7.65 stl/100 (se 0.43), TOV% 11.51, 1.294 pts/trip, open-three share
+.428, PassStolen 156, PassDeflected 247, LaneJumped 924. Base 0da6121: 6.78, 10.64, 1.316.
+
+| discipline tercile | lo | mid | hi |
+|---|---|---|---|
+| jumps per 100 passes | 1.60 | 1.35 | 1.32 |
+| hand on the ball | .36 | .41 | .54 |
+| trip pts after a failed jump | 1.41 | 1.44 | 1.33 |
+| trip pts after any jump | 1.10 | 1.17 | 0.89 |
