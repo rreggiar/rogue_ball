@@ -9767,3 +9767,31 @@ threes foul at the NBA rate; the excess is the 2-4 ft closeouts of item 1 (mostl
 catch-and-shoot, his own man still running in at the release, `shot_hit` meeting him in the
 air). The contact model does what it says (a man running into the shooter fouls); the open
 question is the closeout's stop (item 1). Not changed.
+
+### Stage B: decision pars
+
+Method of 2026-12-29 (parrefit/measure.py, 128 games, seeds 0-127; hold.py for REST_PAR, plain
+settled holds at clock >= 14; pars.py for the rest). DRIVE_BEAT / DRIVE_BEAT_K and
+LOOSE_BASE / LOOSE_SLOPE are not covered by these tools (no priced beat or loose-drive
+calibration in measure.py), so none of them was refit.
+
+| build | plain holds pred / real (se) | OWN_PAR | TRIP_SD | GLASS_PAR | GLASS_SD |
+|---|---|---|---|---|---|
+| 844e22a (base) | 1.190 / 1.256 (.008) | 1.222 | 0.717 | 0.199 | 1.043 |
+| items 1-5, old pars | 1.190 / 1.271 (.007) | 1.243 | 0.697 | 0.169 | 1.007 |
+| items 1-5, REST 1.27 OWN 1.24 TRIP_SD .70 GLASS .17 / 1.01 | 1.270 / 1.258 (.006) | 1.228 | 0.705 | 0.151 | 1.025 |
+
+- The drift predates this refit: the base already realizes 1.256 on plain holds against
+  REST_PAR 1.19, and TRIP_SD / GLASS_SD are up from 0.535 / 0.747 (76f694d).
+- The fixed point is REST_PAR 1.26, OWN_PAR 1.23 (GOOD_LOOK 1.35), TRIP_SD 0.70, GLASS_PAR
+  0.16, GLASS_SD 1.02. At those values three spec tests fail, each on a par:
+  - REST_PAR 1.26: `test_a_good_shooter_takes_the_look_a_poor_one_passes_up` (a guarded
+    three at full clock is then worth less than holding even for a 1.0 shooter: no shot at
+    0.6, 0.8 or 1.0) and `test_past_his_man_keeping_the_drive_going_is_worth_its_open_look`
+    (loose_drive_value 1.216 < 1.26: LOOSE_BASE / LOOSE_SLOPE, last fit 2026-12-17, are
+    stale and have no tool here).
+  - GLASS_SD 1.02: `test_nets_that_fail_against_an_average_offense_hold_...` (four nets of
+    -0.5 are z 1.29 against par, under FAILING_Z 1.5).
+  These change what the computer does; they are the user's call, not a spec edit here.
+- Committed: OWN_PAR 1.21 -> 1.23, GOOD_LOOK 1.33 -> 1.35, TRIP_SD 0.56 -> 0.70 (stable in
+  both measurements; the suite holds). Left: REST_PAR 1.19, GLASS_PAR 0.15, GLASS_SD 0.80.

@@ -1351,7 +1351,7 @@ NO_PLAY = "no play"  # the play family's option of calling none
 # The coach's short memory of a play (`DefensiveCoach.read_play`).
 MEMORY = 3  # the last this many trips of a play against one coverage
 READ_PATIENCE = 2  # good looks among them that burn the coverage for that play
-GOOD_LOOK = 1.33  # expected points: a trip at or above this hurt (OWN_PAR + 0.12)
+GOOD_LOOK = 1.35  # expected points: a trip at or above this hurt (OWN_PAR + 0.12)
 LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on it
 # Placeholder: a three rating at or above this is picked up high from the opening call
 # (about 1 player in 20, RATING_SD 0.15); everyone else is met at the arc.
@@ -1583,9 +1583,9 @@ def alignment_set(name: str) -> str:
     return name.removesuffix(" left")
 
 
-OWN_PAR = 1.21  # expected points per own possession (computer vs computer, measured)
+OWN_PAR = 1.23  # expected points per own possession (computer vs computer, measured)
 GLASS_PAR = 0.15  # a glass net in the same games (measured)
-TRIP_SD = 0.56  # one possession's expected points (see `Scout`; measured)
+TRIP_SD = 0.70  # one possession's expected points (see `Scout`; measured)
 GLASS_SD = 0.80  # one glass net (see `glass_tally`; measured)
 FAILING_AFTER = 4  # trips a call is given before it can be judged
 FAILING_Z = 1.5  # placeholder: standard errors under par at which a call is failing
