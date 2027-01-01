@@ -9580,8 +9580,8 @@ personal foul (bonus free throws, else the offense keeps it). Fouls now carry th
 REACH_FOUL = 0.015 is a placeholder fit. The pbp has no reach-in type. P.FOUL (a personal
 foul off the shot) is 5.7 per team-game (2022-23, 1106 games), about 5.6 per 100
 possessions. Some of it is off-ball (holds, screens, loose balls), which is not modeled.
-The assumption: blocks + reach-ins are about 70% of P.FOUL, about 3.9 per 100. **For the
-user to confirm.**
+The assumption: blocks + reach-ins are about 70% of P.FOUL, about 3.9 per 100. **The user confirmed
+it (2026-12-31); REACH_FOUL is fit to it in the final refit.**
 
 48 computer-v-computer games, same seeds (roster s, sim 10000 + s), PYTHONHASHSEED 0
 (scratchpad handfouls/games.py):
