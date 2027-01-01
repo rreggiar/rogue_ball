@@ -10542,3 +10542,79 @@ user: `test_a_pass_is_priced_against_the_closeout`,
 `test_start_of_possession_lists_shoot_drive_and_four_passes`,
 `test_a_navigator_gets_round_the_givers_screen_sooner` and the 3 in test_replay.py. The
 goldens pass (no source change since they were regenerated at 3088d24).
+
+## Loose-drive fit (fix/loose-fit, 2027-01-01)
+
+From fix/refit-duel ac94ae2. LOOSE_BASE / LOOSE_SLOPE had no tool (0.984 / 0.133 from a
+2026-12-17 measurement), and at the fitted REST_PAR of 1.29 `loose_drive_value` priced the open
+lane at 1.216, so `test_past_his_man_keeping_the_drive_going_is_worth_its_open_look` failed.
+
+### Step 1: the fit (982edbe)
+
+- Tool: scratchpad loosefit/measure.py, beatfit style (pairs rosters, 128 computer games,
+  seeds 0-127): every holder decision while driving at the rim past his man (`driving_at_rim`
+  and `beaten`, where `holder_options` prices holding at `loose_drive_value`). Per decision the
+  key `loose_drive_value` uses (the stop's look, defense closed in for distance / max_speed),
+  the geometric price (a beaten drive's end as `drive_value` prices it: `drive_run`'s stop and
+  time, `defended`, the better of the look and `kick_out`), the choice, and the trip's xP from
+  that tick on (as parrefit's hold.py counts a hold). loosefit/fit.py: least squares on the
+  half-court holds (he kept going), by decile.
+- Geometry first: it does not fit. On the pooled last rounds the geometric price is 1.326
+  against 1.386 realized (se .007) and runs 1.02-1.63 by its decile against 1.27-1.54 realized
+  (on the first round .73-1.96 against 1.23-1.50). The trip re-decides on the way (pass, shot,
+  kick-out later), so the look at the stop barely moves what it realizes. So the constants stay,
+  fitted.
+- Rounds (each at the constants the last one fit; committed pars):
+
+| LOOSE_BASE / SLOPE | half-court holds | priced | realized (se) | fit BASE / SLOPE (se) |
+|---|---|---|---|---|
+| 0.984 / 0.133 | 2545 | 1.176 | 1.351 (.013) | 1.050 / .208 (.040 / .027) |
+| 1.050 / 0.208 | 3946 | 1.352 | 1.407 (.010) | 1.141 / .183 (.034 / .022) |
+| 1.141 / 0.183 | 4542 | 1.401 | 1.394 (.009) | 1.220 / .122 (.030 / .020) |
+| 1.220 / 0.122 | 4728 | 1.390 | 1.378 (.009) | 1.138 / .173 (.029 / .019) |
+| last two pooled | 9270 | 1.395 | 1.386 (.007) | 1.176 / .149 (.021 / .014) |
+
+  The mean is at its fixed point from round 3; the slope swings by about its noise, so the
+  last two rounds are pooled: LOOSE_BASE 1.176, LOOSE_SLOPE 0.149. Transition holds (3250 on
+  round 1) realize 1.296 against 1.313 on the round-1 fit, so the half-court fit stands for them.
+- The five tests at the committed pars pass with it; the loose-drive test's open lane is now
+  1.436 against REST_PAR 1.29.
+
+### Step 2: par refit (fixed point holds; not applied, 2 of 5 fail)
+
+parrefit2/step2.sh (step.sh on this worktree), 128 games, seeds 0-127, at the last fixed point
+1.29 / 1.31 / 1.43 / .73 / .24 / 1.06: plain holds 1.290 pred / 1.285 real (se .008), edged
+1.396 / 1.323; OWN_PAR 1.313, TRIP_SD 0.734, GLASS_PAR 0.240, GLASS_SD 1.049. Fixed point:
+REST 1.29, OWN 1.31, GOOD 1.43, TRIP_SD 0.73, GLASS 0.24, GLASS_SD 1.05 (the loose fit moves
+none of them past its noise).
+
+partests2.py (`-n 0`) at that point: 3 pass (`test_the_pass_goes_to_the_better_shooter`,
+`test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so`,
+`test_past_his_man_keeping_the_drive_going_is_worth_its_open_look`), 2 fail:
+
+- `test_a_good_shooter_takes_the_look_a_poor_one_passes_up`: `shots[0.6] < shots[0.8]` is
+  `0 < 0` (shots[1.0] = 9 of 400). From the top, at REST 1.29: the guarded three is worth .909 /
+  1.055 / 1.229 for a .6 / .8 / 1.0 shooter, against shot fake 1.305, hold 1.29, drive 1.283,
+  pass home-2 1.268. At READ_TEMP .03 a .8 shooter's three is .25 under the best option, so
+  it is never picked. The test needs the .8 shooter's guarded three to be near the possession
+  going on; measured, the possession going on is worth 1.29, so a guarded three from a .8
+  shooter is a bad shot. Whether the spec or the pricing gives is a basketball call.
+- `test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_game`:
+  `failing([-0.5] * 4, 0.24, 1.05)` is False: (-0.5 - 0.24) x sqrt(4) / 1.05 = -1.41, not
+  under -FAILING_Z (-1.5). Four nets of -0.5 fail only while GLASS_SD < (0.5 + GLASS_PAR) x
+  2 / 1.5 = 0.987. FAILING_Z is a placeholder; the measured GLASS_SD is 1.05.
+
+So the pars were not committed: they stay REST 1.19, OWN 1.23, GOOD 1.35, TRIP_SD 0.70, GLASS
+0.15, GLASS_SD 0.80.
+
+### Step 3: suite
+
+`uv run pytest -q -n 4` on 982edbe (before the goldens): 10 failed, 1610 passed. The 3 goldens
+until regenerated; the 6 known and awaiting the user (`test_a_pass_is_priced_against_the_closeout`,
+`test_start_of_possession_lists_shoot_drive_and_four_passes`,
+`test_a_navigator_gets_round_the_givers_screen_sooner`, the 3 in test_replay.py); and one new:
+`test_trap.py::test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game`, `all(possessions > 20)`:
+seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-8: 25 / 25 / 28
+/ 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
+clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
+game moved, not the possessions' pace. The test is left as it is.
