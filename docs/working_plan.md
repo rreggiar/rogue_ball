@@ -10630,9 +10630,12 @@ rating. Now each spot is set by the man-side terms (sim/defense.py), no new cons
   as `lowman.low_share` is: `off = (1 - shot_rating) / (1 - AVERAGE)`, its deviation from 1
   scaled by `help_sense`. He sags off a poor shooter and plays up on a good one.
 - `zone_reach`: the guards' gap to the arc along their line from the rim, and the forwards' gap
-  across to the corner, scale by the give. Pack: about 1.3x the gap. Press: about 0.65x, which
-  puts the guards near 17 ft. The centre holds. Placeholder: how far a press should extend a
-  2-3 is a basketball call.
+  across to the corner, scale by the give. Pack: about 1.3x the gap. The centre holds. Tighter
+  than normal, the give runs linearly in guard distance from 1 at GUARD_DISTANCE to 0 at the
+  press's guard distance, so a pressed zone's guards sit on the arc and its forwards at the
+  corners (user, 2027-01-01: "up to the arc for now"; 1b96c50, replacing a 0.65x placeholder
+  that left the guards near 17 ft). At give 0 the shooter sag is gone too: pressed, the zone
+  plays everyone up.
 - The shift toward the ball is ZONE_SHIFT x HELP_DEPTH[help call]: load shifts harder, stay
   home holds the shooters.
 - `zone_read`: each defender shifts to the ball where he reads it (`read_point`, his
@@ -10663,3 +10666,17 @@ Tests: 3 new zone tests (pack/press reach, load/stay-home shift, shooter sag by 
 partests2.py (`-n 0`, pars unchanged) 5 of 5 pass. `uv run pytest -q -n 4` on 0eb8fbf: 3
 failed, 1620 passed: 2 goldens (seed-2, user-1) until regenerated, and the known
 test_handoff navigator.
+
+### Press to the arc (1b96c50), 64 games
+
+| | trips | pts/trip (se) | eFG | 3PA/FGA | rim | short | mid | rimFG | none<6 |
+|---|---|---|---|---|---|---|---|---|---|
+| man | 3089 | 1.286 (.023) | .615 | .639 | .237 | .065 | .058 | .721 | .577 |
+| zone | 622 | 1.286 (.054) | .597 | .769 | .144 | .028 | .059 | .827 | .381 |
+
+Zone pts/trip by Pressure: normal 1.417 (n 242), pack 1.289 (n 246), press 1.468 (n 62, se .16;
+1.500 on 0eb8fbf). Zone v PnR 1.607 (n 28, se .25). Zone overall fell from 1.410 to 1.286
+(1.7 combined se). The change touches only pressed spots, so most of that drop is the games
+taking other paths (pack and normal cells moved as much), not the press. Partests2 5 of 5;
+`pytest -n 4`: 3 failed, 1620 passed (goldens seed-2, user-1 until regenerated; the known
+navigator).
