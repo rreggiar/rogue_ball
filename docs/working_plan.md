@@ -9497,3 +9497,52 @@ Open questions:
 - Blocks lost DEFENSIVE_EDGE 4.5 for BOARD_EDGE 1.35 (.888 to .623).
 
 No pars were refit.
+
+#### The toucher's read and the pass read from the throw (2026-12-31)
+
+These two changes were approved by the user. No constants were tuned to a target; the
+values below are placeholders.
+
+- **The man who touched it reads sooner** (`miss_read.touch_ticks`). The stripper, tipper or
+  blocker knows where he hit it. His read is TOUCH_SHARE 0.5 of his reaction time
+  (awareness), divided by tilt(hands, TOUCH_K 1.0), not by his rebounding.
+- **A missed pass is read from the throw** (`BallLoose.thrown_tick`, `pass_read_ticks`). The
+  read time is reaction_ticks / (tilt(awareness, PASS_READ_K 2.0) x tilt(hands,
+  PASS_HANDS_K 1.0)). So awareness has a log-slope of 4.0 in all:
+  - awareness 0.1: 29 ticks (1.5 s)
+  - awareness 0.5: 6 ticks
+  - awareness 0.9: 1 tick
+
+48 cvc games against 8efbb3a. D share is the defense's share of balls recovered.
+
+| | 8efbb3a | loose-hands | + toucher read | + pass read (final) | NBA |
+|---|---|---|---|---|---|
+| pts/trip | 1.234 | 1.229 | 1.178 | 1.219 | |
+| steals /100 trips | 6.05 | 5.19 | 6.47 | 6.30 | 7.39 |
+| BallStripped /100 | 2.68 | 1.98 | 3.36 | 3.22 | 2.59 (Lost Ball stolen) |
+| PassStolen /100 | 3.37 | 3.21 | 3.12 | 3.08 | 4.79 (Bad Pass stolen) |
+| strip D share | .357 | .327 | .558 | .503 | n/a |
+| missed pass recovered / out | 41 / 8 | 6 / 67 | 13 / 67 | 29 / 36 | |
+| tip D share | .436 | .242 | .444 | .515 | |
+| block D share | .888 | .623 | .767 | .730 | |
+| live-miss ORB | .238 | .226 | .219 | .244 | |
+
+Race chasers by awareness tercile (final build). Each cell is n, mean seconds from loose to
+joining the chase, and the share who got the ball:
+
+| | low | mid | high |
+|---|---|---|---|
+| strip | 142, 0.32, .169 | 142, 0.25, .254 | 150, 0.23, .173 |
+| tip | 114, 0.49, .009 | 114, 0.39, .079 | 111, 0.28, .081 |
+| missed pass | 67, 0.15, .090 | 71, 0.10, .183 | 65, 0.09, .108 |
+| all | 323, 0.34, .096 | 327, 0.27, .177 | 326, 0.22, .129 |
+
+- **Join time falls with awareness in every kind.** This is the skill link. The pass join
+  times are short because most men have read the pass before it misses.
+- **The got-it share is not monotonic; high is below mid.** The likely cause is selection: a
+  sharper reader joins the chase sooner, from farther away. This was not tested with a
+  distance control.
+- **BallStripped is now over the NBA (3.22 against 2.59); strip D share is .503.** Strip
+  recoveries: the stripper got 60, the stripped man 52.
+- **PassStolen is still under the NBA (3.08 against 4.79).** That is the lanes, not loose
+  balls.
