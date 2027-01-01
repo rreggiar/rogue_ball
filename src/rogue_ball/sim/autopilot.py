@@ -82,11 +82,13 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDeny,
     SetDouble,
     SetFoul,
     SetGlass,
     SetHandlers,
     SetHelp,
+    SetInbounder,
     SetMatchup,
     SetPace,
     SetPickup,
@@ -157,7 +159,6 @@ from rogue_ball.sim.onball import (
     drive_beat,
     duel_odds,
     hip_beat,
-    in_post,
     retreating,
     stand_risk,
     trap_odds,
@@ -180,7 +181,14 @@ from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.playrunner import RUB_OFF
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
-from rogue_ball.sim.post import back_down_pace, can_post, drop_beat, post_defender, post_spot
+from rogue_ball.sim.post import (
+    back_down_give,
+    back_down_pace,
+    can_post,
+    drop_beat,
+    post_defender,
+    post_spot,
+)
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import (
@@ -194,7 +202,14 @@ from rogue_ball.sim.screens import (
     warned,
 )
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.shooting import shot_launched, shot_odds
+from rogue_ball.sim.shooting import (
+    DEEP_THREE_FROM,
+    OPEN_THREE,
+    open_two,
+    shot_launched,
+    shot_odds,
+    skill_factor,
+)
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.stance import set_lead
@@ -1002,23 +1017,18 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
     defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
-    post = in_post(state, holder)
     stop, time = drive_run(state, holder)
-    odds = duel_odds(defender, holder, post)
+    odds = duel_odds(defender, holder)
     reach = ball_in_reach(defender, holder, in_front=False)  # the dribble where he has it now
     odds = replace(odds, strip=min(odds.strip * reach, 1.0 - odds.beaten))
-    if post:  # the post duel still rolls its beat (sim/post.py)
-        decided = odds.beaten + odds.strip
-        ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
-        beat, lost = ends * odds.beaten / decided, ends * odds.lost / decided
-    else:
-        trap = trap_pair(state)
-        if trap is not None:  # the split: his hip past both trappers (sim/onball.py)
-            odds = trap_odds(*trap, holder)
-        stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
-        lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
-        past = [defender] if trap is None else list(trap)
-        beat = (1.0 - stripped) * float(beats(state, holder, past, time))
+    # near the rim too, a drive (not a back-down: that is `post_options`) is the hips' race
+    trap = trap_pair(state)
+    if trap is not None:  # the split: his hip past both trappers (sim/onball.py)
+        odds = trap_odds(*trap, holder)
+    stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
+    lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
+    past = [defender] if trap is None else list(trap)
+    beat = (1.0 - stripped) * float(beats(state, holder, past, time))
     there = defended(state, holder, stop, time)
     end = max(value_at(there, holder.id, stop), kick_out(there, holder, stop))
     return beat * end + (1.0 - beat - lost) * rest
@@ -1519,7 +1529,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
             backed = replace(state, players=tuple(replace(defender, position=given)
                                                   if p.id == defender.id else p
                                                   for p in state.players))
-            kept = (1.0 - duel_odds(defender, holder, post=True).lost) ** POST_DECISIONS
+            kept = (1.0 - duel_odds(defender, holder).lost) ** POST_DECISIONS
             values[Drive(holder.id)] = kept * value_at(backed, holder.id, closer)
         stop = drive_target(holder.position, rim)
         time = holder.position.distance_to(stop) / holder.max_speed
@@ -1636,6 +1646,10 @@ LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on 
 # Placeholder: a three rating at or above this is picked up high from the opening call
 # (about 1 player in 20, RATING_SD 0.15); everyone else is met at the arc.
 DANGEROUS_THREE = 0.8
+# Placeholder: points a deny gives up each time its man could have caught an open three: the
+# help his defender no longer gives (sim/help.py `free`) and the back-cut he invites. With
+# OWN_PAR 1.23, a three rating of about 0.74 or better is denied (1 player in 13, random rosters).
+DENY_COST = 0.15
 HIGHER = {Pickup.ARC: Pickup.HIGH, Pickup.HIGH: Pickup.HALF}  # a three answer's next pickup
 
 
@@ -2003,7 +2017,18 @@ def glass_lean(weights: dict[Glass, float], players: tuple[Player, ...]) -> dict
 ZONE_RATE = 0.3  # placeholder share of defensive possessions played in a 2-3 zone
 PRESSURE_WEIGHTS = {Pressure.PACK: 0.2, Pressure.NORMAL: 0.6, Pressure.PRESS: 0.2}  # placeholder
 COVERAGE_WEIGHTS = {Coverage.DROP: 0.45, Coverage.HEDGE: 0.2, Coverage.SWITCH: 0.2,
-                    Coverage.ICE: 0.15}  # placeholder
+                    Coverage.ICE: 0.15, Coverage.BLITZ: 0.5}  # placeholder; the blitz as leaned
+# The PnR threat (`pnr_threat`) at which a blitz would allow as many points as the better of
+# drop and switch. Measured 2027-01-01 (forced coverages, 64 games a coverage): no break-even
+# in the range rosters reach (threat 0.97-1.44; blitz never below the better of the two), so
+# it sits just past the top and the proactive blitz is about never. BLITZ_WIDTH (placeholder)
+# is how sharply the lean turns on around it.
+BLITZ_EVEN = 1.45
+BLITZ_WIDTH = 0.03
+# The damage that shows a handler beating a coverage: over a drop, the pull-up three; against
+# a switch, the iso (the man switched onto him, or his drive).
+EXPLOITS = {Coverage.DROP: (Damage.THREE,), Coverage.SWITCH: (Damage.MISMATCH, Damage.DOWNHILL)}
+PULL_UP_FROM = 17.0  # feet: the pull-up two a drop concedes, at the elbow
 BREAK_WEIGHTS = {BreakDefense.NORMAL: 0.6, BreakDefense.GET_BACK: 0.2,
                  BreakDefense.PRESS: 0.2}  # placeholder
 PUSH_GET_BACK = 3.0  # get back is this many times as likely against a team that pushes
@@ -2033,6 +2058,44 @@ def press_favour(state: GameState, team: Team) -> float:
     return (odds.strip / BASE_STRIP) / (drive_beat(picker, handler) / DRIVE_BEAT)
 
 
+def pnr_threat(state: GameState, team: Team, handler: Player) -> float:
+    """What `handler` makes of a ball screen against `team`'s coverages other than a blitz,
+    in expected points: the worse for him of
+    - drop: the big sits back and his man trails, so the pull-up is his (the better of his
+      open three, `open_three_value`, and his open pull-up two at PULL_UP_FROM), and
+    - switch: the iso against the man switched onto him, the one who stops him worst
+      (`stop_odds`): a beaten man is a drive past its man (LOOSE_BASE, LOOSE_SLOPE on his
+      open look at the rim), else the possession goes on (REST_PAR).
+    High only for a handler who is both a shooter and a driver: either coverage holds the
+    rest."""
+    profile = handler.profile
+    pull_up_two = 2.0 * open_two(PULL_UP_FROM) * skill_factor(profile, "mid", PULL_UP_FROM)
+    drop = max(open_three_value(profile), pull_up_two)
+    own = guarding_now(state, team, handler)
+    beat = max(stop_odds(d, handler) for d in state.team(team) if d.id != own.id)
+    rim = 2.0 * open_two(0.0) * skill_factor(profile, "rim", 0.0)
+    switch = beat * (LOOSE_BASE + LOOSE_SLOPE * rim) + (1.0 - beat) * REST_PAR
+    return min(drop, switch)
+
+
+def blitz_favour(state: GameState, team: Team) -> float:
+    """The blitz's lean on `team`'s coverage tendency: a logistic in the other team's most
+    threatening called handler's `pnr_threat` about BLITZ_EVEN, where a blitz and the
+    better of drop and switch allow the same: about 0 below it, toward 1 above."""
+    other = team.opponent
+    threat = max(pnr_threat(state, team, state.player(f"{other}-{slot}"))
+                 for slot in state.handlers[other])
+    return 1.0 / (1.0 + math.exp(-(threat - BLITZ_EVEN) / BLITZ_WIDTH))
+
+
+def coverage_lean(weights: dict[Coverage, float], state: GameState,
+                  team: Team) -> dict[Coverage, float]:
+    """The coach's screen-coverage tendency leaned by the matchup: the blitz by
+    `blitz_favour`, so only a handler who beats both drop and switch is blitzed."""
+    lean = {Coverage.BLITZ: blitz_favour(state, team)}
+    return {c: w * lean.get(c, 1.0) for c, w in weights.items()}
+
+
 def break_lean(weights: dict[BreakDefense, float], state: GameState,
                team: Team) -> dict[BreakDefense, float]:
     """The coach's break tendency leaned by the matchup: the press by `press_favour`, get
@@ -2050,10 +2113,12 @@ class DefensiveCoach:
 
     The opening call, at his first defensive possession (`open`), draws each from the
     coach's tendencies (`zone_rate`, `pressure_weights`, `coverage_weights`,
-    `break_weights`, `help`: placeholders for the coach model); the break call is leaned by
-    `break_lean`, and with a `scout` each but help by the points it has allowed in this
+    `break_weights`, `help`: placeholders for the coach model); the coverage is leaned by
+    `coverage_lean` (the blitz by the best handler), the break by `break_lean`, and with a `scout` each but help by the points it has allowed in this
     game (`Scout.lean`); an opponent whose three rating is DANGEROUS_THREE or better is
-    picked up high (`open_pickups`). After that he changes a call only for a reason:
+    picked up high (`open_pickups`); the one whose open three beats the possession going
+    on by more than a deny costs is denied (`open_deny`). After that he changes a call
+    only for a reason:
     - the other team changes its pace: the break call that leans best (`rebreak`);
     - the same `Damage` hurt him `patience` times in the last MEMORY trips since his last
       change: he answers it (`read_damage`, `counter`);
@@ -2096,7 +2161,8 @@ class DefensiveCoach:
         zone = schemes[Scheme.ZONE_2_3] / sum(schemes.values())
         scheme = Scheme.ZONE_2_3 if rng.random() < zone else Scheme.MAN
         pressure = _pick(_lean(self.scout, PRESSURE, self.pressure_weights), rng)
-        coverage = _pick(_lean(self.scout, COVERAGE, self.coverage_weights), rng)
+        coverage = _pick(_lean(self.scout, COVERAGE,
+                               coverage_lean(self.coverage_weights, state, self.team)), rng)
         break_call = _pick(_lean(self.scout, BREAK,
                                  break_lean(self.break_weights, state, self.team)), rng)
         calls: list[Command] = []
@@ -2110,7 +2176,7 @@ class DefensiveCoach:
             calls.append(SetBreakDefense(self.team, break_call))
         if self.help is not state.calls.help(self.team):
             calls.append(SetHelp(self.team, self.help))
-        return calls + self.open_pickups(state)
+        return calls + self.open_pickups(state) + self.open_deny(state)
 
     def open_pickups(self, state: GameState) -> list[Command]:
         """Pick up high each opponent whose three rating is DANGEROUS_THREE or better; the
@@ -2127,6 +2193,25 @@ class DefensiveCoach:
         if calls:
             reason = (f"three rating {DANGEROUS_THREE:.2f} or better: "
                       f"{', '.join(shooters) or 'nobody'}")
+            self.reads.append(coach_read(state, self.team, calls, reason))
+        return calls
+
+    def open_deny(self, state: GameState) -> list[Command]:
+        """Deny the opponent off the ball (not a handler in force) whose open three
+        (`open_three_value`) beats the possession going on (OWN_PAR) by the most, if by
+        more than the deny costs (DENY_COST); else no deny. A call only if it differs
+        from the one in force."""
+        handlers = state.handlers[self.team.opponent]
+        shooters = [m for m in state.team(self.team.opponent) if _slot_of(m.id) not in handlers]
+        best = max(shooters, key=lambda m: open_three_value(m.profile), default=None)
+        edge_ = -math.inf if best is None else open_three_value(best.profile) - OWN_PAR
+        slot = _slot_of(best.id) if edge_ > DENY_COST else None
+        if slot == state.calls.deny(self.team):
+            return []
+        calls: list[Command] = [SetDeny(self.team, slot)]
+        if slot is not None:
+            reason = (f"{best.id}'s open three {open_three_value(best.profile):.2f} xP beats "
+                      f"par {OWN_PAR} by more than the deny's {DENY_COST}")
             self.reads.append(coach_read(state, self.team, calls, reason))
         return calls
 
@@ -2179,7 +2264,9 @@ class DefensiveCoach:
 
     def answers(self, kind: Damage, shooters: set[str],
                 state: GameState) -> list[tuple[str, object]]:
-        """His answers to one kind of damage, (family, call) in order (placeholder table):
+        """His answers to one kind of damage, (family, call) in order (placeholder table).
+        First: if one of their called handlers did it all through the drop's or the
+        switch's hole (`_exploited`), blitz him. Then:
 
         - downhill: in a zone, pack the paint, then go man. In man: off stay home, back to
           normal help first (stay home is what leaves the rim bare against shooters, and no
@@ -2197,6 +2284,25 @@ class DefensiveCoach:
           a zone goes man; if one man did it all, pick him up a notch higher (`HIGHER`:
           high, then half court); press shooters; help one notch less from normal.
         """
+        if self._exploited(kind, shooters, state):
+            return [(COVERAGE, Coverage.BLITZ), *self._answers(kind, shooters, state)]
+        return self._answers(kind, shooters, state)
+
+    def _exploited(self, kind: Damage, shooters: set[str], state: GameState) -> bool:
+        """One of the other team's called handlers did all the damage, in man, by the hole
+        in the coverage in force (EXPLOITS: the pull-up three over a drop, the iso against
+        a switch): the blitz takes the ball out of his hands first."""
+        calls = state.calls
+        if len(shooters) != 1 or calls[self.team] is not Scheme.MAN:
+            return False
+        if kind not in EXPLOITS.get(calls.coverage(self.team), ()):
+            return False
+        (shooter,) = shooters
+        other = self.team.opponent
+        return shooter.startswith(f"{other}-") and _slot_of(shooter) in state.handlers[other]
+
+    def _answers(self, kind: Damage, shooters: set[str],
+                 state: GameState) -> list[tuple[str, object]]:
         me, calls = self.team, state.calls
         man = calls[me] is Scheme.MAN
         coverage, help_ = calls.coverage(me), calls.help(me)
@@ -2296,7 +2402,7 @@ class DefensiveCoach:
             return []
         current = state.calls.coverage(self.team)
         # his tendencies, and the coverage he is in (a damage answer may be outside them)
-        tendency = dict(self.coverage_weights)
+        tendency = coverage_lean(self.coverage_weights, state, self.team)
         tendency.setdefault(current, sum(tendency.values()) / len(tendency))
         burned = {c for c in tendency if self.burned(name, c)}
         record = self.scout.lean(family, {c: 1.0 for c in tendency})
@@ -2339,14 +2445,20 @@ def _slot_of(player_id: str) -> int:
     return int(player_id.rsplit("-", 1)[1])
 
 
+def open_three_value(profile: Profile) -> float:
+    """Expected points of his catch-and-shoot three, open, above the break (sim/shooting.py:
+    OPEN_THREE by his three rating's tilt, `skill_factor`)."""
+    return 3.0 * OPEN_THREE["three"] * skill_factor(profile, "three", DEEP_THREE_FROM)
+
+
 def stop_odds(defender: Player, man: Player) -> float:
     """`man`'s odds of beating `defender` by his better way at him, with `defender` set: off
     the dribble, the bodies' race on a drive (`drive_beat`: burst, handle against on-ball
-    D), or in the post, a back-down's DRIVE_DUELS rolled duels (`onball.duel_odds`: weight,
-    finishing against on-ball D). Lower is better for the defense."""
+    D), or in the post, the share of his run back a back-down keeps (sim/post.py
+    `back_down_give`: braced mass, his post skill against the defender's on-ball D; two even
+    bigs 0.2, as an even drive beats its man 0.21). Lower is better for the defense."""
     set_up = replace(defender, target=defender.position, velocity=Point(0.0, 0.0))
-    post = 1.0 - (1.0 - duel_odds(set_up, man, post=True).beaten) ** DRIVE_DUELS
-    return max(drive_beat(set_up, man), post)
+    return max(drive_beat(set_up, man), back_down_give(man, set_up))
 
 
 def guarding_now(state: GameState, team: Team, man: Player) -> Player:
@@ -2454,10 +2566,24 @@ def best_handlers(players: list[Player]) -> tuple[int, int]:
     return first, second
 
 
+def best_inbounder(state: GameState, team: Team) -> int | None:
+    """`team`'s inbounder call: against a full-court press, the slot of its best passer
+    other than the primary handler (he receives it): the throw-in is a pass the press
+    reads, and a better passer's is quicker, truer and harder to hold (sim/passing.py,
+    sim/lanes.py); ties go to the lower slot. Otherwise None, the default: the man nearest
+    the rim gets it in soonest (sim/inbound.py `inbound_pair`)."""
+    if state.calls.break_defense(team.opponent) is not BreakDefense.PRESS:
+        return None
+    first = primary(state, team)
+    mates = [p for p in _slot_order(state, team) if p.id != first]
+    return _slot_of(max(mates, key=lambda p: p.profile.passing).id)
+
+
 @dataclass
 class StyleCoach:
     """Calls `team`'s handlers at its first own possession (`best_handlers`, kept all
-    game), and picks its alignment and pace then too, weighted by the
+    game), its inbounder at each (`best_inbounder`), and picks its alignment and pace
+    at the first too, weighted by the
     roster (`alignment_weights`, `pace_weights`) and, with a `scout`, by what each has
     yielded in this game (`Scout.lean`; a set and its left twin share one record), and
     keeps them until they fail: when the own possessions since the last change sit under
@@ -2490,10 +2616,23 @@ class StyleCoach:
                 opening.append(SetHandlers(self.team, *handlers))
         else:
             picks = self.change(state, options)
+        opening += self.inbound_call(state)
         return opening + [command for family, pick in picks.items()
                 if pick != options[family][1]
                 for command in [(SetAlignment if family == ALIGNMENT else SetPace)(
                     self.team, pick)]]
+
+    def inbound_call(self, state: GameState) -> list[Command]:
+        """Who throws it in after the other team scores (`best_inbounder`), when that
+        differs from the call in force; for the log when it names a man."""
+        slot = best_inbounder(state, self.team)
+        if slot == state.inbound[self.team]:
+            return []
+        calls: list[Command] = [SetInbounder(self.team, slot)]
+        if slot is not None:
+            self.reads.append(coach_read(state, self.team, calls, "their press is on: "
+                                         "the best passer throws it in"))
+        return calls
 
     def change(self, state: GameState, options: dict) -> dict:
         """{family: new call} for a failing stretch: one family, or none."""

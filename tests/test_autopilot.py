@@ -417,6 +417,24 @@ def test_the_press_reads_who_picks_up_the_ball_and_who_handles_it():
     assert press_favour(with_2, Team.AWAY) < 0.5
 
 
+def test_the_blitz_leans_on_only_a_handler_who_beats_both_drop_and_switch():
+    """An average handler, a shooter who cannot get by his man, or a driver who cannot
+    shoot leaves the blitz at about nothing; one who does both past break-even leans it on."""
+    from rogue_ball.sim.autopilot import BLITZ_EVEN, blitz_favour, pnr_threat
+
+    state = five_out_vs_man(Team.HOME)
+    assert blitz_favour(state, Team.AWAY) < 0.01
+    shooter = _player_profile(state, "home-1", three=1.0, mid=1.0)
+    # an even handler already prices near the top against a switch (the burst mismatch on
+    # the worst stopper), so a pure shooter leans it on a little: an open model question
+    assert blitz_favour(shooter, Team.AWAY) < 0.1
+    driver = _player_profile(state, "home-1", handle=1.0, finishing=1.0)
+    assert blitz_favour(driver, Team.AWAY) < 0.01
+    both = _player_profile(state, "home-1", handle=1.0, finishing=1.0, three=1.0, mid=1.0)
+    assert pnr_threat(both, Team.AWAY, both.player("home-1")) > BLITZ_EVEN
+    assert blitz_favour(both, Team.AWAY) > 0.5
+
+
 def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
     from rogue_ball.sim.autopilot import Tally
 
@@ -1745,7 +1763,25 @@ def test_the_pick_is_by_ratings_a_slow_stopper_does_not_get_the_quick_man():
     assert stop_odds(slow, home1) > stop_odds(state.player("away-1"), home1)
 
 
+def test_the_post_pick_is_by_the_back_down_post_skill_and_braced_mass():
+    """2027-01-01, fix/computer-levers: who stops a post man is priced by the back-down the
+    sim plays (sim/post.py `back_down_give`): his post skill and braced mass against the
+    defender's on-ball D; finishing does not enter."""
+    from rogue_ball.sim.autopilot import stop_odds
+
+    state = five_out_vs_man(Team.HOME)
+    big, guard = state.player("home-5"), state.player("away-1")
+    skilled = replace(big, profile=replace(big.profile, post=0.8))
+    unskilled = replace(big, profile=replace(big.profile, post=0.2))
+    assert stop_odds(guard, skilled) > stop_odds(guard, unskilled)
+    finisher = replace(unskilled, profile=replace(unskilled.profile, finishing=0.9))
+    assert stop_odds(guard, finisher) == stop_odds(guard, unskilled)
+
+
 def test_the_opening_call_picks_up_only_a_dangerous_shooter_high():
+    """Spec change 2027-01-01, fix/computer-levers: the opening call may now also deny a
+    shooter (`open_deny`; here the 4, whose 0.79 three beats par by more than the deny
+    costs), so the pickups are read out of the calls."""
     from rogue_ball.sim.autopilot import DANGEROUS_THREE, call_label
     from rogue_ball.sim.commands import SetPickup
     from rogue_ball.sim.state import Pickup
@@ -1756,29 +1792,83 @@ def test_the_opening_call_picks_up_only_a_dangerous_shooter_high():
     state = _rated(state, "home-2", three=DANGEROUS_THREE)
     state = _rated(state, "home-4", three=DANGEROUS_THREE - 0.01)
     coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
-    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
+    calls = coach.call(state, random.Random(0))
+    assert [c for c in calls if isinstance(c, SetPickup)] == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
     assert call_label(SetPickup(Team.AWAY, 2, Pickup.HIGH)) == "pickup 2 high"
 
 
+def test_the_opening_call_denies_only_a_shooter_worth_more_than_the_deny_costs():
+    """The best open three off the ball is denied if it beats the possession going on by
+    more than the deny costs; a handler is not denied (he has the ball), an average
+    roster not at all."""
+    from rogue_ball.sim.autopilot import DENY_COST, OWN_PAR, open_three_value
+    from rogue_ball.sim.commands import SetDeny
+    from rogue_ball.sim.profile import Profile
+
+    assert open_three_value(Profile(three=0.8)) - OWN_PAR > DENY_COST
+    assert open_three_value(Profile(three=0.6)) - OWN_PAR < DENY_COST
+    state = five_out_vs_man(Team.HOME)
+    assert not any(isinstance(c, SetDeny) for c in
+                   DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT).call(state, random.Random(0)))
+    state = _rated(state, "home-3", three=0.8)
+    state = _rated(state, "home-4", three=0.9)
+    state = _rated(state, "home-1", three=1.0)  # a handler
+    calls = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT).call(state, random.Random(0))
+    assert SetDeny(Team.AWAY, 4) in calls
+
+
+def test_the_best_passer_throws_it_in_against_the_press_the_nearest_otherwise():
+    from rogue_ball.sim.autopilot import StyleCoach
+    from rogue_ball.sim.commands import SetInbounder
+    from rogue_ball.sim.state import BreakDefense
+
+    state = _rated(five_out_vs_man(), "home-4", passing=0.8)
+    state = _rated(state, "home-1", passing=0.9)  # the primary: he receives it
+    assert not any(isinstance(c, SetInbounder)
+                   for c in StyleCoach(Team.HOME).call(state, random.Random(0)))
+    pressed = replace(state, calls=state.calls.set_break_defense(Team.AWAY, BreakDefense.PRESS))
+    assert SetInbounder(Team.HOME, 4) in StyleCoach(Team.HOME).call(pressed, random.Random(0))
+
+
 def test_one_man_threes_pick_him_up_higher_before_pressing_everyone():
+    """Spec change 2027-01-01, fix/computer-levers: the shooter is the 3, not the 2; threes
+    by a called handler over a drop are now answered by a blitz first
+    (`test_a_handler_beating_the_drop_or_the_switch_is_blitzed`)."""
     from rogue_ball.sim.autopilot import Damage
     from rogue_ball.sim.commands import SetPickup
     from rogue_ball.sim.state import Pickup
 
-    hurt = [(Damage.THREE, "home-2"), (None, None), (Damage.THREE, "home-2")]
+    hurt = [(Damage.THREE, "home-3"), (None, None), (Damage.THREE, "home-3")]
     state, coach = _hurt(hurt)
-    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
-    high = (Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 3, Pickup.HIGH)]
+    high = (Pickup.ARC, Pickup.ARC, Pickup.HIGH, Pickup.ARC, Pickup.ARC)
     state, coach = _hurt(hurt)
     state = replace(state, pickups=state.pickups.set(Team.AWAY, high))
-    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HALF)]
+    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 3, Pickup.HALF)]
     state, coach = _hurt(hurt)
-    half = (Pickup.ARC, Pickup.HALF, Pickup.ARC, Pickup.ARC, Pickup.ARC)
+    half = (Pickup.ARC, Pickup.ARC, Pickup.HALF, Pickup.ARC, Pickup.ARC)
     state = replace(state, pickups=state.pickups.set(Team.AWAY, half))
     assert coach.call(state, random.Random(0)) == [SetPressure(Team.AWAY, Pressure.PRESS)]
     # the double comes off first: it is what left him open
     state, coach = _hurt(hurt, lambda c: c.set_double(Team.AWAY, 1))
     assert coach.call(state, random.Random(0)) == [SetDouble(Team.AWAY, None)]
+
+
+def test_a_handler_beating_the_drop_or_the_switch_is_blitzed():
+    """A called handler's pull-up threes over a drop, or his isos against a switch, are
+    answered by a blitz; his drives against a drop, and a non-handler's threes, are not."""
+    from rogue_ball.sim.autopilot import Damage
+
+    threes = [(Damage.THREE, "home-1")] * 2
+    state, coach = _hurt(threes)  # drop
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.BLITZ)]
+    state, coach = _hurt([(Damage.MISMATCH, "home-2")] * 2,
+                         lambda c: c.set_coverage(Team.AWAY, Coverage.SWITCH))
+    assert coach.call(state, random.Random(0)) == [SetCoverage(Team.AWAY, Coverage.BLITZ)]
+    state, coach = _hurt([(Damage.DOWNHILL, "home-1")] * 2)
+    assert coach.call(state, random.Random(0)) != [SetCoverage(Team.AWAY, Coverage.BLITZ)]
+    state, coach = _hurt([(Damage.THREE, "home-4")] * 2)
+    assert coach.call(state, random.Random(0)) != [SetCoverage(Team.AWAY, Coverage.BLITZ)]
 
 
 def test_one_man_downhill_meets_him_at_the_arc_again_if_he_was_picked_up_high():
@@ -1798,13 +1888,16 @@ def test_one_man_downhill_meets_him_at_the_arc_again_if_he_was_picked_up_high():
 
 
 def test_the_opening_pickup_is_logged_with_its_reason():
+    """Spec change 2027-01-01, fix/computer-levers: a 0.85 shooter is now denied too
+    (`open_deny`), and that call is logged after the pickup with its own reason."""
     from rogue_ball.sim.autopilot import DANGEROUS_THREE
 
     state = _rated(five_out_vs_man(Team.HOME), "home-3", three=DANGEROUS_THREE + 0.05)
     coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
     coach.call(state, random.Random(0))
-    (read,) = coach.reads
-    assert read.calls == ["pickup 3 high"] and "home-3 (0.85)" in read.reason
+    pickup, deny = coach.reads
+    assert pickup.calls == ["pickup 3 high"] and "home-3 (0.85)" in pickup.reason
+    assert deny.calls == ["deny 3"] and "home-3's open three" in deny.reason
 
 
 def test_the_coach_waits_for_a_handler_on_his_way_to_the_rim():

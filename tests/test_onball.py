@@ -23,7 +23,6 @@ from rogue_ball.sim.onball import (
     duel,
     duel_every,
     duel_odds,
-    in_post,
     point,
     swipe_foul,
 )
@@ -172,23 +171,11 @@ def test_a_defender_meeting_the_ball_off_the_schedule_cannot_strip_it(pair):
 # bodies free him (sim/hips.py).
 
 
-def test_in_the_post_size_and_finishing_win_the_duel_not_quickness_or_handle(pair):
-    state, guard, holder = pair
-    big = state.player("home-5")  # heavier and slower than the guard defending him
-    assert duel_odds(guard, big, post=True).beaten > duel_odds(guard, holder, post=True).beaten
-    assert duel_odds(guard, big, post=True).beaten > duel_odds(guard, big).beaten
-    finisher = rated(holder, finishing=0.9)
-    assert duel_odds(guard, finisher, post=True).beaten > duel_odds(guard, holder, post=True).beaten
-    assert (duel_odds(guard, rated(holder, handle=0.9), post=True).beaten
-            == duel_odds(guard, holder, post=True).beaten)
-    assert duel_odds(guard, holder, post=True) == duel_odds(guard, holder)  # built alike
-
-
-def test_a_handler_inside_the_short_zone_is_in_the_post(pair):
-    state, _, holder = pair
-    rim = state.basket
-    near = replace(holder, position=Point(rim.x + 9.0, rim.y))
-    assert in_post(state, near) and not in_post(state, holder)
+# spec change 2027-01-01, fix/computer-levers: the duel's post beat (weight squared,
+# finishing against on-ball D) and `in_post` are gone. No duel rolled it: the back-down is the
+# bodies' push (sim/post.py `back_down_pace`: braced mass, post against on-ball D), tested in
+# test_post.py, and the computer now prices who stops a post man by it (`stop_odds`,
+# test_autopilot.py).
 
 
 def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):

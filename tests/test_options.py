@@ -166,10 +166,13 @@ def test_the_drive_line_shows_a_mismatch():
     assert int(drive.split("beat ")[1].split("%")[0]) > 10
 
 
-def test_the_drive_line_is_a_post_up_near_the_rim():
+def test_the_drive_line_is_a_drive_near_the_rim_too():
+    """Spec change 2027-01-01, fix/computer-levers: it read "post up at" inside 14 ft, with
+    the duel's post beat, which no duel rolls: a drive from there is the hips' race like
+    any other; a back-down is the posting holder's line."""
     state = five_out_vs_man()
     rim, holder = state.basket, state.player("home-1")
     state = replace(state, players=tuple(
         replace(p, position=Point(rim.x + 9.0, rim.y)) if p.id == holder.id else p
         for p in state.players))
-    assert on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)[1].label.startswith("post up at ")
+    assert on_ball_options(state, DEFAULT_KEYMAP, Team.HOME)[1].label.startswith("drive at ")
