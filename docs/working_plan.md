@@ -10618,3 +10618,48 @@ seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-
 / 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
 clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
 game moved, not the possessions' pace. The test is left as it is.
+
+## Zone reads (fix/zone-reads, 2027-01-01)
+
+User, 2027-01-01: "fix it": the 2-3's spots ignored the Pressure call, the Help call and every
+rating. Now each spot is set by the man-side terms (sim/defense.py), no new constants:
+
+- `guard_distance(pressure)` (eb9febc): the man defender's LOOSEST-to-TIGHTEST gap, named.
+- `zone_give`: a defender's gap to the shooters, `guard_distance(defender_pressure) /
+  GUARD_DISTANCE` (call and discipline), moved by the off-ball man in his area (`zone_areas`)
+  as `lowman.low_share` is: `off = (1 - shot_rating) / (1 - AVERAGE)`, its deviation from 1
+  scaled by `help_sense`. He sags off a poor shooter and plays up on a good one.
+- `zone_reach`: the guards' gap to the arc along their line from the rim, and the forwards' gap
+  across to the corner, scale by the give. Pack: about 1.3x the gap. Press: about 0.65x, which
+  puts the guards near 17 ft. The centre holds. Placeholder: how far a press should extend a
+  2-3 is a basketball call.
+- The shift toward the ball is ZONE_SHIFT x HELP_DEPTH[help call]: load shifts harder, stay
+  home holds the shooters.
+- `zone_read`: each defender shifts to the ball where he reads it (`read_point`, his
+  awareness). Awareness sets how soon he shifts, not how far: scaling the shift by
+  help_sense ran an aware centre's backfill past HELP_BUDGET (test_help).
+- The on-ball man steps out to his read of the ball at his own guard distance.
+
+Not done here: the awareness-shrunk shot read (`shot_read` on feature/low-man-help, 9ccc8aa)
+should replace the true `shot_rating` in `zone_give` once merged; the zone low man belongs to
+that branch.
+
+### 64 games (seeds 0-63), 0da6121 against 0eb8fbf
+
+| | trips | pts/trip (se) | eFG | 3PA/FGA | rim | short | mid | rimFG | none<6 |
+|---|---|---|---|---|---|---|---|---|---|
+| man, base | 3034 | 1.288 (.024) | .616 | .631 | .235 | .071 | .062 | .731 | .579 |
+| man, fix | 3042 | 1.285 (.024) | .623 | .639 | .238 | .065 | .058 | .735 | .578 |
+| zone, base | 698 | 1.437 (.051) | .687 | .742 | .171 | .021 | .066 | .819 | .387 |
+| zone, fix | 736 | 1.410 (.051) | .652 | .811 | .104 | .027 | .059 | .847 | .367 |
+
+Zone pts/trip by call (fix; base in brackets): normal pressure 1.417 (1.519), pack 1.544
+(1.480), press 1.500 (1.583); normal help 1.485 (1.520), load 1.552 (1.364, n 11), stay home
+1.179 (n 28; none on base). Zone v PnR 1.594 (n 32) against 1.578 (n 45). Each call's cell is
+within its noise (se .08 to .27). The zone allows .027 less (under one se, .05): it did not get
+worse, so it stays a valid counter. Its rim share fell by .07 and its three share rose by .07.
+
+Tests: 3 new zone tests (pack/press reach, load/stay-home shift, shooter sag by awareness);
+partests2.py (`-n 0`, pars unchanged) 5 of 5 pass. `uv run pytest -q -n 4` on 0eb8fbf: 3
+failed, 1620 passed: 2 goldens (seed-2, user-1) until regenerated, and the known
+test_handoff navigator.
