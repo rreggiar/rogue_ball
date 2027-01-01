@@ -9983,3 +9983,116 @@ Half-court kick-out threes by who guards the shooter at the throw (n, open 6+ ft
   and Backfilled delay by awareness .35 / .25 / .20 and .35 / .30 / .20 s.
 - Short closers' drives: beaten .522, trip pts 1.172; flyers' .434 and 1.313 (see the
   diagnosis above: a flyer past the play is not "beaten").
+
+## Look pricing (fix/look-pricing, 2026-12-31)
+
+The computer overprices its looks, most of all away from the rim, and so shoots threes
+(.62 of FGA against the NBA's .38) and passes up short and mid twos. Probe: 64 computer
+games (scratchpad price/measure.py, seeds 0-63), each choose-priced unfouled FGA's priced
+Shoot value against its realized value (release xP + 0.16 a miss). NBA zone shares: rim .288,
+short (4-14 ft) .216, mid .112, three .384.
+
+| | 2440e78 | step 1 | step 2 | step 3 |
+|---|---|---|---|---|
+| pts/trip (se) | 1.202 (.021) | 1.192 (.021) | 1.226 (.021) | 1.248 (.022) |
+| TOV% | 9.8 | 9.9 | 10.9 | 10.7 |
+| rim / short / mid / three share | .234 / .091 / .056 / .619 | .213 / .099 / .050 / .639 | .225 / .102 / .060 / .613 | .224 / .091 / .059 / .626 |
+| rim priced - realized | +.111 | +.114 | +.030 | +.035 |
+| short | +.172 | +.226 | +.138 | +.140 |
+| mid | +.295 | +.277 | +.149 | +.163 |
+| corner 3 | +.040 | +.051 | +.055 | +.055 |
+| above-the-break 3 | +.193 | +.147 | +.099 | +.089 |
+| 3 off the catch | +.089 | +.079 | +.089 | +.084 |
+| 3 off the dribble | +.510 | +.378 | +.066 | +.040 |
+| 3, defender inside 4 ft | +.260 | +.242 | +.273 | +.257 |
+| drive priced - trip on | -.045 | -.038 | +.033 | +.028 |
+| pass | +.074 | +.062 | +.068 | +.011 |
+| hold | -.049 | -.051 | -.038 | -.070 |
+
+Suite at 2440e78: 1606 passed, the known test_handoff navigator failing, 166 s (-n 4).
+
+### Step 1: a pull-up brakes, and his own man closes
+
+True pull-ups (Shoot on the decision tick, no gather) were priced right: threes 1.311
+against 1.339. The overpriced "dribble" shots were receivers caught on the run (dribble.py
+marks the catch tick dribbled, so the gather is still left, ~0.4 s): threes 1.774 against
+0.846, mids 1.621 against 0.765. They were priced where they stood, at full speed, against
+the defender nearest them alone, the shooter's own man frozen. Seed 0 tick 2944: priced 1.82
+with a foul on 61% (the closer's contact projected into a shooter running 15 ft/s); at
+release the shooter had braked to 7 ft/s, his own man was 5.9 ft off, 0.80.
+
+Now (`pulled_up`, `close_one(own=True)`) he is priced braked for the gather and against his
+own man closing as well. 3 off the dribble +.51 -> +.38. What is left is the closer: seed 6
+tick 5401, priced 1.94 with a foul on 64% from away-2, the nearest, projected 7.9 ft off
+and running at him; in the sim away-2 stayed on his own man, 13.8 ft off at release, 0.75.
+The nearest defender is not the man the sim sends (step 2).
+
+test_trap's doubled game drops to 20 possessions in seed 8 (needs > 20); left to the end.
+
+### Step 2: one defense for every look
+
+`close_one` and `closed_in` are gone; every look (the shot, the gathering shot, the stride,
+the step-out, the pass's closeout, the hand-off, the drive's end, the drop step) is priced
+against `defended`: the state with the shooter holding it at his spot, the sim's own
+target phases run on it in step order (`update_defense_targets`, `get_back`, `nail_help`,
+`low_man_help`, `sink_low_man`, and on a drive past its man `help_the_ball`, the episode
+counted from now), then each defender stepped to his target by `movement.steer` at his
+`gait.chase_speed`, every 0.1 s (LOOK_STEP, two sim ticks, for cost) for the look's time.
+The helper waits out his reaction; the rest play their man as they read him each tick
+(`read_man`). The look follows any change to those functions, closeouts and help included.
+
+- The computer's looks are priced within .03-.15 of what they make, but threes
+  with a defender inside 4 ft (+.27) and short and mid (+.14).
+- The drive is now worth more than its trip (+.033) and holding less (-.038): from the top
+  of five_out_vs_man the handler drives 312 of 400 reads (drive 1.28, rest 1.19).
+- Runtime: CPU s a game (seeds 0-2, one process, scratchpad price/bench.py) 9.78 at
+  2440e78, 10.42 now (+7%). Wall-clock s/game in the probe table is not comparable: the
+  machine was shared.
+- Tests, spec changes dated 2026-12-31: the goal-side closer, the reverse and the
+  closeout-pricing tests now use `defended` (the closer stops at the sim's closeout spot,
+  2.93 ft off under normal pressure, and brakes his last step: readiness > 0.95).
+- Failing on the drive-heavy top: test_a_good_shooter_takes_the_look_a_poor_one_passes_up,
+  test_the_pass_goes_to_the_better_shooter,
+  test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so (left, below).
+
+### Step 3: a drive is worth its best end
+
+`drive_value` was beat x (the look at the drive's end) + the rest; a driver stopped by help
+kicks out, so now the end is max(the end look, `kick_out`): from the end, through the same
+`defended`, the mates whose lanes are clear (`lane_risk`), the best look as the defense
+stands at the end priced in full, closed out (`closed_out`) and kept (`kept`, the pass
+risk). Pricing all four closed out cost +50% CPU a game (15.9 v ~10.4 s); the best only,
++20% over 2440e78 (bench2, same load: 9.72 v 11.72 s).
+
+- Drive priced - trip on +.033 -> +.028, pass +.068 -> +.011, hold -.038 -> -.070;
+  zone shares and the shot prices are flat within noise (one 64-game sample each).
+- From the top of five_out_vs_man the end's rim look (1.74) beats every kick-out, so the
+  three failing test_autopilot behaviour tests are unchanged: they wait on the par refit.
+- Threes with a defender inside 4 ft stay +.26. Traced case (seed 7 tick 2764, first
+  step-3 variant): priced 2.10 with a foul on 86% from a closer 2.1 ft off at 20 ft/s
+  (`contact_fouls.shot_fouls` projects him along his run); in the sim he was 3.2 ft off at
+  release, no foul, 0.38. The closer's run through the shooter is the closeout model,
+  out of scope here (parallel closeouts branch).
+- Suite: 1599 passed, 8 failed (the three above, goldens seed-1/2/3 and user-1, the
+  navigator), 222 s at load average ~14 (2440e78: 166 s, unloaded; not comparable).
+
+### Step 4: RELEASE against its own target (measured, not refit)
+
+RELEASE 0.27 s was fit on feature/body-gather so the mean gather (`BallHeld.gather` on every
+catch) stayed at the base's 0.56 s, the mean of its 0.4 / 0.8 s roll. Measured the same way
+on 20e25ee (48 computer games, seeds 0-47, scratchpad price/gather.py): 9424 catches, mean
+0.437 s, p10 / p50 / p90 0.28 / 0.39 / 0.67; catch-and-shoot (a shot by the catcher within
+2 s) catch to release 2222, mean 0.48, p50 0.40, p90 0.80.
+
+It is 0.12 s off that target, but the target was neutrality with a placeholder roll, on a
+body that never set its feet. The spot-up work since (hips to the rim on his spot, above:
+"the mean gather falls 0.57 -> 0.42 s") made set shooters quicker on purpose; fitting
+RELEASE back to 0.56 (about 0.39 s, linear estimate, not run) would undo that through a
+constant. Not refit: RELEASE wants an outside target (release times; we have no tracking
+data) and goes with the par refit after the closeouts branch lands.
+
+Suite runtime, back to back under the same shared load (-n 4): 2440e78 192 s wall, 2373 s
+CPU (1605 passed, 2 failed: the navigator and one not captured); 20e25ee 222 s wall, 2832 s
+CPU (+16% wall, +19% CPU). The par refit (REST_PAR, OWN_PAR, GOOD_LOOK) is deferred until
+the closeouts and help-backfill branch lands; the three test_autopilot behaviour tests
+wait on it.

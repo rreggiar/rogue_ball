@@ -1360,9 +1360,12 @@ def test_a_catch_with_his_back_to_the_rim_is_priced_as_he_turns_in_the_gather():
 
 def test_a_closing_defender_is_priced_goal_side_of_the_shooter():
     """A defender closing on a shot gets between the shooter and the rim (`man_target`), so
-    one trailing a man near the rim is priced in front of him if he has the time."""
+    one trailing a man near the rim is priced in front of him if he has the time. (Spec
+    change 2026-12-31, fix/look-pricing: the look's defense is the sim's, `defended`, not
+    every defender run at GUARD_DISTANCE off (`closed_in` is gone): his man closes to the
+    sim's closeout spot, which the pressure call sets, about GUARD_DISTANCE off.)"""
     from rogue_ball.court import Point
-    from rogue_ball.sim.autopilot import closed_in
+    from rogue_ball.sim.autopilot import defended
     from rogue_ball.sim.defense import GUARD_DISTANCE
 
     state = five_out_vs_man()
@@ -1370,8 +1373,9 @@ def test_a_closing_defender_is_priced_goal_side_of_the_shooter():
     at = Point(rim.x + 8.0, rim.y)
     shooter = state.player("home-5")
     trailer = replace(state.player("away-5"), position=Point(at.x + 3.0, at.y))  # behind him
+    assert trailer.assignment == "home-5"
     state = replace(state, players=tuple(trailer if p.id == "away-5" else p for p in state.players))
-    there = closed_in(state, shooter, at, 2.0).player("away-5").position
+    there = defended(state, shooter, at, 2.0).player("away-5").position
     assert there.distance_to(rim) < at.distance_to(rim)  # in front of him now
     assert abs(there.distance_to(at) - GUARD_DISTANCE) < 0.6
 
@@ -1452,10 +1456,14 @@ def test_on_a_moment_he_acts_only_on_an_advantage():
 def test_a_pass_is_priced_against_the_closeout():
     """The 2 stands open, his man 10 ft off. By the time the 2 has caught it and read it, his
     man has closed to GUARD_DISTANCE and is set: the look is worth less than it stands now.
-    Moved 40 ft off, his man is still running when the shot goes up."""
+    Moved 40 ft off, his man is still running when the shot goes up. (Spec change
+    2026-12-31, fix/look-pricing: he closes to the sim's closeout spot, `defended`, which the
+    pressure call sets about GUARD_DISTANCE off, not to GUARD_DISTANCE exactly, stepped as
+    the sim steps him, braking his last step.)"""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import closed_out, value_at
     from rogue_ball.sim.defense import GUARD_DISTANCE
+    from rogue_ball.sim.readiness import readiness
 
     def off(feet):
         state = five_out_vs_man()
@@ -1474,8 +1482,10 @@ def test_a_pass_is_priced_against_the_closeout():
 
     state, passer, mate, man = off(10.0)
     closed = closed_out(state, passer, mate, mate.position)
-    assert closed.player(man).position.distance_to(mate.position) == pytest.approx(GUARD_DISTANCE)
-    assert closed.player(man).velocity == Point(0.0, 0.0)
+    assert closed.player(man).position.distance_to(closed.player(man).target) < 0.15
+    assert closed.player(man).position.distance_to(mate.position) == pytest.approx(
+        GUARD_DISTANCE, abs=0.25)
+    assert readiness(closed.player(man), mate) > 0.95  # set, bar his last braking step
     assert value_at(closed, mate.id, mate.position) < value_at(state, mate.id, mate.position)
     state, passer, mate, man = off(40.0)
     closed = closed_out(state, passer, mate, mate.position)
@@ -1637,10 +1647,12 @@ def test_once_over_half_court_the_holder_never_passes_it_back():
 def test_the_autopilot_prices_a_shot_from_behind_the_board_as_the_reverse_out_front():
     """Spec change, 2026-12-18: a Shoot from behind the board steps out and goes up in front
     of it (sim/gather.py), so the autopilot prices it there, the nearest defender closing
-    for the step, rather than at nothing. A shot from where he stands is still worth 0."""
+    for the step, rather than at nothing. A shot from where he stands is still worth 0.
+    (Spec change 2026-12-31, fix/look-pricing: against the sim's defense for the step,
+    `defended`, not the nearest defender alone: `close_one` is gone.)"""
     from rogue_ball import court
     from rogue_ball.court import Point
-    from rogue_ball.sim.autopilot import close_one, holder_options, shot_value, value_at
+    from rogue_ball.sim.autopilot import defended, holder_options, shot_value, value_at
     from rogue_ball.sim.gather import step_out_seconds, step_out_spot
 
     state = five_out_vs_man()
@@ -1653,7 +1665,7 @@ def test_the_autopilot_prices_a_shot_from_behind_the_board_as_the_reverse_out_fr
     assert shot_value(state, "home-1") == 0.0
     holder = state.player("home-1")
     spot = step_out_spot(at, rim)
-    reverse = value_at(close_one(state, holder, spot, step_out_seconds(holder, spot, 0.0)),
+    reverse = value_at(defended(state, holder, spot, step_out_seconds(holder, spot, 0.0)),
                        "home-1", spot)
     assert reverse > 0.0
     options = holder_options(state, holder, random.Random(0))
