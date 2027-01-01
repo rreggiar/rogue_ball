@@ -64,7 +64,10 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Pl
 from rogue_ball.sim.vision import sees
 
 REACTION_TICKS = 6  # 0.3 s at 20 Hz before an average defender moves on a pass
-CATCH = 0.5  # placeholder: an average defender holds an average pass he has a hand on
+# an average defender holds an average pass he has a hand on: fit to NBA 7.38 stl/100,
+# 2027-01-01 (64 computer games, seeds 0-63, at JUMP_BAR 0.3 / GAMBLE_K 2.0: 6.78 at 0.3,
+# 7.90 at 0.4, 8.81 at 0.5, se 0.4-0.5; interpolated 0.354)
+CATCH = 0.35
 AWARENESS_K = 1.0  # reaction: 0.6x to 1.6x REACTION_TICKS across the rating range
 SKILL_K = 2.0  # hands vs passing
 LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
