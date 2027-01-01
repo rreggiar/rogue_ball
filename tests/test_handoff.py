@@ -347,3 +347,27 @@ def test_switching_the_hand_off_takes_the_giver_instead_of_running_into_him():
                       CallPlay(Team.HOME, DHO, receivers=("home-2",))], _hand_off_when_sent)
     assert any(e.kind == "Switched" for e in events)
     assert not any(e.kind == "Screened" and e.screener == "home-1" for e in events)
+
+
+def test_a_hand_off_is_priced_with_the_warning_the_sim_gives():
+    """User, 2027-01-01 ("price the warning"): the giver's defender, seeing him, calls the
+    giver's screen once the hand-off is made (screens.warned), so the receiver's man who
+    does not see the giver is priced at the hold of a man who knew it was there."""
+    import math
+
+    from rogue_ball.sim.autopilot import warned_at_handoff
+    from rogue_ball.sim.screens import hold_ticks
+    from rogue_ball.sim.vision import sees
+    state = five_out_vs_man()
+    giver, mate = state.player("home-1"), state.player("home-2")
+    closer = state.player("away-2")
+    away = closer.position.angle_to(giver.position) + math.pi
+    state = _with(state, "away-2", heading=away)
+    closer = state.player("away-2")
+    big = state.player("away-1")
+    state = _with(state, "away-1", heading=big.position.angle_to(giver.position))
+    assert not sees(closer, giver.position)
+    assert warned_at_handoff(state, closer, giver, mate)
+    assert hold_ticks(closer, giver, True) < hold_ticks(closer, giver)
+    blind = _with(state, "away-1", heading=big.position.angle_to(giver.position) + math.pi)
+    assert not warned_at_handoff(blind, closer, giver, mate)

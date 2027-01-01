@@ -95,7 +95,13 @@ from rogue_ball.sim.commands import (
     ShotFake,
 )
 from rogue_ball.sim.contact import separate
-from rogue_ball.sim.defense import GUARD_DISTANCE, chop, update_defense_targets
+from rogue_ball.sim.defense import (
+    GUARD_DISTANCE,
+    chop,
+    defender_pressure,
+    man_target,
+    update_defense_targets,
+)
 from rogue_ball.sim.dribble import footwork, start_dribble
 from rogue_ball.sim.driving import (
     CUT_STOP,
@@ -177,7 +183,16 @@ from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.post import back_down_pace, can_post, drop_beat, post_defender, post_spot
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.relocate import relocation_spot
-from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
+from rogue_ball.sim.screens import (
+    ball_screen,
+    catches,
+    facing,
+    guarding,
+    hold_ticks,
+    iced,
+    set_ball_screen,
+    warned,
+)
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
@@ -432,7 +447,6 @@ def read_values(state: GameState, cutter: Player, screener: Player) -> dict[Comm
 
 
 LEAN = 0.3  # seconds of his run a chaser is carried on before he can turn, as the cutter reads it
-BODY = 2.0  # feet: a screener this near a chaser's path is in his way
 ON_HEELS = 6.0  # feet: a chaser this near behind a cutter, running his way, trails his route
 
 
@@ -466,9 +480,12 @@ def chaser_at(state: GameState, man: Player, route: list[Point], time: float,
     he sees, not his ratings. From where his lean carries him (LEAN seconds of his run):
     on the cutter's heels (`on_heels`) on a read that keeps going his way, he follows
     the route; otherwise he runs straight at goal side of its end (GUARD_DISTANCE toward
-    the rim). If the screener stands on his path (BODY), the screen holds him
-    (`hold_ticks`, as it would an average defender his size); he loses any time he is
-    still stuck on it now."""
+    the rim). If the screen catches him on that path as the sim would (`screens.catches`:
+    its wall on his run, round it if he sees or knows of it), it holds him (`hold_ticks`,
+    as it would an average defender his size, warned of it as the sim would warn him:
+    `screens.warned`); he loses any time he is still stuck on it now. Priced as if
+    every screen on his path caught him, off-ball reads held 10-15 ticks against 1.6-2.9
+    (user, 2027-01-01: price the catch)."""
     start = Point(man.position.x + man.velocity.x * LEAN, man.position.y + man.velocity.y * LEAN)
     spot = route[-1]
     a = spot.angle_to(state.basket)
@@ -477,10 +494,9 @@ def chaser_at(state: GameState, man: Player, route: list[Point], time: float,
     path = ([start, *route[:-1], goal] if on_heels(man, route[0], ahead)
             else [start, goal])
     held = max(0, man.held_until - state.tick) / TICK_HZ
-    if screener is not None and any(_in_the_way(p, q, screener.position)
-                                    for p, q in pairwise(path)):
+    if screener is not None and catches(state, man, screener, path):
         unread = replace(man, profile=Profile())  # his body he sees; his craft he does not
-        held = max(held, hold_ticks(unread, screener) / TICK_HZ)
+        held = max(held, hold_ticks(unread, screener, warned(state, man, screener)) / TICK_HZ)
     covered = _reach(man, max(0.0, time - held - LEAN))
     for p, q in pairwise(path):
         leg = p.distance_to(q)
@@ -511,17 +527,6 @@ def on_heels(man: Player, cutter_at: Point, ahead: Point) -> bool:
               + (cutter_at.y - man.position.y) * ahead.y) / norm
     moving = (man.velocity.x * ahead.x + man.velocity.y * ahead.y) / norm
     return behind > 0 and moving >= 0
-
-
-def _in_the_way(a: Point, b: Point, body: Point) -> bool:
-    """`body` stands within BODY of the segment from `a` to `b`, between its ends."""
-    dx, dy = b.x - a.x, b.y - a.y
-    if dx == 0 and dy == 0:
-        return False
-    t = ((body.x - a.x) * dx + (body.y - a.y) * dy) / (dx * dx + dy * dy)
-    if not 0.0 < t < 1.0:
-        return False
-    return body.distance_to(Point(a.x + dx * t, a.y + dy * t)) < BODY
 
 
 def _paint_taken(state: GameState, team: Team) -> bool:
@@ -876,7 +881,11 @@ def handoff_value(state: GameState, holder: Player, mate: Player, rest: float) -
 
 
 def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
-    """`mate`'s look off a hand-off from `holder`, where he turns the corner."""
+    """`mate`'s look off a hand-off from `holder`, where he turns the corner. His man loses
+    the giver's hold (`hold_ticks`) if the giver's screen catches him (`screens.catches`)
+    on his way to where he guards the ball (`man_target`) at the top of the corner and
+    past it. Priced as if it always caught him, the hand-off held 8.5 ticks against 3.3
+    (user, 2027-01-01: price the catch)."""
     top, past = corner(state, mate, holder)
     run = (mate.position.distance_to(top) + top.distance_to(past)) / run_speed(mate)
     there = replace(state, players=tuple(replace(p, position=past) if p.id == mate.id else p
@@ -884,8 +893,32 @@ def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
     time = run + expected_gather(there, mate.id)
     closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(past))
     if closer.id == guarding(state, mate).id:
-        time -= hold_ticks(closer, holder) / TICK_HZ
+        made, giver = handed_off_to(state, holder, mate)
+        pressure = defender_pressure(state, closer)
+        path = [man_target(at, at, state.basket, pressure) for at in (top, past)]
+        if catches(made, closer, giver, path):
+            time -= hold_ticks(closer, giver, warned(made, closer, giver)) / TICK_HZ
     return value_at(defended(state, mate, past, max(time, 0.0)), mate.id, past)
+
+
+def handed_off_to(state: GameState, giver: Player, mate: Player) -> tuple[GameState, Player]:
+    """The exchange as sim/handoff.py leaves it, from where everyone stands and looks now:
+    the ball `mate`'s, the giver set behind him, walling as he sets it (`screens.facing`).
+    Returns that state and the set giver."""
+    set_giver = replace(giver, screen_for=mate.id, screen_side="behind", screen_set=True)
+    made = replace(state, ball=BallHeld(mate.id),
+                   players=tuple(set_giver if p.id == giver.id else p for p in state.players))
+    set_giver = replace(set_giver, screen_facing=facing(made, set_giver))
+    made = replace(made, players=tuple(set_giver if p.id == giver.id else p
+                                       for p in made.players))
+    return made, set_giver
+
+
+def warned_at_handoff(state: GameState, closer: Player, giver: Player, mate: Player) -> bool:
+    """Whether `closer` is warned of the giver's screen once the hand-off is made: the
+    sim's `screens.warned` on the exchange (`handed_off_to`)."""
+    made, set_giver = handed_off_to(state, giver, mate)
+    return warned(made, closer, set_giver)
 
 
 def cutter_look(state: GameState, mate: Player) -> float:
