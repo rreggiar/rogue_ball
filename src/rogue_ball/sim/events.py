@@ -125,6 +125,8 @@ class ShootingFoul(Event):
     ref: str | None = None  # the calling referee (sim/referees.py); None: no crew
     x: float | None = None  # feet: where he saw it
     y: float | None = None
+    call: str | None = None  # a contact judged off the shot (sim/contact_fouls.py `judge`):
+    #   its sim/referees.py kind; None: a foul of the shot's odds (sim/shooting.py)
 
 
 @dataclass(frozen=True)
@@ -339,6 +341,8 @@ class CommonFoul(Event):
     shots: int
     x: float | None = None  # feet: where it was
     y: float | None = None
+    call: str | None = None  # a contact foul's sim/referees.py kind (a block, a reach-in);
+    #   None: called on purpose (sim/common_fouls.py `commit_foul`)
 
 
 @dataclass(frozen=True)

@@ -36,9 +36,11 @@ two bodies already in contact) is a hit, and who was where decides whose:
 - anything else (a set man in the restricted area, a man giving ground, a man posting up
   backing into his defender, which sim/post.py plays): play on; the contact is all there is.
 
-One whistle a tick at most: the hardest hit. Reach-ins (a hand into the handler's body on
-a strip) and hand contact at the rim wait: the hook is here, a defender's hand envelope
-(sim/hands.py `hand_gap`) meeting the handler's body or the shooter's arm before the ball.
+One whistle a tick at most: the hardest hit. The crew's look and what a called contact
+costs (`judge`) are shared with the reach-in: a swipe at the ball on the on-ball duel whose
+hand meets the handler's body instead (sim/onball.py `swipe_foul`, from sim/hands.py
+`depth`). Hand contact at the rim waits: a defender's hand envelope meeting the shooter's
+arm before the ball.
 
 FOUL_SPEED, BLOCK_SPEED and CHARGE_SPEED are fit to the NBA's free-throw rate and charges
 (docs/working_plan.md, "Fouls from contact").
@@ -172,22 +174,31 @@ def body_fouls(moved: GameState, state: GameState, rng: random.Random,
     for call, defender, odds in hits:
         if rng.random() >= odds:
             continue
-        holder = state.ball.holder
-        a, b = state.player(holder).position, state.player(defender).position
-        at = Point((a.x + b.x) / 2, (a.y + b.y) / 2)
-        look = referees.whistle(state, call, at, (holder, defender), rng)
-        x, y = round(at.x, 1), round(at.y, 1)
-        offender = holder if call == referees.CHARGE else defender
-        if not look.called:
-            log.debug("tick %d %s missed on %s by %s", state.tick, call, offender, look.ref)
-            return state, [CallMissed(state.tick, call, offender, look.ref, x, y)]
-        log.debug("tick %d %s: %s on %s", state.tick, call, offender, holder)
-        if call == referees.CHARGE:
-            state, started = dead_ball_turnover(state, a, sideline_spot(a))
-            return state, [Charge(state.tick, holder, defender, look.ref, x, y), started]
-        if state.ball.shot_at is not None:
-            shots = 3 if court.is_three_point(a, state.basket) else 2
-            return send_to_line(state, holder, shots, tick_hz), [
-                ShootingFoul(state.tick, holder, defender, look.ref, x, y)]
-        return personal_foul(state, state.player(holder), state.player(defender), tick_hz)
+        return judge(state, call, defender, rng, tick_hz)
     return state, []
+
+
+def judge(state: GameState, call: str, defender: str, rng: random.Random,
+          tick_hz: int) -> tuple[GameState, list[Event]]:
+    """A contact between the holder and `defender` that is a foul (`call`, a sim/referees.py
+    kind: the holder's charge, else the defender's foul), looked at by the crew. Missed,
+    play on. Called: a charge turns it over; the defender's foul on a man gathering a shot
+    is a shooting foul, two free throws or three; off the shot a personal foul."""
+    holder = state.ball.holder
+    a, b = state.player(holder).position, state.player(defender).position
+    at = Point((a.x + b.x) / 2, (a.y + b.y) / 2)
+    look = referees.whistle(state, call, at, (holder, defender), rng)
+    x, y = round(at.x, 1), round(at.y, 1)
+    offender = holder if call == referees.CHARGE else defender
+    if not look.called:
+        log.debug("tick %d %s missed on %s by %s", state.tick, call, offender, look.ref)
+        return state, [CallMissed(state.tick, call, offender, look.ref, x, y)]
+    log.debug("tick %d %s: %s on %s", state.tick, call, offender, holder)
+    if call == referees.CHARGE:
+        state, started = dead_ball_turnover(state, a, sideline_spot(a))
+        return state, [Charge(state.tick, holder, defender, look.ref, x, y), started]
+    if state.ball.shot_at is not None:
+        shots = 3 if court.is_three_point(a, state.basket) else 2
+        return send_to_line(state, holder, shots, tick_hz), [
+            ShootingFoul(state.tick, holder, defender, look.ref, x, y, call)]
+    return personal_foul(state, state.player(holder), state.player(defender), tick_hz, call)

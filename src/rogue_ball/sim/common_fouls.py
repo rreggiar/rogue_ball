@@ -131,15 +131,16 @@ def commit_foul(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]
     return personal_foul(state, holder, man, tick_hz)
 
 
-def personal_foul(state: GameState, holder: Player, man: Player,
-                  tick_hz: int) -> tuple[GameState, list[Event]]:
+def personal_foul(state: GameState, holder: Player, man: Player, tick_hz: int,
+                  call: str | None = None) -> tuple[GameState, list[Event]]:
     """`man` fouls `holder` off the shot: two free throws in the bonus, else the offense's
-    ball (the intentional foul above, and a blocking foul off the shot, sim/contact_fouls.py)."""
+    ball (the intentional foul above, and a contact off the shot, a block or a reach-in:
+    sim/contact_fouls.py, `call` its sim/referees.py kind)."""
     bonus = in_bonus(state, man.team, tick_hz)
     at = holder.position
     shots = BONUS_SHOTS if bonus else 0
     log.debug("tick %d %s fouls %s: %d free throws", state.tick, man.id, holder.id, shots)
-    event = CommonFoul(state.tick, holder.id, man.id, shots, round(at.x, 1), round(at.y, 1))
+    event = CommonFoul(state.tick, holder.id, man.id, shots, round(at.x, 1), round(at.y, 1), call)
     if bonus:
         return send_to_line(state, holder.id, shots, tick_hz), [event]
     return _offense_keeps(state, at, tick_hz), [event]
