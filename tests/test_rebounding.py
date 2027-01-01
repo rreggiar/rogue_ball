@@ -440,3 +440,19 @@ def test_a_missed_pass_flies_on_past_the_receiver_on_a_path():
     assert ball.passed_by == "home-1" and ball.path is not None
     assert ball.end.x < 30.0  # on past him, the way it was going
     assert ball.arrival_tick > 10
+
+
+def test_the_man_who_knocked_it_loose_reads_it_sooner_the_better_his_hands():
+    """(2026-12-31, feature/loose-hands: the stripper knows where he hit it, so he reads a
+    strip in TOUCH_SHARE of his reaction time, tilted by his hands: sim/miss_read.py
+    `touch_ticks`.)"""
+    from rogue_ball.sim.miss_read import read_ticks, touch_ticks
+
+    d = five_out_vs_man().player("away-1")
+
+    def rated(**r):
+        return replace(d, profile=replace(d.profile, **r))
+
+    assert touch_ticks(d) < read_ticks(d)
+    assert touch_ticks(rated(hands=0.9)) < touch_ticks(d) < touch_ticks(rated(hands=0.1))
+    assert touch_ticks(rated(awareness=0.9)) < touch_ticks(rated(awareness=0.1))
