@@ -314,7 +314,8 @@ def rolled(ball: BallInFlight, rim: Point, tick: int, tick_hz: int) -> BallLoose
     where and when an average man could first take it (sim/carom.py `comes_down`)."""
     path = missed_path(ball, rim, tick_hz)
     down, end = comes_down(path)
-    return BallLoose(ball.end, end, tick, tick + down, passed_by=ball.passer, path=path)
+    return BallLoose(ball.end, end, tick, tick + down, passed_by=ball.passer, path=path,
+                     thrown_tick=ball.launch_tick)
 
 
 def resolve_flight(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:

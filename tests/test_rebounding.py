@@ -456,3 +456,24 @@ def test_the_man_who_knocked_it_loose_reads_it_sooner_the_better_his_hands():
     assert touch_ticks(d) < read_ticks(d)
     assert touch_ticks(rated(hands=0.9)) < touch_ticks(d) < touch_ticks(rated(hands=0.1))
     assert touch_ticks(rated(awareness=0.9)) < touch_ticks(rated(awareness=0.1))
+
+
+def test_a_missed_pass_is_read_from_the_throw_by_awareness_steeply():
+    """(2026-12-31, feature/loose-hands: a pass nobody caught is read from its release,
+    `thrown_tick`, in `pass_read_ticks`: awareness at PASS_READ_K on top of REACT_K, and
+    hands. The least aware man is still reading it long after it has missed.)"""
+    from rogue_ball.sim.miss_read import has_read, pass_read_ticks
+
+    state = place(five_out_vs_man(), away_2=Point(30.0, 20.0))
+    d = replace(state.player("away-2"), heading=math.pi / 2)  # facing the ball
+
+    def rated(**r):
+        return replace(d, profile=replace(d.profile, **r))
+
+    sharp, slow = rated(awareness=0.9), rated(awareness=0.1)
+    assert pass_read_ticks(sharp) <= 2 and pass_read_ticks(slow) >= 25
+    assert pass_read_ticks(rated(hands=0.9)) < pass_read_ticks(d)
+    at = Point(30.0, 25.0)
+    ball = BallLoose(at, at, 10, 12, passed_by="home-1", thrown_tick=0)
+    loose = replace(state, tick=10, ball=ball)
+    assert has_read(loose, sharp) and not has_read(loose, slow)
