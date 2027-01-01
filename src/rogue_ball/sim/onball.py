@@ -52,9 +52,9 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
   ball crossing in front on a move, more; a man sagged off, less.
 - pickup odds: on-ball defense against the handler's handle; a composed handler keeps
   his dribble alive more.
-- `duel_odds` still prices a beat (burst and handle against on-ball defense; in the post,
-  weight and finishing) for the post duel; the drive's beat and the trap's split are
-  `hip_beat`'s, and the autopilot prices them by `drive_beat`.
+- `duel_odds` still carries a beat (burst and handle against on-ball defense), rolled
+  nowhere: the drive's beat and the trap's split are `hip_beat`'s, and the autopilot prices
+  them by `drive_beat`; the back-down is the bodies' push (sim/post.py `back_down_pace`).
 - retreating (moving away from the rim, e.g. a pull back): only the swipe is rolled (the
   strip or the reach-in); he is giving the ground himself, so he is neither contained nor
   blowing by anyone.
@@ -121,7 +121,6 @@ from rogue_ball.sim.hips import hip_ahead, hip_past
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
 from rogue_ball.sim.readiness import readiness
-from rogue_ball.sim.shooting import SHORT_WITHIN
 from rogue_ball.sim.stall import stall, standing, stood
 from rogue_ball.sim.stance import REACH
 from rogue_ball.sim.state import BallHeld, Body, BreakDefense, GameState, Player, Trapping
@@ -244,23 +243,15 @@ def retreating(state: GameState, holder: Player) -> bool:
     return holder.velocity.x * away[0] + holder.velocity.y * away[1] > 0.0
 
 
-def in_post(state: GameState, holder: Player) -> bool:
-    """Close enough to the rim that attacking it is a back-down, not a drive."""
-    return holder.position.distance_to(state.basket) < SHORT_WITHIN
-
-
-def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
+def duel_odds(defender: Player, holder: Player) -> DuelOdds:
     """Who wins a duel, from the two profiles; BASE_STRIP / BASE_BEATEN / BASE_PICKUP when
-    both are average and built alike. `post`: the handler is backing down (see the module docstring)."""
+    both are average and built alike. On the block only the strip applies: the back-down is
+    the bodies' push (sim/post.py `back_down_pace`)."""
     d, h = defender.profile, holder.profile
     gamble = tilt(d.discipline, -GAMBLE_K)
     strip = BASE_STRIP * edge(d.hands, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K) * gamble
-    if post:
-        advantage = (holder.body.weight_lb / defender.body.weight_lb) ** 2
-        skill = edge(h.finishing, d.on_ball_d, SKILL_K)
-    else:
-        advantage = (_burst(holder) / _burst(defender)) ** 2
-        skill = edge(h.handle, d.on_ball_d, SKILL_K)
+    advantage = (_burst(holder) / _burst(defender)) ** 2
+    skill = edge(h.handle, d.on_ball_d, SKILL_K)
     unset = 1.0 + UNSET_BEATEN * (1.0 - readiness(defender, holder))
     beaten = BASE_BEATEN * advantage * skill * gamble * unset
     pickup = BASE_PICKUP * edge(d.on_ball_d, h.handle, SKILL_K) * tilt(h.composure, -COMPOSURE_K)
@@ -472,7 +463,7 @@ def _duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]
     meeting = state.tick % every != 0  # off the schedule: a defender new to the ball
     holder = replace(holder, dueled_by=defender.id)
     state = _update(state, holder)
-    odds = duel_odds(defender, holder, in_post(state, holder))
+    odds = duel_odds(defender, holder)
     to_rim = holder.position.distance_to(state.basket)
     moves: list[Event] = []
     in_front = holder.moved_at is not None and state.tick - holder.moved_at <= every

@@ -119,14 +119,22 @@ def _unit(a: Point, b: Point) -> Point:
     return Point((b.x - a.x) / d, (b.y - a.y) / d)
 
 
+def back_down_give(holder: Player, defender: Player) -> float:
+    """The share of his run back (BACKPEDAL of his pace) `holder`, backing in, keeps
+    against `defender` braced on his back: 1 less the defender's brace over his drive
+    (see the module docstring), nothing when the brace holds. Two even bigs: 0.2. The
+    back-down's odds for pricing who stops him (sim/autopilot.py `stop_odds`)."""
+    drive = LEVERAGE * braced_mass(holder) * tilt(holder.profile.post, LEAN_K)
+    brace = braced_mass(defender) * tilt(defender.profile.on_ball_d, BRACE_K)
+    return max(0.0, 1.0 - brace / drive)
+
+
 def back_down_pace(holder: Player, defender: Player) -> float:
     """Feet a second `holder`, backing in, moves `defender` braced on his back: see the
     module docstring. Legs push less the faster they go: his drive falls from full at a
     standstill to nothing at his run back (BACKPEDAL of his pace), and the pair gives
-    ground where it meets the defender's brace."""
-    drive = LEVERAGE * braced_mass(holder) * tilt(holder.profile.post, LEAN_K)
-    brace = braced_mass(defender) * tilt(defender.profile.on_ball_d, BRACE_K)
-    return BACKPEDAL * holder.max_speed * max(0.0, 1.0 - brace / drive)
+    ground where it meets the defender's brace (`back_down_give`)."""
+    return BACKPEDAL * holder.max_speed * back_down_give(holder, defender)
 
 
 def backing_into(state: GameState) -> tuple[Player, Player] | None:
@@ -414,7 +422,7 @@ def post_duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Eve
     if defender is None or state.tick % duel_every(state, holder, defender):
         return state, []
     state = _update(state, replace(holder, dueled_by=defender.id))
-    strip = duel_odds(defender, holder, post=True).strip
+    strip = duel_odds(defender, holder).strip
     roll = rng.random()
     if roll < strip:
         return knocked_loose(state, holder.id, defender.id, rng)

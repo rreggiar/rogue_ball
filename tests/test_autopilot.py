@@ -1745,6 +1745,21 @@ def test_the_pick_is_by_ratings_a_slow_stopper_does_not_get_the_quick_man():
     assert stop_odds(slow, home1) > stop_odds(state.player("away-1"), home1)
 
 
+def test_the_post_pick_is_by_the_back_down_post_skill_and_braced_mass():
+    """2027-01-01, fix/computer-levers: who stops a post man is priced by the back-down the
+    sim plays (sim/post.py `back_down_give`): his post skill and braced mass against the
+    defender's on-ball D; finishing does not enter."""
+    from rogue_ball.sim.autopilot import stop_odds
+
+    state = five_out_vs_man(Team.HOME)
+    big, guard = state.player("home-5"), state.player("away-1")
+    skilled = replace(big, profile=replace(big.profile, post=0.8))
+    unskilled = replace(big, profile=replace(big.profile, post=0.2))
+    assert stop_odds(guard, skilled) > stop_odds(guard, unskilled)
+    finisher = replace(unskilled, profile=replace(unskilled.profile, finishing=0.9))
+    assert stop_odds(guard, finisher) == stop_odds(guard, unskilled)
+
+
 def test_the_opening_call_picks_up_only_a_dangerous_shooter_high():
     from rogue_ball.sim.autopilot import DANGEROUS_THREE, call_label
     from rogue_ball.sim.commands import SetPickup

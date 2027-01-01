@@ -151,7 +151,6 @@ from rogue_ball.sim.onball import (
     drive_beat,
     duel_odds,
     hip_beat,
-    in_post,
     retreating,
     stand_risk,
     trap_odds,
@@ -174,7 +173,14 @@ from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.playrunner import RUB_OFF
 from rogue_ball.sim.plays import Play, load_playbook
 from rogue_ball.sim.possession import in_frontcourt, settled
-from rogue_ball.sim.post import back_down_pace, can_post, drop_beat, post_defender, post_spot
+from rogue_ball.sim.post import (
+    back_down_give,
+    back_down_pace,
+    can_post,
+    drop_beat,
+    post_defender,
+    post_spot,
+)
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
@@ -969,23 +975,18 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
     defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
-    post = in_post(state, holder)
     stop, time = drive_run(state, holder)
-    odds = duel_odds(defender, holder, post)
+    odds = duel_odds(defender, holder)
     reach = ball_in_reach(defender, holder, in_front=False)  # the dribble where he has it now
     odds = replace(odds, strip=min(odds.strip * reach, 1.0 - odds.beaten))
-    if post:  # the post duel still rolls its beat (sim/post.py)
-        decided = odds.beaten + odds.strip
-        ends = 1.0 - (1.0 - decided) ** DRIVE_DUELS
-        beat, lost = ends * odds.beaten / decided, ends * odds.lost / decided
-    else:
-        trap = trap_pair(state)
-        if trap is not None:  # the split: his hip past both trappers (sim/onball.py)
-            odds = trap_odds(*trap, holder)
-        stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
-        lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
-        past = [defender] if trap is None else list(trap)
-        beat = (1.0 - stripped) * float(beats(state, holder, past, time))
+    # near the rim too, a drive (not a back-down: that is `post_options`) is the hips' race
+    trap = trap_pair(state)
+    if trap is not None:  # the split: his hip past both trappers (sim/onball.py)
+        odds = trap_odds(*trap, holder)
+    stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
+    lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
+    past = [defender] if trap is None else list(trap)
+    beat = (1.0 - stripped) * float(beats(state, holder, past, time))
     there = defended(state, holder, stop, time)
     end = max(value_at(there, holder.id, stop), kick_out(there, holder, stop))
     return beat * end + (1.0 - beat - lost) * rest
@@ -1486,7 +1487,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
             backed = replace(state, players=tuple(replace(defender, position=given)
                                                   if p.id == defender.id else p
                                                   for p in state.players))
-            kept = (1.0 - duel_odds(defender, holder, post=True).lost) ** POST_DECISIONS
+            kept = (1.0 - duel_odds(defender, holder).lost) ** POST_DECISIONS
             values[Drive(holder.id)] = kept * value_at(backed, holder.id, closer)
         stop = drive_target(holder.position, rim)
         time = holder.position.distance_to(stop) / holder.max_speed
@@ -2309,11 +2310,11 @@ def _slot_of(player_id: str) -> int:
 def stop_odds(defender: Player, man: Player) -> float:
     """`man`'s odds of beating `defender` by his better way at him, with `defender` set: off
     the dribble, the bodies' race on a drive (`drive_beat`: burst, handle against on-ball
-    D), or in the post, a back-down's DRIVE_DUELS rolled duels (`onball.duel_odds`: weight,
-    finishing against on-ball D). Lower is better for the defense."""
+    D), or in the post, the share of his run back a back-down keeps (sim/post.py
+    `back_down_give`: braced mass, his post skill against the defender's on-ball D; two even
+    bigs 0.2, as an even drive beats its man 0.21). Lower is better for the defense."""
     set_up = replace(defender, target=defender.position, velocity=Point(0.0, 0.0))
-    post = 1.0 - (1.0 - duel_odds(set_up, man, post=True).beaten) ** DRIVE_DUELS
-    return max(drive_beat(set_up, man), post)
+    return max(drive_beat(set_up, man), back_down_give(man, set_up))
 
 
 def guarding_now(state: GameState, team: Team, man: Player) -> Player:
