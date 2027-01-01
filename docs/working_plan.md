@@ -10177,3 +10177,45 @@ BeatenOnBall. Drives off a closeout (64 games, scratchpad combo/helpdx.py; episo
 
 A closer behind the ball puts the help on at the drive's first tick, with no beat event;
 Helped follows at the helper's reaction. No fix.
+
+### Step 4: par refit (fixed point found, not applied; three behaviour tests fail at any par)
+
+Method of 2026-12-29 (scratchpad parrefit/measure.py, 128 games, seeds 0-127, the pars set
+per run by parrefit/runpars.py; hold.py for REST_PAR, plain settled holds at clock >= 14;
+pars.py for the rest), on 980f671.
+
+| REST / OWN / GOOD / TRIP_SD / GLASS / GLASS_SD | plain holds pred / real (se) | edged holds pred / real | OWN_PAR | TRIP_SD | GLASS_PAR | GLASS_SD |
+|---|---|---|---|---|---|---|
+| 1.19 / 1.23 / 1.35 / .70 / .15 / .80 (current) | 1.190 / 1.249 (.008) | 1.275 / 1.272 | 1.280 | 0.705 | 0.201 | 1.039 |
+| 1.25 / 1.26 / 1.38 / .72 / .20 / 1.07 | 1.250 / 1.289 (.007) | 1.350 / 1.269 | 1.289 | 0.730 | 0.207 | 1.069 |
+| 1.29 / 1.29 / 1.41 / .73 / .21 / 1.07 | 1.290 / 1.309 (.007) | 1.390 / 1.267 | 1.314 | 0.756 | 0.252 | 1.112 |
+| 1.33 / 1.33 / 1.45 / .76 / .25 / 1.11 | 1.330 / 1.295 (.007) | 1.430 / 1.290 | 1.302 | 0.765 | 0.249 | 1.128 |
+| 1.30 / 1.31 / 1.43 / .76 / .25 / 1.11 | 1.300 / 1.294 (.007) | 1.400 / 1.229 | 1.297 | 0.744 | 0.215 | 1.044 |
+
+Fixed point: REST_PAR 1.30, OWN_PAR 1.30, GOOD_LOOK 1.42, TRIP_SD 0.75, GLASS_PAR ~0.22,
+GLASS_SD ~1.08 (the glass pars move .04 / .08 run to run). Holds with an edge stay
+overpriced (+.07 to +.17).
+
+The named tests at the fixed point (pars set in process, scratchpad parrefit/partests.py):
+`test_past_his_man_keeping_the_drive_going_is_worth_its_open_look` and
+`test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_game` pass
+(also at 1.29 / 1.33); `test_a_good_shooter_takes_the_look_a_poor_one_passes_up`,
+`test_the_pass_goes_to_the_better_shooter` and
+`test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so` fail at every par set
+tried, the current ones included. From the top of five_out_vs_man (400 seeds,
+parrefit/topdec.py):
+
+| pars | drive | shot fake | pass h-2 / h-3 | Shoot at three .6 / .8 / 1.0 | lane share .2 / .5 / .8 |
+|---|---|---|---|---|---|
+| current (REST 1.19) | 369 | 16 | 2 / 3 | 0 / 0 / 45 | .125 / 0 / 0 |
+| fixed point (REST 1.30) | 349 | 24 | 6 / 4 | 0 / 0 / 2 | .04 / 0 / 0 |
+
+Why: the drive from the top is priced 1.29 (current) / 1.38 (fixed point) over the rest
+(1.19 / 1.30), and every other option is at or under the rest. The wings are not closed
+out: away-2 stands 5.8 ft off home-2, inside CLOSING_FROM, so no closeout starts and he
+steps to 3.1 ft; home-2's look on the catch is 0.853 (three .5), 1.149 (.9), 1.241 (1.0).
+Under the rest, a pass is priced at the possession going on (kept x rest), so home-2 at
+.9 is priced exactly as at .5 (1.169 current) and gets no more passes. home-1's guarded
+three is 0.846 at three .5; only a 1.0 shooter clears REST 1.19, and not 1.30. Raising
+REST_PAR to its fixed point makes the good-shooter test worse. Not applied: stopped here
+per the task; steps 5 (512 games) and the goldens wait on this.
