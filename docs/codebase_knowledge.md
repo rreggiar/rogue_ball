@@ -167,11 +167,20 @@ claim read from a search snippet (the site refused the fetch).
 - Sources differ on the dividing rule (free-throw line, or two passes away) and on rim line
   against one foot in the lane (Breakthrough: how aggressive the defense is).
 
-In the sim (sim/lowman.py): the low man is the defender of the weak-side corner man (both
-corners with the ball in the middle); with none there, the existing low men two passes away
-and the sinker. His spot is on the rim line below the ball's line, one foot in the lane on
-his side with the ball above the free-throw line; three seconds moves him in and out
-(sim/three_seconds.py `clear_the_paint`). Help leaves on his read of the drive (sim/help.py).
+In the sim (sim/lowman.py, 2027-01-01): the role is implied by the floor, not called. In
+man, under normal and load help and in every coverage, the weak side's lowest defender
+holds it (the weak corner's when filled, else the next lowest); the tagger holds it while
+he tags a roll or a loose man (sim/load.py); with nobody free on a weak side, the weak-side
+defender nearest the rim; with nobody on the weak side, the off-ball defender nearest it.
+Stay home has none (user: "full stay home (e.g. face guarding) might also not have a
+lowman"), nor will a future switch-everything scheme. In the 2-3 the weak-side back-line
+defender holds it. He takes it up after his reaction time (`recognized`, by awareness). His
+spot is on the rim line with the ball below the free-throw line, one foot in the lane on
+his side above it; with his three-second count up he holds the lane line level with the
+rim and steps back in. His sag also reads his man's three (sim/defense.py `threat`). Help
+leaves on the helper's read of the drive (sim/help.py `reads_beat`). The computer's coach
+answers rim damage by cross-matching its rim protector onto the worst shooter
+(autopilot `_cross_match`, through SetMatchup).
 
 ## 4. architecture patterns relevant here
 

@@ -10766,5 +10766,55 @@ Probes: 64 games, seeds 0-63, pairs rosters (scratchpad lowman/probe.py, an.py, 
   distance; with nobody low, the sink. pts/trip 1.264, eFG .592, empty rim .553 other/man,
   .574 5-out/man; 5-out/man pts/trip 1.291, other/man 1.240; blocks/100 3.85; corner 3
   rate .276 open .585. The empty rim still has not moved: the role is not held.
-- Help on the read: drafted (reads_beat/loose in help.py, saved uncommitted at scratchpad
-  lowman/help_read.py; targeted tests pass), held back for the new low-man role spec.
+- Help on the read: drafted, held back for the role spec; committed below as 6bb66bf.
+
+Role spec (user, 2027-01-01): implied weak-side low man, no command; recognized by
+awareness; lane line, rim line on a three-second clear; 2-3 weak-side back line; help on
+the read; man needs a low man in every coverage (drop: the tagger), stay home may have
+none, a future switch scheme none. Same 64 seeds; base = 0da6121 re-run with the role
+metric (base2). "Unfilled": nobody within 6 ft of the rim or the holder's low spot, settled
+half court. "None": nobody holds the role.
+
+| | base2 | role f110f8d | read 6bb66bf | fill 2e10289 | xm d069d6b |
+|---|---|---|---|---|---|
+| pts/trip | 1.316 | 1.315 | 1.285 | 1.299 | 1.289 |
+| eFG | .624 | .605 | .602 | .608 | .602 |
+| rim share / FG | .250/.732 | .257/.716 | .253/.699 | .232/.700 | .246/.700 |
+| three share / FG | .625/.412 | .612/.398 | .615/.395 | .641/.410 | .631/.403 |
+| blocks/100 | 3.54 | 4.14 | 3.72 | 3.44 | 3.84 |
+| corner 3 rate / open | .283/.576 | .282/.616 | .283/.632 | .290/.632 | .279/.553 |
+| def. 3 sec /100 | 0.43 | 0.69 | 0.59 | 0.81 | 1.12 |
+| empty rim 5out/man | .603 | .566 | .541 | .535 | .541 |
+| empty rim other/man | .573 | .540 | .541 | .512 | .528 |
+| role unfilled 5out/man | .348 | .324 | .282 | .209 | .229 |
+| role unfilled other/man | .427 | .305 | .325 | .219 | .240 |
+| role none 5out/other man | .468/.643 | .270/.339 | .262/.348 | .001/.018 | .022/.026 |
+| pts/trip 5out/man, other/man | 1.326/1.276 | 1.221/1.307 | 1.204/1.290 | 1.258/1.283 | 1.292/1.288 |
+| pts/trip 5out/zone, other/zone | 1.448/1.435 | 1.522/1.384 | 1.345/1.332 | 1.500/1.351 | 1.469/1.263 |
+
+- f110f8d (role): implied, recognized after reaction time, fill without LOW_X, 2-3 back
+  line, lane-line clear. Recognized share by the holder's awareness tercile .52/.62/.67.
+  Spec changes in tests/test_lowman.py (depth tests give recognition time; zone has a low
+  man; a lifted corner is filled) and tests/test_defense.py (low man 17.2 ft off, < 18).
+  Briefly gave stay home a role (SHARE 0.4); reverted in 2e10289 on the user's refinement.
+- 6bb66bf (help on the read): help relative to the beat (Helped within 1.5 s of a
+  BeatenOnBall), awareness low/mid/high: median +.35/+.25/+.20 s at base, +.00 all three
+  now (tick resolution); share before the beat .27/.19/.16 -> .20/.26/.47. Drive to help
+  median 1.10 -> .80 s (1.00/.80/.70 by tercile). Helped count 3596 -> 5675: reads open
+  episodes that never become beats (27%).
+- Trace of the empty role at 6bb66bf (32 games, man ticks): held .680; ball inside OUT_FROM
+  without a drive .184; load/tag or nail took the candidate .12; nobody on the weak side
+  .014; weak man inside the low spot .01; weak man screening/rolling .01.
+- 2e10289 (fill): tagger holds the role; no OUT_FROM gate; fallback weak-side defender
+  nearest the rim, then any off-ball defender nearest it; stay home none again. Man, by
+  help call: load unfilled .161, normal .213, stay home .700 (no role by spec).
+- d069d6b (computer cross-match, DOWNHILL answer after lifting stay home): 1.70 calls a
+  game name the worst shooter. Worst shooters, half court, without -> with: 3PA share
+  .230 -> .284, open .520 -> .600, corner open .680 -> .742, 3P% .260 -> .317 (small n,
+  about 3.3 FGA a game). The without run shows 0 MatchupSet a game, but the probe may not
+  have logged MatchupSet then, so that zero is not a measurement.
+  The cross-match moves the worst shooter's defender to the rim, so he gets more open
+  threes; that is the intended trade ("leave the bad shooters open").
+- Open: recognition churn (about 30% of man ticks the holder has not yet read the role,
+  as the weak side flips with the ball); under stay home, whether a defender off a
+  non-shooter still sinks is the user's call.
