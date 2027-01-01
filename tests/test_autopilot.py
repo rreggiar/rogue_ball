@@ -1462,7 +1462,11 @@ def test_a_pass_is_priced_against_the_closeout():
     fix/look-pricing: he closes to the sim's closeout spot, `defended`, stepped as the sim
     steps him. Spec change 2026-12-31, feature/closeout-pricing: that spot is the one his
     read of the closeout gives (sim/closeout.py `read_by`, the expected read), not the
-    old GUARD_DISTANCE spot: the look follows the sim's closeouts.)"""
+    old GUARD_DISTANCE spot: the look follows the sim's closeouts. Spec change (user,
+    2027-01-01, fix/price-truth): the look is priced at the sim's release tick, after the
+    throw, the flight and the catch-to-release; by then the flyer has gone by the shooter's
+    shoulder, so his look is worth what it stands now, the open three, as flown closers
+    realize in play, 1.329 v 1.339.)"""
     from rogue_ball.court import Point
     from rogue_ball.sim.autopilot import closed_out, value_at
     from rogue_ball.sim.defense import FLY, SHORT
@@ -1499,7 +1503,8 @@ def test_a_pass_is_priced_against_the_closeout():
     closer = closed.player(man)
     assert closer.closeout == FLY
     assert math.hypot(closer.velocity.x, closer.velocity.y) > 0.7 * closer.max_speed
-    assert value_at(closed, mate.id, mate.position) < value_at(state, mate.id, mate.position)
+    assert value_at(closed, mate.id, mate.position) == pytest.approx(
+        value_at(state, mate.id, mate.position))
     state, passer, mate, man = off(40.0, three=0.5, handle=0.5)
     closed = closed_out(state, passer, mate, mate.position)
     assert closed.player(man).position.distance_to(mate.position) > arm(closer) + mate.body.radius
