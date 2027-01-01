@@ -95,16 +95,19 @@ from rogue_ball.sim.commands import (
     ShotFake,
 )
 from rogue_ball.sim.defense import GUARD_DISTANCE, chop, update_defense_targets
+from rogue_ball.sim.dribble import footwork
 from rogue_ball.sim.driving import (
     CUT_STOP,
     DRIVE_STOP,
     PULL_BACK,
     drive_target,
     first_step,
+    launch_drive,
+    path_end,
     pull_back_target,
     short_of,
 )
-from rogue_ball.sim.events import CoachRead
+from rogue_ball.sim.events import CoachRead, DriveStarted
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
@@ -125,7 +128,15 @@ from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks, z
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.lowman import low_man_help, sink_low_man
-from rogue_ball.sim.movement import bursting, in_duel, passed, rim_run, steer
+from rogue_ball.sim.movement import (
+    PASS_THROUGH,
+    bursting,
+    gait_shares,
+    in_duel,
+    passed,
+    rim_run,
+    steer,
+)
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
@@ -164,7 +175,7 @@ from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
-from rogue_ball.sim.shot_clock import remaining
+from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import (
     PULL_UP_INSIDE,
@@ -962,14 +973,37 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
         lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
         past = [defender] if trap is None else list(trap)
         beat = (1.0 - stripped) * math.prod(drive_beat(d, holder) for d in past)
-    first = None if set_ball_screen(state, holder) else first_step(state, holder)
-    first = first or holder.position
-    stop = drive_target(first, state.basket)
-    time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
+    stop, time = drive_run(state, holder)
     there = defended(state, holder, stop, time)
     end = max(value_at(there, holder.id, stop), kick_out(there, holder, stop))
     return beat * end + (1.0 - beat - lost) * rest
 
+
+
+def drive_run(state: GameState, holder: Player) -> tuple[Point, float]:
+    """Where `holder`'s drive stops and the seconds he takes to get there: the sim's drive
+    (sim/driving.py `launch_drive`: beside his man, off his screener's hip, or straight
+    down), stepped as the sim moves him (sim/movement.py `steer`: from the run he has, at
+    his gait, `gait_shares`, turning and braking on his handle, `footwork`). Priced at his
+    pace from a standing start, straight to the stop, a drive took 1.56 s where the sim's
+    beaten drives were still 11 ft out when they gave it up 1.48 s on (521 beaten drives,
+    16 computer games on df4ee5c, 2026-12-31)."""
+    launched, event = launch_drive(state, Drive(holder.id))
+    if not isinstance(event, DriveStarted):  # no drive to launch: straight down at his pace
+        stop = drive_target(holder.position, state.basket)
+        return stop, holder.position.distance_to(stop) / holder.max_speed
+    p = launched.player(holder.id)
+    stop = path_end(p)
+    mover = replace(p, max_speed=p.max_speed * gait_shares(launched, DT)[holder.id])
+    cut, clock = footwork(p), clock_left(state) or SHOT_CLOCK_SECONDS
+    for n in range(math.ceil(clock / LOOK_STEP)):  # no longer than the clock has
+        if mover.position.distance_to(stop) <= PASS_THROUGH:
+            return stop, n * LOOK_STEP
+        position, velocity = steer(mover, LOOK_STEP, inside=True, cut=cut)
+        mover = replace(mover, position=position, velocity=velocity)
+        if mover.route and passed(mover):
+            mover = replace(mover, target=mover.route[0], route=mover.route[1:])
+    return stop, clock
 
 def kick_out(state: GameState, driver: Player, at: Point) -> float:
     """The best pass out of a drive's end, `driver` at `at` against the defense there
