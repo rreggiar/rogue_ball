@@ -9671,3 +9671,42 @@ fix 1. Same 24-game probe; then 48 games (seeds 0-47), final against 561df89.
   the share of transition trips reaching the rim 0.070 -> 0.061, and pts/trip 1.150 -> 1.135.
   ORB% 0.244 -> 0.210 needs the ORB-edge refit (BOARD_EDGE against NBA ORB%), and the
   decision pars need refitting after the odds moved. Neither was tuned here.
+
+## Final refit of the stance-bodies build (2026-12-31)
+
+Probe: 128 computer-v-computer games (seeds 0-127; `pairs._Game`, roster Random(1000 + s),
+sim 10000 + s), all counts from the same games. Defender distance is the nearest defender's
+body, centre to centre, at the release tick. Live-miss ORB uses the loose-ball spells of
+loose/games.py (a miss not stripped, passed, blocked or a free throw). NBA reference:
+Kaggle game/other_stats, regular seasons 2018-19 to 2022-23, poss = FGA + 0.44 FTA - OREB +
+TOV: 1.095 pts/poss, eFG .534, 3PA/FGA .384, FTA/FGA .256, TOV% 13.7, ORB% .230 (.222-.240
+by season), per 100 poss 7.38 steals, 4.70 blocks, 19.65 fouls, 12.97 fast-break points.
+
+Base (844e22a), 128 g: pts/trip 1.206 (se .015), xP 1.195, eFG .565, 3PA/FGA .631, FTA/FGA
+.236, TOV% 11.5, FG3 .371; per 100 trips steals 7.49 (BallStripped 3.89, PassStolen 3.60),
+blocks 3.98, fouls 14.02 (shooting 9.39, charge .21, reach-in 2.70, blocking 1.71);
+live-miss ORB .229; fouled share of threes .064; rim FG .653; fast-break pts 6.6 per 100.
+
+### 1. OPEN_THREE
+
+Target: NBA 3P% by closest defender (NBA.com tracking, 2020-21 to 2024-25;
+scratchpad nba3): 0-2 ft .29 (1% of threes), 2-4 .295 (10%), 4-6 .345 (39%), 6+ .387 (50%).
+CONTESTED_FACTOR stays (user decision): the open rate moves.
+
+| build | <2 ft odds/made (share) | 2-4 | 4-6 | 6+ | FG3 | pts/trip |
+|---|---|---|---|---|---|---|
+| base: 0.41 / 0.38 | .264/.317 (2%) | .283/.276 (26%) | .371/.361 (19%) | .398/.412 (52%) | .371 | 1.206 |
+| x0.972 (probe) | .256/.202 (2%) | .278/.260 (23%) | .360/.326 (20%) | .389/.404 (55%) | .355 | 1.186 |
+| fit: 0.40 / 0.37 | .236/.258 (2%) | .279/.280 (24%) | .363/.344 (20%) | .392/.397 (55%) | .359 | 1.186 |
+
+- Fit on the 6+ ft band's mean odds (least contest in it): .398 -> .392 against .387, with
+  made .397. 4-6 ft now .363 odds / .344 made against .345. test_shooting's open three is a
+  dated spec change (0.38 -> 0.37).
+- The 2-4 ft share (24% against the NBA's 10%), 48 games (refit/tight3.py): 78% are
+  catch-and-shoot, the nearest man is his own man 91% of the time and still moving (over
+  3 ft/s) 68% of the time, 2% in transition. They are closeouts landing at the guard spot
+  (GUARD_DISTANCE 3 ft goal side, braking to arrive: `movement.steer`) as the ball goes up;
+  4-6 ft is the share the NBA has that the sim is short of. Not a clear geometry defect
+  (the arrive rule and the guard spot are what they say); not changed. Open question for
+  the user: an NBA closeout stops short (chop steps) at arm's length; the sim's closes to
+  the 3 ft guard spot. Same threes carry the fouled-three excess (item 7).

@@ -562,13 +562,15 @@ def test_one_set_defender_a_few_feet_off_keeps_a_rim_shot_under_seventy_percent(
 def test_an_average_shooter_makes_a_league_average_three():
     """Spec (user, 2026-12-16): 0.38 wide open above the break, 0.25 with a set hand
     squarely 3 ft in front (x0.66); a poor shooter (0.2) under 0.30 even open. In games
-    hands arrive late, from the side or flying, so a tight three goes ~0.31."""
+    hands arrive late, from the side or flying, so a tight three goes ~0.31.
+    Spec change, 2026-12-31 (user decision: lower the open rate, not the contest): 0.37 wide
+    open, fit to the NBA's 3P% with the closest defender 6+ ft away (.387); 0.245 with the hand."""
     s = _alone_at(25.0)
     rim = s.basket
-    assert shot_odds(s, "home-1").probability == pytest.approx(0.38, abs=0.01)
+    assert shot_odds(s, "home-1").probability == pytest.approx(0.37, abs=0.01)
     assert shot_odds(rate(s, "home-1", three=0.2), "home-1").probability < 0.30
     hand = _contested_at(25.0, {"away-1": (1, Point(rim.x + 22.0, rim.y))})
-    assert shot_odds(hand, "home-1").probability == pytest.approx(0.25, abs=0.01)
+    assert shot_odds(hand, "home-1").probability == pytest.approx(0.245, abs=0.01)
 
 
 def test_an_open_man_steps_in_and_finishes_from_the_rim():

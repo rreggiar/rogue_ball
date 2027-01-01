@@ -147,7 +147,8 @@ log = logging.getLogger(__name__)
 # Make rate for an uncontested, squared-up shot by an average shooter: a two by distance,
 # (feet, rate) points joined by straight lines and flat beyond the ends; a three by zone.
 OPEN_TWO = ((2.0, 0.86), (8.0, 0.48), (20.0, 0.48), (23.0, 0.42))  # fit: NBA 2022-23 by distance
-OPEN_THREE = {"corner3": 0.41, "three": 0.38}
+OPEN_THREE = {"corner3": 0.40, "three": 0.37}  # fit: NBA 3P% .387 with the closest defender
+# 6+ ft (NBA.com tracking, 2020-21 to 2024-25), on the sim's 6+ ft threes' odds (docs/working_plan.md)
 RIM_WITHIN = 4.0  # feet: closer than this is a shot at the rim
 SHORT_WITHIN = 14.0  # feet: closer than this (and not at the rim) is a short shot
 DEEP_THREE_FROM = 26.0  # feet; beyond this each extra foot costs DEEP_PENALTY
@@ -165,7 +166,7 @@ POSTER_INCHES = 6.0  # every this many inches of jump reach over the defender: c
 POSTER_K = 1.5  # finishing: x0.47 worst .. x2.1 best
 POSTER_MAX = 0.3
 DUNK_CALL = 3.5  # feet: a shot inside this by a player who clears the rim is a dunk
-SHOOTING_K = 0.9  # three at 0.38 open: 0.24 for the worst shooter, 0.60 for the best
+SHOOTING_K = 0.9  # three at 0.37 open: 0.24 for the worst shooter, 0.58 for the best
 FINISHING_K = 0.4  # rim at 0.86 open: 0.70 for the worst finisher ... MAX_RATE for the best
 CONFIDENCE_K = 1.0
 FINISH_THROUGH_K = 1.0  # finishing: what a contest costs at the rim, as CONFIDENCE_K
