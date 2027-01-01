@@ -10219,3 +10219,116 @@ Under the rest, a pass is priced at the possession going on (kept x rest), so ho
 three is 0.846 at three .5; only a 1.0 shooter clears REST 1.19, and not 1.30. Raising
 REST_PAR to its fixed point makes the good-shooter test worse. Not applied: stopped here
 per the task; steps 5 (512 games) and the goldens wait on this.
+
+## Price truth (fix/price-truth, 2026-12-31)
+
+Branch from feature/closeout-pricing at e703542. On e703542 the computer's option prices ran
+over what its trips realized: a pass +.17 priced at the receiver's look, a drive +.04, a
+three with a defender inside 4 ft +.31 (foul odds priced .34 against .18 called). Each gap
+was broken into its factors (kept, caught, the look's timing, its probability and foul odds;
+a drive's beat, its end look, the rest), and where the pricing's geometry disagreed with the
+sim's, the pricing was moved onto the sim's own functions and timing. No new constants and
+no special rules. Probe: 64 computer games, seeds 0-63 (scratchpad truth/probe.py, the
+combo/report.py table, truth/decompose.py for the factors). Case studies: 16 games each
+(truth/gathercases.py, passcases.py, drivecases.py).
+
+### Causes and fixes
+
+1. bfa7cfa: a gathering Shoot. The sim applies the command a tick on, then moves the
+   players gather - DT before the release. The pricing moved them the full gather. The
+   pull-up three with a defender inside 4 ft was priced fouled .43 against .22 (86 of 507
+   gathering threes). `to_release` now prices the stride and pull-up looks over those ticks.
+2. dd87bed: a pass's look. It was priced at the catch. The sim's shot goes up after the
+   throw (the passer's usual pass, or its kind), the flight (`flight_ticks` of
+   `pass_seconds`) and the catch-to-release ticks (gather; a man not shot-ready waits at
+   least his read, `Reader.read_ticks` + 1). `closed_out` now prices the look at that tick
+   (`to_the_shot`).
+3. f2fcc6b: the receiver at the release. The look kept his run on the catch. The sim's
+   gatherer brakes at his acceleration (0.84 ft/s at the release). A catch-and-shoot three
+   was priced fouled .122 against .047, and .102 once he was braked.
+4. 7911498: the look's defenders stepped at one chase speed. The sim re-sets each man's gait
+   every tick (`gait_shares`): a sprint only while over RECOVER_FROM off his spot, then the
+   burst for the closer and the help, his pace in a duel, else a run. `_pace` now follows
+   the sim. .102 became .060.
+5. df4ee5c: the look's defenders stepped through the shooter. The sim steers them round his
+   body (`in_the_way`, `anticipate`, `_into_bodies`). .060 became .048, against .047 real.
+6. 3f0dddc: a drive's time. It was priced as distance / max_speed, from a stand, straight to
+   the stop: 1.56 s, where beaten drives were still 11 ft out at 1.48 s. `drive_run` now
+   launches the sim's drive (`launch_drive`: beside his man, off the screener's hip, or
+   straight down) and steps it with `steer` at his `gait_shares` share and on his handle
+   (`footwork`). Drives that reached the stop with the ball: priced 1.44 s against 1.83 s
+   real before, 1.71 s against 1.78 s after.
+7. 69c2233: DRIVE_BEAT / DRIVE_BEAT_K had no calibration (0.19 was a placeholder, and 4.0
+   came from a scene sweep). New tool: scratchpad beatfit/measure.py collects the computer's
+   chosen half-court drives (no post, no trap) with the priced defender's handle - on_ball_d
+   gap, drive_beat's burst x unset factor and the priced strip share, and records whether
+   the driver was beaten by that man (BeatenOnBall) while he still held the ball.
+   beatfit/fit.py fits B and K to the realized beaten rate by gap decile (n-weighted squared
+   error). Maximum likelihood is unusable here: the 1.0 clip on the burst and unset edges
+   prices certain beats that then fail. Fitted to its fixed point in two rounds:
+
+| DRIVE_BEAT / K | drives | priced beaten | real beaten (se) | widest-deficit decile priced / real |
+|---|---|---|---|---|
+| 0.19 / 4.0 | 3293 | .434 | .406 (.009) | .111 / .353 |
+| 0.22 / 1.5 | 3224 | .427 | .397 (.009) | .240 / .335 |
+| 0.21 / 1.0 | 3238 | .406 | .405 (.009) | .281 / .337 |
+
+8. 3513037: `drive_beat` now computes the logistic as lean / (lean + 1 - B), so an even
+   matchup prices exactly DRIVE_BEAT (`press_favour`'s average is 1.0, not 1.0000000000000002).
+   Mathematically unchanged.
+
+Not explained: realized beats hardly track drive_beat's burst x unset factor (factor < 0.8:
+.33 real; 0.8-1.2: .41; 1.6-2.5: .46; > 2.5: .36, where .74 is priced). The fit leaves that
+structure as it is; changing it is a modelling call.
+
+### Before / after (64 games each)
+
+| build | pts/trip (se) | TOV% | 3PA/FGA | rim / short / mid / three |
+|---|---|---|---|---|
+| e703542 | 1.298 (.022) | 11.0 | .652 | .204 / .087 / .058 / .652 |
+| dd87bed | 1.275 (.021) | 10.4 | .648 | .206 / .088 / .058 / .648 |
+| df4ee5c | 1.261 (.021) | 11.4 | .651 | .207 / .083 / .059 / .651 |
+| 3f0dddc | 1.236 (.021) | 10.2 | .677 | .196 / .067 / .060 / .677 |
+| 69c2233 | 1.264 (.021) | 11.0 | .653 | .197 / .088 / .062 / .653 |
+| NBA | 1.095 | | .384 | .288 / .216 / .112 / .384 |
+
+Priced - realized (options: priced v the trip on; shots: priced v release xP + .16 a miss):
+
+| build | drive | pass | pass at look | hold | rim | short | mid | corner3 | three | 3 near<4 | near<4 foul priced / real |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| e703542 | +.043 | +.089 | +.167 | -.069 | +.043 | +.141 | +.203 | +.051 | +.110 | +.307 | .344 / .182 |
+| dd87bed | +.010 | +.062 | +.133 | -.084 | +.062 | +.172 | +.191 | +.049 | +.083 | +.264 | .319 / .172 |
+| df4ee5c | +.043 | +.020 | +.045 | -.075 | +.022 | +.077 | +.097 | +.039 | +.059 | +.228 | .292 / .164 |
+| 3f0dddc | -.010 | +.028 | +.059 | -.073 | +.027 | +.092 | +.112 | +.032 | +.067 | +.237 | .294 / .172 |
+| 69c2233 | +.002 | +.035 | +.073 | -.049 | +.035 | +.104 | +.140 | +.037 | +.054 | +.205 | .272 / .174 |
+
+The se is about .010 on the options and .02-.04 on the shot zones. bfa7cfa, f2fcc6b and
+7911498 were measured on the case sets, not by a 64-game probe.
+
+### What is left (stopped here)
+
+- The shot's foul odds run over the calls, whatever the look's timing. On 69c2233 the
+  receiver's own Shoot, priced at his first read after the catch, prices a catch-and-shoot
+  three fouled .055 against .035 called. A holder's three with a man inside 4 ft is .27
+  against .17. On the gathering-three case set the timing, gait and body fixes took the
+  near-4-ft foul from .43 to .34 against .22. The rest is in `shot_fouls` / `shot_hit` as
+  the pricing calls them, against the sim's release, and is not found. Two approaches
+  failed on it (the shooter's velocity; the rim-run kept), so it is left.
+- short / mid are still over (+.10 / +.14), mostly the foul odds again (a pass's two priced
+  fouled .16 against .20 on the rim, .24 against .20 short/mid).
+- hold -.049 is REST_PAR, and pass +.035 is mostly the foul above. Priced is not within its
+  se of realized for every option, so the par refit (parrefit/) was not run, as the task
+  says.
+- The 5 named tests on every commit, unchanged from e703542:
+  `test_past_his_man_keeping_the_drive_going_is_worth_its_open_look` and
+  `test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_game` pass.
+  `test_a_good_shooter_takes_the_look_a_poor_one_passes_up`,
+  `test_the_pass_goes_to_the_better_shooter` and
+  `test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so` fail.
+- New suite failures from this branch, test specs left as they are (a spec decision):
+  `test_a_pass_is_priced_against_the_closeout` fails from dd87bed on. With the sim's timing,
+  the flying closer in its second case is by the shooter's shoulder and behind him at the
+  release (3.6 ft, 27.7 ft from the rim against the shooter's 25.5, at 12 ft/s), so the look
+  equals the open one. In the probe, flown closers realize like open threes (1.329 against
+  1.339 for 6+ ft). `test_start_of_possession_lists_shoot_drive_and_four_passes` checks the
+  label "beat 19%", which was DRIVE_BEAT's placeholder value; it now reads 21%.
