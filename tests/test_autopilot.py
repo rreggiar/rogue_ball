@@ -431,11 +431,8 @@ def test_the_blitz_leans_on_only_a_handler_who_beats_both_drop_and_switch():
     driver = _player_profile(state, "home-1", handle=1.0, finishing=1.0)
     assert blitz_favour(driver, Team.AWAY) < 0.01
     both = _player_profile(state, "home-1", handle=1.0, finishing=1.0, three=1.0, mid=1.0)
-    slow = _player_profile(both, "away-5", on_ball_d=0.0)  # the man a screen hunts
-    assert pnr_threat(slow, Team.AWAY, slow.player("home-1")) > pnr_threat(
-        both, Team.AWAY, both.player("home-1"))
-    assert blitz_favour(slow, Team.AWAY) > 0.5 or pnr_threat(
-        slow, Team.AWAY, slow.player("home-1")) < BLITZ_EVEN
+    assert pnr_threat(both, Team.AWAY, both.player("home-1")) > BLITZ_EVEN
+    assert blitz_favour(both, Team.AWAY) > 0.5
 
 
 def test_a_tally_leans_to_what_has_yielded_and_not_before_any_record():
