@@ -1761,6 +1761,9 @@ def test_the_post_pick_is_by_the_back_down_post_skill_and_braced_mass():
 
 
 def test_the_opening_call_picks_up_only_a_dangerous_shooter_high():
+    """Spec change 2027-01-01, fix/computer-levers: the opening call may now also deny a
+    shooter (`open_deny`; here the 4, whose 0.79 three beats par by more than the deny
+    costs), so the pickups are read out of the calls."""
     from rogue_ball.sim.autopilot import DANGEROUS_THREE, call_label
     from rogue_ball.sim.commands import SetPickup
     from rogue_ball.sim.state import Pickup
@@ -1771,8 +1774,42 @@ def test_the_opening_call_picks_up_only_a_dangerous_shooter_high():
     state = _rated(state, "home-2", three=DANGEROUS_THREE)
     state = _rated(state, "home-4", three=DANGEROUS_THREE - 0.01)
     coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
-    assert coach.call(state, random.Random(0)) == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
+    calls = coach.call(state, random.Random(0))
+    assert [c for c in calls if isinstance(c, SetPickup)] == [SetPickup(Team.AWAY, 2, Pickup.HIGH)]
     assert call_label(SetPickup(Team.AWAY, 2, Pickup.HIGH)) == "pickup 2 high"
+
+
+def test_the_opening_call_denies_only_a_shooter_worth_more_than_the_deny_costs():
+    """The best open three off the ball is denied if it beats the possession going on by
+    more than the deny costs; a handler is not denied (he has the ball), an average
+    roster not at all."""
+    from rogue_ball.sim.autopilot import DENY_COST, OWN_PAR, open_three_value
+    from rogue_ball.sim.commands import SetDeny
+    from rogue_ball.sim.profile import Profile
+
+    assert open_three_value(Profile(three=0.8)) - OWN_PAR > DENY_COST
+    assert open_three_value(Profile(three=0.6)) - OWN_PAR < DENY_COST
+    state = five_out_vs_man(Team.HOME)
+    assert not any(isinstance(c, SetDeny) for c in
+                   DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT).call(state, random.Random(0)))
+    state = _rated(state, "home-3", three=0.8)
+    state = _rated(state, "home-4", three=0.9)
+    state = _rated(state, "home-1", three=1.0)  # a handler
+    calls = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT).call(state, random.Random(0))
+    assert SetDeny(Team.AWAY, 4) in calls
+
+
+def test_the_best_passer_throws_it_in_against_the_press_the_nearest_otherwise():
+    from rogue_ball.sim.autopilot import StyleCoach
+    from rogue_ball.sim.commands import SetInbounder
+    from rogue_ball.sim.state import BreakDefense
+
+    state = _rated(five_out_vs_man(), "home-4", passing=0.8)
+    state = _rated(state, "home-1", passing=0.9)  # the primary: he receives it
+    assert not any(isinstance(c, SetInbounder)
+                   for c in StyleCoach(Team.HOME).call(state, random.Random(0)))
+    pressed = replace(state, calls=state.calls.set_break_defense(Team.AWAY, BreakDefense.PRESS))
+    assert SetInbounder(Team.HOME, 4) in StyleCoach(Team.HOME).call(pressed, random.Random(0))
 
 
 def test_one_man_threes_pick_him_up_higher_before_pressing_everyone():
@@ -1813,13 +1850,16 @@ def test_one_man_downhill_meets_him_at_the_arc_again_if_he_was_picked_up_high():
 
 
 def test_the_opening_pickup_is_logged_with_its_reason():
+    """Spec change 2027-01-01, fix/computer-levers: a 0.85 shooter is now denied too
+    (`open_deny`), and that call is logged after the pickup with its own reason."""
     from rogue_ball.sim.autopilot import DANGEROUS_THREE
 
     state = _rated(five_out_vs_man(Team.HOME), "home-3", three=DANGEROUS_THREE + 0.05)
     coach = DefensiveCoach(Team.AWAY, zone_rate=0.0, **STAY_PUT)
     coach.call(state, random.Random(0))
-    (read,) = coach.reads
-    assert read.calls == ["pickup 3 high"] and "home-3 (0.85)" in read.reason
+    pickup, deny = coach.reads
+    assert pickup.calls == ["pickup 3 high"] and "home-3 (0.85)" in pickup.reason
+    assert deny.calls == ["deny 3"] and "home-3's open three" in deny.reason
 
 
 def test_the_coach_waits_for_a_handler_on_his_way_to_the_rim():

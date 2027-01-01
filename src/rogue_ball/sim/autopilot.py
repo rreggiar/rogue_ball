@@ -82,11 +82,13 @@ from rogue_ball.sim.commands import (
     SetBreakDefense,
     SetCoverage,
     SetDefense,
+    SetDeny,
     SetDouble,
     SetFoul,
     SetGlass,
     SetHandlers,
     SetHelp,
+    SetInbounder,
     SetMatchup,
     SetPace,
     SetPickup,
@@ -185,7 +187,13 @@ from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.relocate import relocation_spot
 from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
 from rogue_ball.sim.setup import spot_from_rim
-from rogue_ball.sim.shooting import shot_launched, shot_odds
+from rogue_ball.sim.shooting import (
+    DEEP_THREE_FROM,
+    OPEN_THREE,
+    shot_launched,
+    shot_odds,
+    skill_factor,
+)
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.stance import set_lead
@@ -1604,6 +1612,10 @@ LOAD_AFTER = 2  # coverages burned for a play before the coach loads up help on 
 # Placeholder: a three rating at or above this is picked up high from the opening call
 # (about 1 player in 20, RATING_SD 0.15); everyone else is met at the arc.
 DANGEROUS_THREE = 0.8
+# Placeholder: points a deny gives up each time its man could have caught an open three: the
+# help his defender no longer gives (sim/help.py `free`) and the back-cut he invites. With
+# OWN_PAR 1.23, a three rating of about 0.74 or better is denied (1 player in 13, random rosters).
+DENY_COST = 0.15
 HIGHER = {Pickup.ARC: Pickup.HIGH, Pickup.HIGH: Pickup.HALF}  # a three answer's next pickup
 
 
@@ -2021,7 +2033,9 @@ class DefensiveCoach:
     `break_weights`, `help`: placeholders for the coach model); the break call is leaned by
     `break_lean`, and with a `scout` each but help by the points it has allowed in this
     game (`Scout.lean`); an opponent whose three rating is DANGEROUS_THREE or better is
-    picked up high (`open_pickups`). After that he changes a call only for a reason:
+    picked up high (`open_pickups`); the one whose open three beats the possession going
+    on by more than a deny costs is denied (`open_deny`). After that he changes a call
+    only for a reason:
     - the other team changes its pace: the break call that leans best (`rebreak`);
     - the same `Damage` hurt him `patience` times in the last MEMORY trips since his last
       change: he answers it (`read_damage`, `counter`);
@@ -2078,7 +2092,7 @@ class DefensiveCoach:
             calls.append(SetBreakDefense(self.team, break_call))
         if self.help is not state.calls.help(self.team):
             calls.append(SetHelp(self.team, self.help))
-        return calls + self.open_pickups(state)
+        return calls + self.open_pickups(state) + self.open_deny(state)
 
     def open_pickups(self, state: GameState) -> list[Command]:
         """Pick up high each opponent whose three rating is DANGEROUS_THREE or better; the
@@ -2095,6 +2109,25 @@ class DefensiveCoach:
         if calls:
             reason = (f"three rating {DANGEROUS_THREE:.2f} or better: "
                       f"{', '.join(shooters) or 'nobody'}")
+            self.reads.append(coach_read(state, self.team, calls, reason))
+        return calls
+
+    def open_deny(self, state: GameState) -> list[Command]:
+        """Deny the opponent off the ball (not a handler in force) whose open three
+        (`open_three_value`) beats the possession going on (OWN_PAR) by the most, if by
+        more than the deny costs (DENY_COST); else no deny. A call only if it differs
+        from the one in force."""
+        handlers = state.handlers[self.team.opponent]
+        shooters = [m for m in state.team(self.team.opponent) if _slot_of(m.id) not in handlers]
+        best = max(shooters, key=lambda m: open_three_value(m.profile), default=None)
+        edge_ = -math.inf if best is None else open_three_value(best.profile) - OWN_PAR
+        slot = _slot_of(best.id) if edge_ > DENY_COST else None
+        if slot == state.calls.deny(self.team):
+            return []
+        calls: list[Command] = [SetDeny(self.team, slot)]
+        if slot is not None:
+            reason = (f"{best.id}'s open three {open_three_value(best.profile):.2f} xP beats "
+                      f"par {OWN_PAR} by more than the deny's {DENY_COST}")
             self.reads.append(coach_read(state, self.team, calls, reason))
         return calls
 
@@ -2307,6 +2340,12 @@ def _slot_of(player_id: str) -> int:
     return int(player_id.rsplit("-", 1)[1])
 
 
+def open_three_value(profile: Profile) -> float:
+    """Expected points of his catch-and-shoot three, open, above the break (sim/shooting.py:
+    OPEN_THREE by his three rating's tilt, `skill_factor`)."""
+    return 3.0 * OPEN_THREE["three"] * skill_factor(profile, "three", DEEP_THREE_FROM)
+
+
 def stop_odds(defender: Player, man: Player) -> float:
     """`man`'s odds of beating `defender` by his better way at him, with `defender` set: off
     the dribble, the bodies' race on a drive (`drive_beat`: burst, handle against on-ball
@@ -2422,10 +2461,24 @@ def best_handlers(players: list[Player]) -> tuple[int, int]:
     return first, second
 
 
+def best_inbounder(state: GameState, team: Team) -> int | None:
+    """`team`'s inbounder call: against a full-court press, the slot of its best passer
+    other than the primary handler (he receives it): the throw-in is a pass the press
+    reads, and a better passer's is quicker, truer and harder to hold (sim/passing.py,
+    sim/lanes.py); ties go to the lower slot. Otherwise None, the default: the man nearest
+    the rim gets it in soonest (sim/inbound.py `inbound_pair`)."""
+    if state.calls.break_defense(team.opponent) is not BreakDefense.PRESS:
+        return None
+    first = primary(state, team)
+    mates = [p for p in _slot_order(state, team) if p.id != first]
+    return _slot_of(max(mates, key=lambda p: p.profile.passing).id)
+
+
 @dataclass
 class StyleCoach:
     """Calls `team`'s handlers at its first own possession (`best_handlers`, kept all
-    game), and picks its alignment and pace then too, weighted by the
+    game), its inbounder at each (`best_inbounder`), and picks its alignment and pace
+    at the first too, weighted by the
     roster (`alignment_weights`, `pace_weights`) and, with a `scout`, by what each has
     yielded in this game (`Scout.lean`; a set and its left twin share one record), and
     keeps them until they fail: when the own possessions since the last change sit under
@@ -2458,10 +2511,23 @@ class StyleCoach:
                 opening.append(SetHandlers(self.team, *handlers))
         else:
             picks = self.change(state, options)
+        opening += self.inbound_call(state)
         return opening + [command for family, pick in picks.items()
                 if pick != options[family][1]
                 for command in [(SetAlignment if family == ALIGNMENT else SetPace)(
                     self.team, pick)]]
+
+    def inbound_call(self, state: GameState) -> list[Command]:
+        """Who throws it in after the other team scores (`best_inbounder`), when that
+        differs from the call in force; for the log when it names a man."""
+        slot = best_inbounder(state, self.team)
+        if slot == state.inbound[self.team]:
+            return []
+        calls: list[Command] = [SetInbounder(self.team, slot)]
+        if slot is not None:
+            self.reads.append(coach_read(state, self.team, calls, "their press is on: "
+                                         "the best passer throws it in"))
+        return calls
 
     def change(self, state: GameState, options: dict) -> dict:
         """{family: new call} for a failing stretch: one family, or none."""
