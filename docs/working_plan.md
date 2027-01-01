@@ -10618,3 +10618,47 @@ seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-
 / 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
 clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
 game moved, not the possessions' pace. The test is left as it is.
+
+## Ice containment (fix/ice-containment, 2027-01-01)
+
+From feature/stance-bodies 0da6121. User: "ICE didn't seem like it was working at all though,
+can you see how the big was just running back?" (user log lowman4.jsonl, away in ice from tick
+1625: at 4822 the big ran from 18 to 9.7 ft from the rim, 24 ft from the ball, the handler 35 ft
+out). The ice big was `drop_spot` slid ICE_FORCE (6 ft) away from the screen: a drop big.
+Ice as approved (Slapping Glass, NBC Sports): the ball's man jumps the screen side, over the
+top; the big plays containment below the screen, level with it, in the handler's path to the
+middle and the baseline, square to the ball; how deep by his speed against the handler's.
+
+### Step 1: baseline probe
+
+Tool: scratchpad ice/probe.py (pairs rosters and sim seeds 0-63, the offenses on
+`harness.pnr_computer`: PNR_PLAYS on 90% of half-court trips; both defenses forced to one
+coverage, coverage and scheme calls dropped; pool 4 in a 12G scope), ice/an.py for the tables.
+At each ball screen set (left/right, for the holder, in man): the screener's defender's
+distance to the screener, the rim and the ball, `depth` (handler's distance to the rim minus
+the big's: + is the big deeper) and `level` (screener's minus the big's: + is the big below
+the screen level), at the set and 0.5 s / 1.0 s on (medians). Over the window (till the ball
+leaves the handler, at most 3 s): the handler in the paint (turned the corner), within 8 ft of
+the baseline, his shot (rim / other = pull-up), his pass to the roller and the roller's shot.
+"Side": the ball over 8 ft across from the rim at the set. pts/trip (all): every trip, se ~.02.
+
+| measure (all ball screens) | ice | drop |
+|---|---|---|
+| screens | 896 | 806 |
+| big to screener at set / 1 s (ft) | 9.7 / 11.1 | 8.0 / 10.8 |
+| big to rim at set / 1 s | 12.4 / 10.4 | 14.0 / 10.2 |
+| big to ball at set / 1 s | 12.3 / 12.9 | 11.0 / 12.7 |
+| big below handler (depth) at set / 1 s | 11.3 / 11.5 | 10.3 / 12.3 |
+| big below screen level at set / 1 s | 8.6 / 9.9 | 7.4 / 10.3 |
+| handler reaches paint | 27.3% | 36.0% |
+| handler reaches baseline (8 ft) | 28.2% | 20.8% |
+| handler rim attempts / FG | 7.1% / .688 | 6.7% / .833 |
+| handler pull-ups / FG | 8.1% / .479 | 5.2% / .238 |
+| pass to roller / roller shot / FG | 17.9% / 4.0% / .528 | 17.1% / 3.0% / .625 |
+| pts on screen trips | 1.283 | 1.239 |
+| pts/trip (all) | 1.279 | 1.310 |
+
+Side screens (587 ice / 524 drop): big 12.1 ft from the rim at the set (drop 14.3), 7.8 ft below
+the screen level; paint 20.8% / 32.1%, baseline 37.5% / 27.9%, pull-ups 7.8% / 5.2%.
+So the ice big is a drop big: as deep, as far off the screen, and the baseline is open (more
+baseline than drop). The computer's high PnR sets most screens with the ball on a side.
