@@ -10824,3 +10824,62 @@ half court. "None": nobody holds the role.
 - Open: recognition churn (about 30% of man ticks the holder has not yet read the role,
   as the weak side flips with the ball); under stay home, whether a defender off a
   non-shooter still sinks is the user's call.
+
+### Rotate the low man, stay home sinks off non-shooters (2027-01-01)
+
+User, after playing the branch (logs lowman1/2: low man about 8 ft off the rim, nobody
+within 6 ft 48-66% of the time): keep the pre-position, fix the rotation ("the lowman needs
+to rotate in the paint more aggressively"); under stay home a non-shooter's defender sinks
+("2) yes"). Probe: scratchpad lowman/rot.py + rot_an.py, 64 computer games, seeds 0-63;
+a threat is a new help episode (drive) or a roller newly loose; the intercept is the
+driver's line HELP_FLOOR out (the driver inside it).
+
+Diagnosis at 04ca8c1 (rim/short finishes with a low man, n 443): the low man was the one
+sent 33% (another helper 60%, the cheaper strong-side or nail man); once sent he arrived
+83%, otherwise 19%. Target: he held his spot, never aimed at the intercept in 34%.
+Speed: .73 of pace (his run). Role churn: lost 17% of frames before arrival. Reaction
+was not it: 0.20 s median to go. 69% were feasible at pace; he was with the finisher at
+the finish 5%.
+
+- b37ba77 (rotate): `rotate_low_man` after help_the_ball (and in autopilot `defended`).
+  On a loose drive the low man who reads it (`reads_beat`, or his reaction from the
+  episode's start) takes `Helping.low` for the episode, bursts (movement `bursting`, and
+  sprints past RECOVER_FROM), target `rim_spot` = chase_spot's floor (the charge spot),
+  the driver inside it. Excluded from rotator/backfill picks and the sinker; three
+  seconds suspended as for the helper. Rolls stay with the tag (3-4 finishes in 64 games).
+- (stay home): `stays_home`: under stay home a defender whose `threat` read of his man is
+  >= 0 stays home (face guarding kept); the rest can hold the role and the sink at
+  SHARE .8. Supersedes 2e10289's "none under stay home" for that case (dated spec tests).
+
+| 64 games | 04ca8c1 | after | stay home 04ca8c1 | stay home after |
+|---|---|---|---|---|
+| pts/trip | 1.289 | 1.264 | 1.312 | 1.267 |
+| rim share / FG | .246 / .700 | .227 / .676 | .394 / .729 | .272 / .704 |
+| 3 share / 3P | .631 / .403 | .641 / .399 | .459 / .384 | .570 / .384 |
+| blocks/100 (NBA 4.70) | 3.84 | 4.11 | 4.60 | 4.07 |
+| def 3 s/100 | 1.12 | .99 | .39 | .75 |
+| empty rim, settled | .531 | .525 | .588 | .522 |
+| low man is the one sent | .33 | .84 | - | .97 |
+| arrives on the path | .38 | .51 | - | .65 |
+| with the finisher at the finish | .05 | .08 | - | .09 |
+| role lost before arrival | .17 | .13 | - | .05 |
+| vmax / pace | .73 | .77 | - | .71 |
+| kick-out 3s after his rotation, open | .578 (n 180) | .685 (n 273) | - | .522 (n 186) |
+| his man's kick-out 3s, open / 3P | .691 / .383 (n 81) | .843 / .435 (n 115) | - | .909 / .295 (n 44) |
+| half-court corner 3s /100, open | 15.9, .469 | 16.2, .493 | 10.8, .437 | 15.2, .371 |
+
+By the low man's awareness tercile (after, normal mix): sent .81/.85/.87, arrives
+.46/.51/.56, rim FG .674/.770/.686 (was .25/.40/.51 arriving, .809/.773/.743 FG).
+Stay home after, by his man's three (0-.3/.3-.45/.45-.6/.6+): holds the role .51/.65/.14/.00,
+defender to rim 12.1/13.0/15.5/17.4 ft (was 13.1/15.6/17.0/18.3, role 0); forced stay
+home: .53/.51/.15/.00, 11.0/12.3/15.1/16.4 ft.
+
+- The settled empty rim is unchanged (.53): by design, the pre-position was kept.
+- He gets on the path half the time but is with the finisher at the finish only 8%: at
+  the finish the driver is a median 3.1 ft out and the low man 6.3 ft, he is passed or
+  arrives behind (contact does not stop the driver there). The gain shows in rim FG and
+  blocks, not a wall. Price: his man's kick-out three open .69 -> .84.
+- vmax/pace stays below 1: 10 ft runs end before his acceleration reaches pace.
+- Open: whether the low man should hold a vertical spot the driver must go through (a
+  charge) rather than chase him inside the floor; the roll tagger comes from
+  defense.low_man, not `low_men`'s holder (role lost .37 on rolls).

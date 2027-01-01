@@ -172,13 +172,19 @@ man, under normal and load help and in every coverage, the weak side's lowest de
 holds it (the weak corner's when filled, else the next lowest); the tagger holds it while
 he tags a roll or a loose man (sim/load.py); with nobody free on a weak side, the weak-side
 defender nearest the rim; with nobody on the weak side, the off-ball defender nearest it.
-Stay home has none (user: "full stay home (e.g. face guarding) might also not have a
-lowman"), nor will a future switch-everything scheme. In the 2-3 the weak-side back-line
+Under stay home only a defender off a man he reads as no shooter holds it or sinks
+(`stays_home`, the `threat` read his sag takes); a shooter's defender stays home, face
+guarding included (user, 2027-01-01; was none under stay home). A future
+switch-everything scheme will have none. In the 2-3 the weak-side back-line
 defender holds it. He takes it up after his reaction time (`recognized`, by awareness). His
 spot is on the rim line with the ball below the free-throw line, one foot in the lane on
 his side above it; with his three-second count up he holds the lane line level with the
 rim and steps back in. His sag also reads his man's three (sim/defense.py `threat`). Help
-leaves on the helper's read of the drive (sim/help.py `reads_beat`). The computer's coach
+leaves on the helper's read of the drive (sim/help.py `reads_beat`). On a loose drive
+the low man rotates too (`rotate_low_man`, `Helping.low`): on his own read of it, at a
+burst, to the drive's line HELP_FLOOR in front of the rim (the charge spot; at the driver
+inside it), holding the job for the episode; geometry decides if he gets there first
+(user, 2027-01-01: "rotate in the paint more aggressively"). The computer's coach
 answers rim damage by cross-matching its rim protector onto the worst shooter
 (autopilot `_cross_match`, through SetMatchup).
 
