@@ -10883,3 +10883,41 @@ home: .53/.51/.15/.00, 11.0/12.3/15.1/16.4 ft.
 - Open: whether the low man should hold a vertical spot the driver must go through (a
   charge) rather than chase him inside the floor; the roll tagger comes from
   defense.low_man, not `low_men`'s holder (role lost .37 on rolls).
+
+### Finish the low man: plan and baseline (2027-01-01)
+
+Source: the user's "Low Man" entry (Basketball Action Dictionary): trap the box, meet the
+ball above the restricted area, tag the roller as a read (nail bumps, low man is the final
+tagger), recover on the flight of the ball, X-out, sink and fill, rotate on post-ups, break
+scheme to stop a layup. Plan, one commit a phase: 1 trap the box as an intercept plant; 2
+the tag belongs to the role holder and is a read; 3 recovery on the flight and the X-out;
+4 sink and fill (check only); 5 post-ups; 6 break scheme by the same intercept.
+
+Probe: scratchpad lowman/rot.py + rot_an.py (extended: charges, meet point, gap at the
+finish, a roll tracker: tags, roll-man shots, passes after an early tag exit), 64
+computer games, seeds 0-63, pool 4 in a 12G scope. Meet point: the low man's distance to
+the rim the first tick he stands on the driver's path (help.in_lane), above the restricted
+arc if over 4 ft. With the finisher: within 4 ft of the driver and no farther from the rim
+than him + 1 ft, at the finish.
+
+Baseline, 322367c (p0):
+
+| 64 games | 322367c |
+|---|---|
+| pts/trip | 1.264 |
+| rim share / FG | .227 / .676 (half court .726) |
+| blocks/100 (NBA ~4.7) | 4.11 |
+| charges/100 | 0.30 |
+| low man sent / on path / with the finisher (rim finishes, n 345) | .84 / .51 / .08 |
+| meet point, median / above the RA | 5.2 ft / .78 (n 175) |
+| gap at the finish, median (driver out) | 5.9 ft (3.2 ft) |
+| roll-man FGA (FG) / rim att per 100 ball screens (FG) | 8 (.625) / 1.66 (.800) |
+| tag rate: loose / contained rollers | .82 (n 142) / .24 (n 63) |
+| tagger is the role holder | .64 (n 136) |
+| passes to a roller after the tag left early, loose / finished at the rim | 9 / 3 (2 made) |
+| his man's kick-out threes, open / 3P | .757 / .403 (n 144) |
+| kick-out threes after his rotation, open / 3P | .685 / .377 (n 273) |
+
+Charges exist (sim/contact_fouls.py: a set, square defender outside the restricted area
+that the holder runs into). Roll-man shots are rare in computer games (8 FGA in 64 games),
+so the roll measures are small-n.
