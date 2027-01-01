@@ -9444,3 +9444,32 @@ Pricing: beats still pay (+0.175 pts per trip with a beat, against +0.160 on the
 drive_value's `closed_in` already assumed the beaten man closes, so the price is now nearer
 what happens. LOOSE_BASE / LOOSE_SLOPE and REST_PAR / OWN_PAR / GOOD_LOOK are deferred to the
 next par refit.
+
+## Pace by race (feature/pace-by-race, 2026-12-31)
+
+Goal: men move with pace and intention, not everyone sprinting. Four planned fixes, measured
+after each on 24 cvc games (pairs.roster(seed), Random(10000+seed), seeds 0-23). True
+overrun = over the target by >2 ft and still carrying >2 ft/s.
+
+| build | half mph | trans mph | >0.8 pace half / trans | true overrun | def other trans | def other half | pts/trip | ORB% | fb pts/100 trips | live trans pts/trip | trans reach rim |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| base 8efbb3a | 4.58 | 7.98 | 0.171 / 0.493 | 1100 (0.080) | 662 | 107 | 1.154 | 0.221 | 8.5 | 1.106 | 0.092 |
+| 1. dodge capped at arrive speed | 4.59 | 7.98 | 0.175 / 0.485 | 968 (0.070) | 571 | 108 | 1.107 | 0.238 | 7.0 | 1.141 | 0.072 |
+| 2a. brake to moving target (full drift) | 4.80 | 8.06 | 0.189 / 0.497 | 1220 (0.090) | 682 | 241 | 1.194 | 0.248 | 7.9 | 1.130 | 0.074 |
+| 2b. only a target coming at him | 4.54 | 7.90 | 0.172 / 0.482 | 729 (0.052) | 406 | 78 | 1.163 | 0.207 | 8.9 | 1.170 | 0.089 |
+
+1 is committed. 2 is not: it failed twice and is parked.
+
+- 2a (desired = target velocity + direction x sqrt(2ad), the target velocity read as its
+  change since last tick): defender targets jitter (66-70% of defender ticks have a moving
+  target, 9% change by >5 ft/s tick to tick), and a chaser matched to a running target
+  overruns when it stops. Half-court D overruns doubled.
+- 2b (count only the component of a target coming at him): overruns fell by a quarter, but
+  a man whose target comes at him faster than he would close stands and waits, and the
+  target passes through him. Help on the slow big's drive stopped covering it
+  (test_help_covers_the_slow_bigs_beaten_drive: 13 of 20 open under normal help, against 0).
+  Also found: the steer speed must stay `min(max_speed, ...)` to the ulp; a `_length`-based
+  recomputation flipped the guard-vs-big duel test from 14/20 to 0/20 (something downstream
+  compares a speed exactly to max_speed).
+- Open: a moving target needs a smoothed read (like `man_run`) and a meet rather than a
+  wait for a target coming at him. That is a design decision, not a tune.
