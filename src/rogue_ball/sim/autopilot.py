@@ -113,6 +113,8 @@ from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
     in_stride,
+    release_seconds,
+    set_seconds,
     step_out_seconds,
     step_out_spot,
     stride_spot,
@@ -150,6 +152,7 @@ from rogue_ball.sim.passing import (
     run_spot,
     thrown_as,
     thrown_sd,
+    usual_pass,
 )
 from rogue_ball.sim.periods import game_seconds_left
 from rogue_ball.sim.playrunner import RUB_OFF
@@ -674,7 +677,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             continue
         kind = None if misread else around(state, Pass(holder.id, mate.id), TICK_HZ)
         spot = catch_spot(state, holder, mate, kind)
-        look = value_at(closed_out(state, holder, mate, spot), mate.id, spot)
+        look = value_at(closed_out(state, holder, mate, spot, kind), mate.id, spot)
         if mate.posting:  # the entry: what he does with it on the block
             look = max(look, post_value(state, mate))
         if freed_by_play(state, holder, mate):  # the pass is the play: what holding for it was
@@ -1139,16 +1142,36 @@ def catch_spot(state: GameState, passer: Player, mate: Player,
     return lead_spot(state, passer, mate, kind)
 
 
-def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
+def closed_out(state: GameState, passer: Player, mate: Player, at: Point,
+               kind: PassType | None = None) -> GameState:
     """The defense when `mate`, caught at `at`, can get his shot off: `defended` for the
-    ball's flight and the receiver's gather on the catch (the expected one, sim/gather.py).
+    ball's flight and the receiver's gather on the catch, on the sim's ticks (`to_the_shot`).
     One closes out, his own man (measured: 0.9 defenders within 8 ft of a kick-out on the
     catch); everyone converging priced a kick-out at 0.65 against 0.96 on the catch, so a
     collapsed paint was never kicked out of."""
-    flight = pass_seconds(passer, passer.position.distance_to(at))
     there = replace(mate, position=at)
     caught = replace(state, players=tuple(there if p.id == mate.id else p for p in state.players))
-    return defended(state, mate, at, flight + expected_gather(caught, mate.id), catch=flight)
+    thrown = kind or usual_pass(state, passer, mate)
+    flight = flight_ticks(pass_seconds(passer, passer.position.distance_to(at), thrown), TICK_HZ)
+    moving, catch = to_the_shot(caught, there, flight)
+    return defended(state, mate, at, moving / TICK_HZ, catch=catch / TICK_HZ)
+
+
+def to_the_shot(state: GameState, receiver: Player, flight: int) -> tuple[int, int]:
+    """(Ticks everyone moves, ticks to the catch) from a pass chosen now, in the air
+    `flight` ticks, to the receiver's shot off the catch, as the sim plays them
+    (sim/step.py): the pass is thrown on the next tick and caught on its arrival tick; he
+    goes up his gather after it (sim/gather.py `ready_up`, in whole ticks), shot-ready at
+    once, else once he has read his catch (`Reader`: his read, then his command's tick),
+    the ball going up before anyone moves on its tick. Priced over the default pass's
+    unrounded flight and the gather alone, a closer was caught running a tenth of a second
+    short of where the sim had him, and the look priced fouled .155 against .081 on the
+    shot (2312 catch-and-shoots, 64 computer games on e703542, 2026-12-31)."""
+    setting, shot = set_seconds(state, receiver), release_seconds(state, receiver)
+    gather = math.ceil((setting + shot) * TICK_HZ)
+    if setting > shot:
+        gather = max(gather, Reader.read_ticks(receiver) + 1)
+    return flight + gather, 1 + flight
 
 
 LOOK_STEP = 2 * DT  # seconds: a look's defense is stepped at half the sim's rate (cost)
