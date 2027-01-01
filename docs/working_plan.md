@@ -10724,3 +10724,27 @@ until regenerated; 3 known and awaiting the user (`test_a_pass_is_priced_against
 `test_a_navigator_gets_round_the_givers_screen_sooner`); and
 `test_a_good_shooter_takes_the_look_a_poor_one_passes_up` (above). The 3 in test_replay.py and
 `test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game` pass on this build.
+
+## feature/low-man-help (2027-01-01): low man, sag off poor shooters, help on the read, cross-match
+
+User decisions (spec, 2027-01-01): the weak-corner defender is the low man; help leaves on
+the read of the drive; against 5-out the 5 cross-matches onto the worst corner shooter and is
+the low man; a defense leaves poor shooters open and packs the paint.
+
+Probes: 64 games, seeds 0-63, pairs rosters (scratchpad lowman/probe.py, an.py, sag.py).
+
+- Diagnosis by alignment (base 0da6121): nobody within 6 ft of the rim on .603 of settled
+  5-out man ticks, .573 of other man ticks, .35-.39 against the 2-3 zone. It is not a 5-out
+  artifact; the user's stance13 log agrees (strict 5-out on 11-13% of snapshots, empty rim
+  on 57%). Help leaves a median .30 s after the beat in every group.
+- Sag at 0da6121: `threat()` was a placeholder 0, so a man's three never moved his
+  defender. At the arc, low/mid/high three terciles: 11.3 / 9.9 / 9.7 ft off, 9.9 / 8.6 /
+  8.6 ft toward the rim.
+- Piece 1 (6a1a288): low spot on the rim line with the ball below the FT line. pts/trip
+  1.316 -> 1.276 (merge alone 1.293); empty rim .551 -> .535.
+- Piece 2 (9ccc8aa): `threat()` = SHOT_PRESSURE x (his read of the man's three - average),
+  read as a Bayesian judge with the closeout's noise and awareness tilt. At the arc, off his
+  man 12.4 / 10.7 / 8.8 ft, toward the rim 10.8 / 9.5 / 7.6. pts/trip 1.291 (noise about
+  ±.02); empty rim unchanged (.564 other/man). Sag alone does not fill the rim.
+- Offense side: autopilot `shot_value` prices a look through `shot_odds` with the
+  shooter's own profile (xP of low/high-tercile threes 1.15 / 1.30).
