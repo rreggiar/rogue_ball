@@ -107,6 +107,12 @@ def _toward(a: Point, b: Point, frac: float) -> Point:
     return Point(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
 
 
+def guard_distance(pressure: float) -> float:
+    """Feet a defender plays off his man at `pressure` (0..1): LOOSEST to TIGHTEST,
+    GUARD_DISTANCE at NORMAL_PRESSURE."""
+    return LOOSEST + (TIGHTEST - LOOSEST) * pressure
+
+
 def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRESSURE,
                depth: float = 1.0) -> Point:
     """Where a man defender stands, given how hard he is guarding (`pressure`, 0..1).
@@ -118,8 +124,7 @@ def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRE
     That is the trade: pressure contests the catch but leaves the paint empty and puts
     the defender's back to a back-cut. `depth` scales how far he may sag (`help_depth`).
     """
-    guard = LOOSEST + (TIGHTEST - LOOSEST) * pressure
-    base = goal_side(man, rim, guard)
+    base = goal_side(man, rim, guard_distance(pressure))
     max_sag = min(MAX_SAG * depth * (1.0 - pressure) / (1.0 - NORMAL_PRESSURE), 1.0)
     sag = min(max((man.distance_to(ball) - SAG_START) / SAG_SPAN, 0.0), max_sag)
     # help is over toward the ball, never out: a man deeper than the help line (a wing
