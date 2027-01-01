@@ -10676,7 +10676,8 @@ test_handoff navigator.
 
 Zone pts/trip by Pressure: normal 1.417 (n 242), pack 1.289 (n 246), press 1.468 (n 62, se .16;
 1.500 on 0eb8fbf). Zone v PnR 1.607 (n 28, se .25). Zone overall fell from 1.410 to 1.286
-(1.7 combined se). The change touches only pressed spots, so most of that drop is the games
-taking other paths (pack and normal cells moved as much), not the press. Partests2 5 of 5;
+(1.7 combined se). The change touches only pressed spots, yet the drop is in the pack cell
+(1.544 to 1.289, n 261 to 246; normal held at 1.417, press 1.500 to 1.468): the games took
+other paths, not a pressed zone that defends better. Partests2 5 of 5;
 `pytest -n 4`: 3 failed, 1620 passed (goldens seed-2, user-1 until regenerated; the known
 navigator).
