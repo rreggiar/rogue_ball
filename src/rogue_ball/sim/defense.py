@@ -103,6 +103,16 @@ def goal_side(man: Point, rim: Point, distance: float) -> Point:
     return Point(man.x + distance * math.cos(a), man.y + distance * math.sin(a))
 
 
+def time_to_run(p: Player, dist: float, speed: float = 0.0) -> float:
+    """Seconds for `p` to run `dist` feet starting at `speed` (a standstill by default):
+    accelerating to his top speed, or only part way on a short run."""
+    speed = min(max(speed, 0.0), p.max_speed)
+    speeding_up = (p.max_speed ** 2 - speed ** 2) / (2.0 * p.acceleration)  # feet to top speed
+    if dist < speeding_up:
+        return (math.sqrt(speed ** 2 + 2.0 * p.acceleration * dist) - speed) / p.acceleration
+    return (p.max_speed - speed) / p.acceleration + (dist - speeding_up) / p.max_speed
+
+
 def _toward(a: Point, b: Point, frac: float) -> Point:
     return Point(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac)
 

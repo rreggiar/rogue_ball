@@ -68,7 +68,7 @@ from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim import referees
-from rogue_ball.sim.defense import goal_side
+from rogue_ball.sim.defense import goal_side, time_to_run
 from rogue_ball.sim.events import CallMissed, DefensiveThreeSeconds, Event, ThreeSeconds
 from rogue_ball.sim.free_throw import free_throw
 from rogue_ball.sim.inbound import free_throw_line_spot, sideline_spot
@@ -297,25 +297,16 @@ def _inside_spot(p: Player) -> Point:
     return p.target if p.inside is None else p.inside
 
 
-def _from_rest(p: Player, to: Point) -> float:
-    """Seconds to run to `to` from a standstill: accelerating to his top speed, or only part
-    way on a short run."""
-    dist = p.position.distance_to(to)
-    speeding_up = p.max_speed ** 2 / (2.0 * p.acceleration)  # feet it takes to reach top speed
-    if dist < speeding_up:
-        return math.sqrt(2.0 * dist / p.acceleration)
-    return dist / p.max_speed + p.max_speed / (2.0 * p.acceleration)
-
-
 def step_out_at(state: GameState, p: Player) -> float:
     """Seconds into his count at which a man working inside steps out: his walk out to
-    `_step_out` of his spot takes CROSS_SLACK x its time from a standstill (`_from_rest`;
+    `_step_out` of his spot takes CROSS_SLACK x its time from a standstill (`defense.time_to_run`;
     turning, traffic), and he leaves that long before three seconds, x1.28 for the most
     disciplined to x0.78 for the least (discipline, CLEAR_K): a careless one cuts it finer.
     He starts out at a walk: timed at his top speed alone, he got both feet out at 2.85 s
     of his count (median, 23 step-outs, 96 computer games), and the ball moving on with him
     still in the lane cost 47 calls in 512 games."""
-    walk = _from_rest(p, _step_out(state, _inside_spot(p))) * CROSS_SLACK
+    out = _step_out(state, _inside_spot(p))
+    walk = time_to_run(p, p.position.distance_to(out)) * CROSS_SLACK
     return max(THREE_SECONDS - walk * tilt(p.profile.discipline, CLEAR_K), 0.0)
 
 
