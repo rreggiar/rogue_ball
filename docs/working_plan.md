@@ -10815,6 +10815,12 @@ half court. "None": nobody holds the role.
   have logged MatchupSet then, so that zero is not a measurement.
   The cross-match moves the worst shooter's defender to the rim, so he gets more open
   threes; that is the intended trade ("leave the bad shooters open").
+- Tests at d069d6b: the five behaviour tests 4 pass, the good-shooter test fails (known).
+  Full suite: goldens (seeds 1-3, user-1; not regenerated), navigator and good-shooter
+  fail as expected. Two more came from the low man and were fixed in af452d9 as dated spec
+  changes: test_playrunner home-5 (home-5 comes up to screen, so away-3 off the wing is the
+  low man and sits in the skip a second in; the pass now goes at 1.5 s), and test_replay
+  (seed 1 lost its replayable shots; seed 7 has three).
 - Open: recognition churn (about 30% of man ticks the holder has not yet read the role,
   as the weak side flips with the ball); under stay home, whether a defender off a
   non-shooter still sinks is the user's call.
