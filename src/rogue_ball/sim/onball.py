@@ -269,8 +269,12 @@ def duel_odds(defender: Player, holder: Player, post: bool = False) -> DuelOdds:
     return DuelOdds(strip=strip, beaten=beaten, pickup=min(pickup, 1.0 - strip - beaten))
 
 
-DRIVE_BEAT = 0.19  # placeholder: the share of drives an even matchup beats its man, as the two-duel price had it
-DRIVE_BEAT_K = 4.0  # measured: logit slope of the drive's beat on handle minus on-ball D (docs/working_plan.md)
+# fit to the sim's own drives: the computer's chosen half-court drives that got past the man
+# they were priced against, by gap decile, to its fixed point (beatfit/, 3238 drives, 64
+# computer games on 3f0dddc, 2026-12-31; docs/working_plan.md "Price truth"): .406 against
+# .405. 0.19 and 4.0 priced .434 against .406, .11 against .35 at the widest deficit.
+DRIVE_BEAT = 0.21  # the share of drives an even matchup beats its man
+DRIVE_BEAT_K = 1.0  # logit slope of the drive's beat on handle minus on-ball D
 
 
 def drive_beat(defender: Player, holder: Player) -> float:
