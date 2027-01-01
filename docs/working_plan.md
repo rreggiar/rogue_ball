@@ -10748,3 +10748,23 @@ Probes: 64 games, seeds 0-63, pairs rosters (scratchpad lowman/probe.py, an.py, 
   ±.02); empty rim unchanged (.564 other/man). Sag alone does not fill the rim.
 - Offense side: autopilot `shot_value` prices a look through `shot_odds` with the
   shooter's own profile (xP of low/high-tercile threes 1.15 / 1.30).
+- Lag trace (scratchpad lowman/trace1.py, trace2.py; 16 games, ball below the FT line,
+  weak-corner defender): he stands a median 4.1 ft off his final target (7.5 ft from the
+  rim against a 5.0-5.7 ft target). When his target holds still 20+ ticks he is on it
+  (0.1 ft), so movement is not the cause. It is churn: (a) `clear_the_paint` moves the
+  final target off the low spot on 45% of the ticks it differs (the spot sits mid-lane, so
+  three seconds runs him out, as the literature's in-out rhythm says); (b) low-man
+  membership flips 4-5% of ticks (about once a second): his man leaves the corner or lifts,
+  the nail or load takes him, the ball comes inside OUT_FROM; (c) on 52% of settled man ticks
+  nobody was a low man at all (the two-passes distance), leaving only the sink.
+- Piece 3a (55a322f): the weak-corner defender is the low man, the strong corner stays home
+  on a drive (spec change to `test_on_a_drive_the_low_men_hold_their_spots...`, 2027-01-01).
+  pts/trip 1.336, eFG .628, empty rim .544 (other/man), blocks/100 3.29, corner 3 rate
+  .314 open .539.
+- Piece 3b (26ea74e): per weak side, the defender of its lowest man below the FT line
+  extended (the corner's when filled, else the dunker's or the big's); no two-passes
+  distance; with nobody low, the sink. pts/trip 1.264, eFG .592, empty rim .553 other/man,
+  .574 5-out/man; 5-out/man pts/trip 1.291, other/man 1.240; blocks/100 3.85; corner 3
+  rate .276 open .585. The empty rim still has not moved: the role is not held.
+- Help on the read: drafted (reads_beat/loose in help.py, saved uncommitted at scratchpad
+  lowman/help_read.py; targeted tests pass), held back for the new low-man role spec.
