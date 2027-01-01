@@ -9,8 +9,9 @@ handler takes it (sim/carrying.py). If the 1 rebounds, he brings it up himself. 
 The outlet man is the team's primary handler (sim/handlers.py), the 1 by default.
 
 Pace. A team's standing call (`SetPace`), push or pull. Pull brings the ball up into the
-alignment at the normal pace. Push: the new offense sprints (`PUSH_SPRINT` times its
-speed) while in transition, the 2 and 3 fill the corner lanes on their alignment side and
+alignment at the normal pace. Push: the sprint (`PUSH_SPRINT` times its
+speed) is the new offense's while in transition, taken by the ball and by lane fillers
+racing their defenders (sim/movement.py `racing`), the 2 and 3 fill the corner lanes on their alignment side and
 a big (the 4, or the 5 if the 4 has the ball) runs to the rim. The big flows on to his
 alignment spot; the corner runners stay in the corners, the last spots to empty, and the
 half court's spacing (sim/spacing.py) fills the shape around them (coordinator,

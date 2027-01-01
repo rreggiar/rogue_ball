@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -37,9 +38,19 @@ def _run(state, rng, ticks, first=(), use=True):
 def test_high_pick_and_roll_runs_to_the_end():
     """(Spec change, 2026-12-28, feature/pace-and-sprint: 140 ticks, was 120. The screener
     runs to his screen at his run, not his pace, and sets it 10 ticks later; the roller
-    is under the rim by tick 135.)"""
+    is under the rim by tick 135.) (Spec change, 2026-12-31, feature/pace-by-race: the roll
+    is checked by the roller's nearest approach to the rim, not where he stands at tick
+    140. A dodge no longer undoes his braking, so he stops at the roll's end (tick 117)
+    instead of carrying 2.7 ft past it under the rim, and is on his way out to his spot by
+    tick 140.)"""
     state, rng = five_out_vs_man(), random.Random(0)
-    state, events = _run(state, rng, 140, [CallPlay(Team.HOME, HIGH)])
+    events, commands, user, nearest = [], [CallPlay(Team.HOME, HIGH)], ScreenUser(), math.inf
+    for _ in range(140):
+        result = step(state, commands, rng)
+        state = result.state
+        events.extend(result.events)
+        commands = user(state, result.events)
+        nearest = min(nearest, state.player("home-5").position.distance_to(state.basket))
     kinds = [e.kind for e in events]
     assert kinds[0] == "PlayCalled"
     assert [e.step for e in events if e.kind == "PlayStepped"] == [1, 2]  # the screen, the roll (no scripted run: 2026-12-18)
@@ -49,7 +60,7 @@ def test_high_pick_and_roll_runs_to_the_end():
     assert state.play is None
     roller = state.player("home-5")
     assert roller.screen_for is None
-    assert roller.position.distance_to(state.basket) <= CUT_STOP + 0.5
+    assert nearest <= CUT_STOP + 0.5
 
 
 def test_roll_fires_as_the_handler_comes_off_the_screen():

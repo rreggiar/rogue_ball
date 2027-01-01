@@ -316,3 +316,45 @@ def test_a_boxer_runs_to_his_man_as_hard_as_his_motor_takes_him():
                      players=tuple(keen if p.id == keen.id else p for p in state.players))
         shares.append(gait_shares(on, DT)["away-5"])
     assert shares[0] < 1.0 < shares[1]  # an average man's burst is his pace
+
+
+def test_a_shot_up_sends_only_the_men_in_its_race():
+    """Spec change (2026-12-31, feature/pace-by-race): a shot up no longer bursts all ten.
+    The crashers under the glass call race it, at their motor; a safety and a defender
+    not boxing out run their jobs."""
+    from rogue_ball.sim.gait import effort
+    from rogue_ball.sim.glass import glass_roles
+
+    state = five_out_vs_man()
+    shooter = state.player("home-1")
+    shot = BallShot("home-1", shooter.position, state.basket, 0, 20, made=False, points=3)
+    state = replace(state, ball=shot, players=tuple(replace(p, target=p.position)
+                                                    for p in state.players))
+    crashers, safeties = glass_roles(state, "home-1", shooter.position.distance_to(state.basket))
+    assert crashers and safeties
+    shares = gait_shares(state, DT)
+    for p in crashers:
+        assert shares[p.id] == pytest.approx(effort(p))
+    for p in [*safeties, state.player("away-2")]:
+        assert shares[p.id] == pytest.approx(run_share(p))
+
+
+def test_motor_tilts_a_cut_but_not_the_handlers_move():
+    """Spec change (2026-12-31, feature/pace-by-race): a burst off the ball (a cut at the
+    rim) goes as hard as his motor takes him; a duel with the ball (the handler's move)
+    is his pace whatever his motor."""
+    state = five_out_vs_man()
+    rim = state.basket
+    cut, move = [], []
+    for motor in (0.2, 0.8):
+        def keen(p):
+            return replace(p, profile=replace(p.profile, motor=motor))
+        on = replace(state, players=tuple(
+            replace(keen(p), target=rim) if p.id == "home-2"
+            else replace(keen(p), moved_at=0) if p.id == "home-1" else p
+            for p in state.players))
+        shares = gait_shares(on, DT)
+        cut.append(shares["home-2"])
+        move.append(shares["home-1"])
+    assert cut[0] < 1.0 < cut[1]
+    assert move == [1.0, 1.0]

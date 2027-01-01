@@ -7,9 +7,12 @@ the speed rating: 14.5-17.5 ft/s by slot).
     burst   his pace        a real burst (sim/movement.py `bursting`): a drive, a cut at
                             the rim, a roll, a read off a screen, on-ball defense and the
                             closeout, help, a trap, a load, a lane jump, chasing a man who
-                            bursts, a rebound or a loose ball, meeting a pass he would miss
-    sprint  pace x `sprint_multiple`   a push, getting back (sim/transition.py
-                            `running_back`), a defender over RECOVER_FROM off his spot
+                            bursts, the race for a rebound or a loose ball, meeting a pass
+                            he would miss; by his motor but in a duel with the ball
+    sprint  pace x `sprint_multiple`   a race a push or get-back call needs won
+                            (sim/movement.py `racing`), behind the play in transition
+                            (sim/transition.py `running_back`), a defender over
+                            RECOVER_FROM off his spot
 
 Tracking puts game play far below a sprint: the 16 ft/s "sprint" band holds ~1% of ACB
 time and 11.6-16 ft/s ~5% (Ibanez et al. 2023), and high intensity is 8-11% of live time
@@ -22,7 +25,8 @@ him there in time (`on_time`), never under RUN: sim/movement.py `deadline` reads
 from the play's own timing (its next step waits on him, or on seconds he is moving within)
 and, bringing it up, from the handler's time to the half court. With no clock on him he
 jogs or runs as above. Effort sets how hard he goes at it: his motor tilts the jog and
-the run (`effort`, EFFORT_K), as it does the sprint (`sprint_multiple`); a burst is his
+the run (`effort`, EFFORT_K), as it does the sprint (`sprint_multiple`) and every burst
+but a duel with the ball (a drive, on-ball defense: sim/movement.py `in_duel`), which is his
 pace whatever his motor.
 
 A race estimate reads the gait of the job it prices: `run_speed` for a man who will be

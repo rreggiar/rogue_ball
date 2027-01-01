@@ -310,29 +310,65 @@ def test_getting_back_sprints_the_defenders_a_normal_call_lets_run():
     call sprints him. (The old test raced the whole defense back: on main both calls took 77
     ticks; with the ahead men priced at their run, `matchup_cost` deals this break otherwise
     under a normal call, its 3 picks up the push, and that call got back in 70, the get-back
-    in 77: a race of matchups, not of the call's speed.)"""
-    from rogue_ball.sim.gait import run_speed, sprint_speed
-    from rogue_ball.sim.movement import update_movement
+    in 77: a race of matchups, not of the call's speed.)
+    Spec change (2026-12-31, feature/pace-by-race): the get-back call offers the sprint, it
+    does not force it. He takes it while his race with the ball is thin (15 ft ahead of a
+    ball that would beat him there at a run: `racing`), and runs once he is comfortably ahead
+    (35 ft ahead, his lead past his motor's cushion); a normal call never offers it. The old
+    test measured the 15 ft man after 30 ticks, by which time, the ball standing, he had won
+    his race and gone to a run."""
+    from rogue_ball.sim.gait import run_speed
+    from rogue_ball.sim.movement import racing, update_movement
     from rogue_ball.sim.transition import ahead_of_play
 
-    speeds = {}
-    for call in (BreakDefense.NORMAL, BreakDefense.GET_BACK):
+    def ahead_by(call, gap):
         state = run(breaking(call), 20)
         rim, ball = state.basket, ball_position(state)
         d = next(p for p in state.team(Team.HOME) if p.assignment)
         toward = 1.0 if rim.x > ball.x else -1.0
-        start = court.Point(rim.x - toward * (abs(ball.x - rim.x) - 15.0), rim.y)
+        start = court.Point(rim.x - toward * (abs(ball.x - rim.x) - gap), rim.y)
         state = replace(state, players=tuple(
             replace(p, position=start, target=rim, velocity=court.Point(0.0, 0.0),
                     assignment=None)  # nobody's man: only the ball puts him ahead
             if p.id == d.id else p for p in state.players))
         assert ahead_of_play(state, state.player(d.id))
+        return state, d.id
+
+    for call in (BreakDefense.NORMAL, BreakDefense.GET_BACK):
+        thin, d = ahead_by(call, 15.0)
+        assert racing(thin, thin.player(d)) is (call is BreakDefense.GET_BACK)
+        far, d = ahead_by(call, 35.0)
+        assert not racing(far, far.player(d))
+        top = 0.0
         for _ in range(30):
-            state = update_movement(state, 0.05)
-        v = state.player(d.id).velocity
-        speeds[call] = (v.x ** 2 + v.y ** 2) ** 0.5
-    assert speeds[BreakDefense.NORMAL] == pytest.approx(run_speed(d), abs=0.5)
-    assert speeds[BreakDefense.GET_BACK] == pytest.approx(sprint_speed(d), abs=0.5)
+            far = update_movement(far, 0.05)
+            v = far.player(d).velocity
+            top = max(top, (v.x ** 2 + v.y ** 2) ** 0.5)
+        assert top == pytest.approx(run_speed(far.player(d)), abs=0.5)
+
+
+def test_a_push_offers_the_sprint_to_the_ball_and_the_lane_races_that_need_it():
+    """Spec (2026-12-31, feature/pace-by-race): a push makes the sprint available, not
+    forced. The ball takes it; a wing filling his lane takes it only ahead of the defense
+    with a thin lead to his lane (`racing`): behind it he has no race to win, and well
+    clear of it he runs, arriving when needed."""
+    from rogue_ball.sim.movement import racing
+
+    state = run(breaking(BreakDefense.NORMAL), 5)
+    assert racing(state, state.player(state.ball.holder))
+    wing = state.player("away-2")
+    lane = wing.target
+
+    def at(share):
+        spot = court.Point(wing.position.x + (lane.x - wing.position.x) * share,
+                           wing.position.y + (lane.y - wing.position.y) * share)
+        placed = replace(state, players=tuple(replace(p, position=spot) if p.id == wing.id else p
+                                              for p in state.players))
+        return racing(placed, placed.player(wing.id))
+
+    assert not at(0.1)  # behind the defense
+    assert at(0.5)  # ahead of it, the nearest defender a sprint from beating him there
+    assert not at(0.7)  # a second clear: he runs
 
 
 def test_under_any_call_a_defender_behind_the_ball_sprints_back():
