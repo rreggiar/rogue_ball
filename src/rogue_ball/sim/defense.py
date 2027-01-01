@@ -665,7 +665,7 @@ def switch_on_screens(state: GameState) -> tuple[GameState, list[Event]]:
 # Guards at the elbows, forwards at the short corners, centre in front of the rim. Placeholder.
 ZONE_2_3_SPOTS = {1: (12.0, 7.0), 2: (12.0, -7.0), 3: (4.0, -10.0), 4: (4.0, 10.0), 5: (5.0, 0.0)}
 ZONE_BACK_LINE = (3, 4, 5)  # hold their depth: they slide only across with the ball
-ZONE_SHIFT = 0.3  # fraction of the way each zone spot slides toward the ball
+ZONE_SHIFT = 0.3  # fraction of the way each zone spot slides toward the ball at normal help
 ZONE_PICKUP_DEPTH = 30.0  # feet from the rim: the zone meets the ball no farther out than this
 
 
@@ -674,21 +674,100 @@ def zone_spot(rim: Point, out: float, across: float) -> Point:
     return Point(rim.x + out * toward_half, rim.y + across)
 
 
-def zone_home(state: GameState, defenders: tuple[Player, ...], ball: Point) -> dict[str, Point]:
-    """Each zone defender's spot with the ball at `ball`, before anyone steps out to it
-    (`zone_2_3_targets`)."""
+def zone_give(state: GameState, d: Player, man: Player | None) -> float:
+    """How far `d` plays off the shooters his spot closes out to, against his gap at normal
+    pressure to an average shooter (1.0). His pressure sets it as it sets a man defender's
+    guard distance (`guard_distance`, `defender_pressure`: the call and his discipline): a
+    pack sits the zone deeper and tighter, a press extends it. The off-ball `man` in his
+    area (None: nobody) moves it by the shot he has from his spot (sim/leaving.py
+    `shot_rating`, which prices every help), as the low man's share does (sim/lowman.py
+    `low_share`): off a poor shooter he sags, on a good one he plays up. How much of that
+    he sees is his `help_sense` (awareness): an unaware one less, an aware one more."""
+    give = guard_distance(defender_pressure(state, d)) / GUARD_DISTANCE
+    if man is None:
+        return give
+    # imported here: sim/leaving.py's sim/shooting.py imports back round to this module
+    from rogue_ball.sim.leaving import shot_rating
+    off = (1.0 - shot_rating(state, man)) / (1.0 - AVERAGE)
+    return max(give * (1.0 + (off - 1.0) * help_sense(d)), 0.0)
+
+
+def zone_reach(number: int, give: float) -> tuple[float, float]:
+    """Zone spot `number`'s (out, across) with its gap to the three-point line scaled by
+    `give` (`zone_give`): the guards' gap to the arc along their line from the rim, the back
+    line's gap across to the corner (it holds its depth, ZONE_BACK_LINE). So a pack pulls
+    the guards in toward the elbows' inside and the forwards toward the lane, a press takes
+    the guards toward the arc and the forwards toward the corners; the centre, on the rim's
+    line, holds."""
+    out, across = ZONE_2_3_SPOTS[number]
+    if number in ZONE_BACK_LINE:
+        if across == 0.0:
+            return out, across
+        gap = court.CORNER_THREE_DISTANCE - abs(across)
+        return out, math.copysign(max(court.CORNER_THREE_DISTANCE - gap * give, 0.0), across)
+    r = math.hypot(out, across)
+    r2 = max(court.THREE_POINT_RADIUS - (court.THREE_POINT_RADIUS - r) * give, 0.0)
+    return out * r2 / r, across * r2 / r
+
+
+def zone_areas(state: GameState, homes: dict[str, Point]) -> dict[str, Player]:
+    """The off-ball man in each defender's area: of the men (not the ball's) nearest his
+    spot of all the zone's `homes`, the one nearest it. Defenders with nobody are left out."""
+    ball = ball_man(state)
+    areas: dict[str, Player] = {}
+    for man in state.team(state.offense):
+        if man.id == ball:
+            continue
+        d = min(homes, key=lambda pid: homes[pid].distance_to(man.position))
+        if d not in areas or man.position.distance_to(homes[d]) \
+                < areas[d].position.distance_to(homes[d]):
+            areas[d] = man
+    return areas
+
+
+def _zone_spots(state: GameState, defenders: tuple[Player, ...],
+                balls: dict[str, Point]) -> dict[str, Point]:
+    """Each zone defender's spot with the ball where he plays it (`balls`), before anyone
+    steps out to it. His spot's reach (`zone_reach`) is by his pressure and the shooter in
+    his area (`zone_give`), and it slides toward the ball ZONE_SHIFT of the way, by the help
+    call as a man defender's sag is (HELP_DEPTH): load shifts harder to the ball, stay home
+    holds the shooters. The back line slides only across. How soon he shifts is his read of
+    the ball (`zone_read`, by his awareness), not how far: an aware man shifting farther
+    than the zone does ran his backfill past HELP_BUDGET."""
+    rim = state.basket
+    number = {d.id: int(d.id.split("-")[1]) for d in defenders}
+    pressed = {d.id: zone_spot(rim, *zone_reach(number[d.id], zone_give(state, d, None)))
+               for d in defenders}
+    areas = zone_areas(state, pressed)
+    shift = ZONE_SHIFT * HELP_DEPTH[state.calls.help(state.offense.opponent)]
     targets = {}
     for d in defenders:
-        number = int(d.id.split("-")[1])
-        home = zone_spot(state.basket, *ZONE_2_3_SPOTS[number])
-        spot = _toward(home, ball, ZONE_SHIFT)
-        targets[d.id] = Point(home.x, spot.y) if number in ZONE_BACK_LINE else spot
+        home = pressed[d.id]
+        if d.id in areas:
+            home = zone_spot(rim, *zone_reach(number[d.id], zone_give(state, d, areas[d.id])))
+        spot = _toward(home, balls[d.id], shift)
+        targets[d.id] = Point(home.x, spot.y) if number[d.id] in ZONE_BACK_LINE else spot
     return targets
+
+
+def zone_home(state: GameState, defenders: tuple[Player, ...], ball: Point) -> dict[str, Point]:
+    """Each zone defender's spot with the ball at `ball` (`_zone_spots`), before anyone
+    steps out to it (`zone_2_3_targets`)."""
+    return _zone_spots(state, defenders, {d.id: ball for d in defenders})
 
 
 def zone_ball(state: GameState, at: Point) -> Point:
     """The ball at `at` as the zone plays it: no farther out than ZONE_PICKUP_DEPTH."""
     return no_deeper(at, state.basket, ZONE_PICKUP_DEPTH)
+
+
+def zone_read(state: GameState, d: Player) -> Point:
+    """The ball as `d` plays it (`zone_ball`): in a man's hands, where he reads that man
+    (`read_point`: an aware one where he is going, an unaware one where he was)."""
+    ball = state.ball
+    at = read_point(state, d, state.player(ball.holder)) if isinstance(ball, BallHeld) \
+        else ball_position(state)
+    return zone_ball(state, at)
 
 
 def zone_on_ball(state: GameState, defenders: tuple[Player, ...], at: Point) -> str:
@@ -701,9 +780,10 @@ def zone_on_ball(state: GameState, defenders: tuple[Player, ...], at: Point) -> 
 
 
 def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[str, Point]:
-    """Shift every spot ZONE_SHIFT of the way toward the ball: the guards in depth and
-    width, the back line (ZONE_BACK_LINE) only across, so it stays at the rim with the ball
-    up top and, with it on a wing, the centre slides to the ball-side block and the
+    """Shift every spot toward the ball where each defender reads it (`zone_read`,
+    `_zone_spots`; spec, 2027-01-01: user, "fix it", the zone read no call and no rating):
+    the guards in depth and width, the back line (ZONE_BACK_LINE) only across, so it stays
+    at the rim with the ball up top and, with it on a wing, the centre slides to the ball-side block and the
     back-side forward to the rim (user log spacing.jsonl, 2026-12-21: sliding in depth too
     drew the back line to the free-throw line and emptied the rim). The defender nearest
     the ball steps out onto it (a forward, to the corner or short corner), unless he is
@@ -716,7 +796,8 @@ def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[st
     zone and low man close out by the same read"): once he has read it he is the one on
     the ball, stopping short or flying (`short_spot`, `fly_spot`)."""
     ball = zone_ball(state, ball_position(state))
-    targets = zone_home(state, defenders, ball)
+    balls = {d.id: zone_read(state, d) for d in defenders}
+    targets = _zone_spots(state, defenders, balls)
     closer = next((d for d in defenders if d.closing is not None and d.closeout in (SHORT, FLY)
                    and d.closing[0] == ball_man(state)), None)
     if closer is not None:
@@ -728,7 +809,9 @@ def zone_2_3_targets(state: GameState, defenders: tuple[Player, ...]) -> dict[st
         return targets
     free = [d.id for d in defenders if d.held_until <= state.tick] or list(targets)
     on_ball = min(free, key=lambda pid: targets[pid].distance_to(ball))
-    targets[on_ball] = goal_side(ball, state.basket, GUARD_DISTANCE)
+    d = state.player(on_ball)
+    targets[on_ball] = goal_side(balls[on_ball], state.basket,
+                                 guard_distance(defender_pressure(state, d)))
     return targets
 
 
