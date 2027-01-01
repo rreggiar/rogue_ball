@@ -13,7 +13,7 @@
 {"kind": "ShotMade", "tick": 79, "shooter": "home-1", "points": 2, "home": 2, "away": 0}
 {"kind": "PossessionStarted", "tick": 79, "offense": "away", "possession": 2}
 {"kind": "PressureSet", "tick": 80, "team": "home", "pressure": "pack the paint"}
-{"kind": "CoverageSet", "tick": 80, "team": "home", "coverage": "ice"}
+{"kind": "CoverageSet", "tick": 80, "team": "home", "coverage": "blitz"}
 {"kind": "BreakDefenseSet", "tick": 80, "team": "home", "call": "full-court press"}
 {"kind": "HandlersSet", "tick": 80, "team": "away", "primary": 4, "secondary": 2}
 {"kind": "PaceSet", "tick": 80, "team": "away", "pace": "push"}
@@ -63,7 +63,9 @@
 {"kind": "ShotMade", "tick": 498, "shooter": "home-4", "points": 3, "home": 5, "away": 3}
 {"kind": "Assisted", "tick": 498, "passer": "home-1", "scorer": "home-4"}
 {"kind": "PossessionStarted", "tick": 498, "offense": "away", "possession": 4}
+{"kind": "CoachRead", "tick": 498, "team": "away", "calls": ["inbounder 1"], "reason": "their press is on: the best passer throws it in"}
 {"kind": "BreakDefenseSet", "tick": 499, "team": "home", "call": "get back"}
+{"kind": "InbounderSet", "tick": 499, "team": "away", "slot": 1}
 {"kind": "PassStarted", "tick": 561, "passer": "away-5", "receiver": "away-4", "distance": 16.76, "arrival_tick": 570, "pass_type": "chest"}
 {"kind": "Inbounded", "tick": 561, "inbounder": "away-5", "receiver": "away-4"}
 {"kind": "PassCaught", "tick": 570, "passer": "away-5", "receiver": "away-4"}
