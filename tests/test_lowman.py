@@ -84,14 +84,16 @@ def test_he_stays_home_on_a_shooter_and_sags_off_a_poor_one():
 
 
 def test_on_a_drive_the_low_men_hold_their_spots_as_the_ball_comes_inside():
-    """The handler drives to 12 ft: with the ball inside, both corners' defenders, the
-    strong side's too, stay low instead of going back out to their men."""
+    """The handler drives to 12 ft: with the ball inside, the weak corner's defender stays
+    low instead of going back out to his man. Spec change (2027-01-01, user: "Weak side
+    corner defender becomes low man"): the strong corner's stays home, as nobody helps off
+    the strong-side corner (docs/codebase_knowledge.md 3.7); was both corners."""
     state = _state()
     holder = replace(state.player("home-1"), position=Point(15.0, 22.0),
                      target=state.basket)
     state = update_defense_targets(replace(state, players=tuple(
         holder if p.id == "home-1" else p for p in state.players)))
-    assert {d.id for d in low_men(state)} == {"away-4", "away-5"}
+    assert {d.id for d in low_men(state)} == {"away-4"}
     walked = replace(state, players=tuple(replace(p, target=p.position) if p.id == "home-1"
                                           else p for p in state.players))
     assert low_men(walked) == []
