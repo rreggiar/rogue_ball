@@ -177,7 +177,7 @@ from rogue_ball.sim.possession import in_frontcourt, settled
 from rogue_ball.sim.post import back_down_pace, can_post, drop_beat, post_defender, post_spot
 from rogue_ball.sim.profile import AVERAGE, Profile, tilt
 from rogue_ball.sim.relocate import relocation_spot
-from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen
+from rogue_ball.sim.screens import ball_screen, guarding, hold_ticks, iced, set_ball_screen, warned
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
@@ -467,8 +467,8 @@ def chaser_at(state: GameState, man: Player, route: list[Point], time: float,
     on the cutter's heels (`on_heels`) on a read that keeps going his way, he follows
     the route; otherwise he runs straight at goal side of its end (GUARD_DISTANCE toward
     the rim). If the screener stands on his path (BODY), the screen holds him
-    (`hold_ticks`, as it would an average defender his size); he loses any time he is
-    still stuck on it now."""
+    (`hold_ticks`, as it would an average defender his size, warned of it as the sim
+    would warn him: `screens.warned`); he loses any time he is still stuck on it now."""
     start = Point(man.position.x + man.velocity.x * LEAN, man.position.y + man.velocity.y * LEAN)
     spot = route[-1]
     a = spot.angle_to(state.basket)
@@ -480,7 +480,7 @@ def chaser_at(state: GameState, man: Player, route: list[Point], time: float,
     if screener is not None and any(_in_the_way(p, q, screener.position)
                                     for p, q in pairwise(path)):
         unread = replace(man, profile=Profile())  # his body he sees; his craft he does not
-        held = max(held, hold_ticks(unread, screener) / TICK_HZ)
+        held = max(held, hold_ticks(unread, screener, warned(state, man, screener)) / TICK_HZ)
     covered = _reach(man, max(0.0, time - held - LEAN))
     for p, q in pairwise(path):
         leg = p.distance_to(q)
@@ -884,8 +884,18 @@ def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
     time = run + expected_gather(there, mate.id)
     closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(past))
     if closer.id == guarding(state, mate).id:
-        time -= hold_ticks(closer, holder) / TICK_HZ
+        time -= hold_ticks(closer, holder, warned_at_handoff(state, closer, holder, mate)) / TICK_HZ
     return value_at(defended(state, mate, past, max(time, 0.0)), mate.id, past)
+
+
+def warned_at_handoff(state: GameState, closer: Player, giver: Player, mate: Player) -> bool:
+    """Whether `closer` is warned of the giver's screen once the hand-off is made: the
+    sim's `screens.warned` on the exchange as sim/handoff.py leaves it (the ball `mate`'s,
+    the giver set behind him), from where everyone stands and looks now."""
+    set_giver = replace(giver, screen_for=mate.id, screen_side="behind", screen_set=True)
+    made = replace(state, ball=BallHeld(mate.id),
+                   players=tuple(set_giver if p.id == giver.id else p for p in state.players))
+    return warned(made, closer, set_giver)
 
 
 def cutter_look(state: GameState, mate: Player) -> float:
