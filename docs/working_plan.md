@@ -10921,3 +10921,33 @@ Baseline, 322367c (p0):
 Charges exist (sim/contact_fouls.py: a set, square defender outside the restricted area
 that the holder runs into). Roll-man shots are rare in computer games (8 FGA in 64 games),
 so the roll measures are small-n.
+
+Phase 1, trap the box as an intercept plant: failed twice, stopped, not committed.
+Attempt 1 (p1): target = help.meet_spot(low, driver, rim, HELP_LEAD, floor=RA + ARC_STEP),
+else the latest point he reaches first, else rim_spot; planted (Helping.planted) once on
+the path at the spot or with the driver within ARMS_LENGTH, then hold. Attempt 2 (p1b): the
+same, plus a step square onto the driver's line where he stands once in the lane, and the
+plant frozen at that point rather than at his position.
+
+| 64 games | p0 322367c | p1 | p1b |
+|---|---|---|---|
+| pts/trip | 1.264 | 1.252 | 1.273 |
+| rim FG (half court) | .676 (.726) | .707 (.738) | .665 (.738) |
+| rim FG, drives the low man was sent to | .706 | .766 | .766 |
+| blocks/100 | 4.11 | 4.05 | 4.22 |
+| charges/100 | 0.30 | 0.44 | 0.33 |
+| sent / on path / with the finisher | .84 / .51 / .078 | .88 / .64 / .075 | .89 / .58 / .076 |
+| meet point median / above the RA | 5.2 ft / .78 | 5.8 ft / .76 | 5.9 ft / .78 |
+| gap at the finish | 5.9 ft | 5.6 ft | 5.2 ft |
+| his man's kick-out 3P (open) | .403 (.757) | .457 (.806) | .356 (.787) |
+| kick-out 3P after his rotation | .377 | .425 | .393 |
+
+Diagnosis (traces, scratchpad lowman/plant_trace.py): more low men reach the path, but
+on it he stands 5-7 ft out while the driver finishes from ~3 ft. The driver's finish spot is
+deeper than the plant, and (hypothesis, not isolated) a set body in the path is walked around (movement
+anticipate/_into_bodies) rather than run into, so a plant trades the chase-down contest
+(low man moving toward the rim with the driver, the baseline's blocks) for a standing one,
+and the finisher gets a cleaner look (rim FG on those drives .706 -> .766). Charges barely move
+(0.30 -> 0.33-0.44/100). Open question for the user before a third try: whether the
+driver's path-around-bodies should yield to a set defender (a geometry change in movement,
+not in the low man), which is what makes a plant worth more than a chase.
