@@ -212,14 +212,16 @@ def hips_target(state: GameState, p: Player) -> float:
     return squared
 
 
-def update_hips(state: GameState, dt: float) -> GameState:
+def update_hips(state: GameState, dt: float, only: frozenset[str] | None = None) -> GameState:
     """Turn everyone's hips toward `hips_target` at HIP_TURN of his turn rate that way
     (`hip_turn_rate`: slower over a lead foot, faster to the back foot); in stance, tilted
     by his on-ball D (STANCE_K): a good on-ball defender's hips stay square to a run
-    turning across him; on a drop step (sim/post.py), by his post skill (SPIN_K)."""
+    turning across him; on a drop step (sim/post.py), by his post skill (SPIN_K). `only`:
+    turn just these men's hips (a what-if run, sim/autopilot.py)."""
     players = []
     for p in state.players:
-        if p.held_until > state.tick or p.aloft_until > state.tick:
+        if (only is not None and p.id not in only) or p.held_until > state.tick \
+                or p.aloft_until > state.tick:
             players.append(p)
             continue
         target = hips_target(state, p)

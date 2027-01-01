@@ -574,7 +574,8 @@ def passed(p: Player) -> bool:
     return gap <= MISSED_BY and away > 0
 
 
-def update_movement(state: GameState, dt: float) -> GameState:
+def update_movement(state: GameState, dt: float,
+                    only: frozenset[str] | None = None) -> GameState:
     """Move everyone one step; a player who has arrived takes the next waypoint of his route.
     A man still reacting (`held_until`: beaten on the ball, faked) takes no new step: he
     brakes on the run he had, wherever it carries him; one off his feet (`aloft_until`,
@@ -594,7 +595,8 @@ backward slower still for the ball's defender in stance).
     runs (sim/gait.py, `gait_shares`). A dribbler turns and stops his run with only his
     handle's share of his acceleration (sim/dribble.py `footwork`); a closer stopping short
     plans his stop at CHOP of his (sim/defense.py `chop`: chop steps, braking sooner).
-    Everyone but an inbounder taking the ball out minds the lines (`steer`)."""
+    Everyone but an inbounder taking the ball out minds the lines (`steer`). `only`: move
+    just these men, the rest standing as they are (a what-if run, sim/autopilot.py)."""
     ball = state.ball
     stopped = (ball.holder if isinstance(ball, BallHeld) and ball.picked_up and not ball.stride
                else None)
@@ -602,6 +604,9 @@ backward slower still for the ball's defender in stance).
     shares = gait_shares(state, dt)
     players = []
     for p in state.players:
+        if only is not None and p.id not in only:
+            players.append(p)
+            continue
         if p.aloft_until > state.tick:  # off his feet: nothing to push against
             pos = Point(min(max(p.position.x + p.velocity.x * dt, -court.BASELINE_APRON),
                             court.LENGTH + court.BASELINE_APRON),

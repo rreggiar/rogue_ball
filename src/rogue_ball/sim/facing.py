@@ -88,9 +88,14 @@ def look_at(player: Player, spot: Point) -> float:
     return player.position.angle_to(spot)
 
 
-def update_facing(state: GameState, dt: float) -> GameState:
+def update_facing(state: GameState, dt: float, only: frozenset[str] | None = None) -> GameState:
+    """Turn everyone toward `target_heading` at his turn rate; `only`: just these men (a
+    what-if run, sim/autopilot.py)."""
     players = []
     for p in state.players:
+        if only is not None and p.id not in only:
+            players.append(p)
+            continue
         target = target_heading(state, p)
         heading = turn_toward(p.heading, target, p.turn_rate * dt)
         players.append(replace(p, heading=heading, target_heading=target))

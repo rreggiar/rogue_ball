@@ -94,8 +94,9 @@ from rogue_ball.sim.commands import (
     Shoot,
     ShotFake,
 )
+from rogue_ball.sim.contact import separate
 from rogue_ball.sim.defense import GUARD_DISTANCE, chop, update_defense_targets
-from rogue_ball.sim.dribble import footwork
+from rogue_ball.sim.dribble import footwork, start_dribble
 from rogue_ball.sim.driving import (
     CUT_STOP,
     DRIVE_STOP,
@@ -107,8 +108,8 @@ from rogue_ball.sim.driving import (
     pull_back_target,
     short_of,
 )
-from rogue_ball.sim.events import CoachRead, DriveStarted
-from rogue_ball.sim.facing import turn_toward
+from rogue_ball.sim.events import BeatenOnBall, CoachRead, DriveStarted
+from rogue_ball.sim.facing import turn_toward, update_facing
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
 from rogue_ball.sim.gait import RECOVER_FROM, effort, run_share, run_speed, sprint_speed
@@ -125,6 +126,7 @@ from rogue_ball.sim.gather import (
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
 from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks, zone_backfill
+from rogue_ball.sim.hips import update_hips
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.lowman import low_man_help, sink_low_man
@@ -136,6 +138,7 @@ from rogue_ball.sim.movement import (
     passed,
     rim_run,
     steer,
+    update_movement,
 )
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
@@ -147,7 +150,9 @@ from rogue_ball.sim.onball import (
     ball_in_reach,
     drive_beat,
     duel_odds,
+    hip_beat,
     in_post,
+    retreating,
     stand_risk,
     trap_odds,
     trap_pair,
@@ -177,6 +182,7 @@ from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import shot_launched, shot_odds
 from rogue_ball.sim.shot_clock import SHOT_CLOCK_SECONDS, remaining
 from rogue_ball.sim.stall import harried
+from rogue_ball.sim.stance import set_lead
 from rogue_ball.sim.state import (
     PULL_UP_INSIDE,
     BallHeld,
@@ -200,7 +206,7 @@ from rogue_ball.sim.step import DT, TICK_HZ
 from rogue_ball.sim.three_seconds import clear_after, lane_seconds
 from rogue_ball.sim.timeout_coach import TimeoutCoach
 from rogue_ball.sim.transition import ball_man, driving_at_rim, get_back
-from rogue_ball.sim.vision import plays_man
+from rogue_ball.sim.vision import plays_man, update_memory
 
 log = logging.getLogger(__name__)
 
@@ -943,9 +949,8 @@ def _closing_out(state: GameState, holder: Player) -> bool:
 def drive_value(state: GameState, holder: Player, rest: float) -> float:
     """A drive's worth: against the nearest defender not frozen, the share stripped over
     DRIVE_DUELS duels (`duel_odds`, the strip as near as the ball is to his hand:
-    `ball_in_reach`) and, of the rest, the share that beats him (`drive_beat`, the bodies'
-    race as measured; trapped, `trap_odds`' strip and the race won against both trappers,
-    the split) is worth the better of the look at the drive's
+    `ball_in_reach`) and, of the rest, the share that beats him (`beats`: the sim's duel
+    run forward; trapped, `trap_odds`' strip and his hip past both trappers, the split) is worth the better of the look at the drive's
     end and the best kick-out from there (`kick_out`), the share stripped and lost
     (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
@@ -958,6 +963,7 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     defender = min(free or state.team(holder.team.opponent),
                    key=lambda d: d.position.distance_to(holder.position))
     post = in_post(state, holder)
+    stop, time = drive_run(state, holder)
     odds = duel_odds(defender, holder, post)
     reach = ball_in_reach(defender, holder, in_front=False)  # the dribble where he has it now
     odds = replace(odds, strip=min(odds.strip * reach, 1.0 - odds.beaten))
@@ -972,12 +978,10 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
         stripped = 1.0 - (1.0 - odds.strip) ** DRIVE_DUELS
         lost = stripped * odds.lost / odds.strip if odds.strip > 0.0 else 0.0
         past = [defender] if trap is None else list(trap)
-        beat = (1.0 - stripped) * math.prod(drive_beat(d, holder) for d in past)
-    stop, time = drive_run(state, holder)
+        beat = (1.0 - stripped) * float(beats(state, holder, past, time))
     there = defended(state, holder, stop, time)
     end = max(value_at(there, holder.id, stop), kick_out(there, holder, stop))
     return beat * end + (1.0 - beat - lost) * rest
-
 
 
 def drive_run(state: GameState, holder: Player) -> tuple[Point, float]:
@@ -1004,6 +1008,45 @@ def drive_run(state: GameState, holder: Player) -> tuple[Point, float]:
         if mover.route and passed(mover):
             mover = replace(mover, target=mover.route[0], route=mover.route[1:])
     return stop, clock
+
+
+def beats(state: GameState, holder: Player, past: list[Player], within: float) -> bool:
+    """Whether `holder`'s drive, chosen now, gets his hip past every man in `past` (his man,
+    or both trappers: the split) within the `within` seconds the drive is priced to take
+    (`drive_run`), as the sim plays it (sim/step.py): the
+    drive launched on the next tick (`launch_drive`), then tick by tick the beat
+    (sim/onball.py `hip_beat`), the defense's eyes and targets (`update_memory`,
+    `update_defense_targets`), his dribble (`start_dribble`), the guard's lead foot
+    (`set_lead`), the two bodies' hips (`update_hips`), their steps in their gaits
+    (`update_movement`), contact (`separate`) and their eyes (`update_facing`); the rest
+    stand. No roll: a strip or a pickup on the way is the duel's, priced apart. It ends
+    with the drive, stopped or at its stop, or the time out: a drive walled off keeps
+    moving in the sim until he gives it up. Priced before as a share
+    (`drive_beat`), the beat ran over the sim's where the burst x unset edge was large
+    (.74 priced against .36 beaten above 2.5)."""
+    launched, event = launch_drive(state, Drive(holder.id))
+    if not isinstance(event, DriveStarted):
+        return False
+    movers = frozenset({holder.id, *(d.id for d in past)})
+    left = {d.id for d in past}
+    run, going = replace(launched, tick=state.tick + 1), False
+    for _ in range(math.ceil(within * TICK_HZ)):
+        run, events = hip_beat(run)
+        left -= {e.defender for e in events if isinstance(e, BeatenOnBall)}
+        if not left:
+            return True
+        p = run.player(holder.id)
+        attacking = math.hypot(p.velocity.x, p.velocity.y) >= ON_THE_MOVE \
+            and not retreating(run, p)
+        if p.position.distance_to(path_end(p)) <= PASS_THROUGH or (going and not attacking):
+            return False
+        going |= attacking
+        run = set_lead(start_dribble(update_defense_targets(update_memory(run))))
+        run = update_hips(run, DT, only=movers)
+        run = separate(update_movement(run, DT, only=movers))
+        run = replace(update_facing(run, DT, only=movers), tick=run.tick + 1)
+    return False
+
 
 def kick_out(state: GameState, driver: Player, at: Point) -> float:
     """The best pass out of a drive's end, `driver` at `at` against the defense there
