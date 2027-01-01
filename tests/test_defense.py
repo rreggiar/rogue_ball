@@ -232,9 +232,9 @@ def test_a_loaded_zone_shifts_harder_to_the_ball_than_one_staying_home():
 
 
 def test_a_zone_sags_off_a_poor_shooter_in_its_area_by_how_well_it_reads_him():
-    """The guard plays off the man in his area by that man's shot from his spot
-    (sim/leaving.py `shot_rating`): deeper off a poor shooter, up on a good one. An
-    unaware one sees less of the difference."""
+    """The guard plays off the man in his area by the three he reads him with
+    (sim/defense.py `shot_read`; spec 2027-01-01: was the true `shot_rating`): deeper
+    off a poor shooter, up on a good one. An unaware one sees less of the difference."""
     state = five_out_vs_man()
     rim = state.basket
     ball = Point(rim.x + 25.0, rim.y)

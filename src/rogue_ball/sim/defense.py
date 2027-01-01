@@ -698,10 +698,10 @@ def zone_give(state: GameState, d: Player, man: Player | None) -> float:
     pressure to an average shooter (1.0). His pressure sets it as it sets a man defender's
     guard distance (`guard_distance`, `defender_pressure`: the call and his discipline): a
     pack sits the zone deeper and tighter, a press extends it. The off-ball `man` in his
-    area (None: nobody) moves it by the shot he has from his spot (sim/leaving.py
-    `shot_rating`, which prices every help), as the low man's share does (sim/lowman.py
-    `low_share`): off a poor shooter he sags, on a good one he plays up. How much of that
-    he sees is his `help_sense` (awareness): an unaware one less, an aware one more.
+    area (None: nobody) moves it by the three `d` reads him with (`shot_read`, the noisy
+    read a man defender's sag and stay home take, never the true rating; 2027-01-01):
+    off a poor shooter he sags, on a good one he plays up. How much of that he acts on is
+    his `help_sense` (awareness): an unaware one less, an aware one more.
 
     Tighter than normal, the gap closes to nothing at the press's guard distance, so a
     pressed zone meets the shooters at the arc (`zone_reach`; user, 2027-01-01: "up to the
@@ -714,9 +714,7 @@ def zone_give(state: GameState, d: Player, man: Player | None) -> float:
         give = max((gap - press) / (GUARD_DISTANCE - press), 0.0)
     if man is None:
         return give
-    # imported here: sim/leaving.py's sim/shooting.py imports back round to this module
-    from rogue_ball.sim.leaving import shot_rating
-    off = (1.0 - shot_rating(state, man)) / (1.0 - AVERAGE)
+    off = (1.0 - shot_read(d, man)) / (1.0 - AVERAGE)
     return max(give * (1.0 + (off - 1.0) * help_sense(d)), 0.0)
 
 
