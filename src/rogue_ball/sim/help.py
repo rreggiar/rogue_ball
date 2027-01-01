@@ -159,10 +159,15 @@ def meet_spot(defender: Player, holder: Player, rim: Point,
     """The farthest point on the driver's line to the rim that `defender` reaches `lead`
     seconds before the driver does, or None if he beats him to none of it. Once the
     driver is inside the deepest help spot there is no path left: he is met where he is
-    (a catch at the rim draws help like a drive; `cost` still caps the run)."""
+    (a catch at the rim draws help like a drive), by a defender who gets there no more
+    than LATE after the driver could reach the rim, as a late contest (`late_spot`). A
+    run capped only by `cost` sent helpers 6.5 ft behind a driver 4.5 ft out: the shot
+    went up 0.25 s later with the helper still 5 ft off it, and his man open."""
     out = holder.position.distance_to(rim)
     if out < HELP_FLOOR + STEP:
-        return holder.position
+        if run_time(defender, holder.position) + lead <= out / holder.max_speed + LATE:
+            return holder.position
+        return None
     depth = out - STEP
     while depth >= HELP_FLOOR:
         spot = path_point(holder, rim, depth)
