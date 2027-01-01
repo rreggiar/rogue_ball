@@ -1205,7 +1205,11 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
     in his hands (a pass still in the air), so a closer reads the time he has as the sim's
     does in the pass's flight (sim/closeout.py `time_left`): read from a catch now, a
     closer on a kick-out flew in the look where the sim's stopped short (205 of 538 looks
-    with a flyer, 24 computer games, 2026-12-31)."""
+    with a flyer, 24 computer games, 2026-12-31). Each steps round the shooter's body as the
+    sim's do (sim/movement.py `anticipate`, `_into_bodies`): stepped through it, a closer
+    met him at full run in the look where the sim's stopped on his body (a catch-and-shoot
+    three priced fouled .060 against .047, .048 with his body; 581 threes, 16 computer
+    games on 7911498, 2026-12-31)."""
     held = _holding(state, shooter, at, state.tick, state.tick + round(catch * TICK_HZ))
     look = read_by(held, state.tick + round(time * TICK_HZ))
     look = zone_backfill(update_defense_targets(look), TICK_HZ)
@@ -1217,6 +1221,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         look, _ = help_the_ball(replace(look, helping=h), TICK_HZ)
     helper = look.helping.helper if look.helping is not None else None
     burst, duel = bursting(look, DT), in_duel(look)
+    body = (held.player(shooter.id),)  # no one runs through the shooter (`steer`'s bodies)
     steps = round(time / LOOK_STEP)
     moved = []
     for p in state.players:
@@ -1237,7 +1242,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
             pace = _pace(p, mover.position.distance_to(going[0]), burst, duel)
             position, velocity = steer(replace(mover, max_speed=pace, target=going[0],
                                                route=going[1]),
-                                       LOOK_STEP, inside=True, plan=chop(mover))
+                                       LOOK_STEP, inside=True, bodies=body, plan=chop(mover))
             if position == mover.position and velocity == mover.velocity:
                 break  # standing at his spot: there he stays
             mover = replace(mover, position=position, velocity=velocity)
