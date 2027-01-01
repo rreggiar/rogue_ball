@@ -81,10 +81,11 @@ def swatted(shooter: Point, blocker: Point, rim: Point, reach: float, jumper: fl
 def knocked_loose(state: GameState, holder: str, stripper: str,
                   rng: random.Random) -> tuple[GameState, list[Event]]:
     """`stripper` knocks the ball from `holder`'s hands: it is loose on its path from his
-    hip, nobody's until he has seen where it went (REACT_TIME). The holder's run stops
-    where he lost it; the race for it is sim/rebounding.py's."""
+    hip, clear of every hand at once: each man may take it once he has read it
+    (sim/miss_read.py, sim/rebounding.py `reads_it`). The holder's run stops where he lost
+    it; the race for it is sim/rebounding.py's."""
     at = state.player(holder).position
-    path = off_the_strip(at, state.player(stripper).position, state.basket, REACT_TIME, rng)
+    path = off_the_strip(at, state.player(stripper).position, state.basket, 0.0, rng)
     down, end = comes_down(path)
     ball = BallLoose(at, end, state.tick, state.tick + down, path=path, stripped_by=stripper,
                      stripped_from=holder)
@@ -96,10 +97,10 @@ def knocked_loose(state: GameState, holder: str, stripper: str,
 def tipped(state: GameState, passer: str, defender: str, z: float,
            v: tuple[float, float, float], rng: random.Random) -> tuple[GameState, list[Event]]:
     """`defender` gets a hand to `passer`'s pass, at the ball now, `z` feet up and flying at
-    `v`, but cannot hold it: it is loose on its path off his hand, nobody's until he has
-    seen where it went (REACT_TIME); the race for it is sim/rebounding.py's, as a strip's."""
+    `v`, but cannot hold it: it is loose on its path off his hand, each man's once he has
+    read it; the race for it is sim/rebounding.py's, as a strip's."""
     at = ball_position(state)
-    path = off_the_hand(at, z, v, state.player(defender).position, state.basket, REACT_TIME, rng)
+    path = off_the_hand(at, z, v, state.player(defender).position, state.basket, 0.0, rng)
     down, end = comes_down(path)
     ball = BallLoose(at, end, state.tick, state.tick + down, path=path, stripped_by=defender,
                      stripped_from=passer)

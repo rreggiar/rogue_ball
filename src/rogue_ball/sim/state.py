@@ -196,6 +196,7 @@ class BallLoose:
     free_throw: bool = False  # a missed last free throw, off a lined-up lane
     dunk: bool = False  # a missed or blocked dunk: for the renderer
     passed_by: str | None = None  # a pass nobody caught (sim/passing.py): it rolls from `start`
+    thrown_tick: int | None = None  # that pass's release: its miss is read from here (sim/miss_read.py)
     stripped_by: str | None = None  # knocked from `stripped_from`'s hands (sim/carom.py)
     stripped_from: str | None = None
     path: BallPath | None = None  # how it moves; None: straight from `start` to `end`

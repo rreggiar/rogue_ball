@@ -68,8 +68,8 @@ from rogue_ball.sim.state import (
 
 DROP_SECONDS = 0.8  # a ball falls the 10 ft from the rim to the floor in about 0.8 s
 REACH_SECONDS = 0.45  # by then it has fallen below 7 ft: in reach of a player under the rim
-PICKUP_RANGE = 2.5  # feet: the inbounder picks the ball up from this close: the reach that
-# gets a loose ball (rebounding.GRAB_RANGE), so he can bend for one at a teammate's feet
+PICKUP_RANGE = 2.5  # feet: the inbounder picks the ball up from this close: about a man's
+# reach to a ball on the floor (sim/hands.py), so he can bend for one at a teammate's feet
 SET_RANGE = 0.5  # feet: he throws it in once this close to his spot
 INBOUND_BEHIND = 2.0  # feet out past the line (within court.BASELINE_APRON / SIDELINE_APRON)
 INBOUND_SIDE = 9.0  # feet across from the rim: just outside the lane

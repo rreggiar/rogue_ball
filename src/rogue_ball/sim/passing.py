@@ -12,9 +12,10 @@ reads the real flight line (sim/lanes.py).
 While it is in the air the receiver goes to where it comes down (`meet_the_ball`), unless
 he is led in stride on a run at the rim. On arrival the receiver catches it if it comes down within his reach (`catch_reach`: his
 wingspan and hands). A ball behind a running man is caught reaching back: his run stops
-and he is not shot-ready. Beyond his reach it is loose (BallLoose `passed_by`), rolling on
-ROLL_FEET along its line; whoever gets to it first has it (sim/rebounding.py), and if it
-rolls over a line it is out off the passing team (sim/bounds.py).
+and he is not shot-ready. Beyond his reach it is loose (BallLoose `passed_by`): it flies on
+past him as it was going and falls, bounces and rolls (`missed_path`, sim/ball_path.py);
+whoever's hand it comes to first has it (sim/rebounding.py), and if it touches the floor
+over a line it is out off the passing team.
 
 How it is thrown (sim/pass_types.py) sets how long it flies and how high: a chest pass
 inside its reach (`thrown_as`), an overhead pass beyond it, a long baseball toss if he is
@@ -29,9 +30,11 @@ import random
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.ball_path import BALL_RADIUS, BallPath, falling
+from rogue_ball.sim.carom import comes_down
 from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.events import CommandRejected, Event, PassCaught, PassMissed, PassStarted
-from rogue_ball.sim.pass_types import STYLES, PassType, flight_seconds, reach
+from rogue_ball.sim.pass_types import STYLES, PassType, flight_seconds, height, reach
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.stall import harried
 from rogue_ball.sim.state import BallHeld, BallInFlight, BallLoose, Body, GameState, Player
@@ -54,8 +57,6 @@ CATCH_REACH = 3.0  # placeholder feet: how far off him an average man can still 
 HANDS_K = 0.5  # hands: catch reach x0.78 worst .. x1.28 best
 RUNNING = 5.0  # ft/s: a man this fast is on a run, and a ball behind it is caught reaching back
 BEHIND = 1.0  # feet behind him, along his run, that a ball must come down to be reached back for
-ROLL_FEET = 8.0  # placeholder: a loose pass rolls on this far along its line
-ROLL_SPEED = 15.0  # ft/s it rolls at
 AVERAGE_WINGSPAN = Body().wingspan_in
 AVERAGE_WEIGHT = Body().weight_lb
 
@@ -287,12 +288,34 @@ def reached_back(p: Player) -> Player:
     return replace(p, target=p.pull_up, route=())
 
 
-def rolled(ball: BallInFlight, tick: int, tick_hz: int) -> BallLoose:
-    """A pass nobody caught, rolling on ROLL_FEET from where it came down, along its line."""
-    a = ball.start.angle_to(ball.end)
-    end = Point(ball.end.x + ROLL_FEET * math.cos(a), ball.end.y + ROLL_FEET * math.sin(a))
-    return BallLoose(ball.end, end, tick, tick + math.ceil(ROLL_FEET / ROLL_SPEED * tick_hz),
-                     passed_by=ball.passer)
+def velocity(ball: BallInFlight, frac: float, seconds: float) -> tuple[float, float, float]:
+    """The pass's velocity (ft/s) `frac` of the way through its `seconds` of flight."""
+    run = ball.start.distance_to(ball.end) / seconds
+    a = math.atan2(ball.end.y - ball.start.y, ball.end.x - ball.start.x)
+    df = 0.01
+    rise = (height(ball.pass_type, min(frac + df, 1.0), seconds)
+            - height(ball.pass_type, max(frac - df, 0.0), seconds)) \
+        / ((min(frac + df, 1.0) - max(frac - df, 0.0)) * seconds)
+    return run * math.cos(a), run * math.sin(a), rise
+
+
+def missed_path(ball: BallInFlight, rim: Point, tick_hz: int) -> BallPath:
+    """A pass nobody caught: on from where it came to the receiver, at its height and
+    velocity there, falling, bouncing and rolling to rest or out of bounds."""
+    seconds = max(1, ball.arrival_tick - ball.launch_tick) / tick_hz
+    z = height(ball.pass_type, 1.0, seconds)
+    arcs, out = falling(0.0, ball.end.x, ball.end.y, max(z, BALL_RADIUS),
+                        *velocity(ball, 1.0, seconds))
+    return BallPath(rim, tuple(arcs), 0.0, out, tick_hz)
+
+
+def rolled(ball: BallInFlight, rim: Point, tick: int, tick_hz: int) -> BallLoose:
+    """A pass nobody caught, loose on its path (`missed_path`); `end` and `arrival_tick`:
+    where and when an average man could first take it (sim/carom.py `comes_down`)."""
+    path = missed_path(ball, rim, tick_hz)
+    down, end = comes_down(path)
+    return BallLoose(ball.end, end, tick, tick + down, passed_by=ball.passer, path=path,
+                     thrown_tick=ball.launch_tick)
 
 
 def resolve_flight(state: GameState, tick_hz: int) -> tuple[GameState, list[Event]]:
@@ -306,7 +329,7 @@ def resolve_flight(state: GameState, tick_hz: int) -> tuple[GameState, list[Even
     off = receiver.position.distance_to(ball.end)
     if off > catch_reach(receiver):
         missed = PassMissed(state.tick, ball.passer, ball.receiver, round(off, 2))
-        return replace(state, ball=rolled(ball, state.tick, tick_hz)), [missed]
+        return replace(state, ball=rolled(ball, state.basket, state.tick, tick_hz)), [missed]
     back = behind_him(receiver, ball.end)
     caught = PassCaught(state.tick, ball.passer, ball.receiver)
     after = reached_back(receiver) if back else caught_run(state, receiver)

@@ -8746,6 +8746,8 @@ boards, blocks, contests and lanes share one arm. Identical in value (max |diff|
 100000 random bodies x balls vs the old formula). Hand fouls (reach-ins,
 rim hand contact) are not built; the hook is `hands.hand_gap` to the body before the ball
 (sim/contact_fouls.py docstring). onball.AVERAGE_ARM is the strip's, left to its owner.
+(Later, feature/hand-fouls: AVERAGE_ARM folded into `hands.hand_gap`; reach-ins built. See
+"Reach-ins from the hand".)
 CONTESTED_FACTOR stays 0.55: the user decides it with the pars refit.
 ### Screen set without the velocity snap (feature/screen-set-snap, 2026-12-31)
 
@@ -9115,7 +9117,8 @@ arc; pts/trip falls 0.02. Open:
 - Hand contact on the shot (a hand on the arm or the ball side) waits on the arms envelope
   (feature/arms-envelope); body-only contact under-fouls the rim until then.
 - Reach-ins wait on the strip as a hand path (sim/onball.py, feature/beat-hip-past owns it):
-  the hook is a hand envelope meeting the body before the ball, in contact_fouls.
+  the hook is a hand envelope meeting the body before the ball, in contact_fouls. (Built:
+  feature/hand-fouls, "Reach-ins from the hand".)
 - The autopilot does not price drive charges or blocks; a block on a gather has no
   continuation (no and-1); a shooter's own run into a set man at the release is not a charge.
 - Off-ball fouls (holds, illegal screens, loose-ball) are not modeled: 10.9 called fouls
@@ -9444,6 +9447,172 @@ Pricing: beats still pay (+0.175 pts per trip with a beat, against +0.160 on the
 drive_value's `closed_in` already assumed the beaten man closes, so the price is now nearer
 what happens. LOOSE_BASE / LOOSE_SLOPE and REST_PAR / OWN_PAR / GOOD_LOOK are deferred to the
 next par refit.
+
+### Loose balls to the first hand (feature/loose-hands, 2026-12-31)
+
+Before: a miss went through the per-tick hands sweep (`_board`). A strip, a tip, a block and
+a missed pass were rolled instead. Once the ball was down and someone could reach it within
+GRAB_RANGE 2.5 ft, it went to a weighted roll among everyone within CONTEST_RANGE 6 ft. The
+weights were distance, body weight, rebounding and motor, with DEFENSIVE_EDGE 4.5 for blocks.
+Crashers on a race went at once, with no read, to `chase_spot`. A missed pass was a pathless
+8 ft roll.
+
+Now every loose ball goes to the first hand on its path. The sweep is the same for all
+kinds. A man has a hand on it if he reads it (`reads_it`): a miss counts as read from the
+shot; anything else needs `miss_read.has_read`. His hand is `depth`. Each tick his chance is
+depth x hands, and on a board (a miss or a block) x rebounding, x BOARD_EDGE for defenders.
+On a race the take is the same for both teams. Chasers are each team's nearest reader plus
+`goes_for_it`. They run at gait effort to `meet_spot`: the first tick ahead where the ball is
+under his jump reach and his run gets him under it. Strip and tip paths are clear at 0; the
+read is each man's own. A missed pass flies on at its speed and height (`missed_path`), and
+if it goes out it is off the passer.
+
+48 computer v computer games (`scratchpad/loose/games.py 48 8`), with 8efbb3a merged in.
+Shares are the defense's share of balls recovered.
+
+| | 8efbb3a | loose-hands |
+|---|---|---|
+| trips | 2907 | 2833 |
+| pts/trip | 1.234 | 1.229 |
+| steals /100 trips | 6.05 | 5.19 |
+| BallStripped /100 (NBA Lost Ball stolen 2.59) | 2.68 | 1.98 |
+| PassStolen /100 | 3.37 | 3.21 |
+| KnockedLoose /100 | 6.33 | 5.65 |
+| strip: recovered, D share, out, mean s | 171, .357, 13, 0.47 | 147, .327, 13, 0.73 |
+| tip | 39, .436, 33, 0.42 | 33, .242, 49, 0.54 |
+| missed pass | 41, .220, 8, 0.40 | 6, .167, 67, 0.39 |
+| block | 98, .888, 32, 0.54 | 106, .623, 49, 0.52 |
+| miss | 1244, .762, 139, 0.68 | 1225, .774, 111, 0.68 |
+| live-miss ORB | .238 | .226 |
+
+Strip recoveries on loose-hands: the stripped man got 77, the stripper 26, other defenders 22,
+and other offense 22. Recovery takes longer (0.47 to 0.73 s) because nobody touches the ball
+before he has read it. The stripped man is nearest, and he reads it as fast as the stripper.
+A missed pass now flies on at pass speed, so most of them go out. That is still a turnover,
+but not a steal.
+
+The pbp has no event for a strip the offense recovers, so the NBA defensive share is not
+observable. On-ball steals moved further from 2.59 (2.68 to 1.98).
+
+Open questions:
+- The read: should the stripper read his own strip sooner? He knows where he hit it.
+- Hand-eye on a moving ball: there is no lunge in the sweep.
+- Blocks lost DEFENSIVE_EDGE 4.5 for BOARD_EDGE 1.35 (.888 to .623).
+
+No pars were refit.
+
+#### The toucher's read and the pass read from the throw (2026-12-31)
+
+These two changes were approved by the user. No constants were tuned to a target; the
+values below are placeholders.
+
+- **The man who touched it reads sooner** (`miss_read.touch_ticks`). The stripper, tipper or
+  blocker knows where he hit it. His read is TOUCH_SHARE 0.5 of his reaction time
+  (awareness), divided by tilt(hands, TOUCH_K 1.0), not by his rebounding.
+- **A missed pass is read from the throw** (`BallLoose.thrown_tick`, `pass_read_ticks`). The
+  read time is reaction_ticks / (tilt(awareness, PASS_READ_K 2.0) x tilt(hands,
+  PASS_HANDS_K 1.0)). So awareness has a log-slope of 4.0 in all:
+  - awareness 0.1: 29 ticks (1.5 s)
+  - awareness 0.5: 6 ticks
+  - awareness 0.9: 1 tick
+
+48 cvc games against 8efbb3a. D share is the defense's share of balls recovered.
+
+| | 8efbb3a | loose-hands | + toucher read | + pass read (final) | NBA |
+|---|---|---|---|---|---|
+| pts/trip | 1.234 | 1.229 | 1.178 | 1.219 | |
+| steals /100 trips | 6.05 | 5.19 | 6.47 | 6.30 | 7.39 |
+| BallStripped /100 | 2.68 | 1.98 | 3.36 | 3.22 | 2.59 (Lost Ball stolen) |
+| PassStolen /100 | 3.37 | 3.21 | 3.12 | 3.08 | 4.79 (Bad Pass stolen) |
+| strip D share | .357 | .327 | .558 | .503 | n/a |
+| missed pass recovered / out | 41 / 8 | 6 / 67 | 13 / 67 | 29 / 36 | |
+| tip D share | .436 | .242 | .444 | .515 | |
+| block D share | .888 | .623 | .767 | .730 | |
+| live-miss ORB | .238 | .226 | .219 | .244 | |
+
+Race chasers by awareness tercile (final build). Each cell is n, mean seconds from loose to
+joining the chase, and the share who got the ball:
+
+| | low | mid | high |
+|---|---|---|---|
+| strip | 142, 0.32, .169 | 142, 0.25, .254 | 150, 0.23, .173 |
+| tip | 114, 0.49, .009 | 114, 0.39, .079 | 111, 0.28, .081 |
+| missed pass | 67, 0.15, .090 | 71, 0.10, .183 | 65, 0.09, .108 |
+| all | 323, 0.34, .096 | 327, 0.27, .177 | 326, 0.22, .129 |
+
+- **Join time falls with awareness in every kind.** This is the skill link. The pass join
+  times are short because most men have read the pass before it misses.
+- **The got-it share is not monotonic; high is below mid.** The likely cause is selection: a
+  sharper reader joins the chase sooner, from farther away. This was not tested with a
+  distance control.
+- **BallStripped is now over the NBA (3.22 against 2.59); strip D share is .503.** Strip
+  recoveries: the stripper got 60, the stripped man 52.
+- **PassStolen is still under the NBA (3.08 against 4.79).** That is the lanes, not loose
+  balls.
+
+## Reach-ins from the hand (feature/hand-fouls, 2026-12-31)
+
+Before: a foul was body contact or the shot's odds. Shooting fouls came from `ShotOdds.foul`
+(sim/shooting.py) plus a blocking foul on a gather; off the shot, charges and blocks
+(sim/contact_fouls.py `body_fouls`), and intentional fouls late (sim/common_fouls.py). A
+swipe at the ball (the on-ball duel's strip) either took the ball or did nothing. No
+reach-in, hand-check or strip foul existed.
+
+AVERAGE_ARM fold (387d813): `onball.ball_in_reach` now reaches the dribble through
+`hands.hand_gap` alone. AVERAGE_ARM was not a stand-in for the defender's arm (his own,
+wingspan / 24, already came in through `common_fouls.reach` = `hands.arm`); it was the
+arm the strip odds are priced at. It is now an average build (`Body()`) in his place.
+Identical in value: max |diff| 0.0 over 100000 random bodies x gaps.
+
+The reach-in (`onball.swipe_foul`): a swipe at a dribble on the handler's far side passes
+through his body on the way. It meets the body as often as the body sits deep inside the
+defender's reach at the ball's height (`hands.depth(defender, gap - radius, STRIP_HEIGHT)`:
+1 at his shoulder, 0 at his fingertips) x REACH_FOUL, tilted by discipline (FOUL_K, the
+body fouls' tilt) and on-ball D (CLEAN_K 1.0). A ball crossing in front of him (a move)
+meets the hand first: no reach-in. A meeting duel has no swipe. The strip and the reach-in
+are one roll's two ends: strip off the bottom, reach-in off the top, so every other band
+(pickup) is where it was. It is rolled on every swipe: the scheduled duel, the press on a
+standing man, each trapper, the post dig. The crew looks at it as at any contact
+(`contact_fouls.judge`, shared with the body fouls; MISS 0.1): missed, play on; called, a
+personal foul (bonus free throws, else the offense keeps it). Fouls now carry their
+`call`.
+
+REACH_FOUL = 0.015 is a placeholder fit. The pbp has no reach-in type. P.FOUL (a personal
+foul off the shot) is 5.7 per team-game (2022-23, 1106 games), about 5.6 per 100
+possessions. Some of it is off-ball (holds, screens, loose balls), which is not modeled.
+The assumption: blocks + reach-ins are about 70% of P.FOUL, about 3.9 per 100. **For the
+user to confirm.**
+
+48 computer-v-computer games, same seeds (roster s, sim 10000 + s), PYTHONHASHSEED 0
+(scratchpad handfouls/games.py):
+
+| per 100 trips             | 8efbb3a | hand-fouls | NBA (poss)          |
+|---------------------------|--------:|-----------:|---------------------|
+| personal fouls            |   11.21 |      13.19 | ~19.8 (game.csv)    |
+| shooting fouls            |    9.53 |       9.28 | ~10.5 (S.FOUL)      |
+| non-shooting fouls        |    1.69 |       3.91 | ~9.3                |
+| reach-ins called          |       0 |       2.48 | n/a                 |
+| reach-ins missed          |       0 |       0.28 | n/a                 |
+| blocks (common)           |   ~1.55 |       1.26 | L.B.FOUL + P.FOUL   |
+| on-ball steals            |    2.10 |       2.30 |                     |
+| pts/trip                  |   1.234 |      1.224 |                     |
+
+Personal fouls per team-game: 3.40 -> 3.94 in a 12-min game of about 30 trips, against the
+NBA's 19.3 to 20.9 (2017-18 to 2022-23, game.csv), about 100 possessions. On-ball steals
+hold: the reach-in takes the roll's top, not the strip's share. A reach-in ends the trip
+only in the bonus, so pts/trip moves little. 2866 vs 2907 trips is roll noise.
+
+Spec changes (dated 2026-12-31 in the tests): the pull-back duel may now end in a reach-in.
+The shot clock stand moves from seed 2 (now a reach-in) to seed 4. A 24-s stand under the
+stall press is reached in on in 59 of 200 seeds and stripped in 18.
+
+Open:
+
+- The autopilot does not price a reach-in (a gambler's swipe costs fouls it does not see).
+- No hand-check on the drive (a hand on the hip, not the ball), and no hand on the shooter's
+  arm at the rim.
+- Off-ball fouls are still not modeled; non-shooting fouls are 3.9 vs about 9.3 per 100.
+- The pars need a refit (the odds change: a reach-in takes a share of every swipe).
 
 ## Pace by race (feature/pace-by-race, 2026-12-31)
 

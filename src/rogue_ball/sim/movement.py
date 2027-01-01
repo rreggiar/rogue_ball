@@ -445,21 +445,23 @@ def deadline(state: GameState, p: Player, dt: float, cast: set[str]) -> float | 
 
 def gait_shares(state: GameState, dt: float) -> dict[str, float]:
     """Each man's top speed this tick as a share of his pace (sim/gait.py): a sprint (a
-    push, getting back, recovering), a burst (`bursting`), on time for a man the action
-    needs (`deadline`, `on_time`), else a jog (`jogging`) or a run, by his effort. A
+    push, getting back, recovering), a box-out or a loose ball he is after at his effort, a
+    burst (`bursting`), on time for a man the action needs (`deadline`, `on_time`), else a
+    jog (`jogging`) or a run, by his effort. A
     defender chasing a man on time keeps up with him: he goes at the man's share, if more."""
     sprint = {team for team, on in ((state.offense, pushing(state)),
                                     (state.offense.opponent, getting_back(state))) if on}
     cast = still_cast(state)
     burst = bursting(state, dt)
     boxers = {b.defender for b in state.boxing}
+    chasers = state.ball.chasing if isinstance(state.ball, BallLoose) else frozenset()
     shares: dict[str, float] = {}
     timed: dict[str, float] = {}  # men on time, and their shares
     for p in sorted(state.players, key=lambda q: q.team is not state.offense):
         if p.team in sprint or running_back(state, p) or recovering(state, p):
             shares[p.id] = sprint_multiple(p)
-        elif p.id in boxers:
-            shares[p.id] = effort(p)  # boxing out: as hard as his motor takes him
+        elif p.id in boxers or p.id in chasers:
+            shares[p.id] = effort(p)  # boxing out, or after a loose ball: as hard as his motor takes him
         elif p.id in burst:
             shares[p.id] = 1.0
         else:
