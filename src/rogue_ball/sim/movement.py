@@ -242,6 +242,12 @@ def _into_bodies(p: Player, v: Point, bodies: tuple[Player, ...]) -> Point:
     return v
 
 
+def _at_most(v: Point, top: float) -> Point:
+    """`v` no faster than `top`."""
+    s = _length(v)
+    return v if s <= top else Point(v.x / s * top, v.y / s * top)
+
+
 def _cut_to(v: Point, dvx: float, dvy: float, most: float) -> tuple[float, float]:
     """The change of velocity (dvx, dvy) to `v` with the part that turns or stops his run
     cut to `most`; the part that speeds him up along it is free (the dribble costs the cut,
@@ -281,7 +287,8 @@ def steer(p: Player, dt: float, inside: bool = False,
     """Next (position, velocity): head for the target, slowing for his route's next turn,
     or to stop at its end (beside a body standing on it: `free_spot`), stepping round the
     `bodies` he sees coming (`anticipate`) and
-    not running on into any he is touching (`_into_bodies`). Minding the
+    not running on into any he is touching (`_into_bodies`), neither faster than he could
+    still stop at the target (a dodge turns his run; it does not undo his braking). Minding the
     lines (`inside`), the target is kept INSIDE_LINES inside them and he runs
     at no line faster than he can stop short of it (`_short_of_lines`), braking for it
     before turning. He runs in his gait (sim/hips.py `in_gait`), backpedalling at `back`
@@ -298,6 +305,7 @@ def steer(p: Player, dt: float, inside: bool = False,
     speed = min(p.max_speed, math.sqrt(corner_speed(p) ** 2 + 2 * brake * dist))
     desired = Point(dx / dist * speed, dy / dist * speed) if dist > 0 else Point(0.0, 0.0)
     desired = _into_bodies(p, anticipate(p, desired, bodies, target), bodies)
+    desired = _at_most(desired, speed)  # a dodge turns his run, it does not undo his braking
     desired = in_gait(p.squared, desired, p.max_speed, back, slide)
     braked, going = desired, p.velocity
     if inside:
