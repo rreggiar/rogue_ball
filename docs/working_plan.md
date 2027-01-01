@@ -9923,3 +9923,18 @@ risk). Pricing all four closed out cost +50% CPU a game (15.9 v ~10.4 s); the be
   out of scope here (parallel closeouts branch).
 - Suite: 1599 passed, 8 failed (the three above, goldens seed-1/2/3 and user-1, the
   navigator), 222 s at load average ~14 (2440e78: 166 s, unloaded; not comparable).
+
+### Step 4: RELEASE against its own target (measured, not refit)
+
+RELEASE 0.27 s was fit on feature/body-gather so the mean gather (`BallHeld.gather` on every
+catch) stayed at the base's 0.56 s, the mean of its 0.4 / 0.8 s roll. Measured the same way
+on 20e25ee (48 computer games, seeds 0-47, scratchpad price/gather.py): 9424 catches, mean
+0.437 s, p10 / p50 / p90 0.28 / 0.39 / 0.67; catch-and-shoot (a shot by the catcher within
+2 s) catch to release 2222, mean 0.48, p50 0.40, p90 0.80.
+
+It is 0.12 s off that target, but the target was neutrality with a placeholder roll, on a
+body that never set its feet. The spot-up work since (hips to the rim on his spot, above:
+"the mean gather falls 0.57 -> 0.42 s") made set shooters quicker on purpose; fitting
+RELEASE back to 0.56 (about 0.39 s, linear estimate, not run) would undo that through a
+constant. Not refit: RELEASE wants an outside target (release times; we have no tracking
+data) and goes with the par refit after the closeouts branch lands.
