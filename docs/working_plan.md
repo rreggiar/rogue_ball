@@ -10931,3 +10931,66 @@ Blitz (405aadb), by the defense's favour: share of trips 3.8% / 3.6% / 21.7% / 7
 
 Placeholders for review: DENY_COST 0.15, BLITZ_K 4 and the 0.01 blitz tendency, the
 inbounder rule (press only).
+
+## Zone reads (fix/zone-reads, 2027-01-01)
+
+User, 2027-01-01: "fix it": the 2-3's spots ignored the Pressure call, the Help call and every
+rating. Now each spot is set by the man-side terms (sim/defense.py), no new constants:
+
+- `guard_distance(pressure)` (eb9febc): the man defender's LOOSEST-to-TIGHTEST gap, named.
+- `zone_give`: a defender's gap to the shooters, `guard_distance(defender_pressure) /
+  GUARD_DISTANCE` (call and discipline), moved by the off-ball man in his area (`zone_areas`)
+  as `lowman.low_share` is: `off = (1 - shot_rating) / (1 - AVERAGE)`, its deviation from 1
+  scaled by `help_sense`. He sags off a poor shooter and plays up on a good one.
+- `zone_reach`: the guards' gap to the arc along their line from the rim, and the forwards' gap
+  across to the corner, scale by the give. Pack: about 1.3x the gap. The centre holds. Tighter
+  than normal, the give runs linearly in guard distance from 1 at GUARD_DISTANCE to 0 at the
+  press's guard distance, so a pressed zone's guards sit on the arc and its forwards at the
+  corners (user, 2027-01-01: "up to the arc for now"; 1b96c50, replacing a 0.65x placeholder
+  that left the guards near 17 ft). At give 0 the shooter sag is gone too: pressed, the zone
+  plays everyone up.
+- The shift toward the ball is ZONE_SHIFT x HELP_DEPTH[help call]: load shifts harder, stay
+  home holds the shooters.
+- `zone_read`: each defender shifts to the ball where he reads it (`read_point`, his
+  awareness). Awareness sets how soon he shifts, not how far: scaling the shift by
+  help_sense ran an aware centre's backfill past HELP_BUDGET (test_help).
+- The on-ball man steps out to his read of the ball at his own guard distance.
+
+Not done here: the awareness-shrunk shot read (`shot_read` on feature/low-man-help, 9ccc8aa)
+should replace the true `shot_rating` in `zone_give` once merged; the zone low man belongs to
+that branch.
+
+### 64 games (seeds 0-63), 0da6121 against 0eb8fbf
+
+| | trips | pts/trip (se) | eFG | 3PA/FGA | rim | short | mid | rimFG | none<6 |
+|---|---|---|---|---|---|---|---|---|---|
+| man, base | 3034 | 1.288 (.024) | .616 | .631 | .235 | .071 | .062 | .731 | .579 |
+| man, fix | 3042 | 1.285 (.024) | .623 | .639 | .238 | .065 | .058 | .735 | .578 |
+| zone, base | 698 | 1.437 (.051) | .687 | .742 | .171 | .021 | .066 | .819 | .387 |
+| zone, fix | 736 | 1.410 (.051) | .652 | .811 | .104 | .027 | .059 | .847 | .367 |
+
+Zone pts/trip by call (fix; base in brackets): normal pressure 1.417 (1.519), pack 1.544
+(1.480), press 1.500 (1.583); normal help 1.485 (1.520), load 1.552 (1.364, n 11), stay home
+1.179 (n 28; none on base). Zone v PnR 1.594 (n 32) against 1.578 (n 45). Each call's cell is
+within its noise (se .08 to .27). The zone allows .027 less (under one se, .05): it did not get
+worse, so it stays a valid counter. Its rim share fell by .07 and its three share rose by .07.
+
+Tests: 3 new zone tests (pack/press reach, load/stay-home shift, shooter sag by awareness);
+partests2.py (`-n 0`, pars unchanged) 5 of 5 pass. `uv run pytest -q -n 4` on 0eb8fbf: 3
+failed, 1620 passed: 2 goldens (seed-2, user-1) until regenerated, and the known
+test_handoff navigator.
+
+### Press to the arc (1b96c50), 64 games
+
+| | trips | pts/trip (se) | eFG | 3PA/FGA | rim | short | mid | rimFG | none<6 |
+|---|---|---|---|---|---|---|---|---|---|
+| man | 3089 | 1.286 (.023) | .615 | .639 | .237 | .065 | .058 | .721 | .577 |
+| zone | 622 | 1.286 (.054) | .597 | .769 | .144 | .028 | .059 | .827 | .381 |
+
+Zone pts/trip by Pressure: normal 1.417 (n 242), pack 1.289 (n 246), press 1.468 (n 62, se .16;
+1.500 on 0eb8fbf). Zone v PnR 1.607 (n 28, se .25). Zone overall fell from 1.410 to 1.286
+(1.7 combined se). The change touches only pressed spots, yet the drop is in the pack cell
+(1.544 to 1.289, n 261 to 246; normal held at 1.417, press 1.500 to 1.468): the games took
+other paths, not a pressed zone that defends better. Partests2 5 of 5;
+`pytest -n 4`: 3 failed, 1620 passed (goldens seed-2, user-1 until regenerated; the known
+navigator).

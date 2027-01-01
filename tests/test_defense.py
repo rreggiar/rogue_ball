@@ -1,9 +1,10 @@
+import math
 import random
 from dataclasses import replace
 
 import pytest
 
-from rogue_ball.court import Point
+from rogue_ball.court import CORNER_THREE_DISTANCE, THREE_POINT_RADIUS, Point
 from rogue_ball.sim.commands import Pass, SetDefense, SetPressure
 from rogue_ball.sim.defense import (
     GUARD_DISTANCE,
@@ -19,6 +20,10 @@ from rogue_ball.sim.defense import (
     man_target,
     man_targets,
     zone_2_3_targets,
+    zone_areas,
+    zone_give,
+    zone_home,
+    zone_reach,
 )
 from rogue_ball.sim.lowman import low_men, low_spot
 from rogue_ball.sim.possession import change_possession
@@ -190,6 +195,63 @@ def test_zone_back_side_forward_drops_to_the_rim_with_the_ball_on_a_wing():
     back_side = min((targets["away-3"], targets["away-4"]), key=lambda t: t.y)
     assert back_side.distance_to(rim) <= 5.0
     assert targets["away-5"].y > rim.y  # the centre slides to the ball side
+
+
+def _zone_calls(state, pressure=Pressure.NORMAL, help_=Help.NORMAL):
+    return replace(state, calls=state.calls.set_pressure(Team.AWAY, pressure).set_help(Team.AWAY, help_))
+
+
+def test_a_packed_zone_sits_tighter_and_a_pressed_one_extends():
+    """Spec, 2027-01-01 (user, "fix it": the zone read no call): pack pulls the guards in
+    from the arc and the forwards in toward the lane; press extends both toward the
+    shooters. Each holds his gap to them as a man defender's guard distance does.
+    Amended 2027-01-01 (user: a pressed 2-3 extends "up to the arc for now"): pressed,
+    the guards' spots are on the three-point line and the forwards' at the corners."""
+    state = five_out_vs_man()
+    rim = state.basket
+    ball = Point(rim.x + 25.0, rim.y)
+    spots = {p: zone_home(_zone_calls(state, p), state.team(Team.AWAY), ball)
+             for p in (Pressure.PACK, Pressure.NORMAL, Pressure.PRESS)}
+    depth = [spots[p]["away-1"].distance_to(rim) for p in spots]
+    width = [abs(spots[p]["away-4"].y - rim.y) for p in spots]
+    assert depth == sorted(depth) and depth[0] < depth[2]
+    assert width == sorted(width) and width[0] < width[2]
+    pressed = _zone_calls(state, Pressure.PRESS)
+    give = zone_give(pressed, pressed.player("away-1"), None)
+    assert math.hypot(*zone_reach(1, give)) == pytest.approx(THREE_POINT_RADIUS)
+    assert abs(zone_reach(4, give)[1]) == pytest.approx(CORNER_THREE_DISTANCE)
+
+
+def test_a_loaded_zone_shifts_harder_to_the_ball_than_one_staying_home():
+    state = five_out_vs_man()
+    rim = state.basket
+    wing = Point(rim.x + 15.0, rim.y + 20.0)
+    shift = [zone_home(_zone_calls(state, help_=h), state.team(Team.AWAY), wing)["away-5"].y - rim.y
+             for h in (Help.STAY_HOME, Help.NORMAL, Help.LOAD)]
+    assert 0.0 < shift[0] < shift[1] < shift[2]
+
+
+def test_a_zone_sags_off_a_poor_shooter_in_its_area_by_how_well_it_reads_him():
+    """The guard plays off the man in his area by that man's shot from his spot
+    (sim/leaving.py `shot_rating`): deeper off a poor shooter, up on a good one. An
+    unaware one sees less of the difference."""
+    state = five_out_vs_man()
+    rim = state.basket
+    ball = Point(rim.x + 25.0, rim.y)
+    man = zone_areas(state, zone_home(state, state.team(Team.AWAY), ball))["away-1"]
+
+    def depth(three, awareness):
+        def set_up(p):
+            if p.id == man.id:
+                p = replace(p, profile=replace(p.profile, three=three))
+            if p.id == "away-1":
+                p = replace(p, profile=replace(p.profile, awareness=awareness))
+            return p
+        s = replace(state, players=tuple(set_up(p) for p in state.players))
+        return zone_home(s, s.team(Team.AWAY), ball)["away-1"].distance_to(rim)
+
+    assert depth(0.3, 0.5) < depth(0.5, 0.5) < depth(0.7, 0.5)
+    assert depth(0.7, 0.2) - depth(0.3, 0.2) < depth(0.7, 0.8) - depth(0.3, 0.8)
 
 
 def test_zone_closes_out_to_the_corner():
