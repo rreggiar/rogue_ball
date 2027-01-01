@@ -10,8 +10,12 @@ the one sent, and steered, into the path. What a helper leaves is priced the sam
 the break, where a stopper leaves his man for the ball (`leaving.leave_cost`).
 The episode (`state.helping`) lasts while the same handler is still driving past his man.
 
-Help. Each off-ball defender notices the loose drive after his reaction time (REACT_TIME,
-shorter for an aware one). The one who helps is the cheapest: the reaction he has left,
+Help. Each off-ball defender leaves on his read of the drive (user, 2027-01-01: "On the
+read"): `reads_beat`, the handler past his man where he reads them (sim/defense.py
+`read_point`: the drive's line and speed against the gap), so an aware helper goes before
+the beat, an average one at it and an unaware one after it. The read opens the episode
+even with the ball's man still in front. One who has not read it notices after his
+reaction time (REACT_TIME, shorter for an aware one) from the episode's start. The one who helps is the cheapest: the reaction he has left,
 his run to his meet spot and what leaving his man costs, if run and leaving fit
 HELP_BUDGET; every run is timed with his momentum (`run_time`: one running the other way
 pays to turn). He goes once he has noticed; until then nobody does, so a quicker man on the
@@ -116,6 +120,28 @@ def driver(state: GameState) -> Player | None:
     return holder
 
 
+def reads_beat(state: GameState, d: Player, holder: Player) -> bool:
+    """`d` reads the handler past his man: `beaten` with the handler and his men where `d`
+    reads them (`defense.read_point`), so an aware helper sees the drive's line and speed
+    beating the gap before it is beaten, an average one as it is, an unaware one after."""
+    rim = state.basket
+    to_rim = read_point(state, d, holder).distance_to(rim)
+    men = [m for m in state.team(holder.team.opponent) if m.assignment == holder.id]
+    return all(read_point(state, d, m).distance_to(rim) > to_rim for m in men)
+
+
+def loose(state: GameState) -> Player | None:
+    """The handler, if he is driving at the rim past his man, or a free defender off the
+    ball reads him so (`reads_beat`): the help episode's drive."""
+    if not isinstance(state.ball, BallHeld) or not driving_at_rim(state):
+        return None
+    holder = state.player(state.ball.holder)
+    if beaten(state, holder) or any(reads_beat(state, d, holder)
+                                    for d in free(state, {holder.id})):
+        return holder
+    return None
+
+
 def in_lane(p: Point, holder: Point, rim: Point) -> bool:
     """`p` stands on the driver's path: between him and the rim, within LANE_HALF of it."""
     dx, dy = rim.x - holder.x, rim.y - holder.y
@@ -159,10 +185,15 @@ def meet_spot(defender: Player, holder: Player, rim: Point,
     """The farthest point on the driver's line to the rim that `defender` reaches `lead`
     seconds before the driver does, or None if he beats him to none of it. Once the
     driver is inside the deepest help spot there is no path left: he is met where he is
-    (a catch at the rim draws help like a drive; `cost` still caps the run)."""
+    (a catch at the rim draws help like a drive), by a defender who gets there no more
+    than LATE after the driver could reach the rim, as a late contest (`late_spot`). A
+    run capped only by `cost` sent helpers 6.5 ft behind a driver 4.5 ft out: the shot
+    went up 0.25 s later with the helper still 5 ft off it, and his man open."""
     out = holder.position.distance_to(rim)
     if out < HELP_FLOOR + STEP:
-        return holder.position
+        if run_time(defender, holder.position) + lead <= out / holder.max_speed + LATE:
+            return holder.position
+        return None
     depth = out - STEP
     while depth >= HELP_FLOOR:
         spot = path_point(holder, rim, depth)
@@ -239,7 +270,8 @@ def late_spot(defender: Player, holder: Player, rim: Point, lag: float) -> Point
 
 
 def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
-    """The cheapest helper, counting the reaction he has left; None while he is still
+    """The cheapest helper, counting the reaction he has left: none once he reads the beat
+    (`reads_beat`), else his reaction from the episode's start; None while he is still
     reacting (or nobody can help). If nobody can get into the drive's path in time, the
     cheapest who reaches the rim a step late (`late_spot`) goes to contest the finish."""
     rim = state.basket
@@ -247,7 +279,7 @@ def pick_helper(state: GameState, h: Helping, holder: Player, hz: int) -> Player
     for d in free(state, {holder.id}):
         if not dump_off_covered(state, d, holder):
             continue
-        lag = reacting(state, d, h.since, hz)
+        lag = 0.0 if reads_beat(state, d, holder) else reacting(state, d, h.since, hz)
         spot = meet_spot(d, holder, rim, HELP_LEAD + lag) or meet_spot(d, holder, rim, lag)
         pool = options
         if spot is None:
@@ -265,7 +297,7 @@ def pick_rotator(state: GameState, h: Helping, holder: Player, hz: int) -> Playe
     if helper.assignment is None:
         return None
     spot = rotate_spot(state, state.player(helper.assignment))
-    options = [d for d in noticed(state, h.helped_at, hz, {holder.id, helper.id})
+    options = [d for d in noticed(state, h.helped_at, hz, {holder.id, helper.id, h.low})
                if d.assignment is not None and cost(state, d, spot) <= HELP_BUDGET]
     return min(options, key=lambda d: cost(state, d, spot), default=None)
 
@@ -296,7 +328,7 @@ def backfill_rotation(state: GameState, h: Helping, holder: Player, hz: int) -> 
     left = state.player(h.rotator).assignment
     if left is None:
         return None
-    picked = pick_backfill(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, left},
+    picked = pick_backfill(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, h.low, left},
                            lambda d: None if d.assignment is None
                            else backfill_spot(state, d, left))
     return None if picked is None else picked[0]
@@ -389,7 +421,7 @@ def frozen(state: GameState, helper: str | None) -> bool:
 def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
     """Start, advance or end the help episode, and steer the helper, the rotator and the
     backfill. Runs after the scheme and transition targets and overrides them."""
-    holder, events = driver(state), []
+    holder, events = loose(state), []
     if state.helping is not None and (holder is None or holder.id != state.helping.holder):
         state, events = end_help(state)
     if state.helping is not None and frozen(state, state.helping.helper):
@@ -398,7 +430,7 @@ def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
         return state, events
     h = state.helping
     if h is None:
-        if ball_defender(state) is not None:
+        if ball_defender(state) is not None and beaten(state, holder):
             return state, events
         h = Helping(holder.id, state.tick)
     if h.helper is None:

@@ -268,7 +268,9 @@ def test_switching_back_to_man_rematches():
     state = settle(zone_settled(), [SetDefense(Team.AWAY, Scheme.MAN)])
     for d in state.team(Team.AWAY):
         man = state.player(d.assignment).position
-        assert d.position.distance_to(man) < 17.0  # a corner's low man: 16.1 ft off him
+        # a corner's low man sits on his low spot, 17.2 ft off him. Spec change
+        # (2027-01-01: the low man holds the role once recognized), was < 17.0 at 16.1 ft
+        assert d.position.distance_to(man) < 18.0
 
 
 def test_pressure_shapes_the_man_target():

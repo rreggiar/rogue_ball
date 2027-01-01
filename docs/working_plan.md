@@ -10994,3 +10994,336 @@ Zone pts/trip by Pressure: normal 1.417 (n 242), pack 1.289 (n 246), press 1.468
 other paths, not a pressed zone that defends better. Partests2 5 of 5;
 `pytest -n 4`: 3 failed, 1620 passed (goldens seed-2, user-1 until regenerated; the known
 navigator).
+
+## Defense truth (fix/defense-truth, 2027-01-01)
+
+From fix/loose-fit e07c191. The 512 at 3088d24 scores 1.273 pts/trip against the NBA's 1.095,
+on 3PA/FGA .660 v .384. Diagnosis on 64 games (pairs rosters, seeds 0-63), scratchpad
+dtruth/probe.py (truth/probe_duel.py plus each pass look's price, the shot's parts
+recomputed at release with `extra.detail`, half-court occupancy every 10 ticks), analysis
+dtruth/an.py, help episodes dtruth/helptrace.py. NBA by described type from the pbp archive
+(regular seasons 2018-19 to 2022-23, dtruth/nbatool/nba_types.py, `python3 -I`); the pbp text
+does not split catch-and-shoot from pull-up cleanly.
+
+### Where the points come from (e07c191)
+
+| zone | share | FG | pts/FGA | NBA share / FG / pts |
+|---|---|---|---|---|
+| rim | .250 | .732 | 1.464 | .288 / .659 / 1.318 |
+| short | .063 | .489 | .977 | .216 / .422 / .844 |
+| mid | .062 | .393 | .785 | .112 / .411 / .822 |
+| three | .625 | .412 | 1.236 | .384 / .359 / 1.077 |
+
+The catch-and-shoot three is the engine: 57% of FGA at 1.248 (nearest median 6.5 ft; NBA
+plain jump-shot threes 1.075). Drive finishes at the rim 13.6% at .758 FG, 1.516 (NBA drive
+layups .633, 1.265; blocked .085 v .105). Cuts and dump-offs .714 (NBA cuts .823). Pull-up
+mids .221 (NBA .425, n 68).
+
+### Twos: available, not chosen
+
+Half-court settled, the offense stands 21% short and 27% mid, and the holder decides from
+there 17% / 27% of the time. His own shot there is priced .78 (short) / .68 (mid) against a
+best other option of 1.28; a short look is offered in 48% of decisions, its best at .80 against
+the chosen 1.31 (within .05 of it 14%). The prices are near the NBA's (.84 / .82); the twos lose
+to threes at 1.02-1.25 and rim finishes at 1.4-1.5. Not a pricing fault: the threes and the rim
+are too cheap.
+
+### Rim: nobody home, help after the shot
+
+- Half-court settled, nobody within 6 ft of the rim 55% of ticks; the nearest defender to the
+  rim stands 7.2 ft off it. At release 22.5% of rim shots have no defender within 6 ft (made
+  .873).
+- Half-court drives with help sent make .780, those without .781: help changes nothing. The
+  beat comes .55 s before the release and help .25 s after the beat (REACT_TIME); at the
+  Helped tick the driver is 5.5 ft from the rim, the helper 9.1 ft from it and 7.2 ft from the
+  driver, his man 23.5 ft out. At release the helper is 4.5 ft off, 71% behind, contest 5.6 ft
+  (over OPEN_AT): no contest.
+- A third of helpers trail the driver when sent (driver 4.5 ft out, release 5 ticks later,
+  made .679): inside HELP_FLOOR + STEP, `meet_spot` met the driver where he was for any
+  defender within HELP_BUDGET (1.5 s).
+- Rim make rate by the nearest effective contest: .215 under .5 ft, .559 at .5-1.5, .728 at
+  1.5-3.1, .870 past OPEN_AT (42% of rim shots).
+
+### Contested threes (measured only)
+
+| nearest | share | made | p | base | cf | c (ft) |
+|---|---|---|---|---|---|---|
+| 0-2 ft | .02 | .317 | .253 | .430 | .635 | 0.41 |
+| 2-4 ft | .18 | .340 | .339 | .430 | .817 | 2.01 |
+| 4-6 ft | .27 | .410 | .394 | .427 | .943 | 3.47 |
+| 6+ ft | .52 | .428 | .412 | .415 | 1.000 | 10.8 |
+
+At 2-4 ft the nearest is set (readiness .82) and mostly in front (behind .35); the hand
+brings the 3.1 ft gap to 2.0 ft effective, closeness .43, cf .817. The NBA's .295 at 2-4 ft
+from a .430 base needs cf about .69. Wide-open threes are 52% of threes (NBA tracking about
+40%) and go in at .428 against .387 at a base of .415: the open rate itself runs high. Not
+tuned (OPEN_THREE, CONTESTED_FACTOR, OPEN_AT need the user).
+
+### Fixes, ranked by expected effect on pts/trip and mix
+
+1. Rim protection: a low man near the rim when the ball is off the lane (help depth, MAX_SAG,
+   who stays at the rim). Biggest lever on rim FG and blocks, and on the kick-out threes a
+   late helper opens. Basketball call: where help defenders stand.
+2. Help on the read of the drive, not after the beat (help starts when the on-ball man is
+   beaten, then a full REACT_TIME). Basketball call: when help leaves.
+3. The three's contest and open rate (cf at 2-4 ft .817 v about .69; open .428 v .387).
+   Constants the user owns.
+4. Closeout and rotation: 52% of threes wide open; kick-outs open two in three. Basketball call.
+5. Help inside the floor bounded by the late contest (below). Geometry only: implemented.
+
+### Step 1: bounded help inside the floor (57be63d)
+
+`meet_spot` inside HELP_FLOOR + STEP now meets the driver where he is only for a defender who
+gets there no more than LATE after the driver could reach the rim, the bound `late_spot`
+already puts on a late contest. 64 games against e07c191:
+
+| | e07c191 | fix |
+|---|---|---|
+| pts/trip | 1.316 | 1.293 |
+| eFG | .624 | .619 |
+| 3PA/FGA | .625 | .611 |
+| rim share / FG | .250 / .732 | .265 / .719 |
+| blocks/100 trips | 3.54 | 3.96 |
+| shooting fouls/100 | 9.54 | 9.30 |
+
+pts/trip se about .011 per run (same seeds). The five tests at the committed pars: 4 pass;
+`test_a_good_shooter_takes_the_look_a_poor_one_passes_up` fails, `0 < 0`: the .8 shooter
+shot 2 of 400 at e07c191 and 0 with the fix (1.0: 181 to 189); the fix makes the drive and
+the fake worth a little more (drives 66 to 73). The same test already fails at the measured
+fixed-point pars (loose-drive fit, step 2) and waits on the user's call there.
+
+### Step 2: suite
+
+`uv run pytest -q -n 4` on 57be63d (before the goldens): 8 failed, 1612 passed. The 4 goldens
+until regenerated; 3 known and awaiting the user (`test_a_pass_is_priced_against_the_closeout`,
+`test_start_of_possession_lists_shoot_drive_and_four_passes`,
+`test_a_navigator_gets_round_the_givers_screen_sooner`); and
+`test_a_good_shooter_takes_the_look_a_poor_one_passes_up` (above). The 3 in test_replay.py and
+`test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game` pass on this build.
+
+## feature/low-man-help (2027-01-01): low man, sag off poor shooters, help on the read, cross-match
+
+User decisions (spec, 2027-01-01): the weak-corner defender is the low man; help leaves on
+the read of the drive; against 5-out the 5 cross-matches onto the worst corner shooter and is
+the low man; a defense leaves poor shooters open and packs the paint.
+
+Probes: 64 games, seeds 0-63, pairs rosters (scratchpad lowman/probe.py, an.py, sag.py).
+
+- Diagnosis by alignment (base 0da6121): nobody within 6 ft of the rim on .603 of settled
+  5-out man ticks, .573 of other man ticks, .35-.39 against the 2-3 zone. It is not a 5-out
+  artifact; the user's stance13 log agrees (strict 5-out on 11-13% of snapshots, empty rim
+  on 57%). Help leaves a median .30 s after the beat in every group.
+- Sag at 0da6121: `threat()` was a placeholder 0, so a man's three never moved his
+  defender. At the arc, low/mid/high three terciles: 11.3 / 9.9 / 9.7 ft off, 9.9 / 8.6 /
+  8.6 ft toward the rim.
+- Piece 1 (6a1a288): low spot on the rim line with the ball below the FT line. pts/trip
+  1.316 -> 1.276 (merge alone 1.293); empty rim .551 -> .535.
+- Piece 2 (9ccc8aa): `threat()` = SHOT_PRESSURE x (his read of the man's three - average),
+  read as a Bayesian judge with the closeout's noise and awareness tilt. At the arc, off his
+  man 12.4 / 10.7 / 8.8 ft, toward the rim 10.8 / 9.5 / 7.6. pts/trip 1.291 (noise about
+  ±.02); empty rim unchanged (.564 other/man). Sag alone does not fill the rim.
+- Offense side: autopilot `shot_value` prices a look through `shot_odds` with the
+  shooter's own profile (xP of low/high-tercile threes 1.15 / 1.30).
+- Lag trace (scratchpad lowman/trace1.py, trace2.py; 16 games, ball below the FT line,
+  weak-corner defender): he stands a median 4.1 ft off his final target (7.5 ft from the
+  rim against a 5.0-5.7 ft target). When his target holds still 20+ ticks he is on it
+  (0.1 ft), so movement is not the cause. It is churn: (a) `clear_the_paint` moves the
+  final target off the low spot on 45% of the ticks it differs (the spot sits mid-lane, so
+  three seconds runs him out, as the literature's in-out rhythm says); (b) low-man
+  membership flips 4-5% of ticks (about once a second): his man leaves the corner or lifts,
+  the nail or load takes him, the ball comes inside OUT_FROM; (c) on 52% of settled man ticks
+  nobody was a low man at all (the two-passes distance), leaving only the sink.
+- Piece 3a (55a322f): the weak-corner defender is the low man, the strong corner stays home
+  on a drive (spec change to `test_on_a_drive_the_low_men_hold_their_spots...`, 2027-01-01).
+  pts/trip 1.336, eFG .628, empty rim .544 (other/man), blocks/100 3.29, corner 3 rate
+  .314 open .539.
+- Piece 3b (26ea74e): per weak side, the defender of its lowest man below the FT line
+  extended (the corner's when filled, else the dunker's or the big's); no two-passes
+  distance; with nobody low, the sink. pts/trip 1.264, eFG .592, empty rim .553 other/man,
+  .574 5-out/man; 5-out/man pts/trip 1.291, other/man 1.240; blocks/100 3.85; corner 3
+  rate .276 open .585. The empty rim still has not moved: the role is not held.
+- Help on the read: drafted, held back for the role spec; committed below as 6bb66bf.
+
+Role spec (user, 2027-01-01): implied weak-side low man, no command; recognized by
+awareness; lane line, rim line on a three-second clear; 2-3 weak-side back line; help on
+the read; man needs a low man in every coverage (drop: the tagger), stay home may have
+none, a future switch scheme none. Same 64 seeds; base = 0da6121 re-run with the role
+metric (base2). "Unfilled": nobody within 6 ft of the rim or the holder's low spot, settled
+half court. "None": nobody holds the role.
+
+| | base2 | role f110f8d | read 6bb66bf | fill 2e10289 | xm d069d6b |
+|---|---|---|---|---|---|
+| pts/trip | 1.316 | 1.315 | 1.285 | 1.299 | 1.289 |
+| eFG | .624 | .605 | .602 | .608 | .602 |
+| rim share / FG | .250/.732 | .257/.716 | .253/.699 | .232/.700 | .246/.700 |
+| three share / FG | .625/.412 | .612/.398 | .615/.395 | .641/.410 | .631/.403 |
+| blocks/100 | 3.54 | 4.14 | 3.72 | 3.44 | 3.84 |
+| corner 3 rate / open | .283/.576 | .282/.616 | .283/.632 | .290/.632 | .279/.553 |
+| def. 3 sec /100 | 0.43 | 0.69 | 0.59 | 0.81 | 1.12 |
+| empty rim 5out/man | .603 | .566 | .541 | .535 | .541 |
+| empty rim other/man | .573 | .540 | .541 | .512 | .528 |
+| role unfilled 5out/man | .348 | .324 | .282 | .209 | .229 |
+| role unfilled other/man | .427 | .305 | .325 | .219 | .240 |
+| role none 5out/other man | .468/.643 | .270/.339 | .262/.348 | .001/.018 | .022/.026 |
+| pts/trip 5out/man, other/man | 1.326/1.276 | 1.221/1.307 | 1.204/1.290 | 1.258/1.283 | 1.292/1.288 |
+| pts/trip 5out/zone, other/zone | 1.448/1.435 | 1.522/1.384 | 1.345/1.332 | 1.500/1.351 | 1.469/1.263 |
+
+- f110f8d (role): implied, recognized after reaction time, fill without LOW_X, 2-3 back
+  line, lane-line clear. Recognized share by the holder's awareness tercile .52/.62/.67.
+  Spec changes in tests/test_lowman.py (depth tests give recognition time; zone has a low
+  man; a lifted corner is filled) and tests/test_defense.py (low man 17.2 ft off, < 18).
+  Briefly gave stay home a role (SHARE 0.4); reverted in 2e10289 on the user's refinement.
+- 6bb66bf (help on the read): help relative to the beat (Helped within 1.5 s of a
+  BeatenOnBall), awareness low/mid/high: median +.35/+.25/+.20 s at base, +.00 all three
+  now (tick resolution); share before the beat .27/.19/.16 -> .20/.26/.47. Drive to help
+  median 1.10 -> .80 s (1.00/.80/.70 by tercile). Helped count 3596 -> 5675: reads open
+  episodes that never become beats (27%).
+- Trace of the empty role at 6bb66bf (32 games, man ticks): held .680; ball inside OUT_FROM
+  without a drive .184; load/tag or nail took the candidate .12; nobody on the weak side
+  .014; weak man inside the low spot .01; weak man screening/rolling .01.
+- 2e10289 (fill): tagger holds the role; no OUT_FROM gate; fallback weak-side defender
+  nearest the rim, then any off-ball defender nearest it; stay home none again. Man, by
+  help call: load unfilled .161, normal .213, stay home .700 (no role by spec).
+- d069d6b (computer cross-match, DOWNHILL answer after lifting stay home): 1.70 calls a
+  game name the worst shooter. Worst shooters, half court, without -> with: 3PA share
+  .230 -> .284, open .520 -> .600, corner open .680 -> .742, 3P% .260 -> .317 (small n,
+  about 3.3 FGA a game). The without run shows 0 MatchupSet a game, but the probe may not
+  have logged MatchupSet then, so that zero is not a measurement.
+  The cross-match moves the worst shooter's defender to the rim, so he gets more open
+  threes; that is the intended trade ("leave the bad shooters open").
+- Tests at d069d6b: the five behaviour tests 4 pass, the good-shooter test fails (known).
+  Full suite: goldens (seeds 1-3, user-1; not regenerated), navigator and good-shooter
+  fail as expected. Two more came from the low man and were fixed in af452d9 as dated spec
+  changes: test_playrunner home-5 (home-5 comes up to screen, so away-3 off the wing is the
+  low man and sits in the skip a second in; the pass now goes at 1.5 s), and test_replay
+  (seed 1 lost its replayable shots; seed 7 has three).
+- Open: recognition churn (about 30% of man ticks the holder has not yet read the role,
+  as the weak side flips with the ball); under stay home, whether a defender off a
+  non-shooter still sinks is the user's call.
+
+### Rotate the low man, stay home sinks off non-shooters (2027-01-01)
+
+User, after playing the branch (logs lowman1/2: low man about 8 ft off the rim, nobody
+within 6 ft 48-66% of the time): keep the pre-position, fix the rotation ("the lowman needs
+to rotate in the paint more aggressively"); under stay home a non-shooter's defender sinks
+("2) yes"). Probe: scratchpad lowman/rot.py + rot_an.py, 64 computer games, seeds 0-63;
+a threat is a new help episode (drive) or a roller newly loose; the intercept is the
+driver's line HELP_FLOOR out (the driver inside it).
+
+Diagnosis at 04ca8c1 (rim/short finishes with a low man, n 443): the low man was the one
+sent 33% (another helper 60%, the cheaper strong-side or nail man); once sent he arrived
+83%, otherwise 19%. Target: he held his spot, never aimed at the intercept in 34%.
+Speed: .73 of pace (his run). Role churn: lost 17% of frames before arrival. Reaction
+was not it: 0.20 s median to go. 69% were feasible at pace; he was with the finisher at
+the finish 5%.
+
+- b37ba77 (rotate): `rotate_low_man` after help_the_ball (and in autopilot `defended`).
+  On a loose drive the low man who reads it (`reads_beat`, or his reaction from the
+  episode's start) takes `Helping.low` for the episode, bursts (movement `bursting`, and
+  sprints past RECOVER_FROM), target `rim_spot` = chase_spot's floor (the charge spot),
+  the driver inside it. Excluded from rotator/backfill picks and the sinker; three
+  seconds suspended as for the helper. Rolls stay with the tag (3-4 finishes in 64 games).
+- (stay home): `stays_home`: under stay home a defender whose `threat` read of his man is
+  >= 0 stays home (face guarding kept); the rest can hold the role and the sink at
+  SHARE .8. Supersedes 2e10289's "none under stay home" for that case (dated spec tests).
+
+| 64 games | 04ca8c1 | after | stay home 04ca8c1 | stay home after |
+|---|---|---|---|---|
+| pts/trip | 1.289 | 1.264 | 1.312 | 1.267 |
+| rim share / FG | .246 / .700 | .227 / .676 | .394 / .729 | .272 / .704 |
+| 3 share / 3P | .631 / .403 | .641 / .399 | .459 / .384 | .570 / .384 |
+| blocks/100 (NBA 4.70) | 3.84 | 4.11 | 4.60 | 4.07 |
+| def 3 s/100 | 1.12 | .99 | .39 | .75 |
+| empty rim, settled | .531 | .525 | .588 | .522 |
+| low man is the one sent | .33 | .84 | - | .97 |
+| arrives on the path | .38 | .51 | - | .65 |
+| with the finisher at the finish | .05 | .08 | - | .09 |
+| role lost before arrival | .17 | .13 | - | .05 |
+| vmax / pace | .73 | .77 | - | .71 |
+| kick-out 3s after his rotation, open | .578 (n 180) | .685 (n 273) | - | .522 (n 186) |
+| his man's kick-out 3s, open / 3P | .691 / .383 (n 81) | .843 / .435 (n 115) | - | .909 / .295 (n 44) |
+| half-court corner 3s /100, open | 15.9, .469 | 16.2, .493 | 10.8, .437 | 15.2, .371 |
+
+By the low man's awareness tercile (after, normal mix): sent .81/.85/.87, arrives
+.46/.51/.56, rim FG .674/.770/.686 (was .25/.40/.51 arriving, .809/.773/.743 FG).
+Stay home after, by his man's three (0-.3/.3-.45/.45-.6/.6+): holds the role .51/.65/.14/.00,
+defender to rim 12.1/13.0/15.5/17.4 ft (was 13.1/15.6/17.0/18.3, role 0); forced stay
+home: .53/.51/.15/.00, 11.0/12.3/15.1/16.4 ft.
+
+- The settled empty rim is unchanged (.53): by design, the pre-position was kept.
+- He gets on the path half the time but is with the finisher at the finish only 8%: at
+  the finish the driver is a median 3.1 ft out and the low man 6.3 ft, he is passed or
+  arrives behind (contact does not stop the driver there). The gain shows in rim FG and
+  blocks, not a wall. Price: his man's kick-out three open .69 -> .84.
+- vmax/pace stays below 1: 10 ft runs end before his acceleration reaches pace.
+- Open: whether the low man should hold a vertical spot the driver must go through (a
+  charge) rather than chase him inside the floor; the roll tagger comes from
+  defense.low_man, not `low_men`'s holder (role lost .37 on rolls).
+
+### Finish the low man: plan and baseline (2027-01-01)
+
+Source: the user's "Low Man" entry (Basketball Action Dictionary): trap the box, meet the
+ball above the restricted area, tag the roller as a read (nail bumps, low man is the final
+tagger), recover on the flight of the ball, X-out, sink and fill, rotate on post-ups, break
+scheme to stop a layup. Plan, one commit a phase: 1 trap the box as an intercept plant; 2
+the tag belongs to the role holder and is a read; 3 recovery on the flight and the X-out;
+4 sink and fill (check only); 5 post-ups; 6 break scheme by the same intercept.
+
+Probe: scratchpad lowman/rot.py + rot_an.py (extended: charges, meet point, gap at the
+finish, a roll tracker: tags, roll-man shots, passes after an early tag exit), 64
+computer games, seeds 0-63, pool 4 in a 12G scope. Meet point: the low man's distance to
+the rim the first tick he stands on the driver's path (help.in_lane), above the restricted
+arc if over 4 ft. With the finisher: within 4 ft of the driver and no farther from the rim
+than him + 1 ft, at the finish.
+
+Baseline, 322367c (p0):
+
+| 64 games | 322367c |
+|---|---|
+| pts/trip | 1.264 |
+| rim share / FG | .227 / .676 (half court .726) |
+| blocks/100 (NBA ~4.7) | 4.11 |
+| charges/100 | 0.30 |
+| low man sent / on path / with the finisher (rim finishes, n 345) | .84 / .51 / .08 |
+| meet point, median / above the RA | 5.2 ft / .78 (n 175) |
+| gap at the finish, median (driver out) | 5.9 ft (3.2 ft) |
+| roll-man FGA (FG) / rim att per 100 ball screens (FG) | 8 (.625) / 1.66 (.800) |
+| tag rate: loose / contained rollers | .82 (n 142) / .24 (n 63) |
+| tagger is the role holder | .64 (n 136) |
+| passes to a roller after the tag left early, loose / finished at the rim | 9 / 3 (2 made) |
+| his man's kick-out threes, open / 3P | .757 / .403 (n 144) |
+| kick-out threes after his rotation, open / 3P | .685 / .377 (n 273) |
+
+Charges exist (sim/contact_fouls.py: a set, square defender outside the restricted area
+that the holder runs into). Roll-man shots are rare in computer games (8 FGA in 64 games),
+so the roll measures are small-n.
+
+Phase 1, trap the box as an intercept plant: failed twice, stopped, not committed.
+Attempt 1 (p1): target = help.meet_spot(low, driver, rim, HELP_LEAD, floor=RA + ARC_STEP),
+else the latest point he reaches first, else rim_spot; planted (Helping.planted) once on
+the path at the spot or with the driver within ARMS_LENGTH, then hold. Attempt 2 (p1b): the
+same, plus a step square onto the driver's line where he stands once in the lane, and the
+plant frozen at that point rather than at his position.
+
+| 64 games | p0 322367c | p1 | p1b |
+|---|---|---|---|
+| pts/trip | 1.264 | 1.252 | 1.273 |
+| rim FG (half court) | .676 (.726) | .707 (.738) | .665 (.738) |
+| rim FG, drives the low man was sent to | .706 | .766 | .766 |
+| blocks/100 | 4.11 | 4.05 | 4.22 |
+| charges/100 | 0.30 | 0.44 | 0.33 |
+| sent / on path / with the finisher | .84 / .51 / .078 | .88 / .64 / .075 | .89 / .58 / .076 |
+| meet point median / above the RA | 5.2 ft / .78 | 5.8 ft / .76 | 5.9 ft / .78 |
+| gap at the finish | 5.9 ft | 5.6 ft | 5.2 ft |
+| his man's kick-out 3P (open) | .403 (.757) | .457 (.806) | .356 (.787) |
+| kick-out 3P after his rotation | .377 | .425 | .393 |
+
+Diagnosis (traces, scratchpad lowman/plant_trace.py): more low men reach the path, but
+on it he stands 5-7 ft out while the driver finishes from ~3 ft. The driver's finish spot is
+deeper than the plant, and (hypothesis, not isolated) a set body in the path is walked around (movement
+anticipate/_into_bodies) rather than run into, so a plant trades the chase-down contest
+(low man moving toward the rim with the driver, the baseline's blocks) for a standing one,
+and the finisher gets a cleaner look (rim FG on those drives .706 -> .766). Charges barely move
+(0.30 -> 0.33-0.44/100). Open question for the user before a third try: whether the
+driver's path-around-bodies should yield to a set defender (a geometry change in movement,
+not in the low man), which is what makes a plant worth more than a chase.

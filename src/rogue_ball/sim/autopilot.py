@@ -133,11 +133,12 @@ from rogue_ball.sim.gather import (
 )
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
+from rogue_ball.sim.hands import jump_reach
 from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks, zone_backfill
 from rogue_ball.sim.hips import update_hips
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
-from rogue_ball.sim.lowman import low_man_help, sink_low_man
+from rogue_ball.sim.lowman import low_man_help, rotate_low_man, sink_low_man
 from rogue_ball.sim.movement import (
     PASS_THROUGH,
     bursting,
@@ -203,6 +204,7 @@ from rogue_ball.sim.screens import (
 )
 from rogue_ball.sim.setup import spot_from_rim
 from rogue_ball.sim.shooting import (
+    BLOCK_K,
     DEEP_THREE_FROM,
     OPEN_THREE,
     open_two,
@@ -1318,8 +1320,8 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
     pressure and help as he reads him, the shooter's own man closing out on the ball, by
     his expected read of it once he has had his reaction, sim/closeout.py `read_by`), the
     zone's backfill behind its closer (sim/help.py `zone_backfill`), getting back in the break (sim/transition.py), the nail and low man (sim/nail.py,
-    sim/lowman.py) and, on a drive past its man, the helper (sim/help.py), once his reaction
-    has read it, at his gait as the sim sets it each tick (`_pace`), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
+    sim/lowman.py) and, on a drive past its man, the helper (sim/help.py) and the low man
+    meeting it at the rim (sim/lowman.py `rotate_low_man`), once his reaction has read it, at his gait as the sim sets it each tick (`_pace`), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
     the run he has, braking to stop there). One who arrived is set there; one still running
     is caught closing (unset, sim/readiness.py). Priced before against the nearest defender alone running at the
     shooter, the rest frozen (on a drive, every defender converging), the computer priced
@@ -1346,7 +1348,9 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         if h is None or h.holder != shooter.id:
             h = Helping(shooter.id, state.tick)
         look, _ = help_the_ball(replace(look, helping=h), TICK_HZ)
+        look = rotate_low_man(look)
     helper = look.helping.helper if look.helping is not None else None
+    low = look.helping.low if look.helping is not None else None
     burst, duel = bursting(look, DT), in_duel(look)
     body = (held.player(shooter.id),)  # no one runs through the shooter (`steer`'s bodies)
     steps = round(time / DT)
@@ -1361,7 +1365,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         # they read him every tick (sim/defense.py `read_man`); a closer runs his closeout
         # as he has read it (sim/closeout.py): braking in chop steps to stop short, or on
         # through the shooter's shoulder (his route)
-        wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id == helper else 0.0
+        wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id in (helper, low) else 0.0
         mover = replace(p, closing=there.closing, closeout=there.closeout)
         aim, route = target, there.route
         for n in range(steps):
@@ -2270,7 +2274,8 @@ class DefensiveCoach:
 
         - downhill: in a zone, pack the paint, then go man. In man: off stay home, back to
           normal help first (stay home is what leaves the rim bare against shooters, and no
-          screen coverage helps a drive off the catch); then, if one man did it all and he
+          screen coverage helps a drive off the catch); then cross-match the rim protector
+          onto their worst shooter (`_cross_match`), so the low man is a shot blocker; then, if one man did it all and he
           is picked up above the arc, meet him at the arc again (met high, he has room to
           drive and help is further); then, if one man did it all, put the defender who
           stops him best on him (`stopper_for`); stop pressing shooters (tight on the ball
@@ -2310,6 +2315,8 @@ class DefensiveCoach:
             if not man:
                 return [(PRESSURE, Pressure.PACK), (SCHEME, Scheme.MAN)]
             steps = [(HELP, Help.NORMAL)] if help_ is Help.STAY_HOME else []
+            cross = self._cross_match(state)
+            steps += [(MATCHUP, cross)] if cross is not None else []
             if len(shooters) == 1:
                 slot = _slot_of(next(iter(shooters)))
                 if state.pickups[me][slot - 1] is not Pickup.ARC:
@@ -2337,6 +2344,22 @@ class DefensiveCoach:
                 *([(HELP, Help.NORMAL)] if help_ is Help.LOAD else []),
                 (SCHEME, Scheme.MAN), *higher, (PRESSURE, Pressure.PRESS),
                 *([(HELP, Help.STAY_HOME)] if help_ is Help.NORMAL else [])]
+
+    def _cross_match(self, state: GameState) -> tuple[int, int] | None:
+        """(defender slot, man slot): the rim protector (`rim_protector`) on their worst
+        shooter from three, if that man shoots below average and his defender now protects
+        the rim less. Sagged off him, the protector is the low man whenever that man is in
+        the weak corner (sim/lowman.py; user, 2027-01-01: "put your 5 on the worst corner
+        shooter and let the 5 be the lowman against a cross match")."""
+        men = state.team(self.team.opponent)
+        worst = min(men, key=lambda m: (m.profile.three, m.id))
+        if worst.profile.three >= AVERAGE:
+            return None
+        protector = rim_protector(state, self.team)
+        now = guarding_now(state, self.team, worst)
+        if protector.id == now.id or rim_protection(protector) <= rim_protection(now):
+            return None
+        return _slot_of(protector.id), _slot_of(worst.id)
 
     def _matchup_answer(self, state: GameState, man: Player) -> tuple[int, int] | None:
         """(defender slot, man slot): the defender who stops `man` best (`stopper_for`), if
@@ -2470,6 +2493,17 @@ def guarding_now(state: GameState, team: Team, man: Player) -> Player:
     called = calls.index(slot) + 1 if slot in calls else slot
     return next((d for d in defenders if d.assignment == man.id),
                 state.player(f"{team}-{called}"))
+
+
+def rim_protection(defender: Player) -> float:
+    """How well he protects the rim: his reach at the top of his jump (`hands.jump_reach`)
+    by his timing (contest, as `shooting.blocks` tilts it)."""
+    return jump_reach(defender) * tilt(defender.profile.contest, BLOCK_K)
+
+
+def rim_protector(state: GameState, team: Team) -> Player:
+    """`team`'s best rim protector (`rim_protection`)."""
+    return max(state.team(team), key=lambda d: (rim_protection(d), d.id))
 
 
 def stopper_for(state: GameState, team: Team, man: Player) -> Player:

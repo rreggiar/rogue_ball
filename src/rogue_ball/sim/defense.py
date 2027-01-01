@@ -16,7 +16,7 @@ from rogue_ball.sim.exposure import exposure
 from rogue_ball.sim.hands import arm
 from rogue_ball.sim.matchups import fits_crossed
 from rogue_ball.sim.pickup import pickup_depth
-from rogue_ball.sim.profile import AVERAGE, tilt
+from rogue_ball.sim.profile import AVERAGE, RATING_SD, tilt
 from rogue_ball.sim.reaction import REACT_TIME, reaction_ticks
 from rogue_ball.sim.stall import stall
 from rogue_ball.sim.state import (
@@ -58,6 +58,13 @@ GAMBLE_PRESSURE = 0.6  # pressure added by zero discipline (taken off by full di
 TIGHTEST, LOOSEST = 1.5, 4.5  # guard distance at pressure 1 and 0
 DENY_FROM = 0.6  # above this, an off-ball defender slides into the passing lane
 DENY_DISTANCE = 3.0  # feet from his man, on the line to the ball
+# His man's three moves his pressure: SHOT_PRESSURE per rating point of the three he reads
+# off the average, so he packs the paint off a poor shooter and crowds a good one. He reads
+# the shot as the closer does (sim/closeout.py: READ_NOISE, JUDGE_K): an average judge
+# halfway from the league average to the truth, an aware one nearly all the way.
+SHOT_PRESSURE = 2.0  # placeholder: a poor shooter (1 SD) read by an average judge, -0.15
+SHOT_READ_NOISE = 0.15
+SHOT_JUDGE_K = 2.0
 # Screen coverage, for the defender of a screener whose screen is set. Placeholders.
 DROP_DEPTH = 10.0  # drop: feet from the rim, on the line to the player screened for
 COVERAGE_FROM = 8.0  # feet: an average big reads the screen once it is this close to its man
@@ -138,20 +145,31 @@ def man_target(man: Point, ball: Point, rim: Point, pressure: float = NORMAL_PRE
     return spot
 
 
-def threat(state: GameState, man: Player) -> float:
-    """How much the man's shooting draws pressure. Placeholder 0 until shooter ratings."""
-    return 0.0
+def shot_read(defender: Player, man: Player) -> float:
+    """The three rating `defender` reads `man` shooting with: the expected rating for a
+    judge whose read of it is off by SHOT_READ_NOISE / his awareness tilt, against a league spread of RATING_SD, so a poor judge guards everyone as average."""
+    noise = SHOT_READ_NOISE / tilt(defender.profile.awareness, SHOT_JUDGE_K)
+    trust = RATING_SD ** 2 / (RATING_SD ** 2 + noise ** 2)
+    return AVERAGE + trust * (man.profile.three - AVERAGE)
+
+
+def threat(defender: Player, man: Player) -> float:
+    """How much his man's three moves his pressure (SHOT_PRESSURE): less off a shooter he
+    reads as poor (looser, deeper toward the help line: his shot is worth less than the
+    paint), more on one he reads as good."""
+    return SHOT_PRESSURE * (shot_read(defender, man) - AVERAGE)
 
 
 def defender_pressure(state: GameState, defender: Player) -> float:
     """Team call + the defender's own tendency (an undisciplined one gambles: presses up)
-    + the threat of his man, clamped to 0..1; full pressure on the man his team denies."""
+    + the threat of his man's three as he reads it, clamped to 0..1; full pressure on the
+    man his team denies."""
     if defender.assignment is not None and defender.assignment == denied(state, defender.team):
         return 1.0
     level = PRESSURE_LEVEL[state.calls.pressure(defender.team)]
     level += GAMBLE_PRESSURE * (AVERAGE - defender.profile.discipline)
     if defender.assignment is not None:
-        level += threat(state, state.player(defender.assignment))
+        level += threat(defender, state.player(defender.assignment))
     return min(max(level, 0.0), 1.0)
 
 

@@ -529,3 +529,16 @@ def test_a_look_is_priced_against_the_zones_backfill_and_its_closers_read():
     backs = [p.id for p, q in zip(shape.players, filled.players) if p.target != q.target]
     assert len(backs) == 1
     assert look.player(backs[0]).target == filled.player(backs[0]).target
+
+
+def test_an_aware_helper_leaves_on_his_read_of_the_drive_before_the_beat():
+    """User, 2027-01-01: help leaves "On the read". The handler is a step from beating his
+    man: an aware helper reads the drive's line and speed past him and goes; an average
+    one waits for the beat itself."""
+    def helped(awareness):
+        state = drive({"away-2": {"awareness": awareness}},
+                      **{**GAPS, "away-3": Point(18.0, 3.0), "away-1": Point(29.2, 25.0)})
+        return [e.defender for e in kinds(run(state)[1], "Helped")]
+
+    assert helped(0.9) == ["away-2"]
+    assert helped(0.5) == []

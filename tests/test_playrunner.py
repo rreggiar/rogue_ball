@@ -110,9 +110,13 @@ def test_passing_it_on_before_the_ball_screen_breaks_the_play(to):
     Spec change (2026-12-31, feature/arms-envelope): a quarter second in, the skip to home-5
     in the corner runs 3 ft past away-3 sagging off the wing, inside his arm plus a step
     now (sim/hands.py): the passer reads it (`lane_risk`) and it is stolen. Passed a second
-    in, as the screen is coming, every pass here is open."""
+    in, as the screen is coming, every pass here is open.
+    Spec change (2027-01-01, feature/low-man-help, user: "standard man coverage needs a low
+    man"): home-5 comes up to screen, so away-3 off the wing is the low man on that side and
+    sinks toward his spot, 3 ft into the skip to home-5 a second in (`lane_risk` reads
+    him). A second and a half in, as he settles, every pass here is open."""
     state, rng = five_out_vs_man(), random.Random(0)
-    state, _ = _run(state, rng, 20, [CallPlay(Team.HOME, HIGH)])
+    state, _ = _run(state, rng, 30, [CallPlay(Team.HOME, HIGH)])
     assert lane_risk(state, "home-1", to, TICK_HZ) is None
     assert state.play is not None
     state, events = _run(state, rng, 40, [Pass("home-1", to)])

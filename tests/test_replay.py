@@ -39,9 +39,11 @@ def game_log(tmp_path_factory):
     gather and fouls merged on stance bodies, 2026-12-31: of seeds 1-24, 6 has three, 3
     and 7 two; seed 6's had none once a look was priced at the sim's release and the
     drive's beat by its duel, fix/beat-by-duel, user, 2027-01-01: of seeds 1-24, 1, 4 and
-    24 have three, 9, 15, 18, 20 and 21 two)."""
+    24 have three, 9, 15, 18, 20 and 21 two; seed 1's had none once the low man was implied
+    and help left on the read, feature/low-man-help, user, 2027-01-01: of seeds 1-24, 7 has
+    three, 3, 4, 6, 15, 22 and 23 two)."""
     path = tmp_path_factory.mktemp("replay") / "game.jsonl"
-    rng, roster_rng = random.Random(1), random.Random(1)
+    rng, roster_rng = random.Random(7), random.Random(7)
     state = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng), roster_rng)
     computers = [Computer(t) for t in Team]
     with path.open("w") as f:

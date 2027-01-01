@@ -68,6 +68,8 @@ def _defense(state: GameState, d: Player) -> str:
         return f"rotate {slot(left)}" if left else "rotate"
     if h is not None and d.id == h.backfill:
         return "backfill"
+    if h is not None and d.id == h.low:
+        return "rim"
     t = state.trapping
     if t is not None and d.id == t.trapper:
         return "double" if t.double else "trap"
