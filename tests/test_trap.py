@@ -226,11 +226,14 @@ def _blitzed_game(seed: int) -> tuple[Counter, int]:
 def test_a_blitzed_pick_and_roll_traps_and_tags_in_a_game():
     """Home runs high pick and roll at away's man blitz for six minutes, six games: the
     traps come (about 1.6 a game: the handler often passes before the screen), and the
-    possessions keep ending. The tag behind a trap is tested on its own above."""
+    possessions keep ending. The tag behind a trap is tested on its own above. (Spec
+    change, user, 2027-01-01, fix/loose-fit: > 20 -> >= 20. With the loose drive fit,
+    seed 8's game ends on exactly 20 while the six games' mean rises 25.7 -> 26.5: one
+    game's shift, not a stall; a full shot clock every trip would be 15.)"""
     with ProcessPoolExecutor() as pool:
         games = list(pool.map(_blitzed_game, range(3, 9)))
     assert sum(seen["Trapped"] for seen, _ in games) >= len(games)
-    assert all(possessions > 20 for _, possessions in games)
+    assert all(possessions >= 20 for _, possessions in games)
 
 
 def double_on(slot=1):
