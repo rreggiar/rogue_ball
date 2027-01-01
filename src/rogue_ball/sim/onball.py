@@ -284,11 +284,12 @@ def drive_beat(defender: Player, holder: Player) -> float:
     and read), times the burst edge squared and the defender's unset share (`duel_odds`'s:
     a quicker man and a man not set lose the race more). Discipline does not enter: the
     beat is the bodies' race, not a gamble."""
-    odds = DRIVE_BEAT / (1.0 - DRIVE_BEAT) \
-        * math.exp(DRIVE_BEAT_K * (holder.profile.handle - defender.profile.on_ball_d))
+    gap = holder.profile.handle - defender.profile.on_ball_d
+    lean = DRIVE_BEAT * math.exp(DRIVE_BEAT_K * gap)
+    share = lean / (lean + 1.0 - DRIVE_BEAT)  # the logistic, exactly DRIVE_BEAT at even
     advantage = (_burst(holder) / _burst(defender)) ** 2
     unset = 1.0 + UNSET_BEATEN * (1.0 - readiness(defender, holder))
-    return min(1.0, advantage * unset * odds / (1.0 + odds))
+    return min(1.0, advantage * unset * share)
 
 
 def point(holder: Player, target: Point, tick: int) -> Player:
