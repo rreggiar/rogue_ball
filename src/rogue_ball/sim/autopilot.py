@@ -247,10 +247,17 @@ READ_K = 1.0  # awareness sharpens the read: temperature / tilt(awareness, READ_
 DECIDE_TIME = 0.3  # placeholder seconds: choosing what to do, on top of noticing (`Reader`)
 DRIVE_FROM = 6.0  # feet from the rim: nearer than this there is no drive (or post move) left
 # Keeping a loose drive going: realized xP of the trip ~ LOOSE_BASE + LOOSE_SLOPE x the
-# estimated look at its end (`loose_drive_value`). Measured 2026-12-17, 4,038 decisions after
-# half-court beats in 240 computer games: estimates 0.4-1.7 realized 1.04-1.21.
-LOOSE_BASE = 0.984
-LOOSE_SLOPE = 0.133
+# estimated look at its end (`loose_drive_value`). Fit 2027-01-01 by least squares to the trip's
+# xP from the hold on (scratchpad loosefit/): half-court holds while driving at the rim past his
+# man, 128 computer games a round on fix/refit-duel ac94ae2. The old 0.984 / 0.133 priced 1.176
+# against 1.351 realized (se .013). Refit in rounds (1.050 / .208, 1.141 / .183, 1.220 / .122,
+# 1.138 / .173): the mean holds at its fixed point, the slope swings by its noise, so the last
+# two rounds are pooled (9,270 holds): 1.395 priced against 1.386 (se .007); looks 0.2-2.2
+# realize 1.27-1.54 by decile. The drive's end as `drive_value` prices it (the geometry, no
+# constants) misses the mean (1.326) and the spread (1.02-1.63 against 1.27-1.54 by its
+# decile): the trip re-decides on the way, and the look at the stop barely moves it.
+LOOSE_BASE = 1.176
+LOOSE_SLOPE = 0.149
 NUMBERS_EVERY = 4  # ticks (0.2 s): with numbers in the break the holder decides this often
 HURRY_SECONDS = 3.0  # shot clock: with this little left the handler gets up what he has
 PATIENCE_K = 1.0  # with numbers, the bar for shooting over keeping going: x0.61 to x1.65 by awareness
