@@ -614,7 +614,8 @@ class Helping:
     """A help episode in progress (sim/help.py): the drive by `holder` got loose at tick
     `since`; `helper` left his man to stop it at `helped_at`; `rotator` left his to pick up
     the helper's at `rotated_at`; `backfill` sank off his to split his man and the
-    rotator's."""
+    rotator's; `low`, the low man, left his on his read of it to meet it at the rim
+    (sim/lowman.py `rotate_low_man`)."""
 
     holder: str
     since: int
@@ -623,6 +624,7 @@ class Helping:
     rotator: str | None = None
     rotated_at: int = 0
     backfill: str | None = None
+    low: str | None = None
 
 
 @dataclass(frozen=True)

@@ -130,7 +130,7 @@ from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks, z
 from rogue_ball.sim.hips import update_hips
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
-from rogue_ball.sim.lowman import low_man_help, sink_low_man
+from rogue_ball.sim.lowman import low_man_help, rotate_low_man, sink_low_man
 from rogue_ball.sim.movement import (
     PASS_THROUGH,
     bursting,
@@ -1276,8 +1276,8 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
     pressure and help as he reads him, the shooter's own man closing out on the ball, by
     his expected read of it once he has had his reaction, sim/closeout.py `read_by`), the
     zone's backfill behind its closer (sim/help.py `zone_backfill`), getting back in the break (sim/transition.py), the nail and low man (sim/nail.py,
-    sim/lowman.py) and, on a drive past its man, the helper (sim/help.py), once his reaction
-    has read it, at his gait as the sim sets it each tick (`_pace`), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
+    sim/lowman.py) and, on a drive past its man, the helper (sim/help.py) and the low man
+    meeting it at the rim (sim/lowman.py `rotate_low_man`), once his reaction has read it, at his gait as the sim sets it each tick (`_pace`), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
     the run he has, braking to stop there). One who arrived is set there; one still running
     is caught closing (unset, sim/readiness.py). Priced before against the nearest defender alone running at the
     shooter, the rest frozen (on a drive, every defender converging), the computer priced
@@ -1304,7 +1304,9 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         if h is None or h.holder != shooter.id:
             h = Helping(shooter.id, state.tick)
         look, _ = help_the_ball(replace(look, helping=h), TICK_HZ)
+        look = rotate_low_man(look)
     helper = look.helping.helper if look.helping is not None else None
+    low = look.helping.low if look.helping is not None else None
     burst, duel = bursting(look, DT), in_duel(look)
     body = (held.player(shooter.id),)  # no one runs through the shooter (`steer`'s bodies)
     steps = round(time / DT)
@@ -1319,7 +1321,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         # they read him every tick (sim/defense.py `read_man`); a closer runs his closeout
         # as he has read it (sim/closeout.py): braking in chop steps to stop short, or on
         # through the shooter's shoulder (his route)
-        wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id == helper else 0.0
+        wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id in (helper, low) else 0.0
         mover = replace(p, closing=there.closing, closeout=there.closeout)
         aim, route = target, there.route
         for n in range(steps):

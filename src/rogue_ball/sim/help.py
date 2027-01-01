@@ -297,7 +297,7 @@ def pick_rotator(state: GameState, h: Helping, holder: Player, hz: int) -> Playe
     if helper.assignment is None:
         return None
     spot = rotate_spot(state, state.player(helper.assignment))
-    options = [d for d in noticed(state, h.helped_at, hz, {holder.id, helper.id})
+    options = [d for d in noticed(state, h.helped_at, hz, {holder.id, helper.id, h.low})
                if d.assignment is not None and cost(state, d, spot) <= HELP_BUDGET]
     return min(options, key=lambda d: cost(state, d, spot), default=None)
 
@@ -328,7 +328,7 @@ def backfill_rotation(state: GameState, h: Helping, holder: Player, hz: int) -> 
     left = state.player(h.rotator).assignment
     if left is None:
         return None
-    picked = pick_backfill(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, left},
+    picked = pick_backfill(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, h.low, left},
                            lambda d: None if d.assignment is None
                            else backfill_spot(state, d, left))
     return None if picked is None else picked[0]

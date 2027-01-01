@@ -35,9 +35,19 @@ man holds or sinks to his spot instead of drifting back out to his man. The stro
 strong-side corner (3.7), unless the drive reaches the middle and both sides are weak.
 He goes back out on the kick, a closeout like any other.
 
-That is all the call does. When the handler beats his man, the help episode
-(sim/help.py) sends the cheapest helper, and the low man is often near enough to meet the
-drive. The price is his man: the skip to him meets a long closeout (sim/readiness.py).
+That is all the call does until the rim is threatened. When the handler beats his man,
+the help episode (sim/help.py) sends the cheapest helper to stop the ball, and the low man
+rotates to meet the drive at the rim (`rotate_low_man`; user, 2027-01-01: "the lowman
+needs to rotate in the paint more aggressively"): on his read of it (help.py `reads_beat`,
+or his reaction time from the episode's start), so his awareness sets how early, he
+leaves his man at a burst for the drive's path in front of the rim (`rim_spot`: HELP_FLOOR
+out on the driver's line, or at the driver once he is inside it), where he takes the
+charge or goes up with him. Geometry decides whether he gets there first. He holds that
+job for the episode, whoever else holds the role meanwhile. A roll is the tag's
+(sim/load.py). The price is his man: the kick-out to him meets a long closeout
+(sim/readiness.py). Measured before (64 computer games, 04ca8c1): he was the one sent on
+a third of rim finishes, ran at his run (.73 of his pace), his target stayed his spot,
+and he stood with the finisher at 5% of them.
 
 Defenders with another job are not low men: the ball's, the screener's (his coverage),
 a rolling man's, the nail man (sim/nail.py), and the load's low man and splitter
@@ -80,7 +90,7 @@ from rogue_ball.sim.defense import (
     no_deeper,
     read_point,
 )
-from rogue_ball.sim.help import HELP_FLOOR, HELP_LEAD, reacting
+from rogue_ball.sim.help import HELP_FLOOR, HELP_LEAD, path_point, reacting, reads_beat, run_time
 from rogue_ball.sim.leaving import shot_rating
 from rogue_ball.sim.nail import _busy, nail_defender
 from rogue_ball.sim.profile import AVERAGE
@@ -257,6 +267,40 @@ def low_man_help(state: GameState) -> GameState:
     return replace(state, players=tuple(held(p) for p in state.players))
 
 
+def rim_spot(attacker: Player, rim: Point) -> Point:
+    """Where the low man meets a drive: on its line to the rim HELP_FLOOR out, in front of
+    the rim, or at the driver once he is inside that."""
+    if attacker.position.distance_to(rim) <= HELP_FLOOR:
+        return attacker.position
+    return path_point(attacker, rim, HELP_FLOOR)
+
+
+def rotate_low_man(state: GameState) -> GameState:
+    """On a loose drive (`state.helping`), the low man who reads it goes to meet it at the
+    rim (`rim_spot`), and keeps that job for the episode. He reads it by `reads_beat`, or
+    once his reaction time from the episode's start has run; of two low men (the ball in
+    the middle), the one who gets there sooner. Not the tag's low man (sim/load.py): he is
+    on the roll. The helper's own spot (sim/help.py `steer`) stands if he is sent."""
+    h = state.helping
+    if h is None or state.loading is not None:
+        return state
+    holder = state.player(h.holder)
+    rim = state.basket
+    spot = rim_spot(holder, rim)
+    if h.low is None:
+        reads = [d for d in low_men(state) if d.id != h.helper
+                 and (reads_beat(state, d, holder) or reacting(state, d, h.since, READ_HZ) == 0)]
+        if not reads:
+            return state
+        low = min(reads, key=lambda d: (run_time(d, spot), d.id))
+        h = replace(h, low=low.id)
+        state = replace(state, helping=h)
+    if h.low == h.helper:
+        return state
+    return replace(state, players=tuple(replace(p, target=spot) if p.id == h.low else p
+                                        for p in state.players))
+
+
 def _ball_man(state: GameState) -> Player:
     """The man with the ball, or the man it is passed to."""
     ball = state.ball
@@ -290,6 +334,7 @@ def sinker(state: GameState) -> Player | None:
     rim = state.basket
     ball = _ball_man(state)
     away = {state.helping.helper if state.helping else None,
+            state.helping.low if state.helping else None,
             state.trapping.trapper if state.trapping else None}
     free = [d for d in state.team(defending)
             if d.assignment is not None and d.assignment != ball.id and d.id not in away]
