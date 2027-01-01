@@ -4,7 +4,13 @@ paint, so a drive or a roll to the rim meets him there.
 While the ball is out on the perimeter in the half court, the man defense sends the
 defender of each low man two passes away (his man below the free-throw line extended,
 LOW_X, and TWO_PASSES or more from the ball: the weak corner, or both corners with the
-ball at the top) to his low spot: the edge of the paint on his man's side (`low_spot`).
+ball at the top) to his low spot (`low_spot`), where the help literature puts him
+(docs/codebase_knowledge.md 3.7): with the ball below the free-throw line (the wing or a
+corner), on the rim line, the help-side line down the middle of the lane, a step above the
+restricted area (ARC_STEP), where he meets a drive or a roll in front of the rim; with the
+ball above it (the top), one foot in the lane on his man's side, LOW_OUT up. His foot in
+the lane starts his three-second count: he works it in and out (sim/three_seconds.py
+`clear_the_paint`), as low men do.
 His plain sag (sim/defense.py) leaves him a step outside it; he goes his help call's
 `SHARE` of the way from there: none under stay home, most of the way under normal help,
 all of it under load up. By his own awareness (`defense.help_sense`): an unaware one
@@ -67,20 +73,33 @@ from rogue_ball.sim.leaving import shot_rating
 from rogue_ball.sim.nail import OUT_FROM, _busy, nail_defender
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.reaction import reaction_ticks
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Help, Player, Scheme
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallInFlight,
+    GameState,
+    Help,
+    Player,
+    Scheme,
+    ball_position,
+)
 from rogue_ball.sim.transition import driving_at_rim
 
 LOW_X = 14.0  # feet out from the baseline's rim line: below the free-throw line extended
 TWO_PASSES = 28.0  # feet from the ball: his man is two passes away
-LOW_OUT = 6.0  # feet out from the rim, along the baseline axis: the low spot
+LOW_OUT = 6.0  # feet out from the rim, along the baseline axis: the low spot, ball at the top
 PAINT_IN = 7.0  # feet off the rim's line: a foot inside the paint (8 ft half-width)
+ARC_STEP = 1.0  # placeholder feet past the restricted arc: his spot on the rim line
 SHARE = {Help.STAY_HOME: 0.0, Help.NORMAL: 0.8, Help.LOAD: 1.0}  # of the way to the spot
 
 
 def low_spot(state: GameState, man: Player) -> Point:
-    """The edge of the paint on `man`'s side, LOW_OUT up from the rim."""
+    """Where `man`'s low man sits: with the ball below the free-throw line, on the rim line
+    a step above the restricted area; with it above, one foot in the lane on `man`'s side,
+    LOW_OUT up from the rim."""
     rim = state.basket
     out = 1.0 if rim.x < court.LENGTH / 2 else -1.0
+    if court.from_baseline(ball_position(state), rim) < court.FREE_THROW_LINE_FROM_BASELINE:
+        return Point(rim.x + out * (court.RESTRICTED_AREA_RADIUS + ARC_STEP), rim.y)
     side = 1.0 if man.position.y >= rim.y else -1.0
     return Point(rim.x + out * LOW_OUT, rim.y + side * PAINT_IN)
 

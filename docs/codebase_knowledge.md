@@ -126,6 +126,53 @@ Actions: `move`/`pop` (to = `[feet from rim, degrees]`, read with `spot_from_rim
 
 Playbook content is **not** on the tracer-bullet path; the first slice needs only one hard-coded action (a pass).
 
+### 3.7 the low man (help-defense doctrine, researched 2027-01-01)
+
+User, 2027-01-01: "Weak side corner defender becomes low man, look this up there should be
+ample literature." Coaching sources agree on the concepts but give almost no distances;
+the only hard numbers are the NBA rulebook's (16-ft lane, arm's length). [snippet] marks a
+claim read from a search snippet (the site refused the fetch).
+
+- Who: "the weak side defender lowest on the floor, closest to the basket", the first line
+  of rim help (Cleaning the Glass, cleaningtheglass.com/how-do-nba-defensive-rotations-work).
+  Usually the defender of the opposite corner or the weak-side dunker spot
+  (medium.com/thebasketballactiondictionary/low-man-f3db4d20f4ea [snippet]).
+- Where, ball below the free-throw line (wing or corner): one foot on or straddling the
+  help-side line, the rim-to-rim line down the middle of the lane
+  (coachesclipboard.net/BasicDefense.html); "at least one foot on the rim line" two passes
+  away (breakthroughbasketball.com/defense/help-positioning [snippet]); pack line: below the
+  line of the ball, on the help line, the two weak-side men an "I" on it
+  (sites.google.com/ignatius.org/ignatiusbasketballdrillbook, pack-line-rotations).
+- Where, ball above the free-throw line (the top): one foot in the lane, on his own side
+  (coachesclipboard). No source treats both corners at once; each side's lowest sits there.
+- Three seconds: no count while within arm's length of an offensive player (any one, not
+  only his own) and guarding him; the count ends once he clears the lane
+  (official.nba.com rule 10-VII / 12A; videorulebook.nba.com: the count is suspended on a
+  drive). Low men work it in and out, about 2.9 s in (medium.com/the-basketball-dictionary/2-9
+  [snippet]). So the spot is an in-out rhythm at the lane, not a fixed point.
+- When he goes: early, "in position" before the driver; rotations are "reflexive and happen
+  very quickly" (CTG; lowmanhelp.substack.com/p/the-blueprint-cracking-the-shell). He meets
+  the drive on the strong-side block, "above, not below, the restricted area" (trap the box,
+  medium low-man [snippet]); first job on a pick-and-roll is the roller
+  (lowmanhelp.substack.com/p/the-blueprint-pick-and-roll-101). Nobody helps off the
+  strong-side corner: help comes from the weak side (CTG).
+- Behind him: sink and fill ("help the helper"): the nearest weak-side man sinks to the
+  interior, the next fills toward the kick-out; on the skip to the corner it is an X-out,
+  the top of the I taking the first pass (medium sink-and-fill [snippet]; lowmanhelp PnR 101).
+  He stays in help until the ball is passed or the ball's man recovers, then closes out
+  on an angle (pack line).
+- Someone else: with the weak corner empty, the lowest weak-side defender (the dunker's
+  or the big's) is the low man (medium low-man [snippet]); the side the ball moves away from
+  supplies him, sometimes a strong-side man (lowmanhelp PnR 101).
+- Sources differ on the dividing rule (free-throw line, or two passes away) and on rim line
+  against one foot in the lane (Breakthrough: how aggressive the defense is).
+
+In the sim (sim/lowman.py): the low man is the defender of the weak-side corner man (both
+corners with the ball in the middle); with none there, the existing low men two passes away
+and the sinker. His spot is on the rim line below the ball's line, one foot in the lane on
+his side with the ball above the free-throw line; three seconds moves him in and out
+(sim/three_seconds.py `clear_the_paint`). Help leaves on his read of the drive (sim/help.py).
+
 ## 4. architecture patterns relevant here
 
 - **Sim core / presentation split.** Pure, headless, deterministic simulation (seeded RNG, no rendering imports) consumed by a thin renderer. This is what makes the sim testable with pytest and lets us run thousands of games for calibration. Non-negotiable regardless of stack.
