@@ -7,7 +7,9 @@ from rogue_ball.sim.commands import Pass
 from rogue_ball.sim.hands import hand_reach
 from rogue_ball.sim.lanes import (
     CATCH,
+    JUMP_BAR,
     REACTION_TICKS,
+    jump_bar,
     reaction_ticks,
     read_lane,
     steal_chance,
@@ -64,8 +66,9 @@ def lazy_skip(state, passing=0.2):
         if p.id == "home-1" else p for p in state.players))
 
 
-def play_out_skip(seed):
-    state, rng = lazy_skip(five_out_vs_man()), random.Random(seed)
+def play_out_skip(seed, discipline=0.5):
+    state = _rated(lazy_skip(five_out_vs_man()), Team.AWAY, discipline=discipline)
+    rng = random.Random(seed)
     kinds = []
     result = step(state, [Pass("home-1", "home-4")], rng)
     for _ in range(40):
@@ -85,10 +88,13 @@ def test_jumped_skip_pass_is_stolen_or_gets_through():
     feature/arms-envelope: reach is now his hand's, sim/hands.py, so the lanes he reads, and
     the pass thrown around them, change): a pass he gets no hand to goes on to home-4, who
     catches it or it comes down off its placement (PassMissed: his aim, not the lane); one
-    he gets a hand to but cannot hold is tipped loose (PassDeflected)."""
+    he gets a hand to but cannot hold is tipped loose (PassDeflected). Spec change
+    (2027-01-01, discipline picks the gamble: sim/lanes.py `jump_bar`): the overhead skip
+    rarely comes deep into an average wing's reach, so he jumps 8 placements in 20; a
+    gambler (discipline 0.0), who jumps for odds as low as 0.11, jumps 17."""
     outcomes, jumped = {}, 0
     for seed in range(20):
-        kinds, state = play_out_skip(seed)
+        kinds, state = play_out_skip(seed, discipline=0.0)
         if kinds[:2] != ["PassStarted", "LaneJumped"]:
             continue
         jumped += 1
@@ -132,13 +138,29 @@ def test_an_aware_defender_reacts_sooner_and_reads_the_skip_earlier():
     # the deeper top and corner a passing-0.0 skip flies 20 ticks and goes up overhead, and
     # neither reads it; the lazy skip (passing 0.2) is read at tick 8 by a sharp wing and
     # never by a sleeping one, on main 9ca0533 as on the branch. Never is the latest read.
+    # Spec change (2027-01-01, discipline picks the gamble): the lazy skip never comes 0.3
+    # deep into an average wing's reach, so neither jumps it at the average bar; gamblers
+    # (discipline 0.0, bar 0.11) still show the read: tick 8 for the sharp one, never asleep.
     reads = []
     for awareness in (0.0, 1.0):
-        rated = _rated(lazy_skip(five_out_vs_man()), Team.AWAY, awareness=awareness)
+        rated = _rated(lazy_skip(five_out_vs_man()), Team.AWAY, awareness=awareness,
+                       discipline=0.0)
         state = launched(rated, "home-4")
         read = read_lane(state, state.ball, TICK_HZ)
         reads.append(read.tick if read else math.inf)
     assert reads[1] < reads[0]
+
+
+def test_a_gambler_jumps_the_lanes_a_disciplined_man_lets_go():
+    """Discipline picks the gamble (user, 2027-01-01): the bar on the odds of a hand on the
+    ball falls with discipline, so the same skip is jumped from more placements by a
+    gambler (17 of 20 at 0.0) than by a disciplined wing (3 at 0.8, none at 1.0)."""
+    p = five_out_vs_man().player("away-2")
+    assert jump_bar(p) == JUMP_BAR
+    assert jump_bar(replace(p, profile=replace(p.profile, discipline=0.0))) < JUMP_BAR
+    jumped = {dis: sum(play_out_skip(seed, discipline=dis)[0][:2] == ["PassStarted", "LaneJumped"]
+                       for seed in range(20)) for dis in (0.0, 1.0)}
+    assert jumped[0.0] > 2 * jumped[1.0]
 
 
 def test_steal_odds_are_hands_against_passing_and_a_slower_ball():

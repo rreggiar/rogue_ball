@@ -4,15 +4,19 @@ When a pass leaves the passer's hands, every defender who can see the passer ask
 can I get a hand on this ball somewhere along its line before it gets there? He needs his
 reaction time to read it, then runs (from rest, with the arrive-steering speed profile)
 to within his hand's reach of the ball there (sim/hands.py `reach_at`: his arm at that
-height, at the top of his jump, and a lunge). The earliest such point wins; that defender
-jumps the lane. When the ball reaches that point he gets a hand to it as likely as it is
-deep in his reach (hands.depth: certain through his shoulder, never at his fingertips).
+height, at the top of his jump, and a lunge). When the ball reaches that point he gets a
+hand to it as likely as it is deep in his reach (hands.depth: certain through his shoulder,
+never at his fingertips). Whether he goes is his gamble (user, 2027-01-01: "discipline
+picks the gamble"): he jumps at the earliest point where those odds clear his bar
+(`jump_bar`), low for a gambler, who leaves his man for lanes he will likely lose, high for
+a disciplined man, who goes only when they favour him. The earliest such point, over
+every defender, wins; that defender jumps the lane.
 A hand on it is a steal if he holds it (`steal_chance`), else it is tipped loose
 (PassDeflected, sim/carom.py `tipped`: the race for it decides whose it is); no hand lets
 the pass through with him out of position (StealMissed).
 
 Profiles (sim/profile.py): the defender's awareness sets his reaction time (REACTION_TICKS
-for an average one); holding a pass he has a hand on is CATCH scaled by his hands against
+for an average one); his discipline, his bar (JUMP_BAR for an average one); holding a pass he has a hand on is CATCH scaled by his hands against
 the passer's passing, and less the faster it comes (PASS_SPEED over its speed). His length
 is in the geometry: a long arm and a high jump reach more of the lane, and deeper.
 
@@ -33,7 +37,7 @@ independent miss here threw a pass he had judged safe into the lane he had read
 carries no misread and gets the passer's best type.
 
 Simplifications (logged in docs/working_plan.md): defenders start from rest, only one
-defender jumps each pass.
+defender jumps each pass, and he judges his odds as if he ran straight at the point.
 """
 
 import logging
@@ -60,11 +64,19 @@ from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, LaneRead, Pl
 from rogue_ball.sim.vision import sees
 
 REACTION_TICKS = 6  # 0.3 s at 20 Hz before an average defender moves on a pass
-CATCH = 0.5  # placeholder: an average defender holds an average pass he has a hand on
+# an average defender holds an average pass he has a hand on: fit to NBA 7.38 stl/100,
+# 2027-01-01 (64 computer games, seeds 0-63, at JUMP_BAR 0.3 / GAMBLE_K 2.0: 6.78 at 0.3,
+# 7.90 at 0.4, 8.81 at 0.5, se 0.4-0.5; interpolated 0.354)
+CATCH = 0.35
 AWARENESS_K = 1.0  # reaction: 0.6x to 1.6x REACTION_TICKS across the rating range
 SKILL_K = 2.0  # hands vs passing
 LOW_HANDS = 2.0  # placeholder feet: a ball lower than this is under his hands in the lane
 IN_THE_WAY = 1.5  # placeholder feet: a low ball this close to where he stands is his
+JUMP_BAR = 0.3  # placeholder: the odds of a hand on it an average defender jumps for
+# discipline: bar 0.11 at 0.0, 0.16 at 0.2, 0.55 at 0.8, 0.82 at 1.0. Steeper than
+# onball.GAMBLE_K (1.0: 0.18 to 0.49, never odds in his favour) so a disciplined man (0.8)
+# goes only for better than even odds and a gambler (0.2) for odds he will likely lose.
+GAMBLE_K = 2.0
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +89,21 @@ def travel_ticks(distance: float, player: Player, tick_hz: int) -> float:
     else:
         seconds = distance / v + v / a
     return seconds * tick_hz
+
+
+def run_in(ticks: float, player: Player, tick_hz: int) -> float:
+    """Feet he covers from rest in `ticks` under arrive steering (`travel_ticks` inverted)."""
+    a, v = player.acceleration, player.max_speed
+    seconds = max(ticks, 0.0) / tick_hz
+    if seconds <= 2 * v / a:  # never reaches top speed: triangular profile
+        return a * seconds * seconds / 4
+    return v * (seconds - v / a)
+
+
+def jump_bar(defender: Player) -> float:
+    """The odds of a hand on the ball this defender needs to leave his man for it: lower
+    the less disciplined he is (a gambler jumps lanes he will likely lose)."""
+    return JUMP_BAR / tilt(defender.profile.discipline, -GAMBLE_K)
 
 
 def reaction_ticks(defender: Player) -> int:
@@ -104,7 +131,8 @@ def in_his_reach(defender: Player, ball: Point, ball_height: float) -> bool:
 
 
 def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | None:
-    """The earliest point on the pass any defender who sees the passer can get a hand to."""
+    """The earliest point on the pass where a defender who sees the passer would get a hand
+    to it at odds that clear his bar (`jump_bar`): the lane he jumps."""
     passer = state.player(ball.passer)
     watchers = [p for p in state.players
                 if p.team is not passer.team and sees(p, passer.position)]
@@ -122,7 +150,11 @@ def read_lane(state: GameState, ball: BallInFlight, tick_hz: int) -> LaneRead | 
             if not in_his_reach(d, point, up):
                 continue
             gap = max(d.position.distance_to(point) - reach_at(d, up, leap(d), lunge(d)), 0.0)
-            if react[d.id] + travel_ticks(gap, d, tick_hz) <= tick - ball.launch_tick:
+            if react[d.id] + travel_ticks(gap, d, tick_hz) > tick - ball.launch_tick:
+                continue
+            out = max(d.position.distance_to(point)
+                      - run_in(tick - ball.launch_tick - react[d.id], d, tick_hz), 0.0)
+            if depth(d, out, up, leap(d), lunge(d)) >= jump_bar(d):
                 return LaneRead(d.id, point, tick)
     return None
 
