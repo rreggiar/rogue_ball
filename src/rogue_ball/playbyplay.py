@@ -9,6 +9,7 @@ from rogue_ball.sim.events import (
     AlignmentSet,
     Assisted,
     Backcourt,
+    Backfilled,
     BallStripped,
     BeatenOnBall,
     BreakDefenseSet,
@@ -233,6 +234,8 @@ def describe(event: Event, clock: str | None = None) -> str | None:
             text = f"{who(event.defender)} tags {event.runner.split('-')[1]}"
         case Rotated():
             text = f"{who(event.defender)} rotates to {event.man.split('-')[1]}"
+        case Backfilled():
+            text = f"{who(event.defender)} backfills behind {event.man.split('-')[1]}"
         case Scrambled():
             text = f"{who(event.defender)} and {event.other.split('-')[1]} stay switched"
         case PlayCalled():

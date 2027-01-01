@@ -378,6 +378,12 @@ class Rotated(Event):
 
 
 @dataclass(frozen=True)
+class Backfilled(Event):
+    defender: str  # sank off his man to split him and the man the rotator left
+    man: str  # the rotator's man
+
+
+@dataclass(frozen=True)
 class Loaded(Event):
     defender: str  # the low man, left his man for the roll lane
     screener: str

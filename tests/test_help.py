@@ -4,9 +4,16 @@ from dataclasses import replace
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import SetHelp
 from rogue_ball.sim.driving import drive_target
-from rogue_ball.sim.help import help_the_ball, in_lane, meet_spot, rotate_spot, run_time
+from rogue_ball.sim.help import (
+    backfill_spot,
+    help_the_ball,
+    in_lane,
+    meet_spot,
+    rotate_spot,
+    run_time,
+)
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Help, Team
+from rogue_ball.sim.state import BallInFlight, Help, Team
 from rogue_ball.sim.step import step
 from rogue_ball.sim.swaps import swap_back
 
@@ -170,6 +177,63 @@ def test_when_the_drive_ends_the_helper_and_rotator_keep_each_others_men():
     assert kinds(events, "Scrambled")
     assert state.helping is None
     assert state.player(helper).assignment == theirs and state.player(rotator).assignment == his
+
+
+def test_once_the_rotation_has_gone_another_backfills_between_his_man_and_the_rotators():
+    """User, 2026-12-31: "Help should backfill". The big helps off the corner, the wing
+    rotates down to the corner, and the other big sinks to split his man and the wing's."""
+    after, events = run(drive(**NEAR_WING), 40)
+    (rotated,), (backfilled,) = kinds(events, "Rotated"), kinds(events, "Backfilled")
+    assert backfilled.man == after.player(rotated.defender).assignment
+    assert backfilled.defender not in (rotated.defender, kinds(events, "Helped")[0].defender)
+    assert backfilled.tick > rotated.tick
+    back = after.player(backfilled.defender)
+    assert back.target == backfill_spot(after, back, backfilled.man)
+
+
+def _backfill_tick(awareness):
+    """The wing on the far side backfills (the other big is slow to read it)."""
+    ratings = {"away-3": {"awareness": awareness}, "away-5": {"awareness": 0.05}}
+    _, events = run(drive(ratings, **NEAR_WING), 40)
+    (backfilled,) = kinds(events, "Backfilled")
+    assert backfilled.defender == "away-3"
+    return backfilled.tick
+
+
+def test_an_aware_backfill_goes_sooner():
+    """The backfill's read starts at the rotation and takes his reaction time."""
+    assert _backfill_tick(0.95) < _backfill_tick(0.5) < _backfill_tick(0.3)
+
+
+def test_an_aware_backfill_splits_where_the_men_are_going():
+    """How truly he picks his spot: he reads the men by his awareness (`read_point`), an
+    aware one where they are going, an unaware one where they were."""
+    state, _ = run(drive(**NEAR_WING), 40)
+    man = state.player("away-2").assignment
+    state = replace(state, players=tuple(replace(p, velocity=Point(0.0, -10.0)) if p.id == man
+                                         else p for p in state.players))
+    back = state.player("away-5")
+    aware, unaware = (backfill_spot(state, replace(back, profile=replace(back.profile, awareness=a)),
+                                    man) for a in (0.95, 0.05))
+    assert aware.y < unaware.y
+
+
+def test_a_kick_out_is_a_race_the_nearest_of_the_chain_closes_out():
+    """A kick-out to the rotator's man: the backfill, nearest him at the catch, takes him
+    (the X-out); the rotator takes the backfill's man."""
+    state, events = run(drive(**NEAR_WING), 40)
+    h = state.helping
+    target = state.player(h.rotator).assignment
+    his = state.player(h.backfill).assignment
+    catch = state.player(target).position
+    near = Point(catch.x + 2.0, catch.y)
+    state = replace(state, players=tuple(replace(p, position=near) if p.id == h.backfill else p
+                                         for p in state.players),
+                    ball=BallInFlight("home-1", target, DRIVER, catch, state.tick, state.tick + 5))
+    state, events = run(state, 1)
+    assert state.helping is None
+    assert state.player(h.backfill).assignment == target
+    assert his in {state.player(h.rotator).assignment, state.player(h.helper).assignment}
 
 
 def test_a_defender_behind_the_play_cannot_help():

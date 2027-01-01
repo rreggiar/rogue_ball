@@ -416,7 +416,7 @@ def in_duel(state: GameState) -> set[str | None]:
         return set()
     duel = {on_ball} | {d.id for d in state.team(state.offense.opponent) if d.assignment == on_ball}
     if state.helping is not None:
-        duel |= {state.helping.helper, state.helping.rotator}
+        duel |= {state.helping.helper, state.helping.rotator, state.helping.backfill}
     if state.trapping is not None:
         duel |= {state.trapping.trapper, state.trapping.rotator}
     if state.loading is not None:
@@ -438,7 +438,7 @@ def bursting(state: GameState, dt: float) -> set[str | None]:
     if isinstance(ball, BallInFlight) and ball.read is not None:
         burst.add(ball.read.defender)
     if state.helping is not None:
-        burst |= {state.helping.helper, state.helping.rotator}
+        burst |= {state.helping.helper, state.helping.rotator, state.helping.backfill}
     if state.trapping is not None:
         burst |= {state.trapping.trapper, state.trapping.rotator}
     if state.loading is not None:

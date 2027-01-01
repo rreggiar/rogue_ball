@@ -30,6 +30,14 @@ Rotation. Once help has gone, the others notice after their own reaction time (c
 from the help) and the cheapest, by the same budget, leaves his man to pick up the
 helper's: he goes ROTATE_GAP goal side of him.
 
+Backfill (user, 2026-12-31: "Help should backfill, should be dependent on skill"). The
+rotator left a man too. Once he has gone, the rest notice after their own reaction time
+(counted from the rotation) and the cheapest, by the same budget, sinks off his man to
+the middle of his man and the rotator's (`backfill_spot`: one man guarding two, the
+kick-out's closeout, as the load's splitter). He runs to them as he reads them
+(sim/defense.py `read_point`): an aware man to where they are going, an unaware one to
+where they were. So awareness sets both how soon he goes and how true his spot is.
+
 Leaving a man costs what he shoots from his spot, scaled by the team's help call
 (sim/leaving.py): stay home makes it dear (help only comes off a poor shooter, and close
 by), load up cheap.
@@ -39,14 +47,18 @@ Everyone keeps his assignment through the drive: when it ends (a pass, a stop, a
 his man back in front), each goes back to his man, and a closeout at full tilt is an unset
 contest (sim/readiness.py). That open man is the price of help. If the helper and the
 rotator would then rather keep each other's men (`swaps.saving` > 0), they trade
-(`Scrambled`); a poor trade gets swapped back later in the half court (sim/swaps.py).
+(`Scrambled`); a poor trade gets swapped back later in the half court (sim/swaps.py). A
+kick-out to any of their men (the helper's, the rotator's, the backfill's) is a race
+instead (`load.scramble`), run by all three: whoever reads it and gets to the catch first
+closes out, the helper recovering, the rotator or the backfill, and the rest take the men
+left (the X-out).
 """
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetHelp
-from rogue_ball.sim.defense import denied, no_deeper
-from rogue_ball.sim.events import Event, Helped, HelpSet, Rotated, Scrambled
+from rogue_ball.sim.defense import denied, no_deeper, read_point
+from rogue_ball.sim.events import Backfilled, Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.load import scramble
 from rogue_ball.sim.onball import ball_defender
@@ -242,23 +254,51 @@ def pick_rotator(state: GameState, h: Helping, holder: Player, hz: int) -> Playe
     return min(options, key=lambda d: cost(state, d, spot), default=None)
 
 
+def backfill_spot(state: GameState, d: Player, other: str) -> Point:
+    """Halfway between his man and `other` (the rotator's man), as `d` reads them
+    (`read_point`)."""
+    a = read_point(state, d, state.player(d.assignment))
+    b = read_point(state, d, state.player(other))
+    return Point((a.x + b.x) / 2, (a.y + b.y) / 2)
+
+
+def pick_backfill(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
+    """The cheapest to backfill behind the rotator, of those who have noticed the rotation,
+    within HELP_BUDGET; None while they are still reacting."""
+    rotator = state.player(h.rotator)
+    if rotator.assignment is None:
+        return None
+    left = rotator.assignment
+    options = [(cost(state, d, backfill_spot(state, d, left)), d)
+               for d in noticed(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, left})
+               if d.assignment is not None]
+    options = [o for o in options if o[0] <= HELP_BUDGET]
+    return min(options, key=lambda o: o[0], default=(None, None))[1]
+
+
 def end_help(state: GameState) -> tuple[GameState, list[Event]]:
-    """The drive is over: the helper and rotator trade men if that saves them time."""
+    """The drive is over: the helper, rotator and backfill trade men if that saves them
+    time, or race a kick-out (`trade`)."""
     h, state = state.helping, replace(state, helping=None)
-    return trade(state, h.helper, h.rotator)
+    return trade(state, h.helper, h.rotator, h.backfill)
 
 
-def trade(state: GameState, left: str | None, rotator: str | None) -> tuple[GameState, list[Event]]:
+def trade(state: GameState, left: str | None, rotator: str | None,
+          backfill: str | None = None) -> tuple[GameState, list[Event]]:
     """The defender who `left` his man and the `rotator` who picked him up trade men, if
-    that saves them time (`swaps.saving`). On a pass to one of their men it is a race
-    instead (`load.scramble`): the nearer takes the catch; size is sorted out later."""
+    that saves them time (`swaps.saving`). On a pass to one of their men, or the
+    `backfill`'s, it is a race instead (`load.scramble`), run by all of them: the first to
+    the catch takes him, the rest the men left; size is sorted out later."""
     if left is None or rotator is None:
         return state, []
     a, b = state.player(left), state.player(rotator)
     if a.team is state.offense or a.assignment is None or b.assignment is None:
         return state, []
-    if isinstance(state.ball, BallInFlight) and state.ball.receiver in (a.assignment, b.assignment):
-        return scramble(state, [a.id, b.id], state.ball.receiver)  # on a pass, the race
+    ids = [a.id, b.id] + ([backfill] if backfill is not None else [])
+    men = [state.player(i).assignment for i in ids]
+    ball = state.ball
+    if isinstance(ball, BallInFlight) and ball.receiver in men:
+        return scramble(state, ids, ball.receiver)  # on a pass, the race
     if saving(state, a, b) <= 0.0:
         return state, []
     traded = {a.id: replace(a, assignment=b.assignment, man_seen=None),
@@ -268,8 +308,8 @@ def trade(state: GameState, left: str | None, rotator: str | None) -> tuple[Game
 
 
 def steer(state: GameState, holder: Player) -> GameState:
-    """Point the helper at his spot on the drive (`chase_spot`) and the rotator at the
-    helper's man."""
+    """Point the helper at his spot on the drive (`chase_spot`), the rotator at the
+    helper's man and the backfill between his man and the rotator's."""
     h = state.helping
     targets = {}
     if h.helper is not None:
@@ -277,6 +317,10 @@ def steer(state: GameState, holder: Player) -> GameState:
         targets[helper.id] = chase_spot(helper, holder, state.basket)
         if h.rotator is not None and helper.assignment is not None:
             targets[h.rotator] = rotate_spot(state, state.player(helper.assignment))
+        if h.backfill is not None and state.player(h.rotator).assignment is not None:
+            back = state.player(h.backfill)
+            if back.assignment is not None:
+                targets[back.id] = backfill_spot(state, back, state.player(h.rotator).assignment)
     return replace(state, players=tuple(replace(p, target=targets[p.id]) if p.id in targets else p
                                         for p in state.players))
 
@@ -288,8 +332,8 @@ def frozen(state: GameState, helper: str | None) -> bool:
 
 
 def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
-    """Start, advance or end the help episode, and steer the helper and the rotator. Runs
-    after the scheme and transition targets and overrides them."""
+    """Start, advance or end the help episode, and steer the helper, the rotator and the
+    backfill. Runs after the scheme and transition targets and overrides them."""
     holder, events = driver(state), []
     if state.helping is not None and (holder is None or holder.id != state.helping.holder):
         state, events = end_help(state)
@@ -310,7 +354,12 @@ def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
     elif h.rotator is None:
         d = pick_rotator(state, h, holder, hz)
         if d is not None:
-            h = replace(h, rotator=d.id)
+            h = replace(h, rotator=d.id, rotated_at=state.tick)
             events.append(Rotated(state.tick, d.id, state.player(h.helper).assignment))
+    elif h.backfill is None:
+        d = pick_backfill(state, h, holder, hz)
+        if d is not None:
+            h = replace(h, backfill=d.id)
+            events.append(Backfilled(state.tick, d.id, state.player(h.rotator).assignment))
     state = replace(state, helping=h)
     return steer(state, holder), events

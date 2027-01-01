@@ -373,9 +373,10 @@ def _look(state: GameState) -> tuple[str, int | None] | None:
 
 
 def _on_the_drive(state: GameState, p: Player) -> bool:
-    """He is helping or rotating on a loose drive (sim/help.py): his spot is his job."""
+    """He is helping, rotating or backfilling on a loose drive (sim/help.py): his spot is
+    his job."""
     h = state.helping
-    return h is not None and p.id in (h.helper, h.rotator)
+    return h is not None and p.id in (h.helper, h.rotator, h.backfill)
 
 
 def _stays_out(state: GameState, p: Player) -> bool:
