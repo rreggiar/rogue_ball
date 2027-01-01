@@ -65,7 +65,7 @@ dribbling; from behind (a post defender on a posting man's back) it is only a di
 ball. No beat and no containment: he is not attacking anyone.
 
 A move (`point`) also puts the ball across in front of the defender for its next duel
-(`ball_in_reach`): against an average arm at GUARD_DISTANCE it is about twice as near his hand
+(`ball_in_reach`): against an average build at GUARD_DISTANCE it is about twice as near his hand
 than a protected dribble. The move costs what the turn costs: speed (movement.py), the
 ground a straight drive would have made.
 
@@ -93,8 +93,8 @@ from dataclasses import dataclass
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim.ball_path import STRIP_HEIGHT
 from rogue_ball.sim.carom import knocked_loose
-from rogue_ball.sim.common_fouls import reach
 from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.events import (
     BeatenOnBall,
@@ -102,6 +102,7 @@ from rogue_ball.sim.events import (
     Event,
     PickedUp,
 )
+from rogue_ball.sim.hands import hand_gap
 from rogue_ball.sim.hips import hip_ahead, hip_past
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
@@ -144,7 +145,6 @@ UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times
 CROSS_TURN = 60.0  # degrees between where he was headed and where he is pointed: a move
 DRIBBLE_OUT = 0.5  # placeholder: feet the dribble is out from the handler's body
 FINGERTIP = 0.5  # feet: the nearest the ball comes to a defender's hand (body to body)
-AVERAGE_ARM = Body().wingspan_in / 24.0  # feet: an average man's reach (sim/common_fouls.py `reach`)
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_PICKUP = 1.5  # x their pickup odds summed
 # Measured, not fitted: the share of knock-aways the defense comes up with (466 of 1490 on
@@ -284,16 +284,18 @@ def point(holder: Player, target: Point, tick: int) -> Player:
 
 def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:
     """How much nearer the defender's hand the ball is than in the duel the odds are
-    priced at (`duel_odds`: a protected dribble against an average arm GUARD_DISTANCE off):
-    the multiple on the strip odds. The dribble is DRIBBLE_OUT from the handler's body, on
-    his far side from the defender, or crossing in front of him on a move (`body_in_front`); his
-    hand is out at his reach (sim/common_fouls.py `reach`: half his wingspan), so a long
-    man gets to a ball a short one cannot."""
+    priced at (`duel_odds`: a protected dribble against a man of average build
+    GUARD_DISTANCE off): the multiple on the strip odds. The dribble is DRIBBLE_OUT from the
+    handler's body at his hip (ball_path.STRIP_HEIGHT), on his far side from the defender, or
+    crossing in front of him on a move (`body_in_front`). How far the defender's hand is
+    from it is his own arm's (sim/hands.py `hand_gap`: half his wingspan, bending for a ball
+    under his shoulder), so a long man gets to a ball a short one cannot."""
     out = holder.body.radius + DRIBBLE_OUT
     gap = defender.position.distance_to(holder.position)
     ball = gap - out if in_front else gap + out
-    priced = GUARD_DISTANCE + out - AVERAGE_ARM
-    return priced / max(ball - reach(defender), FINGERTIP)
+    average = replace(defender, body=Body())  # the build the odds are priced at, in his place
+    priced = hand_gap(average, GUARD_DISTANCE + out, STRIP_HEIGHT)
+    return priced / max(hand_gap(defender, ball, STRIP_HEIGHT), FINGERTIP)
 
 
 def beaten_ticks(defender: Player) -> int:
