@@ -10662,3 +10662,25 @@ Side screens (587 ice / 524 drop): big 12.1 ft from the rim at the set (drop 14.
 the screen level; paint 20.8% / 32.1%, baseline 37.5% / 27.9%, pull-ups 7.8% / 5.2%.
 So the ice big is a drop big: as deep, as far off the screen, and the baseline is open (more
 baseline than drop). The computer's high PnR sets most screens with the ball on a side.
+
+### Step 2: containment spot, stopped (2027-01-01)
+
+Tried the spec's race literally (`ice/containment_wip.patch` in the session scratchpad):
+the spot is on the handler's read line to the rim, searched from the screener's level down
+by 1 ft to DROP_DEPTH. The first spot is taken where the big's reaction plus `time_to_run`
+to slide across his level to the baseline drive line (minus both bodies' radii) is no more
+than the handler's `time_to_run` to the same point. Geometry probe (`ice/geo.py`): handler
+20 ft up, 12/16/20 ft off the rim's line; default big 14.5/18 vs a slow big 11/9.
+
+- Handler from rest: every big is feasible at the minimum gap (2 ft, the bodies touching),
+  because the wall covers the slide and the handler needs 0.3 s to run about 1.3 ft. So
+  the spot is on the handler's toes, the same for fast and slow bigs.
+- Handler moving 6 ft/s down the drive: at 12 ft off, the gap is 3 ft for both bigs. At
+  16 and 20 ft off, no spot is feasible above DROP_DEPTH, so both bigs fall back to
+  `drop_spot`.
+
+Feasibility is bimodal: the wall region or nothing. Speed never sets depth, so "a slower
+big sits deeper" cannot come out of this model. Open question for the user: where the big
+stands (on the handler's line to the rim, or shaded to the baseline) and what the race
+is measured against (the handler from rest, or at speed; intercept at the big's level or
+anywhere down the line).
