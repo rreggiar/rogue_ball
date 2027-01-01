@@ -11,6 +11,8 @@ from rogue_ball.sim.help import (
     meet_spot,
     rotate_spot,
     run_time,
+    zone_backfill,
+    zone_spot_read,
 )
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import BallInFlight, Help, Team
@@ -450,3 +452,57 @@ def test_of_two_helpers_the_one_already_turned_the_wrong_way_is_not_sent():
                                          for p in state.players))
     _, events = run(state)
     assert [e.defender for e in kinds(events, "Helped")] == [other]
+
+
+def _zone_closing(awareness=None):
+    """Away in a settled 2-3 zone; home-4's zone closer (`closer_for`) starts closing out
+    on him in the corner. `awareness`: the centre's (away-5), if given."""
+    import random as _random
+
+    from rogue_ball.sim.closeout import closer_for
+    from rogue_ball.sim.commands import SetDefense
+    from rogue_ball.sim.defense import update_defense_targets
+    from rogue_ball.sim.state import Scheme
+
+    rng = _random.Random(0)
+    state = step(five_out_vs_man(), [SetDefense(Team.AWAY, Scheme.ZONE_2_3)], rng).state
+    for _ in range(120):
+        state = step(state, [], rng).state
+    closer = closer_for(state, "home-4", state.player("home-4").position)
+
+    def set_up(p):
+        if p.id == closer:
+            p = replace(p, closing=("home-4", state.tick))
+        if p.id == "away-5" and awareness is not None:
+            p = replace(p, profile=replace(p.profile, awareness=awareness))
+        return p
+
+    state = replace(state, players=tuple(set_up(p) for p in state.players))
+    return update_defense_targets(state), closer
+
+
+def _zone_backfill_tick(awareness):
+    state, _ = _zone_closing(awareness)
+    for k in range(40):
+        after = zone_backfill(replace(state, tick=state.tick + k), HZ)
+        if after.player("away-5").target != state.player("away-5").target:
+            return k
+    return None
+
+
+def test_the_zone_backfills_behind_its_closer():
+    """User, 2026-12-31: "yes, zone and low man close out by the same read". The forward
+    steps out to the corner; once the centre has read it he splits his spot and the
+    forward's, as he reads the ball's man."""
+    state, closer = _zone_closing()
+    assert zone_backfill(state, HZ) == state  # still reacting
+    later = replace(state, tick=state.tick + 20)
+    after = zone_backfill(later, HZ)
+    back = after.player("away-5")
+    assert back.target == zone_spot_read(later, later.player("away-5"), later.player(closer),
+                                         later.player("home-4"))
+    assert [p.id for p, q in zip(later.players, after.players) if p.target != q.target] == ["away-5"]
+
+
+def test_an_aware_zone_backfill_goes_sooner():
+    assert _zone_backfill_tick(0.95) < _zone_backfill_tick(0.5) < _zone_backfill_tick(0.2)

@@ -38,6 +38,12 @@ kick-out's closeout, as the load's splitter). He runs to them as he reads them
 (sim/defense.py `read_point`): an aware man to where they are going, an unaware one to
 where they were. So awareness sets both how soon he goes and how true his spot is.
 
+The zone backfills the same way (`zone_backfill`; user, 2026-12-31: "yes, zone and low man
+close out by the same read"). When a zone defender closes out on a catch (sim/closeout.py),
+the rest notice after their own reaction time (counted from the closeout's start) and the
+cheapest, by the same budget, slides to split his spot and the one the closer left, the
+zone's spots where he reads the ball's man.
+
 Leaving a man costs what he shoots from his spot, scaled by the team's help call
 (sim/leaving.py): stay home makes it dear (help only comes off a poor shooter, and close
 by), load up cheap.
@@ -54,16 +60,26 @@ closes out, the helper recovering, the rotator or the backfill, and the rest tak
 left (the X-out).
 """
 
+from collections.abc import Callable
+
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
 from rogue_ball.sim.commands import SetHelp
-from rogue_ball.sim.defense import denied, no_deeper, read_point
+from rogue_ball.sim.defense import denied, no_deeper, read_point, zone_ball, zone_home
 from rogue_ball.sim.events import Backfilled, Event, Helped, HelpSet, Rotated, Scrambled
 from rogue_ball.sim.leaving import leave_cost
 from rogue_ball.sim.load import scramble
 from rogue_ball.sim.onball import ball_defender
 from rogue_ball.sim.reaction import reaction_ticks
-from rogue_ball.sim.state import BallHeld, BallInFlight, GameState, Help, Helping, Player
+from rogue_ball.sim.state import (
+    BallHeld,
+    BallInFlight,
+    GameState,
+    Help,
+    Helping,
+    Player,
+    Scheme,
+)
 from rogue_ball.sim.swaps import saving
 from rogue_ball.sim.transition import driving_at_rim
 
@@ -262,18 +278,57 @@ def backfill_spot(state: GameState, d: Player, other: str) -> Point:
     return Point((a.x + b.x) / 2, (a.y + b.y) / 2)
 
 
-def pick_backfill(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
-    """The cheapest to backfill behind the rotator, of those who have noticed the rotation,
-    within HELP_BUDGET; None while they are still reacting."""
-    rotator = state.player(h.rotator)
-    if rotator.assignment is None:
-        return None
-    left = rotator.assignment
-    options = [(cost(state, d, backfill_spot(state, d, left)), d)
-               for d in noticed(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, left})
-               if d.assignment is not None]
+def pick_backfill(state: GameState, since: int, hz: int, exclude: set[str | None],
+                  spot: Callable[[Player], Point | None]) -> tuple[Player, Point] | None:
+    """The cheapest to backfill (to his `spot`, None: not one who can), of those not in
+    `exclude` who have noticed what left the gap at tick `since`, within HELP_BUDGET; None
+    while they are still reacting."""
+    options = [(cost(state, d, at), d, at) for d in noticed(state, since, hz, exclude)
+               if (at := spot(d)) is not None]
     options = [o for o in options if o[0] <= HELP_BUDGET]
-    return min(options, key=lambda o: o[0], default=(None, None))[1]
+    best = min(options, key=lambda o: o[0], default=None)
+    return None if best is None else (best[1], best[2])
+
+
+def backfill_rotation(state: GameState, h: Helping, holder: Player, hz: int) -> Player | None:
+    """The backfill behind the rotator (`pick_backfill`): from the rotation, to split his
+    man and the rotator's (`backfill_spot`)."""
+    left = state.player(h.rotator).assignment
+    if left is None:
+        return None
+    picked = pick_backfill(state, h.rotated_at, hz, {holder.id, h.helper, h.rotator, left},
+                           lambda d: None if d.assignment is None
+                           else backfill_spot(state, d, left))
+    return None if picked is None else picked[0]
+
+
+def zone_spot_read(state: GameState, d: Player, closer: Player, man: Player) -> Point:
+    """Halfway between `d`'s zone spot and the one `closer` left, with the ball where `d`
+    reads `man` (`read_point`)."""
+    ball = zone_ball(state, read_point(state, d, man))
+    home = zone_home(state, state.team(d.team), ball)
+    a, b = home[d.id], home[closer.id]
+    return Point((a.x + b.x) / 2, (a.y + b.y) / 2)
+
+
+def zone_backfill(state: GameState, hz: int) -> GameState:
+    """The zone's backfill behind its closer (module docstring): after the zone's targets,
+    the cheapest of the rest who has read the closeout (`pick_backfill`, from its start)
+    splits his spot and the closer's."""
+    defending = state.offense.opponent
+    if state.transition or state.calls[defending] is not Scheme.ZONE_2_3:
+        return state
+    closer = next((d for d in state.team(defending) if d.closing is not None), None)
+    if closer is None:
+        return state
+    man = state.player(closer.closing[0])
+    picked = pick_backfill(state, closer.closing[1], hz, {closer.id},
+                           lambda d: zone_spot_read(state, d, closer, man))
+    if picked is None:
+        return state
+    back, spot = picked
+    return replace(state, players=tuple(replace(p, target=spot) if p.id == back.id else p
+                                        for p in state.players))
 
 
 def end_help(state: GameState) -> tuple[GameState, list[Event]]:
@@ -357,7 +412,7 @@ def help_the_ball(state: GameState, hz: int) -> tuple[GameState, list[Event]]:
             h = replace(h, rotator=d.id, rotated_at=state.tick)
             events.append(Rotated(state.tick, d.id, state.player(h.helper).assignment))
     elif h.backfill is None:
-        d = pick_backfill(state, h, holder, hz)
+        d = backfill_rotation(state, h, holder, hz)
         if d is not None:
             h = replace(h, backfill=d.id)
             events.append(Backfilled(state.tick, d.id, state.player(h.rotator).assignment))

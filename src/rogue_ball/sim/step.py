@@ -71,7 +71,7 @@ from rogue_ball.sim.gather import gather_shot, ready_up, release
 from rogue_ball.sim.glass import apply_glass_call, send_to_glass
 from rogue_ball.sim.handlers import apply_handlers_call
 from rogue_ball.sim.handoff import approach, exchange, keep_it, release_givers, request_handoff
-from rogue_ball.sim.help import apply_help_call, help_the_ball
+from rogue_ball.sim.help import apply_help_call, help_the_ball, zone_backfill
 from rogue_ball.sim.hips import update_hips
 from rogue_ball.sim.inbound import apply_inbound_call, inbound_targets, resolve_inbound, throw_in
 from rogue_ball.sim.lanes import chase_lane, jump_lane, resolve_steal, throw
@@ -272,6 +272,7 @@ def step(state: GameState, commands: Sequence[Command], rng: random.Random) -> S
     state, closeout_events = read_closeouts(state, rng)
     events.extend(closeout_events)
     state = update_defense_targets(state)
+    state = zone_backfill(state, TICK_HZ)
     state = chase_screens(state, rng)
     state = get_back(state)
     state = press_break(state)
