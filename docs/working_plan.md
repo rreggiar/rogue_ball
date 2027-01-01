@@ -10618,3 +10618,66 @@ seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-
 / 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
 clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
 game moved, not the possessions' pace. The test is left as it is.
+
+## Vision and lane gambles (fix/vision-lanes, 2027-01-01)
+
+Two placeholders the user decided on 2027-01-01. 64 computer games (seeds 0-63, pairs._Game)
+a build, scratchpad vision/probe.py and an.py; base is 0da6121.
+
+### Piece 1: the sight cone widens by awareness (1c2508c)
+
+User: "wider by awareness". `vision.half_angle`: VISION_HALF_ANGLE (75°) x tilt(awareness,
+VISION_K). An average player keeps 75°. VISION_K 0.3 gives 64.6° to 87.1° across the rating
+range. The bound is 90° at 1.0 (K < 2 ln(90/75) = 0.36), so nobody sees behind his shoulder
+line and pistols still gives up on a wide ball-man split. Every consumer goes through
+`sees(player, ...)` (lanes, screens, movement, miss_read, contact, update_memory);
+`pistols_heading` now takes the player (facing.py). Spec change: test_vision's pistols tests
+pass an average player at the origin.
+
+The measured link: lost-man pickup (unseen_ticks back to 0) by awareness tercile, lo / mid / hi:
+0.877 / 0.806 / 0.746 s before, 0.906 / 0.815 / 0.729 s after. With the man cutting it was
+0.912 / 0.844 / 0.790 s and is now 0.974 / 0.844 / 0.756 s. The middle is unchanged and the
+spread grows by a third (0.13 to 0.18 s; cutting 0.12 to 0.22 s). It is modest next to the
+glance, which already carries most of awareness's effect. Help timing does not use the cone
+(help reads the drive, sim/help.py), and it does not move: help minus the beat is +0.46 /
++0.39 / +0.30 s before and +0.48 / +0.39 / +0.29 s after. That counts only helps with a beat
+in the 3 s before, so a help that leaves before the beat is missing from it.
+
+### Piece 2: discipline picks the lane-jump gamble (8394913, 7e597ad)
+
+User: "discipline picks the gamble". `lanes.read_lane` used to jump at the earliest point a
+defender could reach. Now it jumps at the earliest point where his planned odds of a hand on
+the ball clear `jump_bar(d)`. The planned odds are hands.depth at the distance left after he
+runs at the point from rest, `run_in`, which inverts `travel_ticks`. The bar is JUMP_BAR 0.3
+(a placeholder) / tilt(discipline, -GAMBLE_K). Hands and awareness still decide whether he
+wins: reaction, steal_chance and the realized depth in resolve_steal. read_lane is the only
+decision, so lane_risk, around and the miss pricing in autopilot all read the same gamble.
+
+GAMBLE_K was 1.0 first (8394913, as onball). That gives a bar of 0.18 to 0.49, so nobody ever
+jumps at odds in his favour. The terciles barely separated: 1.43 / 1.51 / 1.32 jumps per 100
+passes, with a hand on it 0.38 / 0.44 / 0.44 of the time. 7e597ad sets GAMBLE_K to 2.0, a bar
+of 0.11 (0.0), 0.16 (0.2), 0.55 (0.8) and 0.82 (1.0).
+
+| build | pts/trip | TOV% | stl/100 (NBA 7.38) | PassStolen | LaneJumped | open 3 share |
+|---|---|---|---|---|---|---|
+| base 0da6121 | 1.316 | 10.64 | 6.78 | 160 | 1171 | .417 |
+| cone 1c2508c | 1.289 | 10.78 | 7.27 | 174 | 1167 | .420 |
+| gamble K 1 8394913 | 1.287 | 11.77 | 8.71 | 216 | 955 | .422 |
+| gamble K 2 7e597ad | 1.270 | 12.31 | 8.81 | 226 | 952 | .435 |
+
+The discipline link at K 2, by tercile lo / mid / hi:
+
+| measure | lo | mid | hi |
+|---|---|---|---|
+| jumps per 100 passes | 1.56 | 1.53 | 1.24 |
+| hand on the ball | .34 | .44 | .54 |
+| trip pts after a failed jump (missed or late) | 1.38 | 1.40 | 1.28 |
+| trip pts after any jump | 1.06 | 1.07 | 0.86 |
+
+The base had no link: 1.72 / 1.80 / 1.95 jumps, hand .28 / .27 / .28.
+
+What is left: steals run 8.81 per 100 against the NBA's 7.38, and TOV% rises 1.7 points.
+Jumps fall 19%, but the ones taken are deeper into the defender's reach: he waits for a
+later point on the lane, and the hand rate goes from .27 to .44. JUMP_BAR is a placeholder.
+Lowering it moves the average defender back toward the old jump-at-fingertips rule. This is
+not tuned here.
