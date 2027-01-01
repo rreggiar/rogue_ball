@@ -66,7 +66,6 @@ READ_HZ = 20  # sim ticks a second (sim/step.py TICK_HZ), for the reaction clock
 BACK_IN_FRONT = 4.0  # feet: a guard free of the screen and this close, goal side, is back on the ball
 MIDDLE = 2.0  # feet either side of the rim's line: the ball is in the middle of the floor
 SWITCH_SHOW = 2.5  # switch: feet past the screener, on the far side from the player screened for
-ICE_SHOW = 2.0  # ice: feet from the handler, on the screen side, his man stands. Placeholder
 ICE_FORCE = 6.0  # ice at the top: feet to the side away from the screen the big plays the ball from. Placeholder
 STANCE_FLOOR = GUARD_DISTANCE - 2.0 * BASE_RADIUS  # feet of floor between two average bodies in a guard's stance
 NO_SHIFT = Point(0.0, 0.0)
@@ -327,17 +326,20 @@ def ice_screen(state: GameState, guard: Player) -> Player | None:
 
 
 def ice_spot(state: GameState, guard: Player, screener: Player) -> Point:
-    """Ice: the handler's man stands goal side of him (GUARD_DISTANCE) and ICE_SHOW over to
-    the screen side, where the ball would come off it, so he can only go away from it. A
-    flipped screen he reads once it is set: till then he holds the side it was flipped
-    from."""
-    holder = read_man(state, guard, state.player(screener.screen_for))
+    """Ice: the handler's man jumps the screen. He stands goal side of him (GUARD_DISTANCE)
+    and over to the screen side by both their bodies' radii: his body is just clear of the
+    handler's line to the rim, across the way to the screen, so the handler can only go away
+    from it. A flipped screen he reads once it is set: till then he holds the side it was
+    flipped from."""
+    handler = state.player(screener.screen_for)
+    holder = read_man(state, guard, handler)
     side = screener.screen_side
     if screener.screen_flipped and not screener.screen_set:
         side = {"left": "right", "right": "left"}[side]
-    a = screen_side_angle(state, state.player(screener.screen_for), side)
+    a = screen_side_angle(state, handler, side)
     front = goal_side(holder, state.basket, GUARD_DISTANCE)
-    return Point(front.x + ICE_SHOW * math.cos(a), front.y + ICE_SHOW * math.sin(a))
+    show = guard.body.radius + handler.body.radius
+    return Point(front.x + show * math.cos(a), front.y + show * math.sin(a))
 
 
 def screen_coverage_target(state: GameState, screener: Player) -> Point | None:
