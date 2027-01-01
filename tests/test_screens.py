@@ -7,6 +7,7 @@ from rogue_ball.sim.screens import (
     BLINDSIDE_HOLD,
     SCREEN_HOLD,
     catch_on_screens,
+    catches,
     end_screen,
     hold_ticks,
     over_spot,
@@ -169,6 +170,31 @@ def test_a_defender_running_along_the_screens_face_slips_by():
     start = Point(s.x - 1.2 * ux + 2.0 * uy, s.y - 1.2 * uy - 2.0 * ux)
     along = _guard_running(state, start, Point(start.x - 6.0 * uy, start.y + 6.0 * ux))
     assert catch_on_screens(along)[1] == []
+
+
+def test_the_catch_priced_on_a_run_is_the_one_the_sim_makes():
+    """User, 2027-01-01 ("price the catch"): the autopilot priced every screen as catching
+    the man. `catches` walks his run to where he first meets the screener's CONTACT and
+    asks the sim's wall (`walled`): a blind run through it is caught; one who sees it goes
+    round (`over_spot`), and one running wide of it is not; one already caught stays
+    caught while the screener blocks him."""
+    state = _set_by(five_out_vs_man(), 0.5)
+    screener = state.player("home-5")
+    s, g = screener.position, state.player("away-1").position
+    ux, uy = (s.x - g.x) / 3.0, (s.y - g.y) / 3.0  # from the guard to the screener
+    away = math.atan2(-uy, -ux)
+    state = _with(state, "away-5", heading=away)  # the screener's man does not call it
+    back = Point(s.x - 6.0 * ux, s.y - 6.0 * uy)
+    through = [Point(s.x + 4.0 * ux, s.y + 4.0 * uy)]
+    blind = _with(_guard_running(state, back, s), "away-1", heading=away)
+    assert catches(blind, blind.player("away-1"), screener, through)
+    seeing = _with(_guard_running(state, back, s), "away-1", heading=away + math.pi)
+    assert not catches(seeing, seeing.player("away-1"), screener, through)
+    wide = [Point(s.x + 4.0 * ux + 5.0 * uy, s.y + 4.0 * uy - 5.0 * ux)]
+    assert not catches(blind, blind.player("away-1"), screener, wide)
+    held = replace(blind.player("away-1"), position=Point(s.x - 1.5 * ux, s.y - 1.5 * uy),
+                   screened_by=(screener.id,))
+    assert catches(blind, held, screener, through)
 
 
 def test_a_poor_screener_leaves_a_seam_over_the_top():
