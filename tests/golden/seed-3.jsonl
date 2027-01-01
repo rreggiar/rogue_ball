@@ -26,7 +26,7 @@
 {"kind": "Tagged", "tick": 133, "defender": "home-2", "runner": "away-4"}
 {"kind": "GlassSet", "tick": 134, "team": "away", "glass": "get back"}
 {"kind": "ShotTaken", "tick": 148, "shooter": "away-2", "zone": "three", "distance": 25.52, "contest": 0.84, "facing_off": 0.0, "probability": 0.2667, "made": false, "arrival_tick": 173, "dunk": false, "fouled": true, "expected": 2.0102}
-{"kind": "ShootingFoul", "tick": 148, "shooter": "away-2", "defender": "home-3", "ref": "ref-3", "x": 74.4, "y": 5.8}
+{"kind": "ShootingFoul", "tick": 148, "shooter": "away-2", "defender": "home-3", "ref": "ref-3", "x": 74.4, "y": 5.8, "call": null}
 {"kind": "MatchedUp", "tick": 215, "defender": "home-2", "man": "away-2"}
 {"kind": "MatchedUp", "tick": 215, "defender": "home-3", "man": "away-4"}
 {"kind": "MatchedUp", "tick": 215, "defender": "home-5", "man": "away-3"}
