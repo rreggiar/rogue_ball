@@ -108,7 +108,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gait import chase_speed, run_share, run_speed
+from rogue_ball.sim.gait import RECOVER_FROM, effort, run_share, run_speed, sprint_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -125,7 +125,7 @@ from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks, z
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
 from rogue_ball.sim.lowman import low_man_help, sink_low_man
-from rogue_ball.sim.movement import passed, rim_run, steer
+from rogue_ball.sim.movement import bursting, in_duel, passed, rim_run, steer
 from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
@@ -1195,8 +1195,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
     his expected read of it once he has had his reaction, sim/closeout.py `read_by`), the
     zone's backfill behind its closer (sim/help.py `zone_backfill`), getting back in the break (sim/transition.py), the nail and low man (sim/nail.py,
     sim/lowman.py) and, on a drive past its man, the helper (sim/help.py), once his reaction
-    has read it, at his gait (sim/gait.py `chase_speed`: a sprint from over RECOVER_FROM, a
-    run nearer), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
+    has read it, at his gait as the sim sets it each tick (`_pace`), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
     the run he has, braking to stop there). One who arrived is set there; one still running
     is caught closing (unset, sim/readiness.py). Priced before against the nearest defender alone running at the
     shooter, the rest frozen (on a drive, every defender converging), the computer priced
@@ -1217,6 +1216,7 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
             h = Helping(shooter.id, state.tick)
         look, _ = help_the_ball(replace(look, helping=h), TICK_HZ)
     helper = look.helping.helper if look.helping is not None else None
+    burst, duel = bursting(look, DT), in_duel(look)
     steps = round(time / LOOK_STEP)
     moved = []
     for p in state.players:
@@ -1230,12 +1230,13 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         # as he has read it (sim/closeout.py): braking in chop steps to stop short, or on
         # through the shooter's shoulder (his route)
         wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id == helper else 0.0
-        mover = replace(p, max_speed=chase_speed(p, p.position.distance_to(target)),
-                        closing=there.closing, closeout=there.closeout)
+        mover = replace(p, closing=there.closing, closeout=there.closeout)
         aim, route = target, there.route
         for n in range(steps):
             going = (aim, route) if n * LOOK_STEP >= wait else (p.target, ())
-            position, velocity = steer(replace(mover, target=going[0], route=going[1]),
+            pace = _pace(p, mover.position.distance_to(going[0]), burst, duel)
+            position, velocity = steer(replace(mover, max_speed=pace, target=going[0],
+                                               route=going[1]),
                                        LOOK_STEP, inside=True, plan=chop(mover))
             if position == mover.position and velocity == mover.velocity:
                 break  # standing at his spot: there he stays
@@ -1245,6 +1246,22 @@ def defended(state: GameState, shooter: Player, at: Point, time: float,
         moved.append(replace(p, position=mover.position, velocity=mover.velocity, target=target,
                              closing=there.closing, closeout=there.closeout))
     return replace(state, players=tuple(moved))
+
+
+def _pace(p: Player, gap: float, burst: set[str | None], duel: set[str | None]) -> float:
+    """`p`'s top speed `gap` feet off his spot, by the sim's gait for a defender
+    (sim/movement.py `gait_shares`): a sprint while over RECOVER_FROM off it
+    (`recovering`), a burst for one the sim sends at the play (`bursting`: the closer on
+    the ball, the help) at his motor, his pace in a duel with the ball (`in_duel`), else a
+    run. Priced at the gait of the gap he started from, a closer sprinting in from over 10 ft
+    kept his sprint to the shooter where the sim's dropped to his burst inside it: a
+    catch-and-shoot three priced fouled .102 against .047 (.060 by the sim's gait, 581
+    threes, 16 computer games on f2fcc6b, 2026-12-31)."""
+    if gap > RECOVER_FROM:
+        return sprint_speed(p)
+    if p.id in burst:
+        return p.max_speed * (1.0 if p.id in duel else effort(p))
+    return run_speed(p)
 
 
 def _holding(state: GameState, shooter: Player, at: Point, tick: int,
