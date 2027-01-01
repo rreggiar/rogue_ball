@@ -10697,3 +10697,72 @@ In this code "lob rating" is the `toss` rating: the long one-hand baseball pass.
 base failure, `test_a_navigator_gets_round_the_givers_screen_sooner`. The goldens passed.
 `test_golden.py --regenerate` left them byte-identical, so there is no golden commit. Not
 merged; no 512.
+
+### Screen-catch pricing (fix/screen-catch-pricing, 2027-01-01)
+
+User decision (2027-01-01): "fit it", queued as "price whether a screen catches its
+defender". The autopilot priced every screen hold as if the screen caught the man. Measured
+with catch/probe.py (pricing/probe.py plus the catch tests), 64 computer games, seeds 0-63,
+against 9cd01c7.
+
+**What decides the catch in the sim.** `catch_on_screens` catches a defender once per
+screen when `walled`: he is within CONTACT of a set screener and his run (position to
+target) crosses the wall square to `screen_facing` within the two body radii. A man who
+sees the screener or knows of the screen (`knows_of`: warned, or chasing it off the ball)
+runs round it (`round_screen` -> `over_spot`, clear by the radii plus ROUND_WIDE x (1 -
+navigation)), and the way round mostly never enters CONTACT with a run across the wall. A
+blind man runs into it. Once caught, contact holds him (`blocks`) about as long as
+`hold_ticks` says.
+
+**Change.**
+- `screens.catches(state, d, screener, path)`: walks his run along `path`, a leg the
+  screener stands on bent round him if he sees or knows of it (`over_spot`), to the first
+  point within CONTACT (`_meets`), and asks `walled` there with the leg's end as his
+  target. One already caught (`screened_by`) is caught while `blocks` holds.
+- `chaser_at` (off-ball reads) tests its own projected path with `catches`, in place of
+  "the screener within BODY 2 ft of the path" (`_in_the_way` and BODY are gone).
+- `handoff_look` tests the receiver's man on the exchange as the sim leaves it
+  (`handed_off_to`: ball the receiver's, giver set behind, `screens.facing`), running at
+  where he guards the ball (`defense.man_target` at his `defender_pressure`) at the top of
+  the corner, then past it. `warned_at_handoff` now uses the same state.
+- The hold once caught is unchanged (`hold_ticks` with the sim's warning). P(catch) is the
+  geometry's 0 or 1 for the state priced. Its mean over the games is the catch rate.
+
+**Which projected run.** Hand-off candidates measured at the exchange (n 44, caught .34,
+realized 3.8 ticks): straight to `past` caught none. Through the top then past, .16.
+His current target, .11. Goal side of the top then of past (the sim's on-ball target),
+.43 (E 2.9 ticks). Goal side of the top then of past was used. It does not separate caught
+from uncaught (.37 vs .32), and n is small. Off-ball reads: `chaser_at`'s path gives .19
+(caught .45 where it says caught, .16 where not; E 1.95 against 1.96 realized).
+
+**Priced against realized** (catch/verify.py; ticks the screener stands on his line to
+his man once caught, over 2 s; the price from the state at the action, x the catch):
+
+| action | n | P(catch) | priced base | priced branch | realized branch | caught |
+|---|---|---|---|---|---|---|
+| ball screen (not priced by the autopilot) | 73 | 1 | 11.0 | 11.1 | 11.1 | .90 |
+| hand-off | 42 | .38 | 8.5 | 2.5 | 3.6 | .33 |
+| off-ball read, sees the screener | 75 | .19 | 10.0 | 2.0 | 1.6 | .17 |
+| off-ball read, blind | 27 | .19 | 15.4 | 1.6 | 2.9 | .33 |
+| off-ball read, all | 102 | .19 | 11.4 | 1.9 | 2.0 | .22 |
+
+Once caught, realized holds are 10.9 (hand-off) and 9.1 (read) against 6.6 and 10.1
+priced. The hand-off is priced about a tick short.
+
+| 64 games | base 9cd01c7 | branch |
+|---|---|---|
+| trips | 3738 | 3745 |
+| pts/trip (se) | 1.3175 (.0214) | 1.3097 (.0214) |
+| TOV% | 10.94 | 11.21 |
+| hand-offs /100 trips, pts/hand-off | 1.18, 0.227 | 1.12, 0.238 |
+| off-ball reads /100, pts/read | 2.84, 0.066 | 2.72, 0.088 |
+| cuts /100, pts/cut | 40.64, 0.180 | 40.53, 0.181 |
+
+All within noise (pts/trip -.008 at se .021). Reads and hand-offs are slightly rarer and
+pay slightly more, as expected once they are priced lower.
+
+**Tests.** New: `test_the_catch_priced_on_a_run_is_the_one_the_sim_makes`. No test changed.
+The five behaviour tests (partests2.py -n 0 at the committed pars) pass. Suite (`pytest -n 4`
+on e3e5086): 1 failed, 1621 passed. The one failure is the known
+`test_a_navigator_gets_round_the_givers_screen_sooner`. The goldens passed.
+`--regenerate` left them byte-identical, so there is no golden commit. Not merged; no 512.

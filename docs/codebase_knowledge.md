@@ -84,7 +84,7 @@ Raw stats are *outcomes* of skill × role × team context. The sim needs *skill*
   | lane read / steal | lanes | awareness (reaction); hands vs passing, wingspan |
   | pass speed | passing | passing |
   | toss (long baseball pass) | passing | toss: the distance it is his usual pass from (`toss_from`) and its placement, continuous (2027-01-01) |
-  | screen hold | screens | weight ratio, screening vs navigation (awareness, on_ball_d); ball screens talked through; the autopilot prices the same warning (`screens.warned`, `warned_at_handoff`) |
+  | screen hold | screens | weight ratio, screening vs navigation (awareness, on_ball_d); ball screens talked through; the autopilot prices the same warning (`screens.warned`, `warned_at_handoff`) and the hold only where the screen catches him on his projected run (`screens.catches`: the sim's `walled`, round it by `over_spot` if he sees or knows of it; 2027-01-01) |
   | glance for his man | vision | awareness |
   | shot make | shooting | three / mid / finishing by zone; composure on contested shots |
   | rebound | rebounding | body weight, rebounding, motor |
