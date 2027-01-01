@@ -10618,3 +10618,83 @@ seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-
 / 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
 clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
 game moved, not the possessions' pace. The test is left as it is.
+
+## Computer levers (fix/computer-levers, 2027-01-01)
+
+From 0da6121. User decision 2027-01-01: fix the computer's post pricing, give its coaches the
+deny and inbounder calls, and let it blitz when it judges it right. Measured with
+scratchpad levers/probe.py (pairs rosters, computer vs computer, 64 games, seeds 0-63) and
+levers/an.py, levers/blitzbin.py.
+
+### Step 1: post priced by the back-down (fb5e985)
+
+- The duel's post branch (weight squared, edge(finishing, on_ball_d)) was rolled nowhere: a
+  posting holder's duel is the strip (`post_duel`) plus the back-down push. It still priced
+  drives inside 14 ft (`drive_value`), who stops a post man (`stop_odds`, so matchups) and the
+  option line. Removed with `in_post`; a drive near the rim is priced as the hips' race like any
+  drive. `post.back_down_give` (1 less brace / drive, 0.2 for two even bigs) is the share
+  `back_down_pace` plays, and `stop_odds` is max(drive_beat, back_down_give).
+- Static (a .5 defender built alike): `stop_odds` for post .2 / .5 / .8 was .210 for all three,
+  now .210 / .210 / .311. `post_value` already moved with post (0.768 / 1.017 / 1.469).
+- Spec changes (dated notes): the two onball post-duel tests are gone; the option line near
+  the rim reads "drive at".
+
+### Step 2: deny and inbounder (0bf229e)
+
+- `DefensiveCoach.open_deny`: at the opening call, deny the off-ball opponent whose open three
+  (`open_three_value`: 3 x OPEN_THREE x his three tilt) beats OWN_PAR by more than DENY_COST
+  (placeholder 0.15: the help his defender no longer gives). A three of 0.74 or better: 7.7%
+  of players, 15 of 128 teams (not counting handlers).
+- `StyleCoach.inbound_call` / `best_inbounder`: against a full-court press, the best passer but
+  the primary throws it in; otherwise the default (nearest the rim).
+- Spec changes (dated notes): two opening-pickup tests now read the pickups out of calls that
+  may include a deny.
+
+### Step 3: blitz (405aadb)
+
+- BLITZ joins COVERAGE_WEIGHTS at 0.01, leaned by `coverage_lean`: `blitz_favour` (the most
+  any called handler beats his set man, `stop_odds` / DRIVE_BEAT) to BLITZ_K 4, in `open` and
+  in `read_play`'s tendency. Calibrated on forced coverages (both teams man, one coverage all
+  game, p1 build): blitz minus drop by the defense's favour is +.048 / +.039 / +.080 / +.054 /
+  -.073 pts/trip for favour <1.33 / 1.33-1.58 / 1.58-1.88 / 1.88-2.19 / 2.19+ (bins the
+  quintiles; ~500-1100 trips each, se ~.05): the blitz pays only against the top handlers.
+  Opening-draw share: 1.6% / 4.5% / 8.2% / 13.3% / 29.2%, 8.8% of teams overall.
+
+### Step 4: 64 games
+
+| build | trips | pts/trip (se) | eFG | TOV% |
+|---|---|---|---|---|
+| 0da6121 base | 3732 | 1.316 (.021) | .624 | .106 |
+| fb5e985 post | 3711 | 1.326 (.022) | .624 | .098 |
+| 0bf229e deny, inbounder | 3736 | 1.328 (.021) | .633 | .099 |
+| 405aadb blitz | 3731 | 1.319 (.021) | .626 | .101 |
+
+Post-ups per 100 own trips (pts per post-up trip), by the poster's post rating:
+
+| post | players | base | post | blitz (final) |
+|---|---|---|---|---|
+| <.35 | 98 | 0.87 (1.24, n 25) | 1.05 (0.87, n 30) | 1.19 (0.97, n 34) |
+| .35-.5 | 232 | 1.65 (1.24) | 1.69 (1.24) | 1.41 (1.18) |
+| .5-.65 | 218 | 2.90 (1.27) | 2.80 (1.32) | 2.96 (1.32) |
+| .65+ | 92 | 9.80 (1.41) | 10.65 (1.47) | 9.68 (1.53) |
+
+The good post men's post-ups score more (1.41 to 1.47-1.53); the poor ones' now score less
+(1.24 to .87-.97) on small n. Frequency was already monotone in post and stays so.
+
+Calls (0bf229e): 15 denies in 13 games, 0 at base. The denied men took 82 threes / 120 shots /
+204 points against 120 / 180 / 291 in the same games at fb5e985; their teams scored 1.305 per
+trip against 1.458 (n ~450 each, se ~.09 on the difference). Inbounder calls: 16 naming a slot
+in 15 games; throw-ins against the press lost 8 of 130 against 12 of 130.
+
+Blitz (405aadb), by the defense's favour: share of trips 3.8% / 3.6% / 21.7% / 7.8% / 20.6%
+(lumpy: a game's opening draw holds all game), 371 blitz trips at 1.280 against 1.323.
+
+### Step 5: tests
+
+- partests2.py (`-n 0`) at the committed pars: 5 pass; at the loose-fit fixed point (1.29 /
+  1.31 / 1.43 / .73 / .24 / 1.05) the same 2 fail as at 0da6121 (good-shooter, nets), 3 pass.
+- Suite (`-n 4`, before the goldens): 1618 passed, 4 failed: the three goldens (regenerated
+  next, own commit) and the known `test_handoff` navigator.
+
+Placeholders for review: DENY_COST 0.15, BLITZ_K 4 and the 0.01 blitz tendency, the
+inbounder rule (press only).
