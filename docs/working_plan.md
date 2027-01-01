@@ -10694,5 +10694,6 @@ In this code "lob rating" is the `toss` rating: the long one-hand baseball pass.
 
 **Tests.** The five behaviour tests (partests2.py -n 0 at the committed pars) pass. Suite
 (`pytest -n 4` on 7895255): 1 failed, 1621 passed. The one failure is the known
-base failure, `test_a_navigator_gets_round_the_givers_screen_sooner`. The goldens passed
-before regeneration. They were regenerated in their own commit anyway. Not merged; no 512.
+base failure, `test_a_navigator_gets_round_the_givers_screen_sooner`. The goldens passed.
+`test_golden.py --regenerate` left them byte-identical, so there is no golden commit. Not
+merged; no 512.
