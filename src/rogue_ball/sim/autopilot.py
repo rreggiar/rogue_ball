@@ -1147,13 +1147,14 @@ def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> Gam
     flight = pass_seconds(passer, passer.position.distance_to(at))
     there = replace(mate, position=at)
     caught = replace(state, players=tuple(there if p.id == mate.id else p for p in state.players))
-    return defended(state, mate, at, flight + expected_gather(caught, mate.id))
+    return defended(state, mate, at, flight + expected_gather(caught, mate.id), catch=flight)
 
 
 LOOK_STEP = 2 * DT  # seconds: a look's defense is stepped at half the sim's rate (cost)
 
 
-def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
+def defended(state: GameState, shooter: Player, at: Point, time: float,
+             catch: float = 0.0) -> GameState:
     """The defense `time` seconds on, with `shooter` holding the ball at `at`: each defender
     runs at the spot the sim's defense gives him there, by the sim's own target phases in
     its order (sim/step.py): his team's scheme (sim/defense.py: his man guarded by
@@ -1168,8 +1169,13 @@ def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameS
     shooter, the rest frozen (on a drive, every defender converging), the computer priced
     its looks over what they made by +.11 at the rim, +.17 short, +.30 mid, +.19 above
     the break (64 computer games on 2440e78, 2026-12-31): the nearest man was not the one
-    the sim sent, nor was the shooter's own man frozen."""
-    look = read_by(_holding(state, shooter, at, state.tick), state.tick + round(time * TICK_HZ))
+    the sim sent, nor was the shooter's own man frozen. `catch`: seconds until the ball is
+    in his hands (a pass still in the air), so a closer reads the time he has as the sim's
+    does in the pass's flight (sim/closeout.py `time_left`): read from a catch now, a
+    closer on a kick-out flew in the look where the sim's stopped short (205 of 538 looks
+    with a flyer, 24 computer games, 2026-12-31)."""
+    held = _holding(state, shooter, at, state.tick, state.tick + round(catch * TICK_HZ))
+    look = read_by(held, state.tick + round(time * TICK_HZ))
     look = zone_backfill(update_defense_targets(look), TICK_HZ)
     look = sink_low_man(low_man_help(nail_help(get_back(look))))
     if driver(look) is not None:  # a drive past its man: the help comes (from now)
@@ -1208,13 +1214,14 @@ def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameS
     return replace(state, players=tuple(moved))
 
 
-def _holding(state: GameState, shooter: Player, at: Point, tick: int) -> GameState:
+def _holding(state: GameState, shooter: Player, at: Point, tick: int,
+             caught: int | None = None) -> GameState:
     """`state` at `tick` with `shooter` holding the ball at `at`, where he is going (a
     drive's stop is what draws the help: sim/transition.py `driving_at_rim`), his own hold
-    kept if it is his, else a fresh catch there."""
+    kept if it is his, else a catch there at tick `caught` (default: now)."""
     ball = state.ball
     if not (isinstance(ball, BallHeld) and ball.holder == shooter.id):
-        ball = BallHeld(holder=shooter.id, caught=state.tick)
+        ball = BallHeld(holder=shooter.id, caught=state.tick if caught is None else caught)
     there = replace(state.player(shooter.id), position=at, target=at, route=())
     return replace(state, tick=tick, ball=ball,
                    players=tuple(there if p.id == shooter.id else p for p in state.players))

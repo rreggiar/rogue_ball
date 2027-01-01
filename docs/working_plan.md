@@ -10096,3 +10096,84 @@ CPU (1605 passed, 2 failed: the navigator and one not captured); 20e25ee 222 s w
 CPU (+16% wall, +19% CPU). The par refit (REST_PAR, OWN_PAR, GOOD_LOOK) is deferred until
 the closeouts and help-backfill branch lands; the three test_autopilot behaviour tests
 wait on it.
+
+## Closeout pricing (feature/closeout-pricing, 2026-12-31)
+
+feature/closeout-read and fix/look-pricing merged on 2440e78 (c26d465; conflicts only in the
+goldens and this file). Probe: 64 computer games, seeds 0-63 (scratchpad combo/measure.py,
+price/measure.py plus the holder's first priced Shoot odds and the release's nearest man).
+
+### Step 1: the look runs the closeout read and the zone backfill
+
+`defended` now runs `read_by` (closeout.py: each closer started now commits, at his own
+reaction time, to his expected read, no noise) and `zone_backfill` in step order; each
+closer steers his own route (the flyer's run past the shoulder) and chop plan. Left out as
+before: chase_screens, press_break, load_the_roll, trap_the_ball. A pass's closeout:
+an average shooter 10 ft off is flown at (2.95 ft off at 15.1 ft/s, value 1.09), a driver
+(three .2, handle .9) gets a short closer (4.31 ft off, 1.3 ft/s, .84).
+
+| | c26d465 (merge) | step 1 |
+|---|---|---|
+| pts/trip (se) | 1.285 (.022) | 1.235 (.021) |
+| TOV% | 10.5 | 12.3 |
+| rim / short / mid / three | .210 / .082 / .056 / .652 | .212 / .095 / .050 / .643 |
+| 3 priced - realized (unfouled) | +.060 | +.096 |
+| 3, defender inside 4 ft | +.227 | +.284 |
+| pass priced - trip on | +.017 | +.113 |
+| drive | +.020 | +.043 |
+| hold | -.080 | -.067 |
+
+### Step 2: threes with a defender inside 4 ft
+
+Threes incl. fouled, priced foul odds / fouled rate (step 1): inside 4 ft .343 / .196
+(n 570), 4-6 ft .096 / .049, 6+ .025 / .007; by closer mode at release: short .010 / .002,
+fly .154 / .087, flown .056 / .025. Value priced - realized inside 4 ft +.235, most of it the
+foul (.15 x ~1.2 points).
+
+The projection does not assume a flyer where the sim's closer stops short. Paired look and
+release (24 games, scratchpad combo/lookrel.py, 201 threes inside 4 ft): the same man
+(.99), the same mode (fly -> short 4 of 570), gap 2.66 v 2.82 ft, his speed 9.7 v 9.2,
+closing 4.4 v 4.1 ft/s. At the release `shot_fouls` gives .213 and .197 is called
+(combo/relfoul.py: misses .03), so the roll is right; the look's .347 comes from the same
+function on a body 0.16 ft nearer and a shooter standing (away -0.3 v +0.2 ft/s): the body
+meets him in .59 of looks v .39 of releases, hit 3.6 v 2.2 ft/s. The largest gap is the man
+already on him (no closeout, n 88: 2.29 v 2.61 ft, .445 v .262). For the holder's own
+three the overprice is the look's body placement by a few inches, not the closeout mode.
+
+The pass's look did assume a flyer where the sim's closer stopped short. Paired with the
+receiver's catch-and-shoot three (24 games, scratchpad combo/passrel.py): look mode ->
+release mode fly -> short 205 of 538 looks with a flyer; modes agreed on .50 of 785. The look
+read the closeout from a catch now (`_holding`: BallHeld caught at the look's start), so
+the closer's time left was the gather alone; in the sim he reads in the pass's flight
+(`time_left`: the flight still to come and the gather), less late, more often short. Fix:
+`defended(..., catch=flight)` from `closed_out`, the look's ball caught when the pass
+arrives. After: fly -> short 98 of 406, agreement .63 of 829 (the rest is the read's noise,
+which the expected read leaves out); pass-look foul odds .097 -> .075 against .054-.061
+at the release.
+
+| 64 games | step 1 | step 2 |
+|---|---|---|
+| pts/trip (se) | 1.235 (.021) | 1.298 (.022) |
+| TOV% | 12.3 | 11.0 |
+| rim / short / mid / three | .212 / .095 / .050 / .643 | .204 / .087 / .058 / .652 |
+| pass priced - trip on | +.113 | +.089 |
+| 3, defender inside 4 ft (incl. fouled) | +.235 | +.256 |
+| foul priced / real, inside 4 ft | .343 / .196 | .344 / .182 |
+| foul priced / real, closer fly | .154 / .087 | .160 / .094 |
+| fouled 3 value priced - realized | +.035 | -.005 |
+
+### Step 3: help sees a flown closer
+
+Help keys off `help.beaten` (the holder nearer the rim than his man) and `driver`, not
+BeatenOnBall. Drives off a closeout (64 games, scratchpad combo/helpdx.py; episode on =
+`state.helping` on the driver, Helped = the first help event; delays from DriveStarted):
+
+| closer at the drive | drives | behind the ball | episode on (median s) | Helped (median s) | BeatenOnBall | trip pts |
+|---|---|---|---|---|---|---|
+| short | 619 | .01 | .45 (.65) | .32 (1.00) | .44 | 1.208 |
+| fly | 445 | .06 | .44 (.60) | .30 (.85) | .41 | 1.312 |
+| flown | 42 | .74 | .86 (.00) | .79 (.30) | .24 | 1.405 |
+| flown, behind | 31 | 1.00 | 1.00 (.00) | .90 (.30) | .19 | 1.419 |
+
+A closer behind the ball puts the help on at the drive's first tick, with no beat event;
+Helped follows at the helper's reaction. No fix.
