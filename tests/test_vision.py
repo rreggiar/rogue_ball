@@ -7,7 +7,7 @@ from rogue_ball.court import Point
 from rogue_ball.sim.facing import target_heading
 from rogue_ball.sim.setup import five_out_vs_man
 from rogue_ball.sim.state import Team
-from rogue_ball.sim.vision import VISION_HALF_ANGLE, pistols_heading, sees
+from rogue_ball.sim.vision import VISION_HALF_ANGLE, half_angle, pistols_heading, sees
 
 
 def looking_east():
@@ -22,14 +22,31 @@ def test_vision_cone(deg, seen):
     assert sees(p, Point(40 + 10 * math.cos(a), 25 + 10 * math.sin(a))) is seen
 
 
+def at_origin():
+    """An average player at (0, 0). Spec change, 2027-01-01 (wider by awareness): pistols
+    takes the player, whose awareness sets his cone, not a bare position."""
+    return replace(looking_east(), position=Point(0, 0))
+
+
 def test_pistols_splits_ball_and_man_when_they_fit():
-    h = pistols_heading(Point(0, 0), ball=Point(10, 0), man=Point(0, 10))  # 90 deg apart
+    h = pistols_heading(at_origin(), ball=Point(10, 0), man=Point(0, 10))  # 90 deg apart
     assert h == pytest.approx(math.radians(45))
 
 
 def test_pistols_gives_up_when_too_far_apart():
-    assert pistols_heading(Point(0, 0), ball=Point(10, 0), man=Point(-10, 1)) is None
+    assert pistols_heading(at_origin(), ball=Point(10, 0), man=Point(-10, 1)) is None
     assert 2 * VISION_HALF_ANGLE < math.pi  # the case above is beyond the cone
+
+
+def test_an_aware_player_sees_wider():
+    """75 deg either side for an average player; awareness widens it, never to 90."""
+    p = looking_east()
+    a = math.radians(80)
+    off = Point(40 + 10 * math.cos(a), 25 + 10 * math.sin(a))
+    aware = replace(p, profile=replace(p.profile, awareness=0.8))
+    assert half_angle(p) == pytest.approx(VISION_HALF_ANGLE)
+    assert not sees(p, off) and sees(aware, off)
+    assert half_angle(replace(p, profile=replace(p.profile, awareness=1.0))) < math.pi / 2
 
 
 def test_defender_facing_policy():

@@ -72,7 +72,7 @@ def target_heading(state: GameState, player: Player) -> float:
         if player.unseen_ticks >= glance_after(player):
             return player.position.angle_to(man)  # the glance finds him where he is now
         remembered = player.man_seen or man
-        pistols = pistols_heading(player.position, ball, remembered)
+        pistols = pistols_heading(player, ball, remembered)
         if pistols is not None:
             return pistols
         if remembered.distance_to(state.basket) < player.position.distance_to(state.basket):

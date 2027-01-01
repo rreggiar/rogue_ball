@@ -1,4 +1,9 @@
-"""What a player can see: a cone around the heading. Placeholder width until ratings exist."""
+"""What a player can see: a cone around the heading, wider the more aware he is.
+
+The cone (`half_angle`) is VISION_HALF_ANGLE either side of his heading for an average
+player, tilted by awareness (VISION_K): a more aware player picks up cutters, the ball and
+screens further off his shoulder, so sooner. Facing still decides where it points (user,
+2027-01-01: "wider by awareness")."""
 
 import math
 
@@ -7,7 +12,11 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.state import GameState, Player, Scheme
 
-VISION_HALF_ANGLE = math.radians(75)  # 150 deg of useful view
+VISION_HALF_ANGLE = math.radians(75)  # an average player's: 150 deg of useful view
+# awareness widens it: 64.6 to 87.1 deg across the rating range (68.6 to 82.2 at 0.2 / 0.8).
+# Bound: under 90 deg even at 1.0 (K < 2 ln(90/75) = 0.36), so nobody sees behind his
+# shoulder line and pistols (`pistols_heading`) still gives up on a ball and man split wide.
+VISION_K = 0.3
 GLANCE_AFTER_TICKS = 15  # 0.75 s at 20 Hz: an average defender who lost his man turns to find him
 READ_LAG = 0.15  # placeholder: seconds an average on-ball defender's read of his man's run lags it
 READ_K = 2.0  # on_ball_d's tilt on that lag: 0.27 s at 0.2, 0.083 s at 0.8
@@ -22,6 +31,11 @@ def glance_after(player: Player) -> int:
     return max(1, round(GLANCE_AFTER_TICKS / tilt(player.profile.awareness, AWARENESS_K)))
 
 
+def half_angle(player: Player) -> float:
+    """Radians either side of his heading this player sees: wider the more aware he is."""
+    return VISION_HALF_ANGLE * tilt(player.profile.awareness, VISION_K)
+
+
 def bearing_off(player: Player, point: Point) -> float:
     """Unsigned angle (radians) between the player's heading and the direction to `point`."""
     a = player.position.angle_to(point) - player.heading
@@ -31,14 +45,15 @@ def bearing_off(player: Player, point: Point) -> float:
 def sees(player: Player, point: Point) -> bool:
     if player.position.distance_to(point) < 1e-9:
         return True
-    return bearing_off(player, point) <= VISION_HALF_ANGLE
+    return bearing_off(player, point) <= half_angle(player)
 
 
-def pistols_heading(position: Point, ball: Point, man: Point) -> float | None:
-    """Heading that keeps both ball and man in view, or None if they are too far apart."""
-    a_ball, a_man = position.angle_to(ball), position.angle_to(man)
+def pistols_heading(player: Player, ball: Point, man: Point) -> float | None:
+    """Heading that keeps both ball and man in this player's view, or None if they are too
+    far apart for his cone."""
+    a_ball, a_man = player.position.angle_to(ball), player.position.angle_to(man)
     spread = (a_man - a_ball + math.pi) % (2 * math.pi) - math.pi
-    if abs(spread) > 2 * VISION_HALF_ANGLE:
+    if abs(spread) > 2 * half_angle(player):
         return None
     return a_ball + spread / 2
 
