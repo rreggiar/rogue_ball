@@ -28,9 +28,18 @@ def _state(ball="home-1", help_=Help.NORMAL, awareness=None, pressure=Pressure.N
                                           players=players))
 
 
+def _recognized(state):
+    """Every defender has held what role he holds long enough to have read it. Spec change
+    (2027-01-01, user: "the player should be given an opportunity to recognize that and
+    try to fill that role"): a low man moves only once he has recognized the role, so
+    these depth tests give him that time; was at once."""
+    return replace(state, players=tuple(replace(p, low_since=-100) if p.team is Team.AWAY
+                                        else p for p in state.players))
+
+
 def _gap(state, d="away-5"):
     """How far `d`'s target is from his low spot, after low man help."""
-    after = low_man_help(state)
+    after = low_man_help(_recognized(state))
     return after.player(d).target.distance_to(low_spot(after, after.player("home-5")))
 
 
@@ -57,7 +66,9 @@ def test_he_moves_toward_his_low_spot():
 def test_the_help_call_sets_how_deep():
     gap = {h: _gap(_state(help_=h)) for h in Help}
     assert gap[Help.LOAD] < gap[Help.NORMAL] < gap[Help.STAY_HOME]
-    assert low_men(_state(help_=Help.STAY_HOME)) == []
+    # Spec change (2027-01-01, user: "we always need a low man"): stay home thins the
+    # role, it does not remove it; was no low man under stay home
+    assert {d.id for d in low_men(_state(help_=Help.STAY_HOME))} == {"away-4", "away-5"}
 
 
 def test_an_aware_defender_sits_deeper_than_an_unaware_one():
@@ -69,9 +80,44 @@ def test_pressing_keeps_him_tighter_to_his_man():
         < _gap(_state(pressure=Pressure.PRESS))
 
 
-def test_no_low_man_in_zone():
-    state = _state()
-    assert low_men(replace(state, calls=state.calls.set(Team.AWAY, Scheme.ZONE_2_3))) == []
+def test_in_the_zone_the_weak_side_back_line_defender_is_the_low_man():
+    """Spec change (2027-01-01, user: "Weak-side back-line"): the 2-3 has a low man, the
+    back-line defender farthest from the ball's side; was none in a zone."""
+    state = _state("home-2")
+    zone = update_defense_targets(replace(state, calls=state.calls.set(Team.AWAY,
+                                                                       Scheme.ZONE_2_3)))
+    low = low_men(zone)
+    assert len(low) == 1
+    ball_side = zone.player("home-2").position.y - zone.basket.y
+    assert (low[0].target.y - zone.basket.y) * ball_side < 0
+
+
+def test_he_holds_the_role_only_once_he_has_recognized_it_an_aware_one_sooner():
+    """User, 2027-01-01: the low man is implied by the floor, and the player has the
+    chance to recognize it: his reaction time (sim/reaction.py) after it became his."""
+    def first_move(awareness):
+        state, before = _state(awareness=awareness), None
+        for k in range(40):
+            state = low_man_help(replace(state, tick=state.tick + 1))
+            if before is not None and state.player("away-5").target != before:
+                return k
+            before = state.player("away-5").target
+        return None
+
+    assert first_move(0.9) < first_move(0.5) < first_move(0.1)
+
+
+def test_with_his_count_up_he_holds_the_lane_line_at_the_rims_depth():
+    """User, 2027-01-01: "Lane line, rim line": cleared by three seconds, the low man
+    steps just outside the lane level with the rim, on his side, and back in after."""
+    state = _recognized(_state())
+    d = state.player("away-5")
+    state = replace(state, tick=state.tick + 100, players=tuple(
+        replace(p, position=low_spot(state, state.player("home-5")), in_lane_since=state.tick)
+        if p.id == d.id else p for p in state.players))
+    out = low_man_help(state).player(d.id).target
+    assert out.x == pytest.approx(state.basket.x)
+    assert 8.0 < state.basket.y - out.y < 10.0
 
 
 def test_he_stays_home_on_a_shooter_and_sags_off_a_poor_one():
@@ -104,7 +150,7 @@ def test_on_a_drive_the_low_men_hold_their_spots_as_the_ball_comes_inside():
 def _wing(dist=20.0, corner_up=True, help_=Help.NORMAL, awareness=None):
     """home-2 holds the ball on the right wing `dist` ft out; with `corner_up` the left
     corner (home-5) has lifted to the left slot, so only one corner is filled and no low
-    man is home. Targets through the nail and the low men, as in the step."""
+    man has yet recognized the role. Targets through the nail and the low men, as in the step."""
     state = five_out_vs_man()
     rim = state.basket
     moved = {"home-2": spot_from_rim(rim, dist, 45)}
@@ -124,8 +170,11 @@ def _depth(state, d):
 
 
 def test_with_one_corner_filled_the_weak_side_man_nearest_the_rim_sinks():
+    """Spec change (2027-01-01, user: "we always need a low man"): with the corner
+    lifted the weak side's lowest man fills the role (was nobody); until he has recognized
+    it, the sink still covers the rim."""
     state = _wing()
-    assert low_men(state) == []
+    assert [d.id for d in low_men(state)] == ["away-3"]
     d = sinker(state)
     assert d is not None and d.assignment in ("home-3", "home-5")
     after = sink_low_man(state)
@@ -207,8 +256,15 @@ def test_an_aware_sinker_gets_to_his_reach_and_an_unaware_one_falls_short():
     assert depth > reach
 
 
-def test_no_sink_under_stay_home_or_in_zone():
-    assert sinker(_wing(help_=Help.STAY_HOME)) is None
+def test_no_sink_in_zone_and_a_shallower_one_under_stay_home():
+    """Spec change (2027-01-01, user: "we always need a low man"): stay home sinks him
+    less, it does not stop the sink; was no sink under stay home."""
+    home = _wing(help_=Help.STAY_HOME)
+    d = sinker(home)
+    assert d is not None
+    sunk = _depth(home, d.id) - _depth(sink_low_man(home), d.id)
+    normal = replace(home, calls=home.calls.set_help(Team.AWAY, Help.NORMAL))
+    assert 0.0 < sunk < _depth(normal, d.id) - _depth(sink_low_man(normal), d.id)
     state = _wing()
     assert sinker(replace(state, calls=state.calls.set(Team.AWAY, Scheme.ZONE_2_3))) is None
 
