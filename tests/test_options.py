@@ -49,7 +49,9 @@ def test_start_of_possession_lists_shoot_drive_and_four_passes():
     # with where the ball is (`ball_in_reach`), for the same 1.6 steals per 100 trips
     # spec change (2026-12-31, feature/beat-hip-past): the beat shown is the drive's share
     # (onball `drive_beat`), not one duel's roll
-    assert options[1].label == "drive at 1: beat 19%, strip 1.0%"
+    # spec change (user, 2027-01-01, fix/price-truth): DRIVE_BEAT fit to the sim's beats,
+    # 0.19 -> 0.21
+    assert options[1].label == "drive at 1: beat 21%, strip 1.0%"
     assert options[2].label == "pull back"
     # spec change (2026-12-31, feature/fake-timing): the set man's odds are his read of the
     # shot he would jump with (sim/fake.py), not SET_BITE x BASE_BITE: 6% -> 10%
