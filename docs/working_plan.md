@@ -9938,3 +9938,9 @@ body that never set its feet. The spot-up work since (hips to the rim on his spo
 RELEASE back to 0.56 (about 0.39 s, linear estimate, not run) would undo that through a
 constant. Not refit: RELEASE wants an outside target (release times; we have no tracking
 data) and goes with the par refit after the closeouts branch lands.
+
+Suite runtime, back to back under the same shared load (-n 4): 2440e78 192 s wall, 2373 s
+CPU (1605 passed, 2 failed: the navigator and one not captured); 20e25ee 222 s wall, 2832 s
+CPU (+16% wall, +19% CPU). The par refit (REST_PAR, OWN_PAR, GOOD_LOOK) is deferred until
+the closeouts and help-backfill branch lands; the three test_autopilot behaviour tests
+wait on it.
