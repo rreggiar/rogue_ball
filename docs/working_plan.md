@@ -10312,8 +10312,8 @@ The se is about .010 on the options and .02-.04 on the shot zones. bfa7cfa, f2fc
   three fouled .055 against .035 called. A holder's three with a man inside 4 ft is .27
   against .17. On the gathering-three case set the timing, gait and body fixes took the
   near-4-ft foul from .43 to .34 against .22. The rest is in `shot_fouls` / `shot_hit` as
-  the pricing calls them, against the sim's release, and is not found. Two approaches
-  failed on it (the shooter's velocity; the rim-run kept), so it is left.
+  the pricing calls them, against the sim's release, and is not found. The variants tried
+  on the case set (truth/gcan2-9.py) did not close it, so it is left.
 - short / mid are still over (+.10 / +.14), mostly the foul odds again (a pass's two priced
   fouled .16 against .20 on the rim, .24 against .20 short/mid).
 - hold -.049 is REST_PAR, and pass +.035 is mostly the foul above. Priced is not within its
