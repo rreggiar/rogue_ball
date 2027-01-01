@@ -9896,3 +9896,90 @@ Skill links:
   5x the NBA's.
 - Stopping short does not yet buy containment: the short closer is beaten on .506 of drives
   (flyers .513). It gives fewer threes (.420 vs .591) but not a better drive.
+
+### Why a short closer is beaten as often as a flyer (diagnosis, no change)
+
+64 games at 80967a5, every drive off a closeout (scratchpad dx.py), snapshots at the catch,
+the drive's start, the closer's first tick in stance and the beat:
+
+| | short | fly |
+|---|---|---|
+| drives | 347 | 285 |
+| beaten (BeatenOnBall) | .499 | .505 |
+| gap / closer speed / closing speed at the drive's start | 6.7 ft / 7.7 / 5.9 | 12.4 ft / 10.0 / 9.0 |
+| readiness at the drive's start | .85 | .13 |
+| catch to drive (ticks, median) | 11 | 1 |
+| never in stance in front of the driver (share; beaten) | 12% (.00) | 25% (.03) |
+| beaten, of those that got in stance in front | .565 | .676 |
+| out of the play (beaten or never in front) | .617 | .751 |
+| drive trip pts | 1.233 | 1.309 |
+
+- Not a closeout geometry defect. BeatenOnBall fires only for a man fronting the driver
+  (hip_beat's `fronted_by`), so a flyer who never gets in front is not counted "beaten":
+  a quarter of flyers' drives are already past him. Counting those, the flyer is out of
+  the play on .751 of drives against the short closer's .617, and once in stance in front
+  the short closer holds better (.565 against .676 beaten). The trip points agree
+  (1.233 against 1.309).
+- A set short closer is still beaten about half the time: that is the stance contain's
+  own rate (the stance-bodies fit), not the closeout. His spot (arm's length plus the
+  shooter's body, ~4.5 ft) is just outside STANCE_WITHIN and REACH (4 ft), so the duel
+  starts on the driver's first step, at which he is set (readiness .85).
+- Two attempts to make the short closer contain more were tried and reverted (the
+  two-attempts rule): holding SHORT through the first dribble (closing speed at the drive
+  fell, beaten .468 on 32 games) and extending stance to arm's length for a short closer
+  (.462). Neither moved beaten past noise, and both were special cases of the duel.
+
+### The zone and the low man close out by the same read
+
+User, 2026-12-31: "yes, zone and low man close out by the same read".
+
+- Zone (sim/defense.py `zone_on_ball`, sim/closeout.py `closer_for`): the zone defender who
+  steps out to the catch (whose zone spot is nearest where the ball is going) reads the
+  closeout as a man defender does and runs to the short or fly spot; nobody else in the
+  zone closes out. The rest then backfill by skill (sim/help.py `zone_backfill`, through
+  the same `pick_backfill` as the help chain): after his own reaction time since the
+  closeout began, the cheapest within HELP_BUDGET splits his zone spot and the one the
+  closer left, the spots where he reads the ball's man.
+- Low man: on the kick-out to his man he already closed out by the read (154 of 163
+  low-man kick-out threes in 32 games had a closeout mode). The chain behind him now
+  backfills by skill: while a teammate closes out, the next sinker (sim/lowman.py) must
+  have had his reaction time since the closeout began; until then nobody sinks.
+
+Probe: cvc, seeds 0-63, the same for all three (scratchpad probe.py/tables.py, and dbg5.py
+for the labels and pts/trip by scheme).
+
+| | 2440e78 | 80967a5 | zone + low man | NBA |
+|---|---|---|---|---|
+| pts/trip (se) | 1.202 (.021) | 1.206 (.021) | 1.204 (.021) | 1.095 |
+| man pts/trip (se) | 1.233 (.025) | 1.232 (.025) | 1.242 (.025) | |
+| zone pts/trip (se) | 1.304 (.051) | 1.293 (.052) | 1.264 (.049) | |
+| 3PA/FGA | .619 | .650 | .632 | .384 |
+| FG3 | .359 | .360 | .353 | ~.36 |
+| fouled share of threes | .057 | .051 | .058 | ~.011 |
+| 3P <2 ft made (share) | .347 (2.3%) | .171 (1.5%) | .231 (1.7%) | .29 (1%) |
+| 3P 2-4 ft | .271 (21.9%) | .286 (17.5%) | .289 (20.0%) | .295 (10%) |
+| 3P 4-6 ft | .368 (19.7%) | .383 (24.6%) | .363 (25.2%) | .345 (39%) |
+| 3P 6+ ft | .390 (56.1%) | .378 (56.4%) | .376 (53.0%) | .387 (50%) |
+| kick-out threes open (6+ ft) / made | .645 / .388 | .629 / .372 | .582 / .373 | |
+
+Half-court kick-out threes by who guards the shooter at the throw (n, open 6+ ft share):
+
+| label | 2440e78 | 80967a5 | zone + low man |
+|---|---|---|---|
+| guard | 219 .32 | 267 .40 | 259 .37 |
+| zone | 203 .86 | 215 .82 | 169 .75 (short 51, fly 108) |
+| low man | 191 .60 | 214 .60 | 185 .52 |
+| help | 74 .84 | 70 .86 | 61 .79 |
+| trap tag | 46 .57 | 44 .59 | 45 .51 |
+| rotate | 35 .89 | 45 .76 | 40 .75 |
+| backfill | 0 | 8 .50 | 9 .78 |
+
+- The zone did not collapse: zone pts/trip 1.293 -> 1.264 (se .05), fewer and less open
+  kick-out threes against it (215 at .82 -> 169 at .75). Man pts/trip flat.
+- Low-man kick-out threes are less open (.60 -> .52): the rim is left empty until the next
+  sinker has read the closeout, so the low man is no longer pulled off his man as early.
+- Skill links unchanged: fly share by three - handle .222 / .477 / .760; by discipline
+  .544 / .499 / .420; read matches the shooter by awareness .660 / .688 / .708; Rotated
+  and Backfilled delay by awareness .35 / .25 / .20 and .35 / .30 / .20 s.
+- Short closers' drives: beaten .522, trip pts 1.172; flyers' .434 and 1.313 (see the
+  diagnosis above: a flyer past the play is not "beaten").
