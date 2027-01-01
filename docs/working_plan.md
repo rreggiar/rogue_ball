@@ -10618,3 +10618,81 @@ seed 8's six minutes have 20 possessions (23 on ac94ae2). Possessions by seed 3-
 / 26 / 27 / 23 on ac94ae2, 26 / 30 / 28 / 26 / 29 / 20 with the fit (mean 25.7 to 26.5), no shot
 clock violations in either, traps 44 to 45. One game of six at the bar, the mean up: the seed's
 game moved, not the possessions' pace. The test is left as it is.
+
+### Screen and toss pricing (fix/screen-lob-pricing, 2027-01-01)
+
+User decisions (2027-01-01): screen pricing "price the warning"; the toss rating
+"continuous". Measured with pricing/probe.py (64 computer games, seeds 0-63, pairs._Game
+roster s / sim 10000 + s) against 0da6121.
+
+**1. Price the warning (e557073).** `screens.hold_ticks(defender, screener, warned)` was
+always called with `warned=False` from the autopilot. Both callers now pass the sim's own
+`screens.warned`:
+- `chaser_at` (the cutter's read) passes `warned(state, man, screener)`. It keeps the
+  `Profile()` reset (the cutter sees the body, not the craft). Off the ball `warned` is False:
+  it needs a hedge/blitz or the ball in the screened man's hands. So the cutter's price does
+  not change, but it is now the sim's rule rather than an assumption.
+- `handoff_look` passes `warned_at_handoff`: `screens.warned` on the state the exchange
+  leaves (sim/handoff.py: the ball the receiver's, the giver set `behind` for him). The giver's
+  defender who sees the giver talks it through, so a closer who does not see the giver is
+  priced at SCREEN_HOLD, not BLINDSIDE_HOLD.
+- 13.7-15.1% of priced holds are now warned (none before). Handoff holds matched to an
+  executed hand-off price 10.0 ticks against 13.7 (n = 3). The 64 games came out
+  identical to the base: the same trips and points. The price never flipped a decision.
+- Priced against realized: ticks after the action that the screener stands on the
+  defender's line to his man, once the screener has caught him (bench.py's measure), over
+  2 s. The price is taken from the state at the action.
+
+| action | n | warned | priced (ticks) | realized | caught |
+|---|---|---|---|---|---|
+| ball screen (handler's man) | 68 | all | 11.1 | 11.5 | 0.93 |
+| hand-off (receiver's man) | 43 | all | 8.5 | 3.3 | 0.35 |
+| off-ball read (CameOff), sees | 83 | none | 10.1 | 1.6 | 0.21 |
+| off-ball read, blind | 25 | none | 14.7 | 2.9 | 0.21 |
+
+  Ball screens agree. At the hand-off every receiver's man already sees the giver, so the
+  warning does not change what is priced there. What breaks the agreement is the catch.
+  The price assumes the screen catches him, but the hand-off catches 35% and the off-ball
+  read 21%. Each is held about as priced once caught (realized given caught: 12.5 / 8.2).
+  Open: price the catch (the geometry of `walled`/`blocks` on his path) into hand-off and
+  off-ball-read holds.
+
+**2. Continuous toss rating (45a149e).** TOSS_SKILL 0.8 was a hard gate: below it the toss
+never happened, and above it the toss was the usual pass from 40 ft at one placement.
+- `passing.toss_from(passer) = TOSS_FROM / edge(toss, TOSS_SKILL, TOSS_K)`. This is the
+  distance from which the toss is his usual pass (`thrown_as`, `throwable`). It is 55 ft at
+  0.8, 41 at 0.9, 74 at 0.7, and 135 at average (never on the court). TOSS_K is 3.0.
+  TOSS_FROM moved 40 -> 55 to hold the rate: with the anchor at 40, an offline estimate
+  from the base's pass lengths put the rate at 0.35-0.84% of passes, against 0.05%.
+- `thrown_sd` for a toss is divided by `edge(toss, TOSS_SKILL, TOSS_TOUCH 1.5)`: x1.16 at 0.7,
+  x0.86 at 0.9. It is the same at 0.8 as before.
+- The autopilot's pass price (`kept`, `miss_odds`, `around_stolen`) already goes through
+  `thrown_as` and `thrown_sd`, so it prices the same odds. TOSS_SKILL is kept as the
+  specialist reference (2.5% of sampled players) and for the rarity test.
+- New test: `test_the_toss_rating_is_continuous_nearer_and_truer_the_better_it_is`. No test
+  changed.
+
+| 64 games | base 0da6121 | screen e557073 | toss 45a149e |
+|---|---|---|---|
+| trips | 3732 | 3732 | 3738 |
+| pts/trip (se) | 1.3159 (.0215) | 1.3159 | 1.3175 (.0214) |
+| TOV% | 10.64 | 10.64 | 10.94 |
+| hand-offs /100 trips, pts/hand-off | 1.15, 0.233 | same | 1.18, 0.227 |
+| off-ball reads /100, pts/read | 2.89, 0.065 | same | 2.84, 0.066 |
+| cuts /100, pts/cut | 40.2, 0.179 | same | 40.6, 0.180 |
+| toss % of passes (n), completed | 0.05 (6), 5/6 | same | 0.08 (10), 10/10 |
+| lob % of passes, completed | 2.84, 0.970 | same | 2.82, 0.967 |
+| alley-oops /100 trips (lob / toss) | 0.16 / 0 | same | 0.16 / 0 |
+| pts off a lob / toss catch /100 trips | 3.51 / 0 | same | 3.29 / 0.05 |
+
+Toss by passer tercile of toss rating (cuts 0.443 / 0.582), % of passes, base -> branch:
+low 0 -> 0, mid 0 -> 0, high 0.13 -> 0.22, and 2.34 -> 1.15 for passers at 0.8 or above.
+A 0.8 passer now throws it from 55 ft rather than 40, and the 0.7-0.8 band gains it.
+The whole sample is 6 and 10 tosses, so only the order of magnitude is measured. The lob
+(the touch pass over a read, gated by passing) is untouched, and so are its alley-oops.
+In this code "lob rating" is the `toss` rating: the long one-hand baseball pass.
+
+**Tests.** The five behaviour tests (partests2.py -n 0 at the committed pars) pass. Suite
+(`pytest -n 4` on 7895255): 1 failed, 1621 passed. The one failure is the known
+base failure, `test_a_navigator_gets_round_the_givers_screen_sooner`. The goldens passed
+before regeneration. They were regenerated in their own commit anyway. Not merged; no 512.
