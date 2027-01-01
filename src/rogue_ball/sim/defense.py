@@ -29,6 +29,7 @@ from rogue_ball.sim.state import (
     GameState,
     Help,
     Player,
+    Pressure,
     Scheme,
     Team,
     ball_position,
@@ -682,8 +683,17 @@ def zone_give(state: GameState, d: Player, man: Player | None) -> float:
     area (None: nobody) moves it by the shot he has from his spot (sim/leaving.py
     `shot_rating`, which prices every help), as the low man's share does (sim/lowman.py
     `low_share`): off a poor shooter he sags, on a good one he plays up. How much of that
-    he sees is his `help_sense` (awareness): an unaware one less, an aware one more."""
-    give = guard_distance(defender_pressure(state, d)) / GUARD_DISTANCE
+    he sees is his `help_sense` (awareness): an unaware one less, an aware one more.
+
+    Tighter than normal, the gap closes to nothing at the press's guard distance, so a
+    pressed zone meets the shooters at the arc (`zone_reach`; user, 2027-01-01: "up to the
+    arc for now"). Looser than normal it grows with the guard distance."""
+    gap = guard_distance(defender_pressure(state, d))
+    if gap >= GUARD_DISTANCE:
+        give = gap / GUARD_DISTANCE
+    else:
+        press = guard_distance(PRESSURE_LEVEL[Pressure.PRESS])
+        give = max((gap - press) / (GUARD_DISTANCE - press), 0.0)
     if man is None:
         return give
     # imported here: sim/leaving.py's sim/shooting.py imports back round to this module
