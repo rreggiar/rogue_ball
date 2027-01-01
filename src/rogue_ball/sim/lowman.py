@@ -10,7 +10,8 @@ becomes low man"), else whoever is next lowest fills it: the dunker's, the big's
 wing's or a lifted corner's (user, 2027-01-01: "we always need a low man"). The role is
 implied by the floor, not called: it is his once he has recognized it, his reaction time
 (by awareness) after it became his (`recognized`, `low_since`); until then the sink below
-covers the rim. Every man call but stay home has one (`low_men`). In the 2-3 zone
+covers the rim. Every man call has one (`low_men`); under stay home only off a man
+he reads as no shooter (`stays_home`). In the 2-3 zone
 the low man is the back-line defender farthest to the weak side (`zone_low_men`; user,
 2027-01-01: "Weak-side back-line"), who goes all the way to his spot. To his
 spot (`low_spot`), where the help literature puts him
@@ -23,8 +24,8 @@ the lane starts his three-second count: he works it in and out (sim/three_second
 level with the rim on his side, just outside (`lane_line`; user, 2027-01-01: "Lane line,
 rim line"), and steps back in once it has reset.
 His plain sag (sim/defense.py) leaves him a step outside it; he goes his help call's
-`SHARE` of the way from there: none under stay home, most of the way under normal help,
-all of it under load up. By his own awareness (`defense.help_sense`): an unaware one
+`SHARE` of the way from there: most of the way under normal help or off stay home's
+non-shooter, all of it under load up. By his own awareness (`defense.help_sense`): an unaware one
 hugs his man, an aware one sits in the paint. By his pressure, as his sag is
 (sim/defense.py): pressing keeps him tight to his man and thins the paint, packing sits
 him in it. And by his man's shot from his spot (`leaving.shot_rating`, which prices every
@@ -89,6 +90,7 @@ from rogue_ball.sim.defense import (
     help_sense,
     no_deeper,
     read_point,
+    threat,
 )
 from rogue_ball.sim.help import HELP_FLOOR, HELP_LEAD, path_point, reacting, reads_beat, run_time
 from rogue_ball.sim.leaving import shot_rating
@@ -109,9 +111,20 @@ from rogue_ball.sim.three_seconds import ARMS_LENGTH, STEP_OUT, clear_at, lane_s
 LOW_OUT = 6.0  # feet out from the rim, along the baseline axis: the low spot, ball at the top
 PAINT_IN = 7.0  # feet off the rim's line: a foot inside the paint (8 ft half-width)
 ARC_STEP = 1.0  # placeholder feet past the restricted arc: his spot on the rim line
-SHARE = {Help.STAY_HOME: 0.0, Help.NORMAL: 0.8, Help.LOAD: 1.0}  # of the way to the spot.
-# Stay home has no low man and no sink (user, 2027-01-01: "full stay home (e.g. face
-# guarding) might also not have a lowman")
+SHARE = {Help.STAY_HOME: 0.8, Help.NORMAL: 0.8, Help.LOAD: 1.0}  # of the way to the spot.
+# Stay home sinks only the defenders off a man they read as no shooter (`stays_home`;
+# user, 2027-01-01, on the empty rim under stay home: "2) yes"); was no low man and no
+# sink under stay home.
+
+
+def stays_home(state: GameState, d: Player) -> bool:
+    """Under stay home, `d` stays on his man: one he reads as a shooter, his three read
+    at or above the average (`defense.threat`, the read his sag takes, by his awareness),
+    so face-guarding a shooter stays. Off a man he reads as none, he sinks and can hold
+    the low man's role."""
+    if state.calls.help(d.team) is not Help.STAY_HOME or d.assignment is None:
+        return False
+    return threat(d, state.player(d.assignment)) >= 0.0
 
 
 def low_spot(state: GameState, man: Player) -> Point:
@@ -134,9 +147,9 @@ def low_men(state: GameState) -> list[Player]:
     else the next lowest. While the roll or a loose man is tagged (sim/load.py), the tagger
     is. With no one free on a weak side (his man screening or rolling, or he is at the
     nail), the weak-side defender nearest the rim; with nobody on the weak side at all,
-    the off-ball defender nearest it. Stay home has none (user, 2027-01-01: "full stay home
-    (e.g. face guarding) might also not have a lowman"), nor will a switch-everything
-    scheme. In the 2-3, `zone_low_men`."""
+    the off-ball defender nearest it. Under stay home only a defender off a man he reads
+    as no shooter can hold it (`stays_home`), and with none there is no low man. A
+    switch-everything scheme will have none. In the 2-3, `zone_low_men`."""
     defending = state.offense.opponent
     if state.transition or not isinstance(state.ball, BallHeld):
         return []
@@ -144,13 +157,14 @@ def low_men(state: GameState) -> list[Player]:
     rim = state.basket
     if state.calls[defending] is Scheme.ZONE_2_3:
         return zone_low_men(state, holder)
-    if state.calls[defending] is not Scheme.MAN or SHARE[state.calls.help(defending)] == 0.0:
+    if state.calls[defending] is not Scheme.MAN:
         return []
     if state.loading is not None:
         return [state.player(state.loading.low)]
     nailed = nail_defender(state)
     off_ball = [d for d in state.team(defending)
-                if d.assignment is not None and d.assignment != holder.id]
+                if d.assignment is not None and d.assignment != holder.id
+                and not stays_home(state, d)]
 
     def free(d: Player) -> bool:
         man = state.player(d.assignment)
@@ -325,10 +339,10 @@ def reach_depth(state: GameState, d: Player) -> float:
 
 def sinker(state: GameState) -> Player | None:
     """The weak-side defender who sinks to protect the rim, if nobody already does: the
-    one whose target is nearest it. None in zone, transition or stay home."""
+    one whose target is nearest it. None in zone or transition; under stay home, only a
+    defender off a man he reads as no shooter (`stays_home`)."""
     defending = state.offense.opponent
     if state.transition or state.calls[defending] is not Scheme.MAN \
-            or SHARE[state.calls.help(defending)] == 0.0 \
             or not isinstance(state.ball, (BallHeld, BallInFlight)):
         return None
     rim = state.basket
@@ -337,7 +351,8 @@ def sinker(state: GameState) -> Player | None:
             state.helping.low if state.helping else None,
             state.trapping.trapper if state.trapping else None}
     free = [d for d in state.team(defending)
-            if d.assignment is not None and d.assignment != ball.id and d.id not in away]
+            if d.assignment is not None and d.assignment != ball.id and d.id not in away
+            and not stays_home(state, d)]
     if any(d.target.distance_to(rim) <= reach_depth(state, d) for d in free):
         return None
     closeout = next((d.closing[1] for d in state.team(defending) if d.closing is not None), None)

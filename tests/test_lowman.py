@@ -66,7 +66,23 @@ def test_he_moves_toward_his_low_spot():
 def test_the_help_call_sets_how_deep():
     gap = {h: _gap(_state(help_=h)) for h in Help}
     assert gap[Help.LOAD] < gap[Help.NORMAL] < gap[Help.STAY_HOME]
-    assert low_men(_state(help_=Help.STAY_HOME)) == []
+
+
+def _shooting(state, man, three):
+    return update_defense_targets(replace(state, players=tuple(
+        replace(p, profile=replace(p.profile, three=three)) if p.id == man else p
+        for p in state.players)))
+
+
+def test_under_stay_home_the_defender_off_a_non_shooter_is_the_low_man():
+    """Spec change (2027-01-01, user, on the empty rim under stay home: "2) yes"): under
+    stay home a defender whose man he reads as no shooter sinks to the low spot and holds
+    the role; off a shooter he stays home. Was no low man under stay home."""
+    home = _state("home-2", help_=Help.STAY_HOME)
+    assert low_men(home) == []
+    poor = _shooting(home, "home-5", 0.2)
+    assert [d.id for d in low_men(poor)] == ["away-5"]
+    assert _gap(poor) < _gap(home)
 
 
 def test_an_aware_defender_sits_deeper_than_an_unaware_one():
@@ -280,8 +296,12 @@ def test_an_aware_sinker_gets_to_his_reach_and_an_unaware_one_falls_short():
     assert depth > reach
 
 
-def test_no_sink_under_stay_home_or_in_zone():
+def test_no_sink_off_a_shooter_under_stay_home_or_in_zone():
+    """Spec change (2027-01-01): under stay home a defender off a man he reads as no
+    shooter sinks (`stays_home`); was no sink under stay home at all."""
     assert sinker(_wing(help_=Help.STAY_HOME)) is None
+    poor = _shooting(_wing(help_=Help.STAY_HOME), "home-5", 0.2)
+    assert sinker(poor) is not None and sinker(poor).assignment == "home-5"
     state = _wing()
     assert sinker(replace(state, calls=state.calls.set(Team.AWAY, Scheme.ZONE_2_3))) is None
 
