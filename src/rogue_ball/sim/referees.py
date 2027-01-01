@@ -1,7 +1,7 @@
 """Referees: a three-man crew that calls, or misses, what the rules detect.
 
 The rules stay the ground truth: sim/three_seconds.py counts a man's time in the lane and
-sim/contact_fouls.py judges a contact a foul (on the shot, a charge, a block). The crew
+sim/contact_fouls.py judges a contact a foul (on the shot, a charge, a block, a reach-in). The crew
 decides whether that infraction is called. A call not made is a `CallMissed` event and play goes on.
 
 The crew (`Crew` on the GameState, a matchup setting like the arena: no coach calls it)
@@ -36,7 +36,8 @@ event. A count that stops (he steps out, picks up a man, a shot goes up) is let 
 
 Fouls are seen at the contact, between the two men. A shooting foul missed still bothered
 the shot (FOULED_MAKE in sim/shooting.py) and there are no free throws; a charge or a block
-missed plays on, the bodies having met as they met.
+missed plays on, the bodies having met as they met; a reach-in missed plays on, the ball
+still his.
 
 The clear violations are left certain: the shot clock has a horn, and the lines (out of
 bounds, backcourt) are bright, and a missed one would be caught the next tick a man stands
@@ -62,12 +63,14 @@ THREE_SECONDS = "three seconds"
 SHOOTING_FOUL = "shooting foul"
 CHARGE = "charge"  # the holder runs into a set man (sim/contact_fouls.py)
 BLOCKING_FOUL = "blocking foul"  # a defender runs into the holder (sim/contact_fouls.py)
+REACH_IN = "reach-in"  # a swipe at the ball meets the handler instead (sim/onball.py `swipe_foul`)
 # placeholders to calibrate: a ref's odds of missing the call when it is in his area, near
 # him, in plain view, for an average crew. Three seconds is a count kept with one eye while
 # watching the ball, the defensive one more so (who is guarding whom); a shooting foul is
 # contact on the man everyone is watching
 MISS = {DEFENSIVE_THREE_SECONDS: 0.5, THREE_SECONDS: 0.35, SHOOTING_FOUL: 0.1, CHARGE: 0.1,
-        BLOCKING_FOUL: 0.1}  # body contact on a drive: as plain as contact on the shot
+        BLOCKING_FOUL: 0.1,  # body contact on a drive: as plain as contact on the shot
+        REACH_IN: 0.1}  # a hand on the man with the ball, whom everyone is watching
 OFF_AREA = 2.5  # placeholder: his miss odds x this outside his primary area
 CLOSE = 15.0  # placeholder, feet: nearer than this, distance costs him nothing; past it, x d/CLOSE
 SCREENED = 1.6  # placeholder: his miss odds x this with a body in his line of sight

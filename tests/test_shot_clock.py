@@ -15,8 +15,10 @@ def held_by_the_1(state, ticks):
     """Step `ticks` with the home 1 just holding the ball where he stands. (Spec change,
     2026-12-28: a man standing on it is pressed and reached in on, sim/stall.py, and 33 of
     200 such 24-s stands are stripped; seed 0 was one. Seed 2 is a stand his man never
-    takes it from, so the clock runs out.)"""
-    rng = random.Random(2)
+    takes it from, so the clock runs out. Spec change 2026-12-31, feature/hand-fouls: the
+    press's swipe can meet the man, a reach-in, on 59 of 200 stands, 18 stripped; seed 2
+    was a reach-in. Seed 4 runs the clock out, the holder where he stood.)"""
+    rng = random.Random(4)
     events = []
     for _ in range(ticks):
         result = step(state, [], rng)

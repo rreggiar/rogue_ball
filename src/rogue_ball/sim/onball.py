@@ -55,8 +55,20 @@ Calls set how often a duel happens; the players' profiles set who wins it and by
 - `duel_odds` still prices a beat (burst and handle against on-ball defense; in the post,
   weight and finishing) for the post duel; the drive's beat and the trap's split are
   `hip_beat`'s, and the autopilot prices them by `drive_beat`.
-- retreating (moving away from the rim, e.g. a pull back): only the strip is rolled; he is
-  giving the ground himself, so he is neither contained nor blowing by anyone.
+- retreating (moving away from the rim, e.g. a pull back): only the swipe is rolled (the
+  strip or the reach-in); he is giving the ground himself, so he is neither contained nor
+  blowing by anyone.
+
+The reach-in (`swipe_foul`): every swipe at the ball (the strip's roll: a scheduled duel,
+a press on a standing man, each trapper, a dig in the post, sim/post.py) can meet the
+handler instead. That takes his body between the hand and the ball (the dribble on his far
+side), and it happens as often as his body is deep inside the defender's reach
+(sim/hands.py `depth` at the ball's height) x REACH_FOUL, tilted by the defender's
+discipline and on-ball D. The strip and the reach-in are one swipe's two ends: the roll
+takes the ball (its low end), or the man (its high end, past every other band), or
+neither. The crew looks as at any contact
+(sim/contact_fouls.py `judge`): missed, play on; called, a personal foul (free throws in
+the bonus, else the offense keeps it), or a shooting foul on a gather.
 
 Standing on the ball (sim/stall.py): a holder who stands past the stall count's start is
 not let be. His man, on him, goes at the ball on a schedule that tightens with the stall
@@ -93,8 +105,10 @@ from dataclasses import dataclass
 
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
+from rogue_ball.sim import referees
 from rogue_ball.sim.ball_path import STRIP_HEIGHT
 from rogue_ball.sim.carom import knocked_loose
+from rogue_ball.sim.contact_fouls import FOUL_K, judge
 from rogue_ball.sim.defense import GUARD_DISTANCE
 from rogue_ball.sim.events import (
     BeatenOnBall,
@@ -102,7 +116,7 @@ from rogue_ball.sim.events import (
     Event,
     PickedUp,
 )
-from rogue_ball.sim.hands import hand_gap
+from rogue_ball.sim.hands import depth, hand_gap
 from rogue_ball.sim.hips import hip_ahead, hip_past
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import edge, tilt
@@ -145,6 +159,10 @@ UNSET_BEATEN = 2.0  # a defender not set at all is beaten up to (1 + this) times
 CROSS_TURN = 60.0  # degrees between where he was headed and where he is pointed: a move
 DRIBBLE_OUT = 0.5  # placeholder: feet the dribble is out from the handler's body
 FINGERTIP = 0.5  # feet: the nearest the ball comes to a defender's hand (body to body)
+REACH_FOUL = 0.015  # placeholder, fit: a swipe through the handler's body at the defender's
+# shoulder (depth 1) meets the body this often, for an average defender (docs/working_plan.md,
+# "Reach-ins from the hand")
+CLEAN_K = 1.0  # on-ball D: a good defender's swipe finds the ball, x0.61 ... x1.65 the worst
 TRAP_STRIP = 1.0  # trap duel: x the two defenders' strip odds summed
 TRAP_PICKUP = 1.5  # x their pickup odds summed
 # Measured, not fitted: the share of knock-aways the defense comes up with (466 of 1490 on
@@ -290,12 +308,41 @@ def ball_in_reach(defender: Player, holder: Player, in_front: bool) -> float:
     crossing in front of him on a move (`body_in_front`). How far the defender's hand is
     from it is his own arm's (sim/hands.py `hand_gap`: half his wingspan, bending for a ball
     under his shoulder), so a long man gets to a ball a short one cannot."""
+    average = replace(defender, body=Body())  # the build the odds are priced at, in his place
+    priced = hand_gap(average, GUARD_DISTANCE + holder.body.radius + DRIBBLE_OUT, STRIP_HEIGHT)
+    return priced / max(hand_gap(defender, _dribble(defender, holder, in_front), STRIP_HEIGHT),
+                        FINGERTIP)
+
+
+def _dribble(defender: Player, holder: Player, in_front: bool) -> float:
+    """Feet over the floor from the defender to the ball: DRIBBLE_OUT off the handler's
+    body, on his far side, or in front of him on a move."""
     out = holder.body.radius + DRIBBLE_OUT
     gap = defender.position.distance_to(holder.position)
-    ball = gap - out if in_front else gap + out
-    average = replace(defender, body=Body())  # the build the odds are priced at, in his place
-    priced = hand_gap(average, GUARD_DISTANCE + out, STRIP_HEIGHT)
-    return priced / max(hand_gap(defender, ball, STRIP_HEIGHT), FINGERTIP)
+    return gap - out if in_front else gap + out
+
+
+def swipe_foul(defender: Player, holder: Player, in_front: bool) -> float:
+    """The chance the defender's swipe at the ball meets the handler instead: a reach-in.
+    Only where the handler's body stands between his hand and the ball (the dribble on his
+    far side; a ball crossing in front meets the hand first), and as often as the body is
+    deep inside the defender's reach (sim/hands.py `depth`, at the ball's height: a man
+    tight on him swipes through the body, one at his fingertips mostly at air), x
+    REACH_FOUL. His discipline (a gambler's swipe is wilder: contact_fouls.FOUL_K) and his
+    on-ball D (a good defender's hand finds the ball: CLEAN_K) tilt how clean it is."""
+    body = max(0.0, defender.position.distance_to(holder.position) - holder.body.radius)
+    if _dribble(defender, holder, in_front) <= body:
+        return 0.0
+    d = defender.profile
+    clean = tilt(d.discipline, -FOUL_K) * tilt(d.on_ball_d, -CLEAN_K)
+    return min(1.0, REACH_FOUL * depth(defender, body, STRIP_HEIGHT) * clean)
+
+
+def reach_in(state: GameState, rng: random.Random, defender: Player,
+             tick_hz: int = STALL_HZ) -> tuple[GameState, list[Event]]:
+    """`defender`'s swipe met the holder: the crew looks (sim/contact_fouls.py `judge`)."""
+    log.debug("tick %d: %s reaches in on %s", state.tick, defender.id, state.ball.holder)
+    return judge(state, referees.REACH_IN, defender.id, rng, tick_hz)
 
 
 def beaten_ticks(defender: Player) -> int:
@@ -341,9 +388,14 @@ def trap_duel(state: GameState, rng: random.Random, other: Player,
     roll = rng.random()
     if roll < odds.strip:
         return knocked_loose(state, holder.id, trapper.id, rng)  # off the trapper's hand
+    cut = 1.0  # each trapper's reach-in off the top of the roll
+    for d in (other, trapper):
+        cut -= swipe_foul(d, holder, False)
+        if roll >= cut:
+            return reach_in(state, rng, d)
     if state.ball.picked_up:
         return state, []
-    if roll < odds.strip + odds.pickup:
+    if roll < odds.strip + min(odds.pickup, cut - odds.strip):
         stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, trapper.id)]
@@ -425,15 +477,19 @@ def _duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Event]]
         state = _update(state, replace(holder, moved_at=None, moved_from=None))  # one duel per move
         holder = state.player(holder.id)
     odds = replace(odds, strip=min(odds.strip * ball_in_reach(defender, holder, in_front), 1.0))
-    if meeting:
-        odds = replace(odds, strip=0.0)
+    foul = min(swipe_foul(defender, holder, in_front), 1.0 - odds.strip)
+    if meeting:  # no swipe: the meeting is the body's
+        odds, foul = replace(odds, strip=0.0), 0.0
     roll = rng.random()
-    if roll >= odds.strip and retreating(state, holder):
-        return state, []
     if roll < odds.strip:
         state, knocked = knocked_loose(state, holder.id, defender.id, rng)
         return state, [*moves, *knocked]
-    pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip)
+    if roll >= 1.0 - foul:  # the swipe's other end: off the top of the roll
+        state, whistled = reach_in(state, rng, defender)
+        return state, [*moves, *whistled]
+    if retreating(state, holder):
+        return state, []
+    pickup = min(odds.pickup * deep_pickup(to_rim), 1.0 - odds.strip - foul)
     if to_rim <= PICKUP_WITHIN and body_in_front(defender, holder) and roll < odds.strip + pickup:
         stopped = replace(holder, target=holder.pull_up, route=())
         state = replace(_update(state, stopped), ball=replace(state.ball, picked_up=True))
@@ -495,13 +551,16 @@ def press_standing(state: GameState, rng: random.Random) -> tuple[GameState, lis
     if ticks % every:
         return state, []
     odds = duel_odds(defender, holder)
+    foul = min(swipe_foul(defender, holder, False), 1.0 - odds.strip)
     roll = rng.random()
     log.debug("tick %d: %s presses %s, standing (stall %.2f)", state.tick, defender.id,
               holder.id, level)
     if roll < odds.strip:
         return knocked_loose(state, holder.id, defender.id, rng)  # off the presser's hand
+    if roll >= 1.0 - foul:  # off the top of the roll, as in the duel
+        return reach_in(state, rng, defender)
     if ball.dribbled and not ball.picked_up and body_in_front(defender, holder) \
-            and roll < odds.strip + odds.pickup:
+            and roll < odds.strip + min(odds.pickup, 1.0 - odds.strip - foul):
         state = replace(state, ball=replace(ball, picked_up=True))
         return state, [PickedUp(state.tick, holder.id, defender.id)]
     return state, []

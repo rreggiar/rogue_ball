@@ -28,7 +28,8 @@ geometry, augmented by ability), not dice:
   stronger man walks a lighter one under the rim and two even bigs inch. A man not
   touching him is not braced against him: he backs into the room until he is. Ball
   security is the on-ball duel's strip (hands against handle), on the duel schedule
-  (DUEL_TICKS, scaled by the defender's motor, `onball.duel_every`). He keeps his
+  (DUEL_TICKS, scaled by the defender's motor, `onball.duel_every`); the dig from behind
+  can meet his back instead (`onball.swipe_foul`, a reach-in). He keeps his
   dribble: a man backing down is not stood up the way a face-up drive is (no pickup,
   `onball.deep_pickup` is for drives), but he is in the lane, where the three-second count
   runs (sim/three_seconds.py).
@@ -73,7 +74,7 @@ from rogue_ball.sim.events import CommandRejected, DropStepped, Event, FacedUp, 
 from rogue_ball.sim.facing import wrap_angle
 from rogue_ball.sim.gait import run_speed
 from rogue_ball.sim.hips import BACKPEDAL, HIP_TURN, SPIN_K, hip_past, stance_gait
-from rogue_ball.sim.onball import REACH, duel_every, duel_odds, trap_pair
+from rogue_ball.sim.onball import REACH, duel_every, duel_odds, reach_in, swipe_foul, trap_pair
 from rogue_ball.sim.possession import in_frontcourt
 from rogue_ball.sim.profile import tilt
 from rogue_ball.sim.screens import blocks, end_screen
@@ -413,8 +414,12 @@ def post_duel(state: GameState, rng: random.Random) -> tuple[GameState, list[Eve
     if defender is None or state.tick % duel_every(state, holder, defender):
         return state, []
     state = _update(state, replace(holder, dueled_by=defender.id))
-    if rng.random() < duel_odds(defender, holder, post=True).strip:
+    strip = duel_odds(defender, holder, post=True).strip
+    roll = rng.random()
+    if roll < strip:
         return knocked_loose(state, holder.id, defender.id, rng)
+    if roll >= 1.0 - swipe_foul(defender, holder, False):  # the dig meets his back or arm
+        return reach_in(state, rng, defender)
     return state, []
 
 
