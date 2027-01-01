@@ -160,6 +160,34 @@ def test_the_next_man_sinks_when_the_sinker_is_pulled_away():
     assert second is not None and second.id != first.id
 
 
+def test_behind_a_closeout_the_next_sinker_waits_out_his_reaction():
+    """User, 2026-12-31: "yes, zone and low man close out by the same read". The chain
+    behind a closer backfills by skill: while a teammate closes out, nobody sinks who has
+    not yet had his reaction time since it began; an aware one goes sooner."""
+    def closing(awareness):
+        state = _wing()
+        sinks = sinker(state).id
+        closer = next(d for d in state.team(Team.AWAY)
+                      if d.id != sinks and d.assignment != "home-2")
+
+        def set_up(p):
+            if p.id == closer.id:
+                return replace(p, closing=(p.assignment, state.tick))
+            if p.id == sinks and awareness is not None:
+                return replace(p, profile=replace(p.profile, awareness=awareness))
+            return p
+
+        return replace(state, players=tuple(set_up(p) for p in state.players))
+
+    def first_tick(awareness):
+        state = closing(awareness)
+        return next(k for k in range(60)
+                    if sinker(replace(state, tick=state.tick + k)) is not None)
+
+    assert sinker(closing(None)) is None
+    assert first_tick(0.7) < first_tick(0.1)
+
+
 def test_an_aware_sinker_gets_to_his_reach_and_an_unaware_one_falls_short():
     """Same man, same floor: the aware one stands where he meets the drive in time;
     the unaware one hugs his man and is still outside it."""

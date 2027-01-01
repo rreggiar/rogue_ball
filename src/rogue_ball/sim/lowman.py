@@ -41,6 +41,12 @@ at 15 ft pulls him to about 10 ft. He goes the same share of the way as a low ma
 the help call, his awareness, his pressure (an undisciplined one gambles up and holds
 it less) and his man's shot. The next tick, if he is pulled away, the next one sinks.
 The price is his man: the kick-out to him meets a longer closeout (sim/readiness.py).
+
+On the kick-out to his man he closes out by the read, as any man defender does
+(sim/closeout.py; user, 2026-12-31: "yes, zone and low man close out by the same read"),
+and the chain behind him backfills by skill, as the help chain does (sim/help.py): while
+a teammate is closing out, the next sinker is only one who has had his reaction time
+since the closeout began (`help.reacting`). Until then the rim is empty.
 """
 
 from rogue_ball import court
@@ -56,7 +62,7 @@ from rogue_ball.sim.defense import (
     no_deeper,
     read_point,
 )
-from rogue_ball.sim.help import HELP_FLOOR, HELP_LEAD
+from rogue_ball.sim.help import HELP_FLOOR, HELP_LEAD, reacting
 from rogue_ball.sim.leaving import shot_rating
 from rogue_ball.sim.nail import OUT_FROM, _busy, nail_defender
 from rogue_ball.sim.profile import AVERAGE
@@ -167,6 +173,9 @@ def sinker(state: GameState) -> Player | None:
             if d.assignment is not None and d.assignment != ball.id and d.id not in away]
     if any(d.target.distance_to(rim) <= reach_depth(state, d) for d in free):
         return None
+    closeout = next((d.closing[1] for d in state.team(defending) if d.closing is not None), None)
+    if closeout is not None:
+        free = [d for d in free if reacting(state, d, closeout, READ_HZ) == 0]
     nailed = nail_defender(state) if isinstance(state.ball, BallHeld) else None
     busy = _busy(state) | ({nailed.id} if nailed is not None else set())
     denying = denied(state, defending)
