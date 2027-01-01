@@ -29,9 +29,12 @@ back read), a roll, coming off a screen set for him (`using_screen`), a screener
 screen for a man who is bursting (Spain's back screen on the roll), a handler's move; on
 defense the ball's man (mirroring him, and the closeout while the pass is in the air),
 help, a trap, a load, a lane jump, clearing the lane on a three-seconds count, and the man
-of anyone bursting (trailing a cutter); everyone while a shot or a loose ball is up; and a
-pass's receiver who would not meet it at his run. A man boxing out (sim/boxout.py) goes
-at his pace tilted by his motor (sim/gait.py `effort`). Every other job runs (RUN of his pace,
+of anyone bursting (trailing a cutter); while a shot or a loose ball is up, only the men
+in its race (`in_the_race`: the crashers, the box-outs, the men going after it; the rest
+run); and a pass's receiver who would not meet it at his run. A burst in a duel with the
+ball (`in_duel`: the ball's man, his defender, help, a trap, a load) is his pace; any other
+burst, and a man boxing out (sim/boxout.py), goes at his pace tilted by his motor (sim/gait.py
+`effort`). Every other job runs (RUN of his pace,
 12.5 ft/s at 16): a screen, a post-up, a hand-off run, a relocation, a play's move,
 off-ball defense, bringing it up without a push (the wings and the ball run alike, so the
 outlet's receiver still catches it past half court, sim/breaks.py `wants_outlet`). A man
@@ -70,6 +73,7 @@ from rogue_ball.sim.gait import (
     run_speed,
     sprint_speed,
 )
+from rogue_ball.sim.glass import glass_roles
 from rogue_ball.sim.hips import BACKPEDAL, SLIDE, in_gait, in_stance, stance_gait
 from rogue_ball.sim.possession import SETTLED_WITHIN
 from rogue_ball.sim.profile import tilt
@@ -385,11 +389,43 @@ def using_screen(state: GameState, p: Player) -> bool:
     return any(q.screen_for == p.id and q.screen_set for q in state.team(p.team))
 
 
+def in_the_race(state: GameState) -> set[str]:
+    """Who races for a ball that is up: on a shot, the shooting team's crashers under its
+    glass call (sim/glass.py); loose, the men going after it (`BallLoose.chasing`); and
+    either way, each box-out's two men. The rest have other jobs and run them."""
+    ball = state.ball
+    racing = {m for b in state.boxing for m in (b.defender, b.man)}
+    if isinstance(ball, BallShot):
+        racing |= {p.id for p in glass_roles(state, ball.shooter, ball.start.distance_to(ball.end))[0]}
+    elif isinstance(ball, BallLoose):
+        racing |= ball.chasing
+    return racing
+
+
+def in_duel(state: GameState) -> set[str | None]:
+    """Who is in a duel with the ball: its man (the holder, or the man it is thrown to) and
+    the defense stopping him (his man, help, a trap, a load). Their bursts are their pace
+    whatever their motor; the rest of the bursts are as hard as his motor takes him."""
+    ball = state.ball
+    on_ball = (ball.holder if isinstance(ball, BallHeld)
+               else ball.receiver if isinstance(ball, BallInFlight) else None)
+    if on_ball is None:
+        return set()
+    duel = {on_ball} | {d.id for d in state.team(state.offense.opponent) if d.assignment == on_ball}
+    if state.helping is not None:
+        duel |= {state.helping.helper, state.helping.rotator}
+    if state.trapping is not None:
+        duel |= {state.trapping.trapper, state.trapping.rotator}
+    if state.loading is not None:
+        duel |= {state.loading.low, state.loading.splitter}
+    return duel
+
+
 def bursting(state: GameState, dt: float) -> set[str | None]:
     """Who goes at his pace this tick, a real burst: see the module docstring."""
     ball = state.ball
     if isinstance(ball, BallShot | BallLoose):
-        return {p.id for p in state.players}
+        return set(in_the_race(state))
     burst = {p.id for p in state.team(state.offense) if _bursting_offense(state, p, dt)}
     burst |= {q.id for q in state.team(state.offense)  # a screen timed to a burst (Spain's)
               if q.screen_for in burst and not q.screen_set}
@@ -460,11 +496,12 @@ def gait_shares(state: GameState, dt: float) -> dict[str, float]:
     """Each man's top speed this tick as a share of his pace (sim/gait.py): a sprint (a
     race the team's push or get-back call needs him to win, `racing`; getting back behind
     the play; recovering), a box-out or a loose ball he is after at his effort, a
-    burst (`bursting`), on time for a man the action needs (`deadline`, `on_time`), else a
+    burst (`bursting`: a duel with the ball at his pace, any other at his effort), on time for a man the action needs (`deadline`, `on_time`), else a
     jog (`jogging`) or a run, by his effort. A
     defender chasing a man on time keeps up with him: he goes at the man's share, if more."""
     cast = still_cast(state)
     burst = bursting(state, dt)
+    duel = in_duel(state)
     boxers = {b.defender for b in state.boxing}
     chasers = state.ball.chasing if isinstance(state.ball, BallLoose) else frozenset()
     shares: dict[str, float] = {}
@@ -474,8 +511,8 @@ def gait_shares(state: GameState, dt: float) -> dict[str, float]:
             shares[p.id] = sprint_multiple(p)
         elif p.id in boxers or p.id in chasers:
             shares[p.id] = effort(p)  # boxing out, or after a loose ball: as hard as his motor takes him
-        elif p.id in burst:
-            shares[p.id] = 1.0
+        elif p.id in burst:  # a duel with the ball at his pace; the rest by his motor
+            shares[p.id] = 1.0 if p.id in duel else effort(p)
         else:
             eta = deadline(state, p, dt, cast)
             if eta is not None:
