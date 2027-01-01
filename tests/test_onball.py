@@ -7,7 +7,7 @@ import pytest
 from rogue_ball.court import Point
 from rogue_ball.sim.commands import Drive, Pass, PullBack, SetBreakDefense, Steer
 from rogue_ball.sim.defense import GUARD_DISTANCE
-from rogue_ball.sim.events import CommandRejected, Crossed, PickedUp
+from rogue_ball.sim.events import CommandRejected, CommonFoul, Crossed, PickedUp
 from rogue_ball.sim.onball import (
     BASE_BEATEN,
     BASE_PICKUP,
@@ -25,9 +25,11 @@ from rogue_ball.sim.onball import (
     duel_odds,
     in_post,
     point,
+    swipe_foul,
 )
+from rogue_ball.sim.referees import REACH_IN
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import BallHeld, BallInFlight, Body, BreakDefense, Team
+from rogue_ball.sim.state import BallDead, BallHeld, BallInFlight, Body, BreakDefense, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 
@@ -190,7 +192,9 @@ def test_a_handler_inside_the_short_zone_is_in_the_post(pair):
 
 
 def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):
-    """Retreating, he is giving the ground himself: no contain, no beaten; a reach still can."""
+    """Retreating, he is giving the ground himself: no contain, no beaten; a reach still can.
+    (Spec change 2026-12-31, feature/hand-fouls: the reach can also meet the man, a reach-in,
+    called or missed.)"""
     state, defender, holder = pair
     away = -1.0 if state.basket.x > holder.position.x else 1.0  # away from the rim
     holder = replace(holder, velocity=Point(10.0 * away, 0.0))
@@ -202,7 +206,8 @@ def test_a_handler_pulling_back_can_be_stripped_but_not_held_or_blown_by(pair):
     for seed in range(300):
         _, events = duel(state, random.Random(seed))
         kinds |= {e.kind for e in events}
-    assert kinds == {"KnockedLoose"}  # spec: a strip knocks it loose; the race decides
+    assert "KnockedLoose" in kinds  # spec: a strip knocks it loose; the race decides
+    assert kinds <= {"KnockedLoose", "CommonFoul", "CallMissed"}
 
 
 def test_a_stopper_forces_more_pickups_and_a_composed_handler_keeps_his_dribble(pair):
@@ -336,6 +341,59 @@ def test_the_strip_goes_with_where_the_ball_is(pair):
     assert ball_in_reach(at(5.5), holder, True) > ball_in_reach(at(6.0), holder, True)
     assert ball_in_reach(at(6.0), holder, False) < 1.0
     assert ball_in_reach(long(6.0), holder, False) > ball_in_reach(at(6.0), holder, False)
+
+
+def test_a_swipe_meets_the_body_as_deep_as_it_is_inside_his_reach(pair):
+    """Reach-ins from the hand (2026-12-31): a swipe at a protected dribble meets the
+    handler's body as often as the body is deep inside the defender's reach (hands.depth);
+    a ball crossing in front meets his hand first; a body past his fingertips is air."""
+    _, defender, holder = pair
+    at = lambda gap: replace(defender, position=Point(holder.position.x - gap, holder.position.y))
+    assert swipe_foul(at(2.2), holder, False) > swipe_foul(at(3.0), holder, False) > 0.0
+    assert swipe_foul(at(2.2), holder, True) == 0.0
+    past = holder.body.radius + defender.body.wingspan_in / 24.0 + 0.1
+    assert swipe_foul(at(past), holder, False) == 0.0
+    long = replace(at(past), body=replace(defender.body, wingspan_in=defender.body.wingspan_in + 8))
+    assert swipe_foul(long, holder, False) > 0.0  # wingspan: his hand gets to the body
+
+
+def test_discipline_and_on_ball_d_make_the_swipe_cleaner(pair):
+    _, defender, holder = pair
+    tight = replace(defender, position=Point(holder.position.x - 2.5, holder.position.y))
+    foul = lambda **r: swipe_foul(rated(tight, **r), holder, False)
+    assert foul(discipline=0.1) > foul() > foul(discipline=0.9)
+    assert foul(on_ball_d=0.1) > foul() > foul(on_ball_d=0.9)
+
+
+class _At(random.Random):
+    """An rng whose every roll is `at`."""
+
+    def __init__(self, at: float) -> None:
+        super().__init__(0)
+        self.at = at
+
+    def random(self) -> float:
+        return self.at
+
+
+def test_a_swipe_that_meets_the_man_is_a_reach_in_and_the_offense_keeps_it(pair):
+    """The swipe's other end, the top of the roll inside the reach-in's share, is the foul:
+    with no crew it is called; out of the bonus the offense throws it in."""
+    state, defender, holder = pair
+    toward = -1.0 if state.basket.x < holder.position.x else 1.0
+    holder = replace(holder, velocity=Point(10.0 * toward, 0.0))
+    defender = replace(defender, position=Point(holder.position.x + 2.5 * toward, 25.0))
+    state = replace(state, tick=DUEL_TICKS * 3, crew=None, players=tuple(
+        {holder.id: holder, defender.id: defender}.get(p.id, p) for p in state.players))
+    strip = duel_odds(defender, holder).strip * ball_in_reach(defender, holder, False)
+    foul = swipe_foul(defender, holder, False)
+    after, events = duel(state, _At(1.0 - foul / 2))
+    fouls = [e for e in events if isinstance(e, CommonFoul)]
+    assert [(e.defender, e.call, e.shots) for e in fouls] == [(defender.id, REACH_IN, 0)]
+    assert isinstance(after.ball, BallDead)
+    assert strip < 1.0 - foul
+    _, clean = duel(state, _At(1.0 - foul - 1e-9))
+    assert not [e for e in clean if isinstance(e, CommonFoul)]
 
 
 def test_a_move_is_spent_on_the_next_duel_and_goes_stale_after_one_duel_time(pair):

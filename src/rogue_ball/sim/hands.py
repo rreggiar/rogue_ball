@@ -23,9 +23,9 @@ his shoulder, 0 at his fingertips) and how far out his hand gets at a height (`r
 all the same sphere. Where it is the geometry that gives a man the chance, his ratings set
 whether he makes the play (the callers' odds).
 
-Hand fouls are not built. Their hook is this sphere: a defender's hand meets the shooter's
-arm or the handler's body where `hand_gap` to it is 0 before it is 0 to the ball
-(sim/contact_fouls.py; today it whistles body contact only).
+Hand fouls read this sphere too. The reach-in (sim/onball.py `swipe_foul`): a swipe at a
+dribble whose handler's body stands between the hand and the ball meets the body as deep
+as it is inside his reach (`depth`). Hand contact on the shooter's arm is not built.
 
 His vertical (`vertical`) is a standing, gathered jump, the half court's: AVERAGE_VERTICAL
 at AVERAGE_HEIGHT, a little less per inch taller (VERTICAL_PER_INCH, the combine's slope),

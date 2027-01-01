@@ -8746,6 +8746,8 @@ boards, blocks, contests and lanes share one arm. Identical in value (max |diff|
 100000 random bodies x balls vs the old formula). Hand fouls (reach-ins,
 rim hand contact) are not built; the hook is `hands.hand_gap` to the body before the ball
 (sim/contact_fouls.py docstring). onball.AVERAGE_ARM is the strip's, left to its owner.
+(Later, feature/hand-fouls: AVERAGE_ARM folded into `hands.hand_gap`; reach-ins built. See
+"Reach-ins from the hand".)
 CONTESTED_FACTOR stays 0.55: the user decides it with the pars refit.
 ### Screen set without the velocity snap (feature/screen-set-snap, 2026-12-31)
 
@@ -9115,7 +9117,8 @@ arc; pts/trip falls 0.02. Open:
 - Hand contact on the shot (a hand on the arm or the ball side) waits on the arms envelope
   (feature/arms-envelope); body-only contact under-fouls the rim until then.
 - Reach-ins wait on the strip as a hand path (sim/onball.py, feature/beat-hip-past owns it):
-  the hook is a hand envelope meeting the body before the ball, in contact_fouls.
+  the hook is a hand envelope meeting the body before the ball, in contact_fouls. (Built:
+  feature/hand-fouls, "Reach-ins from the hand".)
 - The autopilot does not price drive charges or blocks; a block on a gather has no
   continuation (no and-1); a shooter's own run into a set man at the release is not a charge.
 - Off-ball fouls (holds, illegal screens, loose-ball) are not modeled: 10.9 called fouls
@@ -9546,3 +9549,67 @@ joining the chase, and the share who got the ball:
   recoveries: the stripper got 60, the stripped man 52.
 - **PassStolen is still under the NBA (3.08 against 4.79).** That is the lanes, not loose
   balls.
+
+## Reach-ins from the hand (feature/hand-fouls, 2026-12-31)
+
+Before: a foul was body contact or the shot's odds. Shooting fouls came from `ShotOdds.foul`
+(sim/shooting.py) plus a blocking foul on a gather; off the shot, charges and blocks
+(sim/contact_fouls.py `body_fouls`), and intentional fouls late (sim/common_fouls.py). A
+swipe at the ball (the on-ball duel's strip) either took the ball or did nothing. No
+reach-in, hand-check or strip foul existed.
+
+AVERAGE_ARM fold (387d813): `onball.ball_in_reach` now reaches the dribble through
+`hands.hand_gap` alone. AVERAGE_ARM was not a stand-in for the defender's arm (his own,
+wingspan / 24, already came in through `common_fouls.reach` = `hands.arm`); it was the
+arm the strip odds are priced at. It is now an average build (`Body()`) in his place.
+Identical in value: max |diff| 0.0 over 100000 random bodies x gaps.
+
+The reach-in (`onball.swipe_foul`): a swipe at a dribble on the handler's far side passes
+through his body on the way. It meets the body as often as the body sits deep inside the
+defender's reach at the ball's height (`hands.depth(defender, gap - radius, STRIP_HEIGHT)`:
+1 at his shoulder, 0 at his fingertips) x REACH_FOUL, tilted by discipline (FOUL_K, the
+body fouls' tilt) and on-ball D (CLEAN_K 1.0). A ball crossing in front of him (a move)
+meets the hand first: no reach-in. A meeting duel has no swipe. The strip and the reach-in
+are one roll's two ends: strip off the bottom, reach-in off the top, so every other band
+(pickup) is where it was. It is rolled on every swipe: the scheduled duel, the press on a
+standing man, each trapper, the post dig. The crew looks at it as at any contact
+(`contact_fouls.judge`, shared with the body fouls; MISS 0.1): missed, play on; called, a
+personal foul (bonus free throws, else the offense keeps it). Fouls now carry their
+`call`.
+
+REACH_FOUL = 0.015 is a placeholder fit. The pbp has no reach-in type. P.FOUL (a personal
+foul off the shot) is 5.7 per team-game (2022-23, 1106 games), about 5.6 per 100
+possessions. Some of it is off-ball (holds, screens, loose balls), which is not modeled.
+The assumption: blocks + reach-ins are about 70% of P.FOUL, about 3.9 per 100. **For the
+user to confirm.**
+
+48 computer-v-computer games, same seeds (roster s, sim 10000 + s), PYTHONHASHSEED 0
+(scratchpad handfouls/games.py):
+
+| per 100 trips             | 8efbb3a | hand-fouls | NBA (poss)          |
+|---------------------------|--------:|-----------:|---------------------|
+| personal fouls            |   11.21 |      13.19 | ~19.8 (game.csv)    |
+| shooting fouls            |    9.53 |       9.28 | ~10.5 (S.FOUL)      |
+| non-shooting fouls        |    1.69 |       3.91 | ~9.3                |
+| reach-ins called          |       0 |       2.48 | n/a                 |
+| reach-ins missed          |       0 |       0.28 | n/a                 |
+| blocks (common)           |   ~1.55 |       1.26 | L.B.FOUL + P.FOUL   |
+| on-ball steals            |    2.10 |       2.30 |                     |
+| pts/trip                  |   1.234 |      1.224 |                     |
+
+Personal fouls per team-game: 3.40 -> 3.94 in a 12-min game of about 30 trips, against the
+NBA's 19.3 to 20.9 (2017-18 to 2022-23, game.csv), about 100 possessions. On-ball steals
+hold: the reach-in takes the roll's top, not the strip's share. A reach-in ends the trip
+only in the bonus, so pts/trip moves little. 2866 vs 2907 trips is roll noise.
+
+Spec changes (dated 2026-12-31 in the tests): the pull-back duel may now end in a reach-in.
+The shot clock stand moves from seed 2 (now a reach-in) to seed 4. A 24-s stand under the
+stall press is reached in on in 59 of 200 seeds and stripped in 18.
+
+Open:
+
+- The autopilot does not price a reach-in (a gambler's swipe costs fouls it does not see).
+- No hand-check on the drive (a hand on the hip, not the ball), and no hand on the shooter's
+  arm at the rim.
+- Off-ball fouls are still not modeled; non-shooting fouls are 3.9 vs about 9.3 per 100.
+- The pars need a refit (the odds change: a reach-in takes a share of every swipe).
