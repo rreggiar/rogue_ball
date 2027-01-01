@@ -11327,3 +11327,76 @@ and the finisher gets a cleaner look (rim FG on those drives .706 -> .766). Char
 (0.30 -> 0.33-0.44/100). Open question for the user before a third try: whether the
 driver's path-around-bodies should yield to a set defender (a geometry change in movement,
 not in the low man), which is what makes a plant worth more than a chase.
+
+## integrate/defense-batch (2027-01-01): five defense branches merged, pars refit
+
+From feature/stance-bodies 0da6121. Merged `--no-ff`, in order: fix/screen-catch-pricing
+(b6c6399, with fix/screen-lob-pricing), fix/vision-lanes (42c85ff), fix/computer-levers
+(755204d), fix/zone-reads (eccf63a), feature/low-man-help (3ef1738). Conflicts were docs
+(both sections kept), the goldens (either side, regenerated last), the codebase_knowledge
+mechanics table (the screen-catch rows with vision's wider glance row) and one import block
+in sim/autopilot.py (the union: low-man's BLOCK_K with levers' shooting imports). No logic
+clashed: zone-reads and low-man both edit sim/defense.py in separate functions.
+
+**Follow-up (ec95de0).** `zone_give` sagged off the true `leaving.shot_rating`; it now takes
+`defense.shot_read(d, man)`, the noisy three read (by awareness) that the man defender's
+`threat` and stay home use. Two things to decide: `help_sense` still weights the read on
+top of `shot_read`'s own awareness shrink, and `shot_read` is the three only (no spot zone, no
+deep falloff as `shot_rating` had). `lowman.low_share` still uses the true `shot_rating`.
+
+**Pars (scratchpad integ/par; parrefit2 measure.py with `duel_odds` minus its removed post
+argument, hold.py, pars.py; 128 games, seeds 0-127).**
+
+| par | committed | fitted at old pars | refit | fitted at refit |
+|---|---|---|---|---|
+| REST_PAR (plain hold, se) | 1.19 | 1.243 (.010) | 1.24 | 1.253 (.008) |
+| OWN_PAR | 1.23 | 1.299 | 1.30 | 1.304 |
+| GOOD_LOOK (OWN_PAR + 0.12) | 1.35 | | 1.42 | |
+| TRIP_SD | 0.70 | 0.743 | 0.74 | 0.729 |
+| GLASS_PAR | 0.15 | 0.252 | 0.15 (kept) | 0.212 |
+| GLASS_SD | 0.80 | 1.098 | 0.80 (kept) | 1.081 |
+
+Behaviour tests (partests2.py, -n 0): at the old pars 4/5 (good shooter takes the look
+fails, the known low-man failure). At all six fitted 4/5 (nets hold against a scorer fails).
+At the glass fit alone, 3/5. With REST/OWN/GOOD/TRIP_SD refit and glass kept, 5/5. So the
+four were refit (58e2245) and glass left: it drifted but the nets test fails at the fit.
+Open: the glass pars against the nets test.
+
+The refit moved the replay fixture's seed 7 to no replayable shots: seed 19 (three) now.
+
+**512 games (integ/probe512.py: refit2/probe512.py plus assisted share = box AST / FGM;
+seeds 0-511, pool 6, one run at a time).** Base 0da6121 at its pars against the
+integration at the refit pars. NBA: nba_ref.py on data/raw (2018-19..2022-23); rim share,
+rim FG and assisted share NBA from the earlier tables above.
+
+| | base 0da6121 | integrate | NBA |
+|---|---|---|---|
+| trips | 29581 | 27489 | |
+| pts/trip (se) | 1.284 (.008) | 1.266 (.008) | 1.095 |
+| xP/trip | 1.294 | 1.276 | |
+| eFG | .603 | .590 | .534 |
+| 3PA/FGA | .633 | .651 | .384 |
+| FTA/FGA | .240 | .304 | .256 |
+| TOV% | 10.90 | 11.92 | 13.7 |
+| live-miss ORB | .254 | .251 | .230 |
+| stl/100 (strips / pass steals) | 7.07 (2.75 / 4.32) | 7.52 (3.33 / 4.19) | 7.38 |
+| blk/100 | 3.58 | 3.70 | 4.70 |
+| fouls/100 | 14.06 | 16.21 | 19.65 |
+| rim share (unfouled FGA) | .240 | .218 | .288 |
+| rim FG (blocked) | .703 (.087) | .662 (.101) | .654 (.097) |
+| assisted share | .708 | .758 | .601 |
+| man / zone pts/trip (se) | 1.325 (.009) / 1.398 (.019) | 1.302 (.010) / 1.359 (.019) | |
+| fast-break pts/100 | 6.48 | 7.83 | 12.97 |
+| BeatenOnBall / Helped /100 | 127.7 / 101.1 | 148.3 / 159.4 | |
+| s/game (wall, per worker) | 15.4 | 18.5 | |
+
+- pts/trip -.018 (about 1.6 se of the difference): toward the NBA, within noise.
+- Rim FG .703 -> .662 and blocks up: the low man at the rim (Helped 101 -> 159 per 100).
+  Rim share falls .240 -> .218, away from the NBA's .288.
+- FTA/FGA .240 -> .304 (shooting fouls 9.7 -> 11.4/100), past the NBA's .256. TOV% and
+  steals rise toward the NBA. Assisted share rises .708 -> .758, further from .601.
+- 7% fewer trips in the same minutes.
+
+**Suite** (`pytest -n 6`, at the refit pars with regenerated goldens): 1 failed, 1637 passed. The one failure is the known
+`test_a_navigator_gets_round_the_givers_screen_sooner`. After the merges and before the refit:
+6 failed, 1632 passed (the navigator, the known good-shooter test, the four goldens).
