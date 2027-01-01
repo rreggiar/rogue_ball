@@ -66,9 +66,7 @@ def test_he_moves_toward_his_low_spot():
 def test_the_help_call_sets_how_deep():
     gap = {h: _gap(_state(help_=h)) for h in Help}
     assert gap[Help.LOAD] < gap[Help.NORMAL] < gap[Help.STAY_HOME]
-    # Spec change (2027-01-01, user: "we always need a low man"): stay home thins the
-    # role, it does not remove it; was no low man under stay home
-    assert {d.id for d in low_men(_state(help_=Help.STAY_HOME))} == {"away-4", "away-5"}
+    assert low_men(_state(help_=Help.STAY_HOME)) == []
 
 
 def test_an_aware_defender_sits_deeper_than_an_unaware_one():
@@ -140,9 +138,35 @@ def test_on_a_drive_the_low_men_hold_their_spots_as_the_ball_comes_inside():
     state = update_defense_targets(replace(state, players=tuple(
         holder if p.id == "home-1" else p for p in state.players)))
     assert {d.id for d in low_men(state)} == {"away-4"}
+    # Spec change (2027-01-01, user: "standard man coverage needs a low man in most
+    # scenarios"): with the ball walked in to 12 ft the weak corner's still holds the role;
+    # was nobody with the ball inside OUT_FROM and no drive
     walked = replace(state, players=tuple(replace(p, target=p.position) if p.id == "home-1"
                                           else p for p in state.players))
-    assert low_men(walked) == []
+    assert {d.id for d in low_men(walked)} == {"away-4"}
+
+
+def test_the_tagger_holds_the_role_while_he_tags():
+    """User, 2027-01-01: "drop: tagging the roller, for example": while the roll or a loose
+    man is tagged (sim/load.py), the tagger is the low man, and the load moves him."""
+    from rogue_ball.sim.lowman import goes_low
+    from rogue_ball.sim.state import Loading
+
+    state = _state("home-2")
+    state = replace(state, loading=Loading("home-2", "home-4", "away-5", tag=True, since=0))
+    assert [d.id for d in low_men(state)] == ["away-5"]
+    assert not goes_low(state, state.player("away-5"))
+
+
+def test_with_the_weak_side_man_rolling_the_weak_defender_nearest_the_rim_holds_it():
+    """Fallback (2027-01-01): nobody free on the weak side, the one nearest the rim."""
+    state = _state("home-2")
+    state = replace(state, players=tuple(replace(p, rolling=True) if p.id in ("home-5", "home-3")
+                                         else p for p in state.players))
+    low = low_men(state)
+    weak = [d for d in state.team(Team.AWAY) if d.assignment in ("home-3", "home-5")]
+    assert [d.id for d in low] == [min(weak, key=lambda d: d.position.distance_to(
+        state.basket)).id]
 
 
 # The sink: the weak side's nearest man protects the rim when nobody else can.
@@ -256,15 +280,8 @@ def test_an_aware_sinker_gets_to_his_reach_and_an_unaware_one_falls_short():
     assert depth > reach
 
 
-def test_no_sink_in_zone_and_a_shallower_one_under_stay_home():
-    """Spec change (2027-01-01, user: "we always need a low man"): stay home sinks him
-    less, it does not stop the sink; was no sink under stay home."""
-    home = _wing(help_=Help.STAY_HOME)
-    d = sinker(home)
-    assert d is not None
-    sunk = _depth(home, d.id) - _depth(sink_low_man(home), d.id)
-    normal = replace(home, calls=home.calls.set_help(Team.AWAY, Help.NORMAL))
-    assert 0.0 < sunk < _depth(normal, d.id) - _depth(sink_low_man(normal), d.id)
+def test_no_sink_under_stay_home_or_in_zone():
+    assert sinker(_wing(help_=Help.STAY_HOME)) is None
     state = _wing()
     assert sinker(replace(state, calls=state.calls.set(Team.AWAY, Scheme.ZONE_2_3))) is None
 

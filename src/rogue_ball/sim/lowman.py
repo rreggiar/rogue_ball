@@ -10,7 +10,7 @@ becomes low man"), else whoever is next lowest fills it: the dunker's, the big's
 wing's or a lifted corner's (user, 2027-01-01: "we always need a low man"). The role is
 implied by the floor, not called: it is his once he has recognized it, his reaction time
 (by awareness) after it became his (`recognized`, `low_since`); until then the sink below
-covers the rim. Every help call has one: stay home thins it (SHARE). In the 2-3 zone
+covers the rim. Every man call but stay home has one (`low_men`). In the 2-3 zone
 the low man is the back-line defender farthest to the weak side (`zone_low_men`; user,
 2027-01-01: "Weak-side back-line"), who goes all the way to his spot. To his
 spot (`low_spot`), where the help literature puts him
@@ -23,16 +23,15 @@ the lane starts his three-second count: he works it in and out (sim/three_second
 level with the rim on his side, just outside (`lane_line`; user, 2027-01-01: "Lane line,
 rim line"), and steps back in once it has reset.
 His plain sag (sim/defense.py) leaves him a step outside it; he goes his help call's
-`SHARE` of the way from there: least under stay home, most of the way under normal help,
+`SHARE` of the way from there: none under stay home, most of the way under normal help,
 all of it under load up. By his own awareness (`defense.help_sense`): an unaware one
 hugs his man, an aware one sits in the paint. By his pressure, as his sag is
 (sim/defense.py): pressing keeps him tight to his man and thins the paint, packing sits
 him in it. And by his man's shot from his spot (`leaving.shot_rating`, which prices every
 help): off a poor shooter he sits in the paint, on a great one he stays home.
 
-A drive at the rim (`transition.driving_at_rim`) keeps them there: while the handler
-drives, the weak side's low man holds or sinks to his spot instead of drifting back out
-to his man as the ball comes inside. The strong corner's stays home: nobody helps off the
+The ball coming inside, on a drive or walked in, keeps them there: the weak side's low
+man holds or sinks to his spot instead of drifting back out to his man. The strong corner's stays home: nobody helps off the
 strong-side corner (3.7), unless the drive reaches the middle and both sides are weak.
 He goes back out on the kick, a closeout like any other.
 
@@ -83,7 +82,7 @@ from rogue_ball.sim.defense import (
 )
 from rogue_ball.sim.help import HELP_FLOOR, HELP_LEAD, reacting
 from rogue_ball.sim.leaving import shot_rating
-from rogue_ball.sim.nail import OUT_FROM, _busy, nail_defender
+from rogue_ball.sim.nail import _busy, nail_defender
 from rogue_ball.sim.profile import AVERAGE
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.state import (
@@ -96,14 +95,13 @@ from rogue_ball.sim.state import (
     ball_position,
 )
 from rogue_ball.sim.three_seconds import ARMS_LENGTH, STEP_OUT, clear_at, lane_seconds
-from rogue_ball.sim.transition import driving_at_rim
 
 LOW_OUT = 6.0  # feet out from the rim, along the baseline axis: the low spot, ball at the top
 PAINT_IN = 7.0  # feet off the rim's line: a foot inside the paint (8 ft half-width)
 ARC_STEP = 1.0  # placeholder feet past the restricted arc: his spot on the rim line
-SHARE = {Help.STAY_HOME: 0.4, Help.NORMAL: 0.8, Help.LOAD: 1.0}  # of the way to the spot.
-# Stay home is a placeholder half of normal: it thins the role, never removes it (user,
-# 2027-01-01: "we always need a low man"; was 0.0, no low man and no sink)
+SHARE = {Help.STAY_HOME: 0.0, Help.NORMAL: 0.8, Help.LOAD: 1.0}  # of the way to the spot.
+# Stay home has no low man and no sink (user, 2027-01-01: "full stay home (e.g. face
+# guarding) might also not have a lowman")
 
 
 def low_spot(state: GameState, man: Player) -> Point:
@@ -119,10 +117,16 @@ def low_spot(state: GameState, man: Player) -> Point:
 
 
 def low_men(state: GameState) -> list[Player]:
-    """The defenders in their low spots now, if the call and the floor put any there: on the
-    weak side (both sides with the ball in the middle), the defender whose man is lowest on
-    the floor, the corner's when it is filled, else the next lowest; on a drive too, the
-    strong side staying home. In the 2-3, `zone_low_men`."""
+    """Who holds the low man's role now. In man, every coverage, under normal and load help
+    (user, 2027-01-01: "standard man coverage needs a low man in most scenarios (drop:
+    tagging the roller, for example)"): on the weak side (both sides with the ball in the
+    middle), the defender whose man is lowest on the floor, the corner's when it is filled,
+    else the next lowest. While the roll or a loose man is tagged (sim/load.py), the tagger
+    is. With no one free on a weak side (his man screening or rolling, or he is at the
+    nail), the weak-side defender nearest the rim; with nobody on the weak side at all,
+    the off-ball defender nearest it. Stay home has none (user, 2027-01-01: "full stay home
+    (e.g. face guarding) might also not have a lowman"), nor will a switch-everything
+    scheme. In the 2-3, `zone_low_men`."""
     defending = state.offense.opponent
     if state.transition or not isinstance(state.ball, BallHeld):
         return []
@@ -130,21 +134,17 @@ def low_men(state: GameState) -> list[Player]:
     rim = state.basket
     if state.calls[defending] is Scheme.ZONE_2_3:
         return zone_low_men(state, holder)
-    if state.calls[defending] is not Scheme.MAN:
+    if state.calls[defending] is not Scheme.MAN or SHARE[state.calls.help(defending)] == 0.0:
         return []
-    drive = driving_at_rim(state)
-    if not drive and holder.position.distance_to(rim) < OUT_FROM:
-        return []
+    if state.loading is not None:
+        return [state.player(state.loading.low)]
     nailed = nail_defender(state)
-    busy = _busy(state) | ({nailed.id} if nailed is not None else set())
-
-    ball_side = holder.position.y - rim.y
+    off_ball = [d for d in state.team(defending)
+                if d.assignment is not None and d.assignment != holder.id]
 
     def free(d: Player) -> bool:
-        if d.assignment is None or d.assignment == holder.id or d.id in busy:
-            return False
         man = state.player(d.assignment)
-        return (not man.rolling and man.screen_for is None
+        return ((nailed is None or d.id != nailed.id) and not man.rolling and man.screen_for is None
                 and man.position.distance_to(rim) > low_spot(state, man).distance_to(rim))
 
     def side(d: Player) -> float:
@@ -153,13 +153,35 @@ def low_men(state: GameState) -> list[Player]:
     def height(d: Player) -> float:
         return abs(state.player(d.assignment).position.x - rim.x)
 
+    def to_rim(d: Player) -> float:
+        return d.position.distance_to(rim)
+
+    ball_side = holder.position.y - rim.y
     weak = [1.0, -1.0] if abs(ball_side) <= MIDDLE else [-1.0 if ball_side > 0 else 1.0]
     lows = []
     for w in weak:
-        mine = [d for d in state.team(defending) if free(d) and side(d) * w > MIDDLE]
-        if mine:
-            lows.append(min(mine, key=height))
+        mine = [d for d in off_ball if side(d) * w > MIDDLE]
+        lowest = [d for d in mine if free(d)]
+        if lowest:
+            lows.append(min(lowest, key=lambda d: (height(d), d.id)))
+        elif mine:
+            lows.append(min(mine, key=lambda d: (to_rim(d), d.id)))
+    if not lows and off_ball:
+        lows.append(min(off_ball, key=lambda d: (to_rim(d), d.id)))
     return lows
+
+
+def goes_low(state: GameState, d: Player) -> bool:
+    """The low man goes to his low spot: not while he tags (sim/load.py moves him), and
+    not off a man already nearer the rim than it, whom he guards where he is."""
+    if state.loading is not None and state.loading.low == d.id:
+        return False
+    if d.assignment is None:
+        return True
+    man = state.player(d.assignment)
+    return (not man.rolling and man.screen_for is None
+            and man.position.distance_to(state.basket)
+            > low_spot(state, man).distance_to(state.basket))
 
 
 def zone_low_men(state: GameState, holder: Player) -> list[Player]:
@@ -211,7 +233,7 @@ def low_man_help(state: GameState) -> GameState:
     ids = {d.id for d in low}
     targets = {}
     for d in low:
-        if not recognized(state, d):
+        if not recognized(state, d) or not goes_low(state, d):
             continue
         if lane_seconds(state, d, READ_HZ) >= clear_at(state, d, READ_HZ):
             targets[d.id] = lane_line(state, d)
@@ -259,9 +281,10 @@ def reach_depth(state: GameState, d: Player) -> float:
 
 def sinker(state: GameState) -> Player | None:
     """The weak-side defender who sinks to protect the rim, if nobody already does: the
-    one whose target is nearest it. None in zone or transition."""
+    one whose target is nearest it. None in zone, transition or stay home."""
     defending = state.offense.opponent
     if state.transition or state.calls[defending] is not Scheme.MAN \
+            or SHARE[state.calls.help(defending)] == 0.0 \
             or not isinstance(state.ball, (BallHeld, BallInFlight)):
         return None
     rim = state.basket
