@@ -10448,3 +10448,97 @@ The drive's +.106 (decompose.py) breaks down as:
     The fixture's 2-minute seed-6 game has 5 home shots, but every one starts within 3 s of a
     catch ("catch and finish"), so none can be replayed. The fixture's docstring moves to a
     seed that has one. That is a test edit, so it is left.
+
+## Refit on the beat-by-duel build (fix/refit-duel, 2026-12-31)
+
+From fix/beat-by-duel 3088d24. Tools: scratchpad parrefit2/ (copies of parrefit/measure.py,
+hold.py, pars.py, runpars.py; step.sh runs one 128-game measure and both fits; partests2.py
+runs the five behaviour tests with the pars set).
+
+### Step 1: par refit (fixed point found, not applied; no passing set within its noise)
+
+128 computer games a run (seeds 0-127 unless said), the pars set per run by runpars.py.
+
+| REST / OWN / GOOD / TRIP_SD / GLASS / GLASS_SD | plain holds pred / real (se) | edged holds pred / real | OWN_PAR | TRIP_SD | GLASS_PAR | GLASS_SD |
+|---|---|---|---|---|---|---|
+| 1.19 / 1.23 / 1.35 / .70 / .15 / .80 (current) | 1.190 / 1.262 (.008) | 1.275 / 1.305 | 1.293 | 0.708 | 0.237 | 1.038 |
+| 1.26 / 1.29 / 1.41 / .71 / .24 / 1.04 | 1.260 / 1.303 (.007) | 1.360 / 1.275 | 1.308 | 0.740 | 0.246 | 1.081 |
+| 1.30 / 1.31 / 1.43 / .74 / .25 / 1.08 | 1.300 / 1.293 (.006) | 1.400 / 1.286 | 1.310 | 0.722 | 0.227 | 1.036 |
+| 1.33 / 1.33 / 1.45 / .76 / .25 / 1.10 | 1.330 / 1.289 (.006) | 1.430 / 1.296 | 1.313 | 0.737 | 0.233 | 1.067 |
+| 1.29 / 1.31 / 1.43 / .73 / .23 / 1.05 | 1.290 / 1.301 (.006) | 1.390 / 1.277 | 1.305 | 0.732 | 0.248 | 1.062 |
+| same, seeds 128-255 | 1.290 / 1.266 (.006) | 1.390 / 1.251 | 1.286 | 0.709 | 0.205 | 1.016 |
+
+- Fixed point: REST_PAR 1.29, OWN_PAR 1.31, GOOD_LOOK 1.43, TRIP_SD 0.73, GLASS_PAR 0.24,
+  GLASS_SD 1.06. Run-to-run on seeds 0-127: OWN .01, TRIP_SD .02, GLASS_PAR .02, GLASS_SD
+  .05. Another 128 seeds moves every par down (plain holds .035, GLASS_PAR .04, GLASS_SD
+  .05). Near the fixed point, holds with an edge are overpriced (+.09 to +.13).
+- The tool bug: parrefit/partests.py set the pars in the pytest process, but the suite's
+  addopts run `-n auto`, so the xdist workers imported the pars from source. Every
+  "passes at par set X" from it tested the committed pars (here too at first: a commit of
+  the fixed point was made and undone when the plain run failed 3). partests2.py runs
+  `-n 0`; at the current pars it passes all 5, at the fixed point it fails 3, as the
+  edited source does.
+- The five tests at the fixed point: `test_a_good_shooter_takes_the_look_a_poor_one_passes_up`
+  fails (no Shoot at three .8 or .6: `shots[0.6] < shots[0.8]` is `0 < 0`);
+  `test_past_his_man_keeping_the_drive_going_is_worth_its_open_look` fails
+  (loose_drive_value 1.216 against rest_value 1.29: LOOSE_BASE / LOOSE_SLOPE have no tool);
+  `test_nets_that_fail_against_an_average_offense_hold_against_one_scoring_all_game` fails
+  (four nets of -0.5 fail only while GLASS_SD < (0.5 + GLASS_PAR) x 4/3, 0.987 at 0.24).
+  `test_the_pass_goes_to_the_better_shooter` and
+  `test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so` pass.
+- Nearest set with all 5 passing (the rest at the fixed point; OWN, GOOD and TRIP_SD do not
+  move these tests): REST_PAR 1.21, GLASS_SD 0.98. REST_PAR is an island there: 1.20 fails
+  the good shooter, 1.215 the read lanes, 1.22 three tests, 1.23-1.29 two. GLASS_SD 0.99
+  fails the nets. That is -.08 on REST_PAR and -.08 on GLASS_SD, outside the noise above,
+  so nothing was committed. The pars stay REST 1.19, OWN 1.23, GOOD 1.35, TRIP_SD 0.70,
+  GLASS 0.15, GLASS_SD 0.80.
+
+### Step 2: 512 games, 3088d24 (pars unchanged) against 2440e78
+
+Probe refit/probe.py plus zone shares of unfouled FGA, pts/trip by the defense's scheme
+(majority of the trip's half-court ticks; trips with none are left out) and wall s/game
+(scratchpad refit2/probe512.py). Seeds 0-511, both runs at once, pool 6 each. The 2440e78
+run reproduces refit/final512.txt exactly.
+
+| | 2440e78 | 3088d24 | NBA |
+|---|---|---|---|
+| trips | 29229 | 29784 | |
+| pts/trip (se) | 1.207 (.008) | 1.273 (.008) | 1.095 |
+| xP/trip | 1.210 | 1.274 | |
+| eFG | .554 | .596 | .534 |
+| 3PA/FGA | .618 | .660 | .384 |
+| rim / short / mid / three | .226 / .095 / .055 / .625 | .198 / .073 / .060 / .669 | .288 / .216 / .112 / .384 |
+| FTA/FGA | .225 | .237 | .256 |
+| TOV% | 9.9 | 11.1 | 13.7 |
+| live-miss ORB | .233 | .249 | .230 |
+| steals (BallStripped / PassStolen) | 6.06 (2.54 / 3.52) | 7.41 (2.72 / 4.69) | 7.38 |
+| blocks | 4.54 | 3.14 | 4.70 |
+| fouls | 13.22 | 13.53 | 19.65 |
+| 3P <2 ft made (share) | .254 (2%) | .267 (2%) | .29 (1%) |
+| 3P 2-4 ft | .278 (22%) | .333 (17%) | .295 (10%) |
+| 3P 4-6 ft | .369 (20%) | .387 (28%) | .345 (39%) |
+| 3P 6+ ft | .392 (56%) | .405 (53%) | .387 (50%) |
+| FG3 | .364 | .391 | ~.36 |
+| fouled share of threes | .062 | .061 | ~.011 |
+| rim FG (blocked) | .649 (.100) | .695 (.082) | .654 (.097) |
+| man pts/trip (se) | 1.245 (.009) | 1.321 (.009) | |
+| zone pts/trip (se) | 1.278 (.018) | 1.355 (.018) | |
+| fast-break pts | 6.04 | 5.66 | 12.97 |
+| s/game (wall, per worker) | 15.0 | 16.7 | |
+
+- pts/trip +.066 (8 se), further from the NBA. The offense shoots more threes (.660) and
+  makes more of them (.391): the 2-4 ft share falls 22% -> 17% and 4-6 ft rises to 28%, the
+  NBA's direction, but every band makes more than the NBA's. Rim FG .649 -> .695 with
+  fewer blocks (4.54 -> 3.14) and fewer crowded rim shots (<2 ft n 649 -> 390).
+- Steals now land on the NBA's 7.38 (PassStolen 3.52 -> 4.69); TOV% 9.9 -> 11.1.
+- Unchanged off: fouls (13.5 v 19.7), fouled threes (.061 v .011), fast-break points (half),
+  twos' share (short and mid a third of the NBA's).
+- Man and zone both +.08; the zone gap to man is unchanged (+.03, se .02).
+
+### Step 3: suite
+
+`uv run pytest -q -n 4` on 3088d24: 6 failed, 1614 passed, all six known and awaiting the
+user: `test_a_pass_is_priced_against_the_closeout`,
+`test_start_of_possession_lists_shoot_drive_and_four_passes`,
+`test_a_navigator_gets_round_the_givers_screen_sooner` and the 3 in test_replay.py. The
+goldens pass (no source change since they were regenerated at 3088d24).
