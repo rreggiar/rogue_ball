@@ -93,7 +93,7 @@ from rogue_ball.sim.commands import (
     Shoot,
     ShotFake,
 )
-from rogue_ball.sim.defense import GUARD_DISTANCE
+from rogue_ball.sim.defense import GUARD_DISTANCE, update_defense_targets
 from rogue_ball.sim.driving import (
     CUT_STOP,
     DRIVE_STOP,
@@ -107,7 +107,7 @@ from rogue_ball.sim.events import CoachRead
 from rogue_ball.sim.facing import turn_toward
 from rogue_ball.sim.fake import FAKE_TICKS, bite_odds, fakeable
 from rogue_ball.sim.fouls import carom_odds, expected_points
-from rogue_ball.sim.gait import run_share, run_speed
+from rogue_ball.sim.gait import chase_speed, run_share, run_speed
 from rogue_ball.sim.gather import (
     expected_gather,
     gathering_left,
@@ -118,10 +118,12 @@ from rogue_ball.sim.gather import (
 )
 from rogue_ball.sim.handlers import primary, secondary
 from rogue_ball.sim.handoff import TAKE, bobble_chance, corner
-from rogue_ball.sim.help import beaten, reaction_ticks
+from rogue_ball.sim.help import beaten, driver, help_the_ball, reaction_ticks
 from rogue_ball.sim.inbound import autopilot_throw
 from rogue_ball.sim.lanes import around, lane_risk, read_lane, steal_chance
+from rogue_ball.sim.lowman import low_man_help, sink_low_man
 from rogue_ball.sim.movement import rim_run, steer
+from rogue_ball.sim.nail import nail_help
 from rogue_ball.sim.offscreens import READS, past_hip, read_spot
 from rogue_ball.sim.onball import (
     BASE_STRIP,
@@ -179,10 +181,10 @@ from rogue_ball.sim.state import (
     Scheme,
     Team,
 )
-from rogue_ball.sim.step import TICK_HZ
+from rogue_ball.sim.step import DT, TICK_HZ
 from rogue_ball.sim.three_seconds import clear_after, lane_seconds
 from rogue_ball.sim.timeout_coach import TimeoutCoach
-from rogue_ball.sim.transition import ball_man, driving_at_rim
+from rogue_ball.sim.transition import ball_man, driving_at_rim, get_back
 from rogue_ball.sim.vision import plays_man
 
 log = logging.getLogger(__name__)
@@ -579,8 +581,8 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
 
     - shoot (frontcourt, not behind the backboard): `shot_value`; still gathering off a catch, turned as far toward the
       rim as the gather lets him (`turned`: the heading he releases with), or, caught going at
-      the rim, from where his steps take him (`stride_spot`), against the nearest defender
-      closing for the rest of the gather (`close_one`).
+      the rim, from where his steps take him (`stride_spot`), else braked to his pull-up
+      (`pulled_up`), against the defense for the rest of the gather (`defended`).
     - hold (a handler; anyone `surveying`, on a moment; anyone a ball screen is coming
       for): `rest_value`, plus SCREEN_EDGE while a teammate is on his way to screen for him
       (`screened_for`)
@@ -628,7 +630,7 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
         if court.behind_backboard(at, state.basket):  # a reverse: he steps out, then goes up
             spot = step_out_spot(at, state.basket)
             time = step_out_seconds(holder, spot, gather)
-            values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, time),
+            values[Shoot(holder.id)] = value_at(defended(state, holder, spot, time),
                                                 holder.id, spot)
         elif not gather:
             values[Shoot(holder.id)] = shot_value(state, holder.id)
@@ -636,13 +638,13 @@ def holder_options(state: GameState, holder: Player, rng: random.Random,
             spot = stride_spot(state, holder, gather)
             drift = Point(at.x + holder.velocity.x * gather, at.y + holder.velocity.y * gather)
             if not court.behind_backboard(drift, state.basket):  # his run takes him past it
-                values[Shoot(holder.id)] = value_at(close_one(state, holder, spot, gather),
+                values[Shoot(holder.id)] = value_at(defended(state, holder, spot, gather),
                                                     holder.id, spot)
         else:  # he pulls up: he brakes as he gathers, his own man closing on him too
             stopped = pulled_up(state, holder.id, gather)
             spot = stopped.player(holder.id).position
             values[Shoot(holder.id)] = shot_value(
-                turned(close_one(stopped, holder, spot, gather, own=True), holder.id, gather),
+                turned(defended(stopped, holder, spot, gather), holder.id, gather),
                 holder.id)
         screen = set_ball_screen(state, holder)
         if _can_drive(state, holder) and (handling or handed_it(state, holder) or screen
@@ -854,7 +856,7 @@ def handoff_look(state: GameState, holder: Player, mate: Player) -> float:
     closer = min(state.team(mate.team.opponent), key=lambda d: d.position.distance_to(past))
     if closer.id == guarding(state, mate).id:
         time -= hold_ticks(closer, holder) / TICK_HZ
-    return value_at(close_one(state, mate, past, max(time, 0.0)), mate.id, past)
+    return value_at(defended(state, mate, past, max(time, 0.0)), mate.id, past)
 
 
 def cutter_look(state: GameState, mate: Player) -> float:
@@ -931,8 +933,8 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
-    when he gets there: every defender closes on the stop for the drive's time at the
-    driver's top speed (`closed_in`), so the help and the low man are in it. With no ball
+    when he gets there: the sim's defense for the drive's time (`defended`), his man
+    and the help. With no ball
     screen, the drive steps beside his man first (sim/driving.py `first_step`):
     the stop, and the time, are that route's."""
     free = [d for d in state.team(holder.team.opponent) if d.held_until <= state.tick]
@@ -958,7 +960,7 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     first = first or holder.position
     stop = drive_target(first, state.basket)
     time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
-    end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
+    end = value_at(defended(state, holder, stop, time), holder.id, stop)
     return beat * max(end, rest) + (1.0 - beat - lost) * rest
 
 
@@ -969,7 +971,7 @@ def loose_drive_value(state: GameState, holder: Player) -> float:
     meets help, pickups and a recovering man on the way."""
     stop = drive_target(holder.position, state.basket)
     time = holder.position.distance_to(stop) / holder.max_speed
-    end = value_at(closed_in(state, holder, stop, time), holder.id, stop)
+    end = value_at(defended(state, holder, stop, time), holder.id, stop)
     return LOOSE_BASE + LOOSE_SLOPE * end
 
 
@@ -1108,33 +1110,75 @@ def catch_spot(state: GameState, passer: Player, mate: Player,
 
 
 def closed_out(state: GameState, passer: Player, mate: Player, at: Point) -> GameState:
-    """The defense when `mate`, caught at `at`, can get his shot off: the defender nearest
-    `at` has run at it for the ball's flight and the receiver's gather on the catch (the
-    expected one, sim/gather.py), less his own reaction, at his top speed, stopping GUARD_DISTANCE off;
-    the rest stay where they are. One closes out (measured: 0.9 defenders within 8 ft
-    of a kick-out on the catch); everyone converging priced a kick-out at 0.65 against
-    0.96 on the catch, so a collapsed paint was never kicked out of. One who arrived is
-    set there; one still running is caught closing at full tilt (unset, sim/readiness.py)."""
+    """The defense when `mate`, caught at `at`, can get his shot off: `defended` for the
+    ball's flight and the receiver's gather on the catch (the expected one, sim/gather.py).
+    One closes out, his own man (measured: 0.9 defenders within 8 ft of a kick-out on the
+    catch); everyone converging priced a kick-out at 0.65 against 0.96 on the catch, so a
+    collapsed paint was never kicked out of."""
     flight = pass_seconds(passer, passer.position.distance_to(at))
     there = replace(mate, position=at)
     caught = replace(state, players=tuple(there if p.id == mate.id else p for p in state.players))
-    return close_one(state, mate, at, flight + expected_gather(caught, mate.id))
+    return defended(state, mate, at, flight + expected_gather(caught, mate.id))
 
 
-def close_one(state: GameState, shooter: Player, at: Point, time: float,
-              own: bool = False) -> GameState:
-    """The defense after the defender nearest `at` has run at it for `time` seconds
-    (`closed_in`, for him alone), and with `own` the shooter's own man too; the rest stay
-    where they are. A receiver pulling up off a catch on the run was priced against the
-    nearest alone, his own man left frozen: such shots were priced 1.77 and made 0.85 for
-    threes, 1.62 against 0.77 for twos (64 computer games on 2440e78, 2026-12-31)."""
-    defenders = state.team(shooter.team.opponent)
-    closers = {min(defenders, key=lambda d: d.position.distance_to(at)).id}
-    if own:
-        closers |= {d.id for d in defenders if d.assignment == shooter.id}
-    closed = closed_in(state, shooter, at, time)
-    return replace(state, players=tuple(closed.player(p.id) if p.id in closers else p
-                                        for p in state.players))
+LOOK_STEP = 2 * DT  # seconds: a look's defense is stepped at half the sim's rate (cost)
+
+
+def defended(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
+    """The defense `time` seconds on, with `shooter` holding the ball at `at`: each defender
+    runs at the spot the sim's defense gives him there, by the sim's own target phases in
+    its order (sim/step.py): his team's scheme (sim/defense.py: his man guarded by
+    pressure and help as he reads him, the shooter's own man closing out on the ball),
+    getting back in the break (sim/transition.py), the nail and low man (sim/nail.py,
+    sim/lowman.py) and, on a drive past its man, the helper (sim/help.py), once his reaction
+    has read it, at his gait (sim/gait.py `chase_speed`: a sprint from over RECOVER_FROM, a
+    run nearer), stepped tick by tick as the sim moves him (sim/movement.py `steer`: from
+    the run he has, braking to stop there). One who arrived is set there; one still running
+    is caught closing (unset, sim/readiness.py). Priced before against the nearest defender alone running at the
+    shooter, the rest frozen (on a drive, every defender converging), the computer priced
+    its looks over what they made by +.11 at the rim, +.17 short, +.30 mid, +.19 above
+    the break (64 computer games on 2440e78, 2026-12-31): the nearest man was not the one
+    the sim sent, nor was the shooter's own man frozen."""
+    look = _holding(state, shooter, at, state.tick + round(time * TICK_HZ))
+    look = sink_low_man(low_man_help(nail_help(get_back(update_defense_targets(look)))))
+    if driver(look) is not None:  # a drive past its man: the help comes (from now)
+        h = state.helping
+        if h is None or h.holder != shooter.id:
+            h = Helping(shooter.id, state.tick)
+        look, _ = help_the_ball(replace(look, helping=h), TICK_HZ)
+    helper = look.helping.helper if look.helping is not None else None
+    steps = round(time / LOOK_STEP)
+    moved = []
+    for p in state.players:
+        if p.team is shooter.team:
+            moved.append(p)
+            continue
+        target = look.player(p.id).target
+        # a helper leaves his man once he has read the drive; the rest play their man as
+        # they read him every tick (sim/defense.py `read_man`)
+        wait = reaction_ticks(p, TICK_HZ) / TICK_HZ if p.id == helper else 0.0
+        mover = replace(p, max_speed=chase_speed(p, p.position.distance_to(target)))
+        for n in range(steps):
+            aim = target if n * LOOK_STEP >= wait else p.target
+            position, velocity = steer(replace(mover, target=aim, route=()), LOOK_STEP,
+                                       inside=True)
+            if position == mover.position and velocity == mover.velocity:
+                break  # standing at his spot: there he stays
+            mover = replace(mover, position=position, velocity=velocity)
+        moved.append(replace(p, position=mover.position, velocity=mover.velocity, target=target))
+    return replace(state, players=tuple(moved))
+
+
+def _holding(state: GameState, shooter: Player, at: Point, tick: int) -> GameState:
+    """`state` at `tick` with `shooter` holding the ball at `at`, where he is going (a
+    drive's stop is what draws the help: sim/transition.py `driving_at_rim`), his own hold
+    kept if it is his, else a fresh catch there."""
+    ball = state.ball
+    if not (isinstance(ball, BallHeld) and ball.holder == shooter.id):
+        ball = BallHeld(holder=shooter.id, caught=state.tick)
+    there = replace(state.player(shooter.id), position=at, target=at, route=())
+    return replace(state, tick=tick, ball=ball,
+                   players=tuple(there if p.id == shooter.id else p for p in state.players))
 
 
 def pulled_up(state: GameState, player_id: str, time: float) -> GameState:
@@ -1159,7 +1203,6 @@ def pulled_up(state: GameState, player_id: str, time: float) -> GameState:
     return replace(state, players=tuple(moved if q.id == player_id else q for q in state.players))
 
 
-ARRIVED = 0.5  # feet: a defender this near his closeout spot is there
 
 
 def turned(state: GameState, player_id: str, time: float) -> GameState:
@@ -1169,31 +1212,6 @@ def turned(state: GameState, player_id: str, time: float) -> GameState:
     heading = turn_toward(p.heading, p.position.angle_to(state.basket), p.turn_rate * time)
     return replace(state, players=tuple(replace(q, heading=heading) if q.id == player_id else q
                                         for q in state.players))
-
-
-def closed_in(state: GameState, shooter: Player, at: Point, time: float) -> GameState:
-    """The defense after `time` seconds of every defender running at `at`, where `shooter`
-    will shoot: less his own reaction, at his top speed, to the spot GUARD_DISTANCE off it
-    on the rim side, as a defender closes out goal-side (`man_target`), not merely toward
-    him: a man trailing a cutter gets around in front if he has the time. One still short of
-    it runs no faster than he can stop there from (sim/movement.py `steer`, the arrive
-    rule), so near it he is braking, not running through the shooter."""
-    a = at.angle_to(state.basket)
-    goal_side = Point(at.x + GUARD_DISTANCE * math.cos(a), at.y + GUARD_DISTANCE * math.sin(a))
-    moved = []
-    for p in state.players:
-        gap = p.position.distance_to(goal_side)
-        left = time - reaction_ticks(p, TICK_HZ) / TICK_HZ
-        if p.team is shooter.team or left <= 0 or gap <= ARRIVED:
-            moved.append(p)
-            continue
-        run = min(p.max_speed * left, gap)
-        ux, uy = (goal_side.x - p.position.x) / gap, (goal_side.y - p.position.y) / gap
-        there = Point(p.position.x + ux * run, p.position.y + uy * run)
-        speed = min(p.max_speed, math.sqrt(2.0 * p.acceleration * (gap - run)))
-        moved.append(replace(p, position=there, target=there,
-                             velocity=Point(ux * speed, uy * speed)))
-    return replace(state, players=tuple(moved))
 
 
 def value_at(state: GameState, player_id: str, at: Point) -> float:
@@ -1276,7 +1294,7 @@ def post_options(state: GameState, holder: Player) -> dict[Command, float]:
             values[Drive(holder.id)] = kept * value_at(backed, holder.id, closer)
         stop = drive_target(holder.position, rim)
         time = holder.position.distance_to(stop) / holder.max_speed
-        closed = closed_in(state, holder, stop, time)
+        closed = defended(state, holder, stop, time)
         spun = {holder.id: replace(holder, posting=False), defender.id: defender}
         past = replace(closed, players=tuple(spun.get(p.id, p) for p in closed.players))
         loose = LOOSE_BASE + LOOSE_SLOPE * value_at(past, holder.id, stop)  # as `loose_drive_value`

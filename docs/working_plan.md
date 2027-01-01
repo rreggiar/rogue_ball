@@ -9840,20 +9840,22 @@ games (scratchpad price/measure.py, seeds 0-63), each choose-priced unfouled FGA
 Shoot value against its realized value (release xP + 0.16 a miss). NBA zone shares: rim .288,
 short (4-14 ft) .216, mid .112, three .384.
 
-| | 2440e78 | step 1 |
-|---|---|---|
-| pts/trip (se) | 1.202 (.021) | 1.192 (.021) |
-| TOV% | 9.8 | 9.9 |
-| rim / short / mid / three share | .234 / .091 / .056 / .619 | .213 / .099 / .050 / .639 |
-| rim priced - realized | +.111 | +.114 |
-| short | +.172 | +.226 |
-| mid | +.295 | +.277 |
-| corner 3 | +.040 | +.051 |
-| above-the-break 3 | +.193 | +.147 |
-| 3 off the catch | +.089 | +.079 |
-| 3 off the dribble | +.510 | +.378 |
-| 3, defender inside 4 ft | +.260 | +.242 |
-| s/game | 11.1 | 11.0 |
+| | 2440e78 | step 1 | step 2 |
+|---|---|---|---|
+| pts/trip (se) | 1.202 (.021) | 1.192 (.021) | 1.226 (.021) |
+| TOV% | 9.8 | 9.9 | 10.9 |
+| rim / short / mid / three share | .234 / .091 / .056 / .619 | .213 / .099 / .050 / .639 | .225 / .102 / .060 / .613 |
+| rim priced - realized | +.111 | +.114 | +.030 |
+| short | +.172 | +.226 | +.138 |
+| mid | +.295 | +.277 | +.149 |
+| corner 3 | +.040 | +.051 | +.055 |
+| above-the-break 3 | +.193 | +.147 | +.099 |
+| 3 off the catch | +.089 | +.079 | +.089 |
+| 3 off the dribble | +.510 | +.378 | +.066 |
+| 3, defender inside 4 ft | +.260 | +.242 | +.273 |
+| drive priced - trip on | -.045 | -.038 | +.033 |
+| pass | +.074 | +.062 | +.068 |
+| hold | -.049 | -.051 | -.038 |
 
 Suite at 2440e78: 1606 passed, the known test_handoff navigator failing, 166 s (-n 4).
 
@@ -9874,3 +9876,29 @@ and running at him; in the sim away-2 stayed on his own man, 13.8 ft off at rele
 The nearest defender is not the man the sim sends (step 2).
 
 test_trap's doubled game drops to 20 possessions in seed 8 (needs > 20); left to the end.
+
+### Step 2: one defense for every look
+
+`close_one` and `closed_in` are gone; every look (the shot, the gathering shot, the stride,
+the step-out, the pass's closeout, the hand-off, the drive's end, the drop step) is priced
+against `defended`: the state with the shooter holding it at his spot, the sim's own
+target phases run on it in step order (`update_defense_targets`, `get_back`, `nail_help`,
+`low_man_help`, `sink_low_man`, and on a drive past its man `help_the_ball`, the episode
+counted from now), then each defender stepped to his target by `movement.steer` at his
+`gait.chase_speed`, every 0.1 s (LOOK_STEP, two sim ticks, for cost) for the look's time.
+The helper waits out his reaction; the rest play their man as they read him each tick
+(`read_man`). The look follows any change to those functions, closeouts and help included.
+
+- The computer's looks are priced within .03-.15 of what they make, but threes
+  with a defender inside 4 ft (+.27: the closeout foul, below) and short and mid (+.14).
+- The drive is now worth more than its trip (+.033) and holding less (-.038): from the top
+  of five_out_vs_man the handler drives 312 of 400 reads (drive 1.28, rest 1.19).
+- Runtime: CPU s a game (seeds 0-2, one process, scratchpad price/bench.py) 9.78 at
+  2440e78, 10.42 now (+7%). Wall-clock s/game in the probe table is not comparable: the
+  machine was shared.
+- Tests, spec changes dated 2026-12-31: the goal-side closer, the reverse and the
+  closeout-pricing tests now use `defended` (the closer stops at the sim's closeout spot,
+  2.93 ft off under normal pressure, and brakes his last step: readiness > 0.95).
+- Failing on the drive-heavy top: test_a_good_shooter_takes_the_look_a_poor_one_passes_up,
+  test_the_pass_goes_to_the_better_shooter,
+  test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so (left, below).
