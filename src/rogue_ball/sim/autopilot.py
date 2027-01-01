@@ -930,7 +930,8 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     `ball_in_reach`) and, of the rest, the share that beats him (`drive_beat`, the bodies'
     race as measured; trapped, `trap_odds`' strip and the race won against both trappers,
     the split) is worth the better of the look at the drive's
-    end and the kick out (`rest`), the share stripped and lost (`DuelOdds.lost`) nothing,
+    end and the best kick-out from there (`kick_out`), the share stripped and lost
+    (`DuelOdds.lost`) nothing,
     and the rest the possession going on (`rest`): contained, or a strip the offense
     comes up with. The look at the end is against the defense as it will be
     when he gets there: the sim's defense for the drive's time (`defended`), his man
@@ -960,8 +961,35 @@ def drive_value(state: GameState, holder: Player, rest: float) -> float:
     first = first or holder.position
     stop = drive_target(first, state.basket)
     time = (holder.position.distance_to(first) + first.distance_to(stop)) / holder.max_speed
-    end = value_at(defended(state, holder, stop, time), holder.id, stop)
-    return beat * max(end, rest) + (1.0 - beat - lost) * rest
+    there = defended(state, holder, stop, time)
+    end = max(value_at(there, holder.id, stop), kick_out(there, holder, stop))
+    return beat * end + (1.0 - beat - lost) * rest
+
+
+def kick_out(state: GameState, driver: Player, at: Point) -> float:
+    """The best pass out of a drive's end, `driver` at `at` against the defense there
+    (`defended`): each teammate's look where he catches it (`catch_spot`), closed out
+    (`closed_out`), if the ball gets there (`kept`); a lane a defender would read is left
+    out, as a holder leaves it (`holder_options`). Only the best look as the defense stands
+    at the drive's end is priced in full, closed out and kept: all four cost half again a
+    game's CPU.
+    Kick-outs were 42% of threes, but a
+    drive was priced at the better of its end and the possession going on (`rest_value`),
+    never at the look it made (64 computer games on 2440e78, 2026-12-31)."""
+    driver = replace(driver, position=at)
+    there = replace(state, players=tuple(driver if p.id == driver.id else p for p in state.players))
+    open_looks = []
+    for mate in there.team(driver.team):
+        if mate.id == driver.id or lane_risk(there, driver.id, mate.id, TICK_HZ) is not None:
+            continue
+        spot = catch_spot(there, driver, mate)
+        open_looks.append((value_at(there, mate.id, spot), mate.id, spot))
+    if not open_looks:
+        return 0.0
+    _, mate_id, spot = max(open_looks)  # priced in full, only the best as the defense stands
+    mate = there.player(mate_id)
+    return kept(there, driver, mate, spot) * value_at(closed_out(there, driver, mate, spot),
+                                                      mate.id, spot)
 
 
 def loose_drive_value(state: GameState, holder: Player) -> float:

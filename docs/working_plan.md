@@ -9840,22 +9840,22 @@ games (scratchpad price/measure.py, seeds 0-63), each choose-priced unfouled FGA
 Shoot value against its realized value (release xP + 0.16 a miss). NBA zone shares: rim .288,
 short (4-14 ft) .216, mid .112, three .384.
 
-| | 2440e78 | step 1 | step 2 |
-|---|---|---|---|
-| pts/trip (se) | 1.202 (.021) | 1.192 (.021) | 1.226 (.021) |
-| TOV% | 9.8 | 9.9 | 10.9 |
-| rim / short / mid / three share | .234 / .091 / .056 / .619 | .213 / .099 / .050 / .639 | .225 / .102 / .060 / .613 |
-| rim priced - realized | +.111 | +.114 | +.030 |
-| short | +.172 | +.226 | +.138 |
-| mid | +.295 | +.277 | +.149 |
-| corner 3 | +.040 | +.051 | +.055 |
-| above-the-break 3 | +.193 | +.147 | +.099 |
-| 3 off the catch | +.089 | +.079 | +.089 |
-| 3 off the dribble | +.510 | +.378 | +.066 |
-| 3, defender inside 4 ft | +.260 | +.242 | +.273 |
-| drive priced - trip on | -.045 | -.038 | +.033 |
-| pass | +.074 | +.062 | +.068 |
-| hold | -.049 | -.051 | -.038 |
+| | 2440e78 | step 1 | step 2 | step 3 |
+|---|---|---|---|---|
+| pts/trip (se) | 1.202 (.021) | 1.192 (.021) | 1.226 (.021) | 1.248 (.022) |
+| TOV% | 9.8 | 9.9 | 10.9 | 10.7 |
+| rim / short / mid / three share | .234 / .091 / .056 / .619 | .213 / .099 / .050 / .639 | .225 / .102 / .060 / .613 | .224 / .091 / .059 / .626 |
+| rim priced - realized | +.111 | +.114 | +.030 | +.035 |
+| short | +.172 | +.226 | +.138 | +.140 |
+| mid | +.295 | +.277 | +.149 | +.163 |
+| corner 3 | +.040 | +.051 | +.055 | +.055 |
+| above-the-break 3 | +.193 | +.147 | +.099 | +.089 |
+| 3 off the catch | +.089 | +.079 | +.089 | +.084 |
+| 3 off the dribble | +.510 | +.378 | +.066 | +.040 |
+| 3, defender inside 4 ft | +.260 | +.242 | +.273 | +.257 |
+| drive priced - trip on | -.045 | -.038 | +.033 | +.028 |
+| pass | +.074 | +.062 | +.068 | +.011 |
+| hold | -.049 | -.051 | -.038 | -.070 |
 
 Suite at 2440e78: 1606 passed, the known test_handoff navigator failing, 166 s (-n 4).
 
@@ -9890,7 +9890,7 @@ The helper waits out his reaction; the rest play their man as they read him each
 (`read_man`). The look follows any change to those functions, closeouts and help included.
 
 - The computer's looks are priced within .03-.15 of what they make, but threes
-  with a defender inside 4 ft (+.27: the closeout foul, below) and short and mid (+.14).
+  with a defender inside 4 ft (+.27) and short and mid (+.14).
 - The drive is now worth more than its trip (+.033) and holding less (-.038): from the top
   of five_out_vs_man the handler drives 312 of 400 reads (drive 1.28, rest 1.19).
 - Runtime: CPU s a game (seeds 0-2, one process, scratchpad price/bench.py) 9.78 at
@@ -9902,3 +9902,24 @@ The helper waits out his reaction; the rest play their man as they read him each
 - Failing on the drive-heavy top: test_a_good_shooter_takes_the_look_a_poor_one_passes_up,
   test_the_pass_goes_to_the_better_shooter,
   test_autopilot_mostly_avoids_read_lanes_and_a_sharp_reader_more_so (left, below).
+
+### Step 3: a drive is worth its best end
+
+`drive_value` was beat x (the look at the drive's end) + the rest; a driver stopped by help
+kicks out, so now the end is max(the end look, `kick_out`): from the end, through the same
+`defended`, the mates whose lanes are clear (`lane_risk`), the best look as the defense
+stands at the end priced in full, closed out (`closed_out`) and kept (`kept`, the pass
+risk). Pricing all four closed out cost +50% CPU a game (15.9 v ~10.4 s); the best only,
++20% over 2440e78 (bench2, same load: 9.72 v 11.72 s).
+
+- Drive priced - trip on +.033 -> +.028, pass +.068 -> +.011, hold -.038 -> -.070;
+  zone shares and the shot prices are flat within noise (one 64-game sample each).
+- From the top of five_out_vs_man the end's rim look (1.74) beats every kick-out, so the
+  three failing test_autopilot behaviour tests are unchanged: they wait on the par refit.
+- Threes with a defender inside 4 ft stay +.26. Traced case (seed 7 tick 2764, first
+  step-3 variant): priced 2.10 with a foul on 86% from a closer 2.1 ft off at 20 ft/s
+  (`contact_fouls.shot_fouls` projects him along his run); in the sim he was 3.2 ft off at
+  release, no foul, 0.38. The closer's run through the shooter is the closeout model,
+  out of scope here (parallel closeouts branch).
+- Suite: 1599 passed, 8 failed (the three above, goldens seed-1/2/3 and user-1, the
+  navigator), 222 s at load average ~14 (2440e78: 166 s, unloaded; not comparable).
