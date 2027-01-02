@@ -1,7 +1,7 @@
 # meta-game plan
 
 Design: [20270101_game_design.md](20270101_game_design.md). North star: [overview.md](overview.md).
-Branch `feature/meta-game`, from `main` 14cc332. Status: **M1 and M2 done** (2027-01-01); next M3.
+Branch `feature/meta-game`, from `main` 14cc332. Status: **M1 to M3 done** (2027-01-01; M3 on `feature/playable-run`); next M4.
 Kept apart from `working_plan.md`, which the sim branches edit concurrently.
 
 ## 1. what exists, and what the meta-game stands on
@@ -54,14 +54,15 @@ src/rogue_ball/meta/
   scouting.py    what a club knows about its next opponent
   manager.py     Manager protocol: every decision between games; ComputerManager
   run.py         RunState and its transitions; save / load JSON
-  bridge.py      THE ONLY module that imports the sim: Matchup -> Session -> GameResult
+  bridge.py      the way into the sim: Matchup -> Session -> GameResult
   cli.py         rogue-ball-run: a whole run headless
   ui/            pygame screens between games
 ```
 
 Rules, each enforced by a test:
 
-- **Independence.** Only `bridge.py` (and `generate.py`, for the samplers) imports `rogue_ball.sim`.
+- **Independence.** Only `bridge.py`, `generate.py` (the samplers) and `ui/court.py` (the app's window)
+  import the rest of the game.
   Nothing in `sim/` changes or imports `meta`. Sim retunes change results, not this code.
 - **Parity.** You and the computer make between-game decisions through the same `Manager` methods
   with the same legal options and the same scouting report.
@@ -113,7 +114,7 @@ Each is its own commit series with tests, and ends in something you can run.
 |---|---|---|
 | M1 (done) | model, generate, bridge | two generated clubs play a full game from the CLI; same seed, same result |
 | M2 (done) | bracket, `ComputerManager`, run, save/load | **tracer:** `rogue-ball-run --seed 7` plays all 16 teams to a champion; a saved run resumes |
-| M3 | play your own game: app hook, plain text screens for draft, bracket and result | you can win or lose a run by playing it |
+| M3 (done) | play your own game: app hook, plain text screens for draft, bracket and result | you can win or lose a run by playing it |
 | M4 | growth, swaps, trust | measured over many brackets: winners improve, and the final is harder than round 1 |
 | M5 | scouting, computer adjustments from the report | hidden ratings are revealed by coach skill, for both sides |
 | M6 | the swarm team | its optimizing beats an unoptimized version of itself, measured |
@@ -180,3 +181,15 @@ file as played straight through. 12 new tests; full suite 1544 passed.
   .14. Growth and picks (M4) should open gaps over the rounds; widen the draft in M4 if they do not.
 - The pool is centred .10 below the league (`QUALITY_MEAN`), because best-of-three drafting lifts clubs by
   that much and the sim is tuned for an average of .50.
+
+**M3, 2027-01-01** (`feature/playable-run`). `uv run rogue-ball-run --play --seed 7`: draft by number key,
+then tip-off, game and results each round until you lose or win.
+
+- `app.main()` is split: it sets up, then `app.play(session, ...)` runs the loop. Trial merge with
+  `play/latest` (2027-01-01): no conflicts, and the tournament tests pass on the merged code.
+- The round's other games are simulated in the background while you play yours.
+- Saved after the draft and after each round. Quitting mid-game goes back to that tip-off, so a losing game
+  can be quit and replayed. Left open: count it as a loss?
+- Your slots are set small to big; choosing them comes with the bench (M4). On the floor and in the play
+  feed, players are still shown by number, not name.
+- Not checked: a full game played by a person. The tests hand the window a real game with two seconds left.

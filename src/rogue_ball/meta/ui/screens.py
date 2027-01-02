@@ -28,6 +28,11 @@ def _percent(rating: float) -> str:
     return f"{100 * rating:.0f}"
 
 
+def _height(inches: float) -> str:
+    feet, rest = divmod(round(inches), 12)
+    return f"{feet}'{rest}\""
+
+
 def composition_screen() -> Screen:
     rows = [("", "guards", "wings", "bigs")]
     rows += [(str(i), *map(str, c)) for i, c in enumerate(COMPOSITIONS, start=1)]
@@ -37,8 +42,7 @@ def composition_screen() -> Screen:
 def player_screen(candidates: Sequence[Person], drafted: Sequence[Person]) -> Screen:
     """Candidates side by side, one rating to a row."""
     rows = [("", *(f"{i}  {p.name}" for i, p in enumerate(candidates, start=1))),
-            ("height", *(f"{p.physique.height_in // 12:.0f}'{p.physique.height_in % 12:.0f}\""
-                         for p in candidates)),
+            ("height", *(_height(p.physique.height_in) for p in candidates)),
             ("overall", *(_percent(p.overall) for p in candidates))]
     rows += [(name.replace("_", " "), *(_percent(p.ratings[name]) for p in candidates))
              for name in candidates[0].ratings]

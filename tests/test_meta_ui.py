@@ -2,6 +2,7 @@
 
 import json
 import random
+from dataclasses import replace
 
 import pygame
 import pytest
@@ -44,6 +45,12 @@ def test_every_screen_fits_the_window(window):
         width = (app.WINDOW[0] - 2 * 48 - 160) / columns
         for row in screen.rows:
             assert all(font.size(cell)[0] < width for cell in row[1:]), row
+
+
+def test_a_height_rounds_up_to_the_next_foot():
+    person = new_run(7, computer_managers(7)).clubs[0].players[0]
+    tall = replace(person, physique=replace(person.physique, height_in=83.7))
+    assert screens.player_screen((tall,), ()).rows[1] == ("height", "7'0\"")
 
 
 def test_the_keys_draft_your_club_and_quitting_at_tip_off_keeps_it(monkeypatch, tmp_path):
