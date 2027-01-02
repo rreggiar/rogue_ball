@@ -1,7 +1,8 @@
 # meta-game plan
 
 Design: [20270101_game_design.md](20270101_game_design.md). North star: [overview.md](overview.md).
-Branch `feature/meta-game`, from `main` 14cc332. Status: **M1 to M3 done** (2027-01-01; M3 on `feature/playable-run`); next M4.
+Branch `feature/meta-game`, from `main` 14cc332. Status: **M1 to M3 done** (2027-01-01; M3 on `feature/playable-run`); **M4a growth and M4b pickups and bench
+done** on `feature/growth`; next M4c trust, M4d tuning.
 Kept apart from `working_plan.md`, which the sim branches edit concurrently.
 
 ## 1. what exists, and what the meta-game stands on
@@ -115,8 +116,11 @@ Each is its own commit series with tests, and ends in something you can run.
 | M1 (done) | model, generate, bridge | two generated clubs play a full game from the CLI; same seed, same result |
 | M2 (done) | bracket, `ComputerManager`, run, save/load | **tracer:** `rogue-ball-run --seed 7` plays all 16 teams to a champion; a saved run resumes |
 | M3 (done) | play your own game: app hook, plain text screens for draft, bracket and result | you can win or lose a run by playing it |
-| M4 | growth, swaps, trust | measured over many brackets: winners improve, and the final is harder than round 1 |
-| QL | quarter length study (user, 2027-01-01): how often the better club wins, against quarter length | the shortest quarter that meets a target win rate is known, with its error; outline below |
+| M4a (done) | growth from the box score, and its screen | ratings move by how he did against expectation |
+| M4b (done) | pickups from the beaten club, bench, lineup | you can add, hire, swap and choose who starts |
+| M4c | trust | pickups cost something |
+| M4d | tuning | measured over many brackets: winners improve, and the final is harder than round 1 |
+| QL | quarter length study (user, 2027-01-01; aiming for about 3 minutes, 2 for now): how often the better club wins, against quarter length | the shortest quarter that meets a target win rate is known, with its error; outline below |
 | M5 | scouting, computer adjustments from the report | hidden ratings are revealed by coach skill, for both sides |
 | M6 | the swarm team | its optimizing beats an unoptimized version of itself, measured |
 | M7 | story, sub-instance drift, venues, final UI look | - |
@@ -136,8 +140,7 @@ the gaps between clubs.
   its sd with the square root, so today's 58% becomes about 61% at 4 minutes, 64% at 6, 69% at 12.
 - **Open:** the target win rate that makes a length viable (user).
 
-**Contact with the sim branches:** M3 needs the game loop in `app.py` pulled out of `main()` into a
-function that takes a matchup and returns a result. M5 needs the pause screen to mask unscouted
+**Contact with the sim branches:** M3 pulled the game loop in `app.py` out of `main()` into `app.play`. M5 needs the pause screen to mask unscouted
 ratings, and the computer's reads to use the report instead of true ratings; that second part is a sim
 change to hand to the sim work. M7 venues touch `render/arena.py` and `render/floor.py`. All else is new files.
 
@@ -152,6 +155,8 @@ change to hand to the sim work. M7 venues touch `render/arena.py` and `render/fl
    drive is passed out of). Table below.
 5. **Bench:** 2-3 players. Add or swap is undecided; leaning add in the first two rounds, swap later.
    Adding one in each of the first two rounds gives exactly seven: five and a bench of two.
+   Built (2027-01-01, constants in `market.RULES`): add, add, then swap one for one after the semifinal; the
+   beaten club's coach may be taken instead of a player.
 
 Open: the fallback table (drafted below, for the user to correct); what carries over (2); add or swap (5).
 
@@ -211,6 +216,25 @@ then tip-off, game and results each round until you lose or win.
 - **The draft suggests, without numbers** (user, 2027-01-01): a spider plot per candidate with four axes,
   skill, talent, physical and motor (`outline.GROUPS`), each his rank among prospects of his position. A
   number key looks, enter drafts, then his ratings are shown. The computer drafts from the same outline.
-- Your slots are set small to big; choosing them comes with the bench (M4). On the floor and in the play
+- Your slots are set small to big; you choose who starts once you have a bench. On the floor and in the play
   feed, players are still shown by number, not name.
 - Not checked: a full game played by a person. The tests hand the window a real game with two seconds left.
+
+**M4a and M4b, 2027-01-01** (`feature/growth`). After a win: results, how your players grew, a pickup from
+the club you beat, and your five if you have a bench.
+
+- **Growth** (`growth.py`). Six ratings show in the box score (`expect.py`): three, finishing, mid (by free
+  throws), rebounding, passing, hands. Each moves by usage x surprise against what the sim's players with his
+  ratings do, fitted to 304 games and checked on 288 others at 2- and 3-minute quarters. Counts are per tick,
+  so nothing assumes the quarter length. Refit with `scripts/fit_growth.py` when the sim's odds change.
+- Every rating of everyone who played also gains .005 a win. The bench does not grow.
+- **Gap: twelve ratings can only rise.** The box score does not speak for handle (better handlers turn it over
+  more, having the ball more), on_ball_d, or the rest, so their fallback rows never fire, and **top speed has never
+  risen**. They need showings from the game's events: drives beaten and stopped, screens, contests.
+- **Pickups** (`market.py`). People move and are never copied, so old results still find everyone. A club
+  keeps its name when its coach leaves. The computer takes whatever lifts its best five most, which is almost
+  always a player: a coach moves ratings too little (`COACH_K`), and scouting counts for nothing yet.
+- **Measured, four whole tournaments of real games** (seeds 1-4): the field starts at .48-.51; champions
+  went from .48-.58 to .59-.66, and the clubs they beat in the final ended at .60-.65. So the final is harder than
+  round 1. Of a champion's gain of .08-.11, growth gave about .02 and pickups the rest. Both finalists gain
+  alike, so this does not widen the gap between them. Four runs only; M4d needs many more.
