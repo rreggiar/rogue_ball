@@ -16,6 +16,17 @@ class Quit(Exception):
     """The user left the run. What was saved stays saved."""
 
 
+def table_layout(surface: pygame.Surface, screen: Screen) -> tuple[pygame.font.Font, float, float]:
+    """Font, column width and row height: smaller when a full size table would not fit."""
+    columns = max((len(r) for r in screen.rows), default=2) - 1
+    width = (surface.get_width() - 2 * MARGIN - LABEL) / max(1, columns)
+    line = min(LINE, (surface.get_height() - 3 * MARGIN - 8) / max(1, len(screen.rows)))
+    font = pygame.font.Font(None, 24)
+    if any(font.size(cell)[0] >= width for row in screen.rows for cell in row[1:]):
+        font = pygame.font.Font(None, 20)
+    return font, width, line
+
+
 def draw(surface: pygame.Surface, screen: Screen) -> None:
     surface.fill(BACKGROUND)
     big, font = pygame.font.Font(None, 40), pygame.font.Font(None, 24)
@@ -24,13 +35,13 @@ def draw(surface: pygame.Surface, screen: Screen) -> None:
         cell = surface.get_width() / len(screen.charts)
         _spider(surface, font, chart, pygame.Vector2((i + 0.5) * cell, surface.get_height() / 2),
                 min(cell, surface.get_height()) * 0.3)
-    columns = max((len(r) for r in screen.rows), default=2) - 1
-    width = (surface.get_width() - 2 * MARGIN - LABEL) / max(1, columns)
+    table, width, line = table_layout(surface, screen)
     for i, row in enumerate(screen.rows):
-        y = 2 * MARGIN + i * LINE
+        y = 2 * MARGIN + i * line
         for j, cell in enumerate(row):
             x = MARGIN if j == 0 else MARGIN + LABEL + (j - 1) * width
-            surface.blit(font.render(cell, True, DIM if j == 0 else TEXT), (x, y))
+            colour = DIM if j == 0 else MARK if j in screen.marked else TEXT
+            surface.blit(table.render(cell, True, colour), (x, y))
     surface.blit(font.render(screen.hint, True, DIM), (MARGIN, surface.get_height() - MARGIN))
 
 

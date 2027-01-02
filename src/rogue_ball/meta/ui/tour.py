@@ -1,4 +1,5 @@
-"""A run you play: draft, then tip-off, game and results each round until you lose or win."""
+"""A run you play: draft, then tip-off, game, results and pickups each round until you lose or
+win."""
 
 import logging
 import multiprocessing
@@ -9,7 +10,15 @@ import pygame
 
 from rogue_ball.meta.bridge import simulate
 from rogue_ball.meta.model import GameResult, Matchup
-from rogue_ball.meta.run import RunState, computer_managers, new_run, play_round, save, stream
+from rogue_ball.meta.run import (
+    RunState,
+    computer_managers,
+    new_run,
+    play_round,
+    save,
+    stream,
+    take_pickups,
+)
 from rogue_ball.meta.ui import court
 from rogue_ball.meta.ui.human import HumanManager
 from rogue_ball.meta.ui.prompt import Quit, ask
@@ -19,8 +28,9 @@ log = logging.getLogger(__name__)
 
 
 def play_tournament(seed: int, state: RunState | None, path: Path, workers: int) -> RunState | None:
-    """Go on from `state`, or draft a new run. Saves after the draft and after each round.
-    Quitting between games loses nothing; quitting a game forfeits it. None if you quit before the draft was done."""
+    """Go on from `state`, or draft a new run. Saves after the draft, after each round and
+    after each pickup. Quitting between games loses nothing; quitting a game forfeits it. None if
+    you quit before the draft was done."""
     seed = state.seed if state else seed
     managers = computer_managers(seed)
     yours = state.yours if state else next(iter(managers))
@@ -31,6 +41,9 @@ def play_tournament(seed: int, state: RunState | None, path: Path, workers: int)
             state = new_run(seed, managers)
             save(state, path)
         while state.alive and state.champion is None:
+            if state.pickups_due:  # from the round just played, or the one a save stopped at
+                state = take_pickups(state, managers)
+                save(state, path)
             round_index = len(state.rounds)
             log_path = path.with_name(f"{path.stem}-round-{round_index + 1}.jsonl")
             state = play_round(state, managers,
