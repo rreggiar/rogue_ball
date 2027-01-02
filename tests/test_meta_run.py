@@ -5,12 +5,13 @@ import json
 import random
 import subprocess
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
 
 import rogue_ball.meta
+from rogue_ball.box_score import Line
 from rogue_ball.meta import bridge, cli
 from rogue_ball.meta.generate import new_coach, new_player, prospects
 from rogue_ball.meta.manager import ComputerManager, best_five, strength
@@ -94,6 +95,24 @@ def test_sixteen_clubs_take_four_rounds_and_you_are_always_home():
     assert not state.alive  # the home team lost every game
     with pytest.raises(ValueError, match="over"):
         play_round(state, managers, away_wins)
+
+
+def test_a_round_moves_the_winners_who_played_and_nobody_else():
+    state, managers = a_run()
+    state = take_pickups(play_round(state, managers, away_wins), managers)  # now with a bench
+    games = matchups(state, managers)
+    idle = dict.fromkeys(asdict(Line()), 0)
+
+    def nobody_did_a_thing(games):
+        return tuple(GameResult(g.home.id, g.away.id, 20, 21, 10_000,
+                                {i: idle for i in (*g.home_five, *g.away_five)}) for g in games)
+    after = play_round(state, managers, nobody_did_a_thing)
+    played = {i for g in games for i in g.away_five}
+    assert {c.person for c in after.changes[-1]} == played
+    for before, now in zip(state.clubs, after.clubs, strict=True):
+        for old, new in zip(before.players, now.players, strict=True):
+            assert (old != new) == (old.id in played)
+    assert len(after.changes) == len(after.rounds)
 
 
 def test_a_saved_run_comes_back_the_same(tmp_path):

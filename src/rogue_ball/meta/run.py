@@ -14,7 +14,9 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from rogue_ball.meta.bridge import simulate
+from rogue_ball.meta.expect import showings
 from rogue_ball.meta.generate import new_coach, new_player
+from rogue_ball.meta.growth import SPEED, changes, grown
 from rogue_ball.meta.manager import COMPOSITIONS, ORDER, ComputerManager, Manager
 from rogue_ball.meta.market import RULES, Pickup, offers, settle
 from rogue_ball.meta.model import (
@@ -129,11 +131,32 @@ def simulate_all(games: tuple[Matchup, ...], workers: int) -> tuple[GameResult, 
 
 def play_round(state: RunState, managers: Mapping[str, Manager],
                play: Callable[[tuple[Matchup, ...]], tuple[GameResult, ...]]) -> RunState:
-    """`state` after its next round, the games played by `play`."""
+    """`state` after its next round, the games played by `play` and the winners grown by it."""
     if state.champion is not None:
         raise ValueError(f"the tournament is over: {state.champion} won")
     log.info("%s", ROUNDS[len(state.rounds)])
-    return replace(state, rounds=(*state.rounds, play(matchups(state, managers))))
+    games = play(matchups(state, managers))
+    moved = tuple(c for g in games for c in _growth(state, g))
+    skipped = ((),) * (len(state.rounds) - len(state.changes))  # played before players grew
+    return replace(state, rounds=(*state.rounds, games),
+                   changes=(*state.changes, *skipped, moved),
+                   clubs=tuple(replace(club, players=tuple(
+                       grown(p, [c for c in moved if c.person == p.id]) for p in club.players))
+                       for club in state.clubs))
+
+
+def _growth(state: RunState, game: GameResult) -> list[Change]:
+    """What winning `game` does to those who played it: the bench did not."""
+    moved = []
+    for p in state.club(game.winner).players:
+        if p.id not in game.lines:
+            continue
+        # a game given up early says too little of how he played
+        shown = () if game.forfeited_by else showings(p, game.lines[p.id], game.ticks)
+        sped = sum(c.amount for cs in state.changes for c in cs
+                   if c.person == p.id and c.trait == SPEED)
+        moved.extend(changes(p, shown, sped))
+    return moved
 
 
 def take_pickups(state: RunState, managers: Mapping[str, Manager]) -> RunState:

@@ -278,12 +278,12 @@ def test_keys_take_a_player_then_a_coach_then_swap_and_choose_who_starts(monkeyp
     state, fives = tour_from(won, tmp_path / "run.json", monkeypatch, [
         enter, one, two, enter,  # enter alone takes no one; look at 1, take 2
         number[other], enter, number[benched], enter,  # four cannot start; five can
-        enter,  # quarterfinal results
+        enter, enter,  # quarterfinal results, and growth
         one, coach, enter,  # looked at a player, hired the coach
         enter,  # start the computer's five
-        enter,  # semifinal results
+        enter, enter,  # semifinal results, and growth
         three, enter, one, back, two, enter, six, enter,  # went back for another, 6 leaves
-        enter, enter,  # start the five; final results
+        enter, enter, enter,  # start the five; final results, and growth
         out])
     assert state.champion == state.yours and len(state.pickups) == 3
     mine = [next(p for p in picks if p.club == me.id) for picks in state.pickups]
