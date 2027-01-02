@@ -16,7 +16,16 @@ from pathlib import Path
 from rogue_ball.meta.bridge import simulate
 from rogue_ball.meta.generate import new_coach, new_player
 from rogue_ball.meta.manager import COMPOSITIONS, ORDER, ComputerManager, Manager
-from rogue_ball.meta.model import Club, Coach, GameResult, Matchup, Person, Physique, Position
+from rogue_ball.meta.model import (
+    Change,
+    Club,
+    Coach,
+    GameResult,
+    Matchup,
+    Person,
+    Physique,
+    Position,
+)
 from rogue_ball.meta.tournament import FIELD, ROUNDS, entrants, pairings
 
 log = logging.getLogger(__name__)
@@ -31,6 +40,7 @@ class RunState:
     clubs: tuple[Club, ...]  # in draw order
     yours: str  # your club's id
     rounds: tuple[tuple[GameResult, ...], ...] = ()
+    changes: tuple[tuple[Change, ...], ...] = ()  # by round: how the winners' players moved
 
     def club(self, club_id: str) -> Club:
         for c in self.clubs:
@@ -134,7 +144,9 @@ def load(path: Path) -> RunState:
         seed=record["seed"],
         clubs=tuple(_club(c) for c in record["clubs"]),
         yours=record["yours"],
-        rounds=tuple(tuple(GameResult(**g) for g in games) for games in record["rounds"]))
+        rounds=tuple(tuple(GameResult(**g) for g in games) for games in record["rounds"]),
+        # a save from before players grew has none
+        changes=tuple(tuple(Change(**c) for c in cs) for cs in record.get("changes", ())))
 
 
 def _club(c: dict) -> Club:

@@ -44,6 +44,25 @@ class Person:
 
 
 @dataclass(frozen=True)
+class Showing:
+    """How one of his ratings showed in a game, against what a player with his ratings does."""
+
+    rating: str  # the rating it speaks for
+    usage: float  # 0..1: how much he was used in it, 1 at a league-typical starter's use or more
+    surprise: float  # standard deviations better (+) or worse (-) than expected of him
+
+
+@dataclass(frozen=True)
+class Change:
+    """One trait of one player, moved by a game."""
+
+    person: str  # person id
+    trait: str  # a rating, or "max_speed" (his Physique's, in ft/s)
+    amount: float  # signed, in the trait's own units
+    because: str  # a few words for the screen
+
+
+@dataclass(frozen=True)
 class Coach:
     """What he adds to his players (`bridge.effective_ratings`) and how well he scouts."""
 
