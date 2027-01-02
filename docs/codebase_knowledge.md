@@ -184,7 +184,16 @@ leaves on the helper's read of the drive (sim/help.py `reads_beat`). On a loose 
 the low man rotates too (`rotate_low_man`, `Helping.low`): on his own read of it, at a
 burst, to the drive's line HELP_FLOOR in front of the rim (the charge spot; at the driver
 inside it), holding the job for the episode; geometry decides if he gets there first
-(user, 2027-01-01: "rotate in the paint more aggressively"). The computer's coach
+(user, 2027-01-01: "rotate in the paint more aggressively"). The roller (sim/load.py,
+user, 2027-01-01): the role holder tags him (`tagger`, by `Player.low_since`, since
+load.py cannot import lowman), only when he reads the roll loose (no defender goal side
+within COVER_REACH, a passing lane from the ball, both read by `read_point`) and worth
+more than his own man (`worth`: the roll's open finish against the man's open shot x
+`exposure` x `defender_pressure`, so a shooter lifting toward the ball pulls him back and
+an undisciplined low man leaves early, conceding the roll through the existing passing).
+The nail defender bumps a roll going by within BUMP_REACH (sim/nail.py `bump_spot`), then
+goes back. The tag holds until the throw; on a skip to the low man's man the nail
+defender joins the race (`scramble`): whoever reaches the catch first closes out. The computer's coach
 answers rim damage by cross-matching its rim protector onto the worst shooter
 (autopilot `_cross_match`, through SetMatchup).
 
