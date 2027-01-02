@@ -55,11 +55,11 @@ from rogue_ball.fastcopy import replace
 from rogue_ball.sim.defense import (
     NORMAL_PRESSURE,
     READ_HZ,
+    defender_pressure,
     low_man,
     read_point,
     reads_screen,
     tag_spot,
-    threat,
     weak_side,
 )
 from rogue_ball.sim.events import Event, Loaded, Rotated, Tagged
@@ -141,9 +141,12 @@ def worth(state: GameState, d: Player, runner: Player) -> bool:
     """The tag is worth his own man (the Low Man entry: "tagging is always a read"): the
     runner's open finish at the rim (sim/shooting.py's open odds by his finishing) against
     his man's open shot from his spot, by how fast the ball can get to him (`exposure`: a
-    skip is slow, a kick one pass away is not) and by how much `d` reads in it (his
-    `defense.threat` read of the man's three, as his sag takes it). So a shooter lifting
-    toward the ball pulls him back, and a roll is worth more than the skip to a corner."""
+    skip is slow, a kick one pass away is not) and by how much `d` presses him
+    (`defense.defender_pressure`: the call, his `threat` read of the man's three, and his
+    discipline, as his sag takes it). So a shooter lifting toward the ball pulls him back,
+    a roll is worth more than the skip to a corner, and an undisciplined low man leaves a
+    roll still loose for his man before the throw, which gives up the lob or the dump
+    (the Low Man entry's recovery on the flight of the ball; user, 2027-01-01)."""
     if d.assignment is None:
         return True
     man = state.player(d.assignment)
@@ -151,7 +154,7 @@ def worth(state: GameState, d: Player, runner: Player) -> bool:
     zone, distance, three = zone_of(state, man.id)
     odds = OPEN_THREE[zone] if three else open_two(distance)
     shot = (3 if three else 2) * odds * exposure(state, man)
-    return roll > shot * (NORMAL_PRESSURE + threat(d, man)) / NORMAL_PRESSURE
+    return roll > shot * defender_pressure(state, d) / NORMAL_PRESSURE
 
 
 def reads_loose(state: GameState, d: Player, runner: Player) -> bool:

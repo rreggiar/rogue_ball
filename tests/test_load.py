@@ -365,3 +365,23 @@ def test_the_low_man_holds_the_tag_until_the_throw():
     after, _ = load_the_roll(thrown)
     assert after.loading is None
     assert "home-4" in {after.player(i).assignment for i in ("away-4", "away-3")}
+
+
+def _discipline(state, d, rating):
+    return replace(state, players=tuple(replace(p, profile=replace(p.profile, discipline=rating))
+                                        if p.id == d else p for p in state.players))
+
+
+def test_an_undisciplined_low_man_leaves_a_loose_roll_before_the_throw():
+    """User, 2027-01-01: discipline sets how often he leaves the tag early (the gambler
+    presses his own man, `defense.defender_pressure`); it gives up the roll by the
+    existing passing, no lob rule. His shooter lifts to the wing with the roll still loose:
+    the gambler's tag ends (the race back may hand the shooter to the splitter and the
+    roll to him again, a new tag)."""
+    for rating, stays in ((0.8, True), (0.2, False)):
+        state, _ = load_the_roll(_discipline(_low_held(loose_roll(), three=0.9), "away-4", rating))
+        assert state.loading.low == "away-4"
+        lifted = _place(state, home_4=Point(28.0, 15.0))
+        wait = reaction_ticks(state.player("away-4"), READ_HZ)
+        later = _tick(lifted, wait + 1)[0].loading
+        assert (later is not None and later.since == state.loading.since) is stays
