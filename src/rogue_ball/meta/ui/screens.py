@@ -12,6 +12,7 @@ from rogue_ball.meta.run import RunState
 from rogue_ball.meta.tournament import ROUNDS
 
 GO_ON = "return"  # pygame's name for enter
+WIN = "w"  # for testing: a won game without playing it
 MOVES_SHOWN = 5  # of one player's rating changes: as many as fit across the window
 COACH, PASS, BACK = "c", "p", "b"  # keys
 COACH_TRAITS = ("communication", "motor", "execution", "scouting")
@@ -169,7 +170,13 @@ def tip_off_screen(round_index: int, game: Matchup) -> Screen:
                      them.name, f"{them.position} {_percent(them.overall)}"))
     rows.append(("coach", game.home.coach.name, "", game.away.coach.name, ""))
     return Screen(ROUNDS[round_index].capitalize(), tuple(rows),
-                  "ENTER tip off (quitting the game forfeits it)    Q quit", (GO_ON,))
+                  "ENTER tip off (quitting the game forfeits it)    W win it (test)    Q quit",
+                  (GO_ON, WIN))
+
+
+def winning_screen() -> Screen:
+    """While the computer plays your game until you win it."""
+    return Screen("Winning it...", (), "", ())
 
 
 def results_screen(state: RunState) -> Screen:

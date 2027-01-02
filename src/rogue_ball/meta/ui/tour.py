@@ -3,7 +3,8 @@ win."""
 
 import logging
 import multiprocessing
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Executor, ProcessPoolExecutor, wait
+from dataclasses import replace
 from pathlib import Path
 
 import pygame
@@ -21,10 +22,18 @@ from rogue_ball.meta.run import (
 )
 from rogue_ball.meta.ui import court
 from rogue_ball.meta.ui.human import HumanManager
-from rogue_ball.meta.ui.prompt import Quit, ask
-from rogue_ball.meta.ui.screens import growth_screen, results_screen, tip_off_screen
+from rogue_ball.meta.ui.prompt import Quit, ask, draw
+from rogue_ball.meta.ui.screens import (
+    WIN,
+    growth_screen,
+    results_screen,
+    tip_off_screen,
+    winning_screen,
+)
 
 log = logging.getLogger(__name__)
+
+TRIES = 8  # games the test key plays at once, looking for one you win
 
 
 def play_tournament(seed: int, state: RunState | None, path: Path, workers: int) -> RunState | None:
@@ -65,13 +74,33 @@ def _play(games: tuple[Matchup, ...], yours: str, round_index: int, log_path: Pa
     mine = next(g for g in games if g.home.id == yours)  # you are always home (run.matchups)
     others = [g for g in games if g is not mine]
     # spawn: a forked copy of a process with a window open is not safe
-    with ProcessPoolExecutor(min(workers, max(1, len(others))),
+    with ProcessPoolExecutor(min(workers, max(1, len(others))) + TRIES,
                              mp_context=multiprocessing.get_context("spawn")) as pool:
         rest = {g.seed: pool.submit(simulate, g) for g in others}
         try:
-            ask(tip_off_screen(round_index, mine))
-            result = court.play_game(mine, log_path)
+            if ask(tip_off_screen(round_index, mine)) == WIN:
+                result = _win(mine, pool)
+            else:
+                result = court.play_game(mine, log_path)
         except Quit:
             pool.shutdown(wait=False, cancel_futures=True)
             raise
         return tuple(result if g is mine else rest[g.seed].result() for g in games)
+
+
+def _win(mine: Matchup, pool: Executor) -> GameResult:
+    """For testing what follows a win: the computer plays your game over, TRIES at a time,
+    until you win one. A real game, so growth has a real box score to read."""
+    draw(pygame.display.get_surface(), winning_screen())
+    pygame.display.flip()
+    tries = 0
+    while True:
+        games = [pool.submit(simulate, replace(mine, seed=f"{mine.seed}-win-{tries + i}"))
+                 for i in range(TRIES)]
+        tries += TRIES
+        while wait(games, timeout=0.1).not_done:
+            pygame.event.pump()  # the window still answers the desktop
+        for game in games:
+            if game.result().winner == mine.home.id:
+                log.info("won with the test key, from %d games", tries)
+                return game.result()

@@ -318,3 +318,15 @@ def test_passing_keeps_your_five_and_asks_for_no_lineup(monkeypatch, tmp_path):
                              [pygame.K_p, pygame.K_RETURN, pygame.K_q])
     assert state.club(state.yours) == won.club(won.yours)
     assert len(fives) == 1 and len(state.rounds) == 2
+
+
+@pytest.mark.slow
+def test_the_win_key_wins_your_game_with_a_real_box_score(window):
+    """Spec (user, 2027-01-01): a command that guarantees wins, to test the whole flow."""
+    managers = computer_managers(7)
+    games = matchups(new_run(7, managers), managers)[:1]
+    press(pygame.K_w)
+    result, = tour._play(games, games[0].home.id, 0, None, workers=4)
+    assert result.winner == games[0].home.id and result.forfeited_by is None
+    assert result.home_points > result.away_points
+    assert sum(result.lines[i]["fga"] for i in games[0].home_five) > 0

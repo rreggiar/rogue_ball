@@ -217,6 +217,8 @@ then tip-off, game and results each round until you lose or win.
 - **The draft suggests, without numbers** (user, 2027-01-01): a spider plot per candidate with four axes,
   skill, talent, physical and motor (`outline.GROUPS`), each his rank among prospects of his position. A
   number key looks, enter drafts, then his ratings are shown. The computer drafts from the same outline.
+- **W at tip-off wins the game, for testing** (user, 2027-01-01): the computer plays it over until you win one,
+  so growth and pickups follow from a real box score.
 - Your slots are set small to big; you choose who starts once you have a bench. On the floor and in the play
   feed, players are still shown by number, not name.
 - Not checked: a full game played by a person. The tests hand the window a real game with two seconds left.
