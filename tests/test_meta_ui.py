@@ -10,6 +10,7 @@ import pytest
 from rogue_ball import app
 from rogue_ball.meta import bridge
 from rogue_ball.meta.manager import COMPOSITIONS
+from rogue_ball.meta.model import Change, GameResult
 from rogue_ball.meta.run import computer_managers, load, matchups, new_run
 from rogue_ball.meta.ui import court, screens, tour
 from rogue_ball.meta.ui.prompt import draw
@@ -123,3 +124,95 @@ def test_quitting_a_game_forfeits_it(window, tmp_path):
     result = court.play_game(game, tmp_path / "game.jsonl")
     assert result.forfeited_by == game.home.id
     assert (result.winner, result.loser) == (game.away.id, game.home.id)
+
+
+def through(state, changes):
+    """`state` after a first round that every home club won, `changes` recorded for it."""
+    games = matchups(state, computer_managers(state.seed))
+    results = tuple(GameResult(g.home.id, g.away.id, 50, 40, 1, {}) for g in games)
+    return replace(state, rounds=(results,), changes=(tuple(changes),))
+
+
+def seven_who_all_moved():
+    """The most there is to show: seven players, five changes each, the longest names and words."""
+    state = new_run(7, computer_managers(7))
+    mine = state.clubs[0]
+    everyone = sorted((p for c in state.clubs for p in c.players), key=lambda p: -len(p.name))
+    club = replace(mine, players=tuple(
+        replace(p, id=f"mine-{i}", ratings=p.ratings | {"rebounding": 1.0})
+        for i, p in enumerate(everyone[:7])))
+    moves = [("max_speed", -.35, "he can't beat his man"),
+             ("rebounding", .12, "they get the board"),
+             ("composure", -.1, "the pressure gets to him"),
+             ("awareness", .04, "he can't outrun it"),
+             ("confidence", -.03, "he turns the shot down")]
+    return through(replace(state, clubs=(club, *state.clubs[1:])),
+                   [Change(p.id, *m) for p in club.players for m in moves])
+
+
+def test_seven_players_growth_fits_the_window(window):
+    screen = screens.growth_screen(seven_who_all_moved())
+    draw(window, screen)
+    font = pygame.font.Font(None, 24)
+    width = (app.WINDOW[0] - 2 * 48 - 160) / 5
+    assert len([r for r in screen.rows if r[0]]) == 7
+    assert max(len(r) for r in screen.rows) == 1 + 5
+    assert 96 + len(screen.rows) * 26 < app.WINDOW[1] - 48
+    for row in screen.rows:
+        assert font.size(row[0])[0] < 160, row
+        assert all(font.size(cell)[0] < width for cell in row[1:]), row
+
+
+def test_growth_shows_the_new_rating_and_its_move_for_your_players_only():
+    """The clubs in the record already hold the new values. Largest move first."""
+    state = new_run(7, computer_managers(7))
+    mine, theirs = state.clubs[0], state.clubs[2]
+    first = mine.players[0]
+    first = replace(first, ratings=first.ratings | {"three": .52, "on_ball_d": .604, "mid": .5},
+                    physique=replace(first.physique, max_speed=24.1))
+    club = replace(mine, players=(first, *mine.players[1:]))
+    state = through(replace(state, clubs=(club, *state.clubs[1:])), [
+        Change(first.id, "on_ball_d", .01, "a stop"),  # .594 to .604: 59 to 60
+        Change(first.id, "max_speed", .3, "he can't beat his man"),
+        Change(first.id, "mid", .003, "too small to see"),
+        Change(first.id, "three", -.05, "the shot misses"),
+        Change(theirs.players[0].id, "three", .05, "not yours")])
+    assert screens.growth_screen(state).rows == (
+        (first.name, "three 52 (-5)", "top speed 24.1 ft/s (+0.3)", "on ball d 60 (+1)"),
+        ("", "the shot misses", "he can't beat his man", "a stop"))
+
+
+def test_growth_says_so_when_nothing_moved():
+    state = through(new_run(7, computer_managers(7)), [])
+    assert screens.growth_screen(state).rows == (("", "No ratings changed"),)
+
+
+@pytest.mark.parametrize("won, recorded", [(True, True), (True, False), (False, True)])
+def test_growth_follows_the_results_of_a_round_you_won(monkeypatch, tmp_path, won, recorded):
+    grown = seven_who_all_moved()
+    if not recorded:
+        grown = replace(grown, changes=())
+    if not won:
+        mine, *rest = grown.rounds[0]
+        grown = replace(grown, rounds=((replace(mine, forfeited_by=mine.home), *rest),))
+    before = replace(grown, rounds=(), changes=())
+    asked = []
+
+    def ask(screen):
+        asked.append(screen.title)
+        if len(asked) == 2:
+            raise tour.Quit
+        return screens.GO_ON
+
+    def play_round(state, managers, play):
+        if state.rounds:
+            raise tour.Quit  # the next round's tip-off
+        return grown
+    monkeypatch.setattr(tour, "ask", ask)
+    monkeypatch.setattr(tour, "play_round", play_round)
+    path = tmp_path / "run.json"
+    assert tour.play_tournament(7, before, path, workers=1) == grown == load(path)
+    expected = [screens.results_screen(grown).title]
+    if won and recorded:
+        expected.append(screens.growth_screen(grown).title)
+    assert asked == expected

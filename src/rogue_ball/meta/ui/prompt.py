@@ -28,9 +28,10 @@ def draw(surface: pygame.Surface, screen: Screen) -> None:
     width = (surface.get_width() - 2 * MARGIN - LABEL) / max(1, columns)
     for i, row in enumerate(screen.rows):
         y = 2 * MARGIN + i * LINE
+        note = screen.notes and not row[0]
         for j, cell in enumerate(row):
             x = MARGIN if j == 0 else MARGIN + LABEL + (j - 1) * width
-            surface.blit(font.render(cell, True, DIM if j == 0 else TEXT), (x, y))
+            surface.blit(font.render(cell, True, DIM if j == 0 or note else TEXT), (x, y))
     surface.blit(font.render(screen.hint, True, DIM), (MARGIN, surface.get_height() - MARGIN))
 
 

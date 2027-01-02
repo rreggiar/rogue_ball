@@ -13,7 +13,7 @@ from rogue_ball.meta.run import RunState, computer_managers, new_run, play_round
 from rogue_ball.meta.ui import court
 from rogue_ball.meta.ui.human import HumanManager
 from rogue_ball.meta.ui.prompt import Quit, ask
-from rogue_ball.meta.ui.screens import results_screen, tip_off_screen
+from rogue_ball.meta.ui.screens import growth_screen, results_screen, tip_off_screen
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,8 @@ def play_tournament(seed: int, state: RunState | None, path: Path, workers: int)
                                lambda games, i=round_index, p=log_path: _play(games, yours, i, p, workers))
             save(state, path)
             ask(results_screen(state))
+            if state.alive and len(state.changes) == len(state.rounds):
+                ask(growth_screen(state))
     except Quit:
         log.info("left the run; --resume goes on from %s", path if state else "nothing yet")
     finally:
