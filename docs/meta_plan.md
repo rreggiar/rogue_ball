@@ -116,10 +116,25 @@ Each is its own commit series with tests, and ends in something you can run.
 | M2 (done) | bracket, `ComputerManager`, run, save/load | **tracer:** `rogue-ball-run --seed 7` plays all 16 teams to a champion; a saved run resumes |
 | M3 (done) | play your own game: app hook, plain text screens for draft, bracket and result | you can win or lose a run by playing it |
 | M4 | growth, swaps, trust | measured over many brackets: winners improve, and the final is harder than round 1 |
+| QL | quarter length study (user, 2027-01-01): how often the better club wins, against quarter length | the shortest quarter that meets a target win rate is known, with its error; outline below |
 | M5 | scouting, computer adjustments from the report | hidden ratings are revealed by coach skill, for both sides |
 | M6 | the swarm team | its optimizing beats an unoptimized version of itself, measured |
 | M7 | story, sub-instance drift, venues, final UI look | - |
 | later | trade window, coach archetypes, bench | - |
+
+**QL, quarter length study.** To run later, before quarter length is settled; best after M4, which changes
+the gaps between clubs.
+
+- **Vary** `sim/periods.PERIOD_SECONDS` (now 120), e.g. 2, 3, 4, 6 and 12 minutes. Late-game windows already
+  scale with it. It is a module constant, so each length needs its own processes or a small sim change.
+- **Hold** the matchups: the same drafted clubs at every length, each pair played home and away.
+  "Better" is the higher mean effective rating; also report win rate by size of gap, since one
+  pooled figure depends on which clubs were drawn.
+- **Sample:** a win rate near .6 has se .05 at 96 games and .025 at 400. Use margins as well: they
+  are less noisy than wins.
+- **Expect** (estimate, not measured): if possessions are independent, the margin's mean grows with length and
+  its sd with the square root, so today's 58% becomes about 61% at 4 minutes, 64% at 6, 69% at 12.
+- **Open:** the target win rate that makes a length viable (user).
 
 **Contact with the sim branches:** M3 needs the game loop in `app.py` pulled out of `main()` into a
 function that takes a matchup and returns a result. M5 needs the pause screen to mask unscouted
