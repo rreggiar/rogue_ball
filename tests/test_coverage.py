@@ -1,3 +1,4 @@
+import math
 import random
 from dataclasses import replace
 
@@ -12,15 +13,18 @@ from rogue_ball.sim.commands import CallPlay, Drive, FlipScreen, SetCoverage
 from rogue_ball.sim.defense import (
     DROP_DEPTH,
     GUARD_DISTANCE,
+    ICE_FORCE,
     SWITCH_SHOW,
+    drop_spot,
     goal_side,
     screen_coverage_target,
+    screen_side_angle,
 )
 from rogue_ball.sim.plays import load_playbook
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.screens import FLIPPED_SIDE, iced
 from rogue_ball.sim.setup import five_out_vs_man
-from rogue_ball.sim.state import Coverage, Team
+from rogue_ball.sim.state import BallHeld, Coverage, Team
 from rogue_ball.sim.step import TICK_HZ, step
 
 HIGH = load_playbook()["high pick and roll"]
@@ -334,3 +338,62 @@ def test_the_scout_files_the_screen_side_by_flips_before_the_set():
     scout.watch(set_state)
     scout.watch(step(set_state, flip, random.Random(0)).state)
     assert scout.flipped_early is not True
+
+
+def _put(state, pid, **changes):
+    p = replace(state.player(pid), **changes)
+    return replace(state, players=tuple(p if q.id == pid else q for q in state.players))
+
+
+def _side_screen(across, big=(14.5, 18.0), handler=(17.5, 28.0)):
+    """Ice called; home-1 dribbling 20 ft up the floor and `across` feet to the side of the
+    rim, at rest; home-5's screen set 3 ft inside him (his middle side); away-5, home-5's
+    man, with (top speed, acceleration) `big`, home-1 with `handler`."""
+    state = step(five_out_vs_man(), [SetCoverage(Team.AWAY, Coverage.ICE)],
+                 random.Random(0)).state
+    rim = state.basket
+    ball = Point(rim.x + 20.0, rim.y + across)
+    inside = -3.0 if across > 0 else 3.0
+    state = _put(state, "home-1", position=ball, velocity=Point(0.0, 0.0),
+                 max_speed=handler[0], acceleration=handler[1])
+    state = replace(state, ball=BallHeld("home-1", dribbled=True))
+    state = _put(state, "home-5", position=Point(ball.x + 1.0, ball.y + inside),
+                 screen_for="home-1", screen_side="left", screen_set=True)
+    return _put(state, "away-5", position=Point(rim.x + 12.0, rim.y + 5.0),
+                max_speed=big[0], acceleration=big[1])
+
+
+def test_side_ice_puts_the_big_below_the_screen_on_the_baseline_side():
+    """On a side screen the ice big takes the baseline away (user, 2027-01-01): below the
+    screen, between the handler and the baseline, not back on his line to the rim."""
+    state = _side_screen(16.0)
+    rim, ball = state.basket, state.player("home-1").position
+    screener = state.player("home-5").position
+    spot = screen_coverage_target(state, state.player("home-5"))
+    assert rim.x < spot.x < screener.x  # below the screen, above the rim's level
+    assert abs(spot.y - ball.y) < abs(screener.y - ball.y) + 0.01  # no farther in than the screen
+    on_rim_line = ball.y + (rim.y - ball.y) * (ball.x - spot.x) / (ball.x - rim.x)
+    assert abs(spot.y - rim.y) > abs(on_rim_line - rim.y)  # baseline side of his rim line
+
+
+def test_a_slower_big_contains_the_side_ice_from_deeper():
+    """How deep the ice big sits is his speed against the handler's: a slower big (or a
+    quicker handler) needs more ground to slide across the baseline drive in time."""
+    def depth(**kw):
+        state = _side_screen(16.0, **kw)
+        return state.player("home-1").position.x \
+            - screen_coverage_target(state, state.player("home-5")).x
+
+    assert depth(big=(16.5, 24.0)) < depth() < depth(big=(11.0, 9.0))
+    assert depth(handler=(14.5, 18.0)) < depth()
+
+
+def test_top_of_key_ice_still_drops_the_big_away_from_the_screen():
+    """Ice at the top has no baseline to take away: the big plays the drop spot read
+    ICE_FORCE off to the side away from the screen, as before."""
+    state = _side_screen(2.0)
+    handler = state.player("home-1")
+    a = screen_side_angle(state, handler, "left") + math.pi
+    shift = Point(ICE_FORCE * math.cos(a), ICE_FORCE * math.sin(a))
+    assert screen_coverage_target(state, state.player("home-5")) \
+        == drop_spot(state, state.player("away-5"), state.player("home-5"), shift=shift)
