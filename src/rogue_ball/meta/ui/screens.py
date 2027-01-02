@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from itertools import zip_longest
 
 from rogue_ball.meta.manager import COMPOSITIONS
-from rogue_ball.meta.model import Coach, Matchup, Person
+from rogue_ball.meta.model import Change, Coach, Matchup, Person
 from rogue_ball.meta.outline import GROUPS, outline
 from rogue_ball.meta.run import RunState
 from rogue_ball.meta.tournament import ROUNDS
 
 GO_ON = "return"  # pygame's name for enter
+MOVES_SHOWN = 5  # of one player's rating changes: as many as fit across the window
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class Screen:
     hint: str
     keys: tuple[str, ...]  # the keys that answer it
     charts: tuple[Chart, ...] = ()  # side by side, under the rows
+    notes: bool = False  # a row without a label is a note on the one above, drawn dim
 
 
 def _pick(title: str, rows: Sequence[tuple[str, ...]], count: int) -> Screen:
@@ -107,3 +109,33 @@ def results_screen(state: RunState) -> Screen:
              else "You are through" if state.alive else "You are out")
     return Screen(f"{title}: {ROUNDS[len(state.rounds) - 1]} results", tuple(rows),
                   "ENTER go on    Q quit", (GO_ON,))
+
+
+def growth_screen(state: RunState) -> Screen:
+    """How the last round moved your players: a line of ratings each, the reasons under it."""
+    changes = state.changes[len(state.rounds) - 1]
+    rows: list[tuple[str, ...]] = []
+    for person in state.club(state.yours).players:
+        moves = [m for c in changes if c.person == person.id and (m := _move(person, c))]
+        moves = sorted(moves, key=lambda m: m[0], reverse=True)[:MOVES_SHOWN]
+        if moves:
+            rows += [(person.name, *(rating for _, rating, _ in moves)),
+                     ("", *(because for _, _, because in moves)), ("",)]
+    return Screen(f"Your players after the {ROUNDS[len(state.rounds) - 1]}",
+                  tuple(rows[:-1]) or (("", "No ratings changed"),),
+                  "ENTER go on    Q quit", (GO_ON,), notes=bool(rows))
+
+
+def _move(person: Person, change: Change) -> tuple[float, str, str] | None:
+    """Its size in the last digit shown, the new rating with its move, and why. None if the
+    number shown is the same. `person` is as he is after the change."""
+    if change.trait == "max_speed":
+        new = person.physique.max_speed
+        now, before = round(new, 1), round(new - change.amount, 1)
+        size, text = 10 * abs(now - before), f"top speed {now:.1f} ft/s ({now - before:+.1f})"
+    else:
+        new = person.ratings[change.trait]
+        now, before = int(_percent(new)), int(_percent(new - change.amount))
+        name = change.trait.replace("_", " ")
+        size, text = abs(now - before), f"{name} {now} ({now - before:+d})"
+    return (size, text, change.because) if now != before else None
