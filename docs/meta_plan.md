@@ -161,8 +161,8 @@ fallback of a fallback is its own row. Only the two marked * are the user's; the
 | awareness | he reads it late | motor |
 | motor | he can't outrun it | awareness |
 
-Passing is the fallback of five ratings and rebounding of four, while three, mid, post, toss, confidence,
-composure and discipline are nobody's. Unless box score growth raises those, clubs drift toward passing and
+Passing is the fallback of five ratings and rebounding of four, while three, mid, post, toss, screening,
+confidence, composure and discipline are nobody's. Unless box score growth raises those, clubs drift toward passing and
 rebounding over a run: measure it in M4. A rating the sim gains later needs a row (test it).
 
 ## 7. progress
