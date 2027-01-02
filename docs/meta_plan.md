@@ -132,11 +132,38 @@ change to hand to the sim work. M7 venues touch `render/arena.py` and `render/fl
 2. **Between runs:** nothing carries over for now. Still to be decided.
 3. **Who wins:** talent x strategy. Past some gap, more talent wins more often than not.
 4. **Growth:** ratings can fall after a win, to be tuned. Every decrease comes with small increases in
-   orthogonal skills.
+   orthogonal skills: what he does when the first one fails (a missed shot is rebounded, a stopped
+   drive is passed out of). Table below.
 5. **Bench:** 2-3 players. Add or swap is undecided; leaning add in the first two rounds, swap later.
    Adding one in each of the first two rounds gives exactly seven: five and a bench of two.
 
-Open: which skills count as orthogonal to which (M4; yours to call); what carries over (2); add or swap (5).
+Open: the fallback table (drafted below, for the user to correct); what carries over (2); add or swap (5).
+
+**Fallbacks (M4, draft).** When the left rating falls, the right one rises a little. It runs one way: the
+fallback of a fallback is its own row. Only the two marked * are the user's; the rest extend the rule.
+
+| falls | because | rises |
+|---|---|---|
+| three, mid, moving * | the shot misses | rebounding |
+| finishing * | the drive is stopped | passing |
+| post | the move is walled off | passing |
+| confidence | he turns the shot down | passing |
+| composure | the pressure gets to him | passing |
+| handle | he can't beat his man | moving |
+| passing | the lane is shut | handle |
+| toss | the long one isn't there | passing |
+| screening | the screen doesn't hold, so he slips it | finishing |
+| rebounding | they get the board | motor (getting back) |
+| on_ball_d | he is beaten | contest (from behind) |
+| contest | the shot goes up clean | rebounding |
+| hands | he misses the steal | on_ball_d |
+| discipline | he gambles | hands |
+| awareness | he reads it late | motor |
+| motor | he can't outrun it | awareness |
+
+Passing is the fallback of five ratings and rebounding of four, while three, mid, post, toss, confidence,
+composure and discipline are nobody's. Unless box score growth raises those, clubs drift toward passing and
+rebounding over a run: measure it in M4. A rating the sim gains later needs a row (test it).
 
 ## 7. progress
 
