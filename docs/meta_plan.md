@@ -140,7 +140,7 @@ change to hand to the sim work. M7 venues touch `render/arena.py` and `render/fl
 Open: the fallback table (drafted below, for the user to correct); what carries over (2); add or swap (5).
 
 **Fallbacks (M4, draft).** When the left rating falls, the right one rises a little. It runs one way: the
-fallback of a fallback is its own row. Only the two marked * are the user's; the rest extend the rule.
+fallback of a fallback is its own row. Rows marked * are the user's or confirmed by the user (2027-01-01); the rest extend the rule.
 
 | falls | because | rises |
 |---|---|---|
@@ -149,7 +149,7 @@ fallback of a fallback is its own row. Only the two marked * are the user's; the
 | post | the move is walled off | passing |
 | confidence | he turns the shot down | passing |
 | composure | the pressure gets to him | passing |
-| handle | he can't beat his man | moving |
+| handle * | he can't beat his man | moving |
 | passing | the lane is shut | handle |
 | toss | the long one isn't there | passing |
 | screening | the screen doesn't hold, so he slips it | finishing |
@@ -157,9 +157,9 @@ fallback of a fallback is its own row. Only the two marked * are the user's; the
 | on_ball_d | he is beaten | contest (from behind) |
 | contest | the shot goes up clean | rebounding |
 | hands | he misses the steal | on_ball_d |
-| discipline | he gambles | hands |
-| awareness | he reads it late | motor |
-| motor | he can't outrun it | awareness |
+| discipline * | he gambles | moving |
+| awareness * | he reads it late | moving |
+| motor * | he can't outrun it | awareness |
 
 Passing is the fallback of five ratings and rebounding of four, while three, mid, post, toss, screening,
 confidence, composure and discipline are nobody's. Unless box score growth raises those, clubs drift toward passing and
