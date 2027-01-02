@@ -1,7 +1,7 @@
 # meta-game plan
 
 Design: [20270101_game_design.md](20270101_game_design.md). North star: [overview.md](overview.md).
-Branch `feature/meta-game`, from `main` 14cc332. Status: **draft for review, no code yet** (2027-01-01).
+Branch `feature/meta-game`, from `main` 14cc332. Status: **M1 and M2 done** (2027-01-01); next M3.
 Kept apart from `working_plan.md`, which the sim branches edit concurrently.
 
 ## 1. what exists, and what the meta-game stands on
@@ -76,6 +76,9 @@ Rules, each enforced by a test:
   | coach: play execution | screening, moving, passing |
   | coach: scouting | none; widens the scouting report |
 
+  As built: `bridge.COACH_RATINGS`, scaled by `COACH_K` 0.2 (placeholder). These hold all game. The
+  bonuses you want **during certain plays or defenses** need the sim to apply them as calls change: a
+  small hook there, to agree with the sim work before M4. Trust is not built yet.
 - **Saved results, not replays.** A run is its seed, decisions and recorded results. The sim is
   changing, so re-simulating an old game would not reproduce it.
 
@@ -97,7 +100,8 @@ Draft -> [scout -> play -> growth -> pick from the beaten team -> results] x 4 -
   sample from existing slots: guard 1-2, wing 3, big 4-5.
 - **Computer clubs** are generated on demand: 0.16 ms for a team's ratings, so no
   pre-populated library is needed. A viability filter rejects bad fives.
-- **Roster stays at five**, so a pick is a swap until the sim has substitutions.
+- **Bench.** `Club.players` holds five or more; a manager names the starting five before each game.
+  Without substitutions in the sim, a bench is choice between games, not during them.
 - **The swarm team** uses the same levers and legal ratings. Its "complete scouting" is literal: it
   simulates candidate fives and opening calls against the finalist and takes the best.
 
@@ -107,8 +111,8 @@ Each is its own commit series with tests, and ends in something you can run.
 
 | step | builds | done when |
 |---|---|---|
-| M1 | model, generate, bridge | two generated clubs play a full game from the CLI; same seed, same result |
-| M2 | bracket, `ComputerManager`, run, save/load | **tracer:** `rogue-ball-run --seed 7` plays all 16 teams to a champion; a saved run resumes |
+| M1 (done) | model, generate, bridge | two generated clubs play a full game from the CLI; same seed, same result |
+| M2 (done) | bracket, `ComputerManager`, run, save/load | **tracer:** `rogue-ball-run --seed 7` plays all 16 teams to a champion; a saved run resumes |
 | M3 | play your own game: app hook, plain text screens for draft, bracket and result | you can win or lose a run by playing it |
 | M4 | growth, swaps, trust | measured over many brackets: winners improve, and the final is harder than round 1 |
 | M5 | scouting, computer adjustments from the report | hidden ratings are revealed by coach skill, for both sides |
@@ -121,13 +125,31 @@ function that takes a matchup and returns a result. M5 needs the pause screen to
 ratings, and the computer's reads to use the report instead of true ratings; that second part is a sim
 change to hand to the sim work. M7 venues touch `render/arena.py` and `render/floor.py`. All else is new files.
 
-## 6. open decisions
+## 6. decisions (user, 2027-01-01)
 
-1. **Your coach.** You make the calls in a game, so is your coach only bonuses and scouting, or does he
-   limit what you can call (playbook, coverages)?
-2. **Between runs.** `overview.md` says roguelite; the design doc describes full erasure. Does anything carry over?
-3. **Luck.** Should the better team usually win (wider talent, longer games), or are upsets the point?
-4. **Growth.** Design doc: ratings move with wins and track usage. Can a heavily used player who plays badly
-   get worse after a win?
-5. **Swaps.** How many players per win? Proposal: one player or the coach. Trust falls with each newcomer.
-6. **Design doc text.** Lines 22-31 repeat the story paragraphs, with one sentence spliced into another. Clean up?
+1. **Coach:** bonuses and scouting, mainly team communication and awareness during certain plays and
+   defenses. He does not limit your calls.
+2. **Between runs:** nothing carries over for now. Still to be decided.
+3. **Who wins:** talent x strategy. Past some gap, more talent wins more often than not.
+4. **Growth:** ratings can fall after a win, to be tuned. Every decrease comes with small increases in
+   orthogonal skills.
+5. **Bench:** 2-3 players. Add or swap is undecided; leaning add in the first two rounds, swap later.
+   Adding one in each of the first two rounds gives exactly seven: five and a bench of two.
+
+Open: which skills count as orthogonal to which (M4; yours to call); what carries over (2); add or swap (5).
+
+## 7. progress
+
+**M1-M2, 2027-01-01.** `uv run rogue-ball-run --seed 7` drafts 16 clubs and plays the bracket to a
+champion, every game in the sim. `--rounds N` stops early, `--resume` goes on from the save, and a new
+run refuses to write over an old one. Seed 7 stopped after two rounds and resumed gave the same save
+file as played straight through. 12 new tests; full suite 1544 passed.
+
+- Every club, yours included, is run by `ComputerManager`, which takes the best overall rating on offer.
+- **Talent spread** (40 drafted fields): each player has a quality added to all his ratings
+  (`QUALITY_SD` 0.10). Club means have sd .040, up from .029. The median first-round gap is .042.
+- **Talent does not yet decide enough** (decision 3). At about 42 points of margin per rating point
+  (fitted to section 2), the better club wins an estimated 58% of first-round games. Winning 75% takes a gap near
+  .14. Growth and picks (M4) should open gaps over the rounds; widen the draft in M4 if they do not.
+- The pool is centred .10 below the league (`QUALITY_MEAN`), because best-of-three drafting lifts clubs by
+  that much and the sim is tuned for an average of .50.
