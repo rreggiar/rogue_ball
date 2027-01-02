@@ -16,6 +16,7 @@ rogue-ball = "rogue_ball.app:main"
 rogue-ball-sim = "rogue_ball.cli:main"
 rogue-ball-pnr = "rogue_ball.harness:main"
 rogue-ball-replay = "rogue_ball.replay:main"
+rogue-ball-run = "rogue_ball.meta.cli:main"
 
 [build-system]
 requires = ["hatchling"]
