@@ -11400,3 +11400,31 @@ rim FG and assisted share NBA from the earlier tables above.
 **Suite** (`pytest -n 6`, at the refit pars with regenerated goldens): 1 failed, 1637 passed. The one failure is the known
 `test_a_navigator_gets_round_the_givers_screen_sooner`. After the merges and before the refit:
 6 failed, 1632 passed (the navigator, the known good-shooter test, the four goldens).
+
+### Tag the roller with the low man (2027-01-01)
+
+User, 2027-01-01 (go ahead, in full): the tagger is the low man's role holder; the nail
+defender bumps the roll; the tag is a read (loose and worth his man); he leaves it on the
+throw, discipline setting early exits; X-out by arrival. 64 games, the p0 seeds, probe
+scratchpad lowman/rot.py (loose/contained by the frozen 322367c `loose`).
+
+| 64 games | q0 3ef1738 | s1 role holder | s2 nail bump | s3 read | s4 discipline | s5 X-out |
+|---|---|---|---|---|---|---|
+| pts/trip | 1.264 | 1.288 | 1.275 | 1.289 | 1.236 | 1.242 |
+| rim FG (half court) | .676 (.726) | .701 (.726) | .698 (.725) | .672 (.726) | .676 (.724) | .670 (.716) |
+| tagger is the role holder, at the roll / the tick before | .640 / .713 | .766 / .862 | .717 / .798 | .785 / .944 | .756 / .901 | .726 / .927 |
+| tag rate, loose / contained rollers | .824 / .238 | .800 / .077 | .802 / .073 | .829 / .116 | .819 / .152 | .830 / .159 |
+| roll-man FGA (FG); rim att /100 screens (FG) | 8 (.625); 1.66 (.800) | 9 (.778); 2.60 (1.00) | 5 (.800); 1.49 (1.00) | 12 (.583); 1.60 (.600) | 11 (.636); 2.37 (.625) | 10 (.700); 2.17 (.714) |
+| rollers with a nail man / bumped by him (3 ft) | 74 / .243 | 44 / .273 | 49 / .286 | 80 / .275 | 101 / .257 | 94 / .255 |
+| after the tag left early: loose passes / finished / made | 9 / 3 / 2 | 12 / 5 / 3 | 8 / 2 / 1 | 15 / 7 / 3 | 17 / 5 / 2 | 17 / 5 / 2 |
+| his man's kick-out threes, open / 3P (n) | .757 / .403 (144) | .806 / .424 (139) | .801 / .397 (146) | .824 / .392 (176) | .798 / .382 (173) | .800 / .394 (175) |
+| X-out, skip to his man: closer at catch med / open / 3P (threes) | 10.3 / .551 / .385 (156) | 9.2 / .576 / .415 (118) | 9.7 / .585 / .381 (118) | 9.9 / .588 / .456 (114) | 10.0 / .559 / .390 (118) | 9.8 / .546 / .426 (108) |
+
+s5: of 55 skips with a nail man noted, he closed out .200, the low man .655. Roll-man
+shots stay small-n (5-12 FGA in 64 games). pts/trip and kick-out 3P did not clearly
+worsen at any step (pts/trip SE ~0.02).
+
+Notes. `worth` weighs his man by `defender_pressure` (call + discipline + `threat`);
+`threat` has no position, so the lift toward the ball counts through `exposure`.
+BUMP_REACH (6 ft) is a placeholder; the bump barely moves the 3-ft contact rate (.24 ->
+.26). `loose` now needs a passing lane (`exposure.lane_blocked`, `besides` the reader).

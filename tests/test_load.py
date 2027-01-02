@@ -317,3 +317,94 @@ def test_the_race_for_a_receiver_standing_still_is_run_to_where_he_stands():
                                              state.tick, state.tick + 10))
     after, _ = scramble(state, ["away-2", "away-3"], "home-3")
     assert after.player("away-3").assignment == "home-3"
+
+
+def test_the_role_holder_tags_the_roll():
+    """User, 2027-01-01: the tagger is the low man, the defender holding that role
+    (`low_since`, sim/lowman.py), not the one two passes away by the old pick."""
+    state = loose_roll()
+    held = replace(state, players=tuple(replace(p, low_since=0) if p.id == "away-3" else p
+                                        for p in state.players))
+    assert load_the_roll(state)[0].loading.low == "away-4"  # nobody holds it: two passes away
+    assert load_the_roll(held)[0].loading.low == "away-3"
+
+
+def _low_held(state, low="away-4", **ratings):
+    """`low` holds the low man's role; home-4 with `ratings`."""
+    return replace(state, players=tuple(
+        replace(p, low_since=0) if p.id == low
+        else replace(p, profile=replace(p.profile, **ratings)) if p.id == "home-4"
+        else p for p in state.players))
+
+
+def test_no_tag_on_a_roller_the_ball_cannot_reach():
+    """User, 2027-01-01: loose is also a passing lane from the handler; a defender in it
+    contains the roll, so the low man stays home."""
+    state = _place(loose_roll(), away_2=Point(21.0, 26.0))  # in the lane from the ball
+    assert load_the_roll(state)[0].loading is None
+
+
+def test_a_great_shooter_lifting_toward_the_ball_pulls_the_low_man_off_the_tag():
+    """User, 2027-01-01: the tag weighs his own man's open shot (his threat read, and how
+    fast the ball gets there) against the roll: off a great shooter in the far corner he
+    still tags; with him lifted to the wing, one pass from the ball, he stays home."""
+    corner = _low_held(loose_roll(), three=0.95)
+    assert load_the_roll(corner)[0].loading.low == "away-4"
+    wing = _place(corner, home_4=Point(28.0, 15.0))
+    assert load_the_roll(wing)[0].loading is None
+
+
+def test_the_low_man_holds_the_tag_until_the_throw():
+    """User, 2027-01-01: he leaves the tag of a roll still loose only on the flight of the
+    ball; then the race (`scramble`) takes him back out or keeps him on the roller."""
+    state, _ = load_the_roll(_low_held(loose_roll()))
+    held, _ = _tick(state, 20)
+    assert held.loading is not None and held.loading.low == "away-4"
+    thrown = replace(held, ball=BallInFlight("home-1", "home-4", BALL, Point(5.0, 48.0),
+                                             held.tick, held.tick + 12))
+    after, _ = load_the_roll(thrown)
+    assert after.loading is None
+    assert "home-4" in {after.player(i).assignment for i in ("away-4", "away-3")}
+
+
+def _discipline(state, d, rating):
+    return replace(state, players=tuple(replace(p, profile=replace(p.profile, discipline=rating))
+                                        if p.id == d else p for p in state.players))
+
+
+def test_an_undisciplined_low_man_leaves_a_loose_roll_before_the_throw():
+    """User, 2027-01-01: discipline sets how often he leaves the tag early (the gambler
+    presses his own man, `defense.defender_pressure`); it gives up the roll by the
+    existing passing, no lob rule. His shooter lifts to the wing with the roll still loose:
+    the gambler's tag ends (the race back may hand the shooter to the splitter and the
+    roll to him again, a new tag)."""
+    for rating, stays in ((0.8, True), (0.2, False)):
+        state, _ = load_the_roll(_discipline(_low_held(loose_roll(), three=0.9), "away-4", rating))
+        assert state.loading.low == "away-4"
+        lifted = _place(state, home_4=Point(28.0, 15.0))
+        wait = reaction_ticks(state.player("away-4"), READ_HZ)
+        later = _tick(lifted, wait + 1)[0].loading
+        assert (later is not None and later.since == state.loading.since) is stays
+
+
+def test_the_x_out_is_won_by_whoever_gets_to_the_skip_first():
+    """User, 2027-01-01: on a skip to the low man's man, whoever of him and the nail
+    defender arrives first closes out (the race, `scramble`), the other takes the man left;
+    no momentum rule. A pass to anyone else leaves the nail man on his own."""
+    state, _ = load_the_roll(_low_held(loose_roll()))
+    state = replace(state, loading=replace(state.loading, nail="away-2"))
+    four = ("away-5", "away-4", "away-3", "away-2")
+    before = {state.player(i).assignment for i in four}
+
+    def thrown(to, spot, nail_at):
+        placed = _place(state, away_2=nail_at)
+        flight = BallInFlight("home-1", to, BALL, spot, state.tick, state.tick + 15)
+        return load_the_roll(replace(placed, ball=flight))[0]
+
+    near = thrown("home-4", Point(5.25, 2.0), Point(7.0, 5.0))
+    assert near.player("away-2").assignment == "home-4"
+    assert {near.player(i).assignment for i in four} == before
+    far = thrown("home-4", Point(5.25, 2.0), Point(19.0, 40.0))
+    assert far.player("away-2").assignment == "home-2"
+    other = thrown("home-3", state.player("home-3").position, Point(7.0, 5.0))
+    assert other.player("away-2").assignment == "home-2"

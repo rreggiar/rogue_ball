@@ -45,3 +45,33 @@ def test_no_nail_in_zone_or_with_the_ball_inside():
     inside = replace(state, players=tuple(
         replace(p, position=Point(12.0, 30.0)) if p.id == "home-2" else p for p in state.players))
     assert nail_defender(inside) is None
+
+
+def _roll_by(at):
+    """Ball on the wing; home-4 rolls at the rim from `at`, toward the rim."""
+    state = _ball_on_wing()
+    return replace(state, players=tuple(
+        replace(p, position=at, rolling=True, velocity=Point(-15.0, -2.0)) if p.id == "home-4"
+        else p for p in state.players))
+
+
+def _off_line(p, a, b):
+    dx, dy = b.x - a.x, b.y - a.y
+    t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)
+    return p.distance_to(Point(a.x + t * dx, a.y + t * dy))
+
+
+def test_the_nail_man_bumps_a_roll_going_by_then_goes_back():
+    """User, 2027-01-01 (the Low Man entry): the nail defender bumps the roller early, as
+    he passes within his reach, without leaving his man for long."""
+    from rogue_ball.sim.nail import BUMP_REACH
+
+    state = _roll_by(Point(34.0, 30.0))
+    d = nail_defender(state)
+    assert d.id == "away-1"
+    target = nail_help(state).player(d.id).target
+    roller = state.player("home-4")
+    assert _off_line(target, roller.position, state.basket) < 1.0  # in the roll's path
+    assert target.distance_to(d.position) <= BUMP_REACH
+    past = _roll_by(Point(20.0, 27.0))  # by him: back to the nail
+    assert nail_help(past).player(d.id).target == nail_help(_ball_on_wing()).player(d.id).target
