@@ -1,17 +1,20 @@
 """What each screen says: a title, rows of cells, and the keys it takes. Pure; no pygame."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from itertools import zip_longest
 
-from rogue_ball.meta.manager import COMPOSITIONS
-from rogue_ball.meta.model import Change, Coach, Matchup, Person
+from rogue_ball.meta.manager import COMPOSITIONS, small_to_big
+from rogue_ball.meta.market import Pickup
+from rogue_ball.meta.model import FIVE, Change, Club, Coach, Matchup, Person
 from rogue_ball.meta.outline import GROUPS, outline
 from rogue_ball.meta.run import RunState
 from rogue_ball.meta.tournament import ROUNDS
 
 GO_ON = "return"  # pygame's name for enter
 MOVES_SHOWN = 5  # of one player's rating changes: as many as fit across the window
+COACH, PASS, BACK = "c", "p", "b"  # keys
+COACH_TRAITS = ("communication", "motor", "execution", "scouting")
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,7 @@ class Screen:
     keys: tuple[str, ...]  # the keys that answer it
     charts: tuple[Chart, ...] = ()  # side by side, under the rows
     notes: bool = False  # a row without a label is a note on the one above, drawn dim
+    marked: tuple[int, ...] = ()  # the columns chosen; the labels are column 0
 
 
 def _pick(title: str, rows: Sequence[tuple[str, ...]], count: int) -> Screen:
@@ -82,13 +86,83 @@ def drafted_screen(person: Person) -> Screen:
 def coach_screen(candidates: Sequence[Coach]) -> Screen:
     rows = [("", *(f"{i}  {c.name}" for i, c in enumerate(candidates, start=1)))]
     rows += [(trait, *(_percent(getattr(c, trait)) for c in candidates))
-             for trait in ("communication", "motor", "execution", "scouting")]
+             for trait in COACH_TRAITS]
     return _pick("Hire a coach", rows, len(candidates))
+
+
+def _keys(count: int) -> tuple[str, ...]:
+    return tuple(str(i) for i in range(1, count + 1))
+
+
+def _squad_rows(people: Sequence[Person]) -> list[tuple[str, ...]]:
+    """A column to a person: who he is and every rating."""
+    first, last = zip(*(p.name.split(" ", 1) for p in people), strict=True)
+    rated = [n for names in GROUPS.values() for n in names if n in people[0].ratings]
+    return [("", *first), ("", *last),
+            ("position", *(p.position for p in people)),
+            ("height", *(_height(p.physique.height_in) for p in people)),
+            ("speed (ft/s)", *(f"{p.physique.max_speed:.1f}" for p in people)),
+            ("overall", *(_percent(p.overall) for p in people)),
+            *((n.replace("_", " "), *(_percent(p.ratings[n]) for p in people)) for n in rated)]
+
+
+def _sides(theirs: int, yours: int) -> tuple[str, ...]:
+    return ("", "them", *[""] * (theirs - 1), "you", *[""] * (yours - 1))
+
+
+def pickup_screen(club: Club, beaten: Club, looking: Pickup | None, swap: bool) -> Screen:
+    """Everyone they have beside everyone you have, or the two coaches. The title says what
+    enter does with `looking`."""
+    them = small_to_big(beaten.players)
+    keys, marked = _keys(len(them)), ()
+    title = f"{'Swap with' if swap else 'Take one from'} {beaten.name}'s club"
+    if looking and looking.coach:
+        title, marked = f"Hire {beaten.coach.name}, let {club.coach.name} go", (1,)
+        rows = [_sides(1, 1), ("", beaten.coach.name, club.coach.name),
+                *((t, _percent(getattr(beaten.coach, t)), _percent(getattr(club.coach, t)))
+                  for t in COACH_TRAITS)]
+    else:
+        rows = [_sides(len(them), len(club.players)), ("", *keys),
+                *_squad_rows([*them, *small_to_big(club.players)])]
+        if looking and looking.player:
+            him = beaten.player(looking.player)
+            title, marked = f"{'Swap for' if swap else 'Take'} {him.name}", (them.index(him) + 1,)
+        elif looking:
+            title = "Pass"
+    return Screen(title, tuple(rows),
+                  f"1-{len(them)} look    C coach    P pass    "
+                  + ("ENTER confirm    " if looking else "") + "Q quit",
+                  (*keys, COACH, PASS, *((GO_ON,) if looking else ())), marked=marked)
+
+
+def leaving_screen(club: Club, beaten: Club, pick: Pickup) -> Screen:
+    """Who goes the other way in a swap: the one you get beside everyone you have."""
+    him, yours = beaten.player(pick.player), small_to_big(club.players)
+    keys = _keys(len(yours))
+    leaves = club.player(pick.leaves) if pick.leaves else None
+    return Screen(f"Swap {leaves.name if leaves else '...'} for {him.name}",
+                  (_sides(1, len(yours)), ("", "", *keys), *_squad_rows([him, *yours])),
+                  f"1-{len(yours)} look    B back    "
+                  + ("ENTER confirm    " if leaves else "") + "Q quit",
+                  (*keys, BACK, *((GO_ON,) if leaves else ())),
+                  marked=(1, *((yours.index(leaves) + 2,) if leaves else ())))
+
+
+def lineup_screen(squad: Sequence[Person], starting: Collection[str]) -> Screen:
+    """Who starts. Enter answers only with exactly five."""
+    keys, ready = _keys(len(squad)), len(starting) == FIVE
+    return Screen(f"Your lineup: {len(starting)} of {FIVE}",
+                  (("", *keys), ("", *("starts" if p.id in starting else "bench" for p in squad)),
+                   *_squad_rows(squad)),
+                  f"1-{len(squad)} start or bench    "
+                  + ("ENTER confirm    " if ready else "") + "Q quit",
+                  (*keys, *((GO_ON,) if ready else ())),
+                  marked=tuple(i for i, p in enumerate(squad, start=1) if p.id in starting))
 
 
 def tip_off_screen(round_index: int, game: Matchup) -> Screen:
     """Both fives by slot: your slot numbers are the keys that pass to them."""
-    rows = [("", "you", "", "them", "")]
+    rows = [("", "you", "", f"{game.away.name}'s club", "")]
     for slot, ids in enumerate(zip(game.home_five, game.away_five, strict=True), start=1):
         you, them = game.home.player(ids[0]), game.away.player(ids[1])
         rows.append((str(slot), you.name, f"{you.position} {_percent(you.overall)}",
@@ -101,7 +175,7 @@ def tip_off_screen(round_index: int, game: Matchup) -> Screen:
 def results_screen(state: RunState) -> Screen:
     """The round just played."""
     def name(club_id: str) -> str:
-        return "YOU" if club_id == state.yours else state.club(club_id).coach.name
+        return "YOU" if club_id == state.yours else state.club(club_id).name
     rows = [("forfeit" if g.forfeited_by else "",
              name(g.home), str(g.home_points), name(g.away), str(g.away_points))
             for g in state.rounds[-1]]

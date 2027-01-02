@@ -8,7 +8,7 @@ import json
 import logging
 import os
 import random
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -16,6 +16,7 @@ from pathlib import Path
 from rogue_ball.meta.bridge import simulate
 from rogue_ball.meta.generate import new_coach, new_player
 from rogue_ball.meta.manager import COMPOSITIONS, ORDER, ComputerManager, Manager
+from rogue_ball.meta.market import RULES, Pickup, offers, settle
 from rogue_ball.meta.model import (
     Change,
     Club,
@@ -41,6 +42,7 @@ class RunState:
     yours: str  # your club's id
     rounds: tuple[tuple[GameResult, ...], ...] = ()
     changes: tuple[tuple[Change, ...], ...] = ()  # by round: how the winners' players moved
+    pickups: tuple[tuple[Pickup, ...], ...] = ()  # by round: what each winner took
 
     def club(self, club_id: str) -> Club:
         for c in self.clubs:
@@ -61,13 +63,18 @@ class RunState:
         """Your club has not lost."""
         return self.yours in self.still_in
 
+    @property
+    def pickups_due(self) -> bool:
+        """The last round's winners have yet to pick from the clubs they beat."""
+        return len(self.pickups) < len(self.rounds) <= len(RULES)
+
 
 def stream(seed: int, *label: object) -> random.Random:
     """A separate random stream for each use, so one more draw somewhere moves nothing else."""
     return random.Random("/".join(map(str, (seed, *label))))
 
 
-def _picked(choice: object, candidates: list) -> object:
+def _picked(choice: object, candidates: Sequence) -> object:
     if choice not in candidates:
         raise ValueError(f"{choice} was not on offer")
     return choice
@@ -85,7 +92,8 @@ def draft_club(club_id: str, manager: Manager, rng: random.Random) -> Club:
                        for letter in "abc"[:CANDIDATES]]
             players.append(_picked(manager.draft_player(offered, tuple(players)), offered))
     coaches = [new_coach(rng, f"{club_id}-c{letter}") for letter in "abc"[:CANDIDATES]]
-    return Club(club_id, _picked(manager.draft_coach(coaches), coaches), tuple(players))
+    coach = _picked(manager.draft_coach(coaches), coaches)
+    return Club(club_id, coach.name, coach, tuple(players))
 
 
 def computer_managers(seed: int) -> dict[str, Manager]:
@@ -128,6 +136,25 @@ def play_round(state: RunState, managers: Mapping[str, Manager],
     return replace(state, rounds=(*state.rounds, play(matchups(state, managers))))
 
 
+def take_pickups(state: RunState, managers: Mapping[str, Manager]) -> RunState:
+    """`state` after the last round's winners pick from the clubs they beat. Changes nothing
+    when that is done already, or there is nothing to pick."""
+    if not state.pickups_due:
+        return state
+    last = len(state.rounds) - 1
+    clubs = {c.id: c for c in state.clubs}
+    picks = []
+    for game in state.rounds[last]:
+        club, beaten = clubs[game.winner], clubs[game.loser]
+        offered = offers(RULES[last], club, beaten)
+        pick = _picked(managers[club.id].pickup(club, beaten, offered), offered)
+        clubs[club.id], clubs[beaten.id] = settle(pick, club, beaten)
+        picks.append(pick)
+    skipped = ((),) * (last - len(state.pickups))  # rounds played before there were pickups
+    return replace(state, clubs=tuple(clubs.values()),
+                   pickups=(*state.pickups, *skipped, tuple(picks)))
+
+
 def save(state: RunState, path: Path) -> None:
     """Write beside the old save, then swap, so a crash never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -146,10 +173,12 @@ def load(path: Path) -> RunState:
         yours=record["yours"],
         rounds=tuple(tuple(GameResult(**g) for g in games) for games in record["rounds"]),
         # a save from before players grew has none
-        changes=tuple(tuple(Change(**c) for c in cs) for cs in record.get("changes", ())))
+        changes=tuple(tuple(Change(**c) for c in cs) for cs in record.get("changes", ())),
+        pickups=tuple(tuple(Pickup(**p) for p in ps) for ps in record.get("pickups", ())))
 
 
 def _club(c: dict) -> Club:
     people = tuple(Person(**(p | {"position": Position(p["position"]),
                                   "physique": Physique(**p["physique"])})) for p in c["players"])
-    return Club(c["id"], Coach(**c["coach"]), people)
+    coach = Coach(**c["coach"])
+    return Club(c["id"], c.get("name", coach.name), coach, people)  # older saves have no name
