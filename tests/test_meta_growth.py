@@ -24,6 +24,7 @@ def test_every_rating_has_a_fallback_that_exists():
     ratings = set(a_player().ratings)
     assert ratings <= set(growth.FALLBACKS)
     assert {to for _, to in growth.FALLBACKS.values()} <= ratings | {growth.SPEED}
+    assert max(len(why) for why, _ in growth.FALLBACKS.values()) <= 24  # the screen's column
 
 
 def test_surprise_sets_the_direction_and_usage_how_far():

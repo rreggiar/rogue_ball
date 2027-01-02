@@ -22,26 +22,26 @@ MOST_SPEED = 0.25  # ft/s a player can gain in one run
 
 SPEED = "max_speed"  # the one fallback that is his body's, not a rating
 
-# When a rating falls: why, and what rises. One way: a fallback's own fall is its own row.
+# When a rating falls: why (short: it goes in a narrow column), and what rises. One way: a fallback's own fall is its own row.
 FALLBACKS = {
     "three": ("misses go to the glass", "rebounding"),
     "mid": ("misses go to the glass", "rebounding"),
     "moving": ("misses go to the glass", "rebounding"),
-    "finishing": ("stopped drives get passed out", "passing"),
+    "finishing": ("stopped, he passes out", "passing"),
     "post": ("walled off, he passes", "passing"),
-    "confidence": ("turns it down and passes", "passing"),
+    "confidence": ("turns it down, passes", "passing"),
     "composure": ("pressured, he passes", "passing"),
-    "handle": ("can't shake his man, so he runs", SPEED),
+    "handle": ("can't shake him, so runs", SPEED),
     "passing": ("lanes shut, he keeps it", "handle"),
-    "toss": ("nothing long, he passes short", "passing"),
+    "toss": ("nothing long, so short", "passing"),
     "screening": ("slips the screen", "finishing"),
-    "rebounding": ("they board, he gets back", "motor"),
-    "on_ball_d": ("beaten, he contests behind", "contest"),
+    "rebounding": ("they board, he runs back", "motor"),
+    "on_ball_d": ("beaten, contests behind", "contest"),
     "contest": ("shots go up, he boards", "rebounding"),
-    "hands": ("no steals, he stays in front", "on_ball_d"),
+    "hands": ("no steal, stays in front", "on_ball_d"),
     "discipline": ("gambles, then chases", SPEED),
     "awareness": ("reads late, then chases", SPEED),
-    "motor": ("can't outrun it, reads it", "awareness"),
+    "motor": ("can't outrun it, reads", "awareness"),
 }
 
 
