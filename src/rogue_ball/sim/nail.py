@@ -11,6 +11,14 @@ his spot on his man for the nail by the team's help call (`SHARE`): stay home ke
 home, normal help sends him halfway, load up most of the way; and by his own awareness
 (`defense.help_sense`): an unaware one stays nearer his man, an aware one nearer the nail.
 
+The bump. A roll that runs by him is his to slow first (the Low Man entry: the nail
+defender bumps or lightly tags the roller early, to kill his momentum; the low man is the
+final tagger, sim/load.py). Where the roller's line to the rim passes within BUMP_REACH of
+him (as he reads the roller, `defense.read_point`, by his awareness), and he gets to
+that point no later than the roller does, he steps into it (`bump_spot`): bodies meet
+there as anywhere else (sim/movement.py). Once the roller is by him, or the line runs
+out of his reach, the spot is the nail again, so he is off his man only for the step.
+
 That is all the call does. When the handler beats his man, the help episode
 (sim/help.py) sends the cheapest helper, and the nail man is cheap: so he is the one who
 stops the middle drive, by his own speed and awareness. The price is his own man: the
@@ -23,13 +31,14 @@ a rolling man's, and the load's low man and splitter (sim/load.py).
 from rogue_ball import court
 from rogue_ball.court import Point
 from rogue_ball.fastcopy import replace
-from rogue_ball.sim.defense import help_sense
+from rogue_ball.sim.defense import help_sense, read_point
 from rogue_ball.sim.state import BallHeld, GameState, Help, Player, Scheme
 
 NAIL_OUT = 13.75  # feet from the rim's centre to the nail: the free-throw line's middle
 NAIL_REACH = 18.0  # feet: a man this near the nail is one pass away from the middle
 OUT_FROM = NAIL_OUT + 4.0  # feet from the rim: the ball is out on the perimeter
 SHARE = {Help.STAY_HOME: 0.0, Help.NORMAL: 0.5, Help.LOAD: 0.75}  # of the way to the nail
+BUMP_REACH = 6.0  # placeholder feet: a step and an arm off where he stands, he bumps a roll
 
 
 def nail(state: GameState) -> Point:
@@ -73,14 +82,40 @@ def nail_defender(state: GameState) -> Player | None:
                                           d.id))
 
 
+def bump_spot(state: GameState, d: Player) -> Point | None:
+    """Where `d` bumps a roller going by: the point of the roller's line to the rim (where
+    `d` reads him) nearest `d`, if it is within BUMP_REACH of him, still ahead of the
+    roller, and `d` gets there no later than the roller does. None otherwise."""
+    rim = state.basket
+    for roller in state.team(state.offense):
+        if not roller.rolling or roller.id == state.ball.holder:
+            continue
+        seen = read_point(state, d, roller)
+        dx, dy = rim.x - seen.x, rim.y - seen.y
+        length2 = dx * dx + dy * dy
+        if length2 == 0.0:
+            continue
+        t = ((d.position.x - seen.x) * dx + (d.position.y - seen.y) * dy) / length2
+        if not 0.0 < t < 1.0:
+            continue
+        spot = Point(seen.x + t * dx, seen.y + t * dy)
+        step = d.position.distance_to(spot)
+        if step <= BUMP_REACH and step / d.max_speed <= seen.distance_to(spot) / roller.max_speed:
+            return spot
+    return None
+
+
 def nail_help(state: GameState) -> GameState:
-    """Move the nail man's target his help call's share of the way to the nail."""
+    """Move the nail man's target his help call's share of the way to the nail, or onto a
+    roll going by him (`bump_spot`)."""
     d = nail_defender(state)
     if d is None:
         return state
-    spot = nail(state)
-    share = min(SHARE[state.calls.help(d.team)] * help_sense(d), 1.0)
-    target = Point(d.target.x + (spot.x - d.target.x) * share,
-                   d.target.y + (spot.y - d.target.y) * share)
+    target = bump_spot(state, d)
+    if target is None:
+        spot = nail(state)
+        share = min(SHARE[state.calls.help(d.team)] * help_sense(d), 1.0)
+        target = Point(d.target.x + (spot.x - d.target.x) * share,
+                       d.target.y + (spot.y - d.target.y) * share)
     return replace(state, players=tuple(replace(p, target=target) if p.id == d.id else p
                                         for p in state.players))
