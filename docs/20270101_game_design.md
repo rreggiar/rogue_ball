@@ -21,13 +21,6 @@ to demonstrate the superior implementation of basketball achieved by the AI.
 
 The player character will control a team vis-a-vis a sub-instance of the swarm.
 As the team wins and progresses, their sub-instance begins to drift from the core swam identity and begin
-and try to guide their group through a tournament to generate training data for the AI swarm
-
-Ultimately, the winning team is then setup to play against the AI swarms fine-tuned team of robots in order
-to demonstrate the superior implementation of basketball achieved by the AI.
-
-The player character will control a team vis-a-vis a sub-instance of the swarm.
-As the team wins and progresses, their sub-instance begins to drift from the core swam identity and begin
 to care more about its team of humans than the effort to replace them.
 The final showdown represents this human-aligned sub-instance fully rejecting the swarm and using the tournament to
 demonstrate the beauty and potency of human basketball.
