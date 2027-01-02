@@ -41,6 +41,7 @@ FALLBACKS = {
     "hands": ("no steal, stays in front", "on_ball_d"),
     "discipline": ("gambles, then chases", SPEED),
     "awareness": ("reads late, then chases", SPEED),
+    "strength": ("outmuscled, so reads it", "awareness"),  # a rating the sim branches add
     "motor": ("can't outrun it, reads", "awareness"),
 }
 

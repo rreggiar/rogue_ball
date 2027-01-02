@@ -181,6 +181,7 @@ fallback of a fallback is its own row. Rows marked * are the user's or confirmed
 | discipline * | he gambles | top speed |
 | awareness * | he reads it late | top speed |
 | motor * | he can't outrun it | awareness |
+| strength (sim branches) | he is outmuscled | awareness |
 
 Top speed is `Physique.max_speed`, not a rating (user: "I meant movement speed", where the draft said
 `moving`, the sim's shooting on the move).
