@@ -43,6 +43,12 @@ def new_player(rng: random.Random, person_id: str, position: Position) -> Person
     return Person(person_id, new_name(rng), position, ratings, physique)
 
 
+def prospects(position: Position, count: int = 500) -> list[Person]:
+    """The same `count` players every time: what a draft candidate is measured against."""
+    rng = random.Random(f"prospects/{position}")
+    return [new_player(rng, f"prospect-{i}", position) for i in range(count)]
+
+
 def new_coach(rng: random.Random, coach_id: str) -> Coach:
     communication, motor, execution, scouting = (
         _clip(rng.gauss(AVERAGE, RATING_SD)) for _ in range(4))

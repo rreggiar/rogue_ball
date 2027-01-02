@@ -19,8 +19,8 @@ log = logging.getLogger(__name__)
 
 
 def play_tournament(seed: int, state: RunState | None, path: Path, workers: int) -> RunState | None:
-    """Go on from `state`, or draft a new run. Saves after the draft and after each round, so
-    quitting in a game goes back to its tip-off. None if you quit before the draft was done."""
+    """Go on from `state`, or draft a new run. Saves after the draft and after each round.
+    Quitting between games loses nothing; quitting a game forfeits it. None if you quit before the draft was done."""
     seed = state.seed if state else seed
     managers = computer_managers(seed)
     yours = state.yours if state else next(iter(managers))
@@ -56,8 +56,6 @@ def _play(games: tuple[Matchup, ...], yours: str, round_index: int, log_path: Pa
         try:
             ask(tip_off_screen(round_index, mine))
             result = court.play_game(mine, log_path)
-            if result is None:
-                raise Quit
         except Quit:
             pool.shutdown(wait=False, cancel_futures=True)
             raise

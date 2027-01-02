@@ -98,9 +98,12 @@ class GameResult:
     away_points: int
     ticks: int
     lines: dict[str, dict[str, int]]  # person id -> his box score line
+    forfeited_by: str | None = None  # the club that left before the end, whatever the score
 
     @property
     def winner(self) -> str:
+        if self.forfeited_by is not None:
+            return self.away if self.forfeited_by == self.home else self.home
         return self.home if self.home_points > self.away_points else self.away
 
     @property

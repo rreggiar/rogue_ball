@@ -11,9 +11,10 @@ import pytest
 
 import rogue_ball.meta
 from rogue_ball.meta import bridge, cli
-from rogue_ball.meta.generate import new_coach, new_player
+from rogue_ball.meta.generate import new_coach, new_player, prospects
 from rogue_ball.meta.manager import ComputerManager
 from rogue_ball.meta.model import GameResult, Matchup, Position
+from rogue_ball.meta.outline import GROUPS, outline
 from rogue_ball.meta.run import (
     computer_managers,
     draft_club,
@@ -105,6 +106,27 @@ def test_a_new_run_does_not_write_over_a_save(tmp_path):
     with pytest.raises(SystemExit):
         cli.run(["--save", str(path)])
     assert path.read_text() == "{}"
+
+
+def test_every_rating_shows_in_one_axis_of_the_outline():
+    """A rating the sim gains needs a place in `outline.GROUPS`."""
+    person = new_player(random.Random(1), "p", Position.WING)
+    grouped = [n for names in GROUPS.values() for n in names]
+    assert len(grouped) == len(set(grouped))
+    assert set(person.ratings) <= set(grouped)
+
+
+def test_an_outline_ranks_him_among_his_position():
+    """Half the prospects fall short of the middle on every axis, guards and bigs alike, and
+    a better rating never shrinks his shape."""
+    for position in Position:
+        shapes = [outline(p) for p in prospects(position)]
+        for axis in GROUPS:
+            assert sum(s[axis] < 0.5 for s in shapes) == pytest.approx(len(shapes) / 2, abs=5)
+    person = new_player(random.Random(1), "p", Position.BIG)
+    better = replace(person, ratings=person.ratings | {"three": 1.0})
+    assert outline(better)["talent"] > outline(person)["talent"]
+    assert outline(better)["skill"] == outline(person)["skill"]
 
 
 def test_a_coach_moves_his_traits_ratings_and_an_average_one_moves_nothing():

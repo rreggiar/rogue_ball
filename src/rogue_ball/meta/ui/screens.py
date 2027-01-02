@@ -2,13 +2,24 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from rogue_ball.meta.manager import COMPOSITIONS
 from rogue_ball.meta.model import Coach, Matchup, Person
+from rogue_ball.meta.outline import GROUPS, outline
 from rogue_ball.meta.run import RunState
 from rogue_ball.meta.tournament import ROUNDS
 
 GO_ON = "return"  # pygame's name for enter
+
+
+@dataclass(frozen=True)
+class Chart:
+    """A spider plot: a name, and how far out (0..1) its shape reaches on each axis."""
+
+    name: str
+    axes: dict[str, float]
+    marked: bool = False
 
 
 @dataclass(frozen=True)
@@ -17,6 +28,7 @@ class Screen:
     rows: tuple[tuple[str, ...], ...]  # the first cell labels the row
     hint: str
     keys: tuple[str, ...]  # the keys that answer it
+    charts: tuple[Chart, ...] = ()  # side by side, under the rows
 
 
 def _pick(title: str, rows: Sequence[tuple[str, ...]], count: int) -> Screen:
@@ -39,15 +51,30 @@ def composition_screen() -> Screen:
     return _pick("Build your club", rows, len(COMPOSITIONS))
 
 
-def player_screen(candidates: Sequence[Person], drafted: Sequence[Person]) -> Screen:
-    """Candidates side by side, one rating to a row."""
-    rows = [("", *(f"{i}  {p.name}" for i, p in enumerate(candidates, start=1))),
-            ("height", *(_height(p.physique.height_in) for p in candidates)),
-            ("overall", *(_percent(p.overall) for p in candidates))]
-    rows += [(name.replace("_", " "), *(_percent(p.ratings[name]) for p in candidates))
-             for name in candidates[0].ratings]
-    return _pick(f"Draft a {candidates[0].position} (player {len(drafted) + 1} of 5)",
-                 rows, len(candidates))
+def player_screen(candidates: Sequence[Person], drafted: Sequence[Person],
+                  looking: int | None = None) -> Screen:
+    """Candidates side by side by outline, no numbers; `looking` is the one marked."""
+    charts = tuple(Chart(f"{i + 1}  {p.name}", outline(p), marked=i == looking)
+                   for i, p in enumerate(candidates))
+    keys = tuple(str(i + 1) for i in range(len(candidates)))
+    return Screen(f"Draft a {candidates[0].position} (player {len(drafted) + 1} of 5)", (),
+                  f"1-{len(candidates)} look    "
+                  + ("ENTER draft    " if looking is not None else "") + "Q quit",
+                  keys if looking is None else (*keys, GO_ON), charts)
+
+
+def drafted_screen(person: Person) -> Screen:
+    """The ratings behind his outline, a column to an axis."""
+    body = person.physique
+    physical = (f"height {_height(body.height_in)}", f"wingspan {_height(body.wingspan_in)}",
+                f"weight {body.weight_lb:.0f} lb", f"speed {body.max_speed:.1f} ft/s",
+                f"burst {body.acceleration:.0f} ft/s²")
+    columns = [physical if axis == "physical" else
+               tuple(f"{n.replace('_', ' ')} {_percent(person.ratings[n])}"
+                     for n in names if n in person.ratings) for axis, names in GROUPS.items()]
+    return Screen(f"Drafted: {person.name}, {person.position}",
+                  (("", *GROUPS), *(("", *row) for row in zip_longest(*columns, fillvalue=""))),
+                  "ENTER go on    Q quit", (GO_ON,))
 
 
 def coach_screen(candidates: Sequence[Coach]) -> Screen:
@@ -65,14 +92,16 @@ def tip_off_screen(round_index: int, game: Matchup) -> Screen:
         rows.append((str(slot), you.name, f"{you.position} {_percent(you.overall)}",
                      them.name, f"{them.position} {_percent(them.overall)}"))
     rows.append(("coach", game.home.coach.name, "", game.away.coach.name, ""))
-    return Screen(ROUNDS[round_index].capitalize(), tuple(rows), "ENTER tip off    Q quit", (GO_ON,))
+    return Screen(ROUNDS[round_index].capitalize(), tuple(rows),
+                  "ENTER tip off (quitting the game forfeits it)    Q quit", (GO_ON,))
 
 
 def results_screen(state: RunState) -> Screen:
     """The round just played."""
     def name(club_id: str) -> str:
         return "YOU" if club_id == state.yours else state.club(club_id).coach.name
-    rows = [("", name(g.home), str(g.home_points), name(g.away), str(g.away_points))
+    rows = [("forfeit" if g.forfeited_by else "",
+             name(g.home), str(g.home_points), name(g.away), str(g.away_points))
             for g in state.rounds[-1]]
     title = ("You won the tournament" if state.champion == state.yours
              else "You are through" if state.alive else "You are out")

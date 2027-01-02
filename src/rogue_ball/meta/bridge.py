@@ -67,13 +67,15 @@ def opening_state(matchup: Matchup) -> GameState:
     return start_game(replace(state, players=players), TICK_HZ)
 
 
-def result_of(matchup: Matchup, state: GameState, box: BoxScore) -> GameResult:
-    """A finished game's result, its box score by person."""
-    if state.game is None or not state.game.final:
+def result_of(matchup: Matchup, state: GameState, box: BoxScore,
+              forfeited_by: str | None = None) -> GameResult:
+    """A finished game's result, its box score by person; or one a club forfeited."""
+    if forfeited_by is None and (state.game is None or not state.game.final):
         raise ValueError("the game is not over")
     return GameResult(matchup.home.id, matchup.away.id, state.score.home, state.score.away,
                       state.tick, {person.id: asdict(box.line(seat))
-                                   for seat, (_, person) in _seats(matchup).items()})
+                                   for seat, (_, person) in _seats(matchup).items()},
+                      forfeited_by)
 
 
 def session_for(matchup: Matchup, *, you_play_home: bool = False) -> Session:

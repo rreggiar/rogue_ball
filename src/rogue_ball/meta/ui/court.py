@@ -15,9 +15,10 @@ def open_window() -> None:
     pygame.display.set_caption("rogue_ball")
 
 
-def play_game(matchup: Matchup, log_path: Path) -> GameResult | None:
-    """Play `matchup` as the home club; None if you quit before the end."""
+def play_game(matchup: Matchup, log_path: Path) -> GameResult:
+    """Play `matchup` as the home club. Quitting before the end forfeits it."""
     session = session_for(matchup, you_play_home=True)
     header = {"commit": app.build_commit(), "game": matchup.seed, "names": names(matchup)}
     box = app.play(session, log_path, header, leave_when_final=True)
-    return result_of(matchup, session.state, box) if session.state.game.final else None
+    quit_early = not session.state.game.final
+    return result_of(matchup, session.state, box, matchup.home.id if quit_early else None)

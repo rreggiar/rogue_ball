@@ -150,7 +150,7 @@ fallback of a fallback is its own row. Rows marked * are the user's or confirmed
 | post | the move is walled off | passing |
 | confidence | he turns the shot down | passing |
 | composure | the pressure gets to him | passing |
-| handle * | he can't beat his man | moving |
+| handle * | he can't beat his man | top speed |
 | passing | the lane is shut | handle |
 | toss | the long one isn't there | passing |
 | screening | the screen doesn't hold, so he slips it | finishing |
@@ -158,11 +158,14 @@ fallback of a fallback is its own row. Rows marked * are the user's or confirmed
 | on_ball_d | he is beaten | contest (from behind) |
 | contest | the shot goes up clean | rebounding |
 | hands | he misses the steal | on_ball_d |
-| discipline * | he gambles | moving |
-| awareness * | he reads it late | moving |
+| discipline * | he gambles | top speed |
+| awareness * | he reads it late | top speed |
 | motor * | he can't outrun it | awareness |
 
-Passing is the fallback of five ratings and rebounding of four, while three, mid, post, toss, screening,
+Top speed is `Physique.max_speed`, not a rating (user: "I meant movement speed", where the draft said
+`moving`, the sim's shooting on the move).
+
+Passing is the fallback of five ratings and rebounding of four, while three, mid, moving, post, toss, screening,
 confidence, composure and discipline are nobody's. Unless box score growth raises those, clubs drift toward passing and
 rebounding over a run: measure it in M4. A rating the sim gains later needs a row (test it).
 
@@ -188,8 +191,11 @@ then tip-off, game and results each round until you lose or win.
 - `app.main()` is split: it sets up, then `app.play(session, ...)` runs the loop. Trial merge with
   `play/latest` (2027-01-01): no conflicts, and the tournament tests pass on the merged code.
 - The round's other games are simulated in the background while you play yours.
-- Saved after the draft and after each round. Quitting mid-game goes back to that tip-off, so a losing game
-  can be quit and replayed. Left open: count it as a loss?
+- Saved after the draft and after each round. Quitting a game forfeits it, whatever the score (user,
+  2027-01-01); quitting between games loses nothing. A crash is not a forfeit: it goes back to the tip-off.
+- **The draft suggests, without numbers** (user, 2027-01-01): a spider plot per candidate with four axes,
+  skill, talent, physical and motor (`outline.GROUPS`), each his rank among prospects of his position. A
+  number key looks, enter drafts, then his ratings are shown. The computer drafts from the same outline.
 - Your slots are set small to big; choosing them comes with the bench (M4). On the floor and in the play
   feed, players are still shown by number, not name.
 - Not checked: a full game played by a person. The tests hand the window a real game with two seconds left.
