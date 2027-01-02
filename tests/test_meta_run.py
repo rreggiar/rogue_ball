@@ -1,6 +1,7 @@
 """The meta-game: drafting, the bracket, saving, and its boundary with the sim."""
 
 import ast
+import json
 import random
 import subprocess
 import sys
@@ -12,7 +13,8 @@ import pytest
 import rogue_ball.meta
 from rogue_ball.meta import bridge, cli
 from rogue_ball.meta.generate import new_coach, new_player, prospects
-from rogue_ball.meta.manager import ComputerManager
+from rogue_ball.meta.manager import ComputerManager, best_five, strength
+from rogue_ball.meta.market import RULES, Pickup, offers, settle
 from rogue_ball.meta.model import GameResult, Matchup, Position
 from rogue_ball.meta.outline import GROUPS, outline
 from rogue_ball.meta.run import (
@@ -23,6 +25,7 @@ from rogue_ball.meta.run import (
     new_run,
     play_round,
     save,
+    take_pickups,
 )
 from rogue_ball.meta.tournament import FIELD
 from rogue_ball.sim.profile import Profile
@@ -158,6 +161,164 @@ def test_a_lineup_is_five_of_the_clubs_own():
         Matchup(a, b, five[:4] + five[:1], tuple(p.id for p in b.players), "0")
     with pytest.raises(KeyError):
         Matchup(a, b, five, five, "0")
+
+
+def everyone(state):
+    """Ids of every player and every coach, in any club."""
+    return (sorted(p.id for c in state.clubs for p in c.players),
+            sorted(c.coach.id for c in state.clubs))
+
+
+class Scripted(ComputerManager):
+    """Answers every pickup with `choose(club, beaten, offers)`."""
+
+    def __init__(self, choose):
+        super().__init__(random.Random(0))
+        self.choose = choose
+
+    def pickup(self, club, beaten, offers):
+        return self.choose(club, beaten, offers)
+
+
+def after_round(rounds, choose):
+    """A run whose every club picks by `choose`, just after `rounds` rounds."""
+    state, managers = a_run()
+    managers = {i: Scripted(choose) for i in managers}
+    for _ in range(rounds):
+        state = play_round(take_pickups(state, managers), managers, away_wins)
+    return state, managers
+
+
+def last_offer(club, beaten, offers):
+    return offers[-1]
+
+
+def test_a_winner_adds_after_two_rounds_then_swaps_then_nothing():
+    """Spec (user, 2027-01-01): add in the first two rounds, swap after the semifinal."""
+    sizes = []
+    for rounds in (1, 2, 3, 4):
+        before, managers = after_round(rounds, last_offer)
+        state = take_pickups(before, managers)
+        winner = state.rounds[-1][0].winner
+        sizes.append(len(state.club(winner).players))
+        taken = state.club(winner).players != before.club(winner).players
+        assert taken == (rounds < 4)
+    assert sizes == [6, 7, 7, 7]
+
+
+def test_nobody_is_ever_in_two_clubs_or_in_none():
+    for choose in (last_offer, lambda club, beaten, offers: offers[1]):  # players, then coaches
+        drafted = everyone(a_run()[0])
+        for rounds in (1, 2, 3, 4):
+            state, managers = after_round(rounds, choose)
+            assert everyone(take_pickups(state, managers)) == drafted
+
+
+def test_a_coach_or_a_player_but_not_both():
+    """In every round the coach is on offer instead of a player, and so is passing."""
+    a, b = a_run()[0].clubs[:2]
+    for rule in RULES:
+        offered = offers(rule, a, b)
+        assert offered[0] == Pickup(a.id, b.id)
+        assert Pickup(a.id, b.id, coach=b.coach.id) in offered
+        assert not any(o.coach and o.player for o in offered)
+    hired, left = settle(Pickup(a.id, b.id, coach=b.coach.id), a, b)
+    assert (hired.coach, left.coach) == (b.coach, a.coach)
+    assert (hired.players, hired.name) == (a.players, a.name)
+
+
+@pytest.mark.parametrize(("rounds", "cheat"), [
+    (1, lambda a, b: Pickup(a.id, b.id, player=a.players[0].id)),  # his own
+    (1, lambda a, b: Pickup(a.id, b.id, player=b.players[0].id, leaves=a.players[0].id)),
+    (1, lambda a, b: Pickup(a.id, b.id, player=b.players[0].id, coach=b.coach.id)),
+    (1, lambda a, b: Pickup(b.id, a.id, player=b.players[0].id)),  # for another club
+    (3, lambda a, b: Pickup(a.id, b.id, player=b.players[0].id)),  # an add when it is a swap
+    (3, lambda a, b: Pickup(a.id, b.id, player=b.players[0].id, leaves=b.players[1].id)),
+])
+def test_a_pickup_must_be_on_offer(rounds, cheat):
+    state, managers = after_round(rounds, last_offer)
+    managers = {i: Scripted(lambda a, b, offers: cheat(a, b)) for i in managers}
+    with pytest.raises(ValueError, match="not on offer"):
+        take_pickups(state, managers)
+
+
+def test_the_computer_takes_what_helps_its_five_most():
+    a, b = a_run()[0].clubs[:2]
+    manager = ComputerManager(random.Random(0))
+    star = replace(b.players[2], ratings=dict.fromkeys(b.players[2].ratings, 1.0))
+    scrubs = tuple(replace(p, ratings=dict.fromkeys(p.ratings, 0.0)) for p in b.players)
+    poor = replace(b.coach, communication=0, motor=0, execution=0)
+    great = replace(b.coach, communication=1, motor=1, execution=1)
+
+    def taken(beaten, rule):
+        return manager.pickup(a, beaten, offers(rule, a, beaten))
+    for rule in RULES:
+        assert taken(replace(b, players=(*scrubs[:2], star, *scrubs[3:])), rule).player == star.id
+        assert taken(replace(b, players=scrubs, coach=great), rule).coach == great.id
+        assert taken(replace(b, players=scrubs, coach=poor), rule) == Pickup(a.id, b.id)
+
+
+def test_the_computer_gets_stronger_and_keeps_every_position():
+    for seed in range(5):
+        state, managers = a_run(seed)
+        while state.champion is None:
+            played = play_round(state, managers, away_wins)
+            state = take_pickups(played, managers)
+            for club_id in state.still_in:
+                club = state.club(club_id)
+                assert strength(club) >= strength(played.club(club_id))
+                assert {p.position for p in best_five(club)} == set(Position)
+
+
+def test_pickups_are_taken_once_and_a_save_in_between_changes_nothing(tmp_path):
+    state, managers = a_run()
+    played = play_round(state, managers, away_wins)
+    assert not state.pickups_due and played.pickups_due
+    save(played, tmp_path / "run.json")
+    resumed = load(tmp_path / "run.json")
+    assert resumed.pickups_due
+    picked = take_pickups(played, managers)
+    assert take_pickups(resumed, computer_managers(7)) == picked
+    assert not picked.pickups_due and take_pickups(picked, managers) is picked
+    save(picked, tmp_path / "run.json")
+    assert load(tmp_path / "run.json") == picked
+
+
+def test_a_save_from_before_pickups_still_loads(tmp_path):
+    """Two rounds without a pickup: only the last one is offered."""
+    state, managers = a_run()
+    for _ in range(2):
+        state = play_round(state, managers, away_wins)
+    path = tmp_path / "run.json"
+    save(state, path)
+    record = json.loads(path.read_text())
+    del record["pickups"]
+    for club in record["clubs"]:
+        del club["name"]
+    path.write_text(json.dumps(record))
+    old = load(path)
+    assert old == state and old.pickups_due
+    picked = take_pickups(old, managers)
+    assert [len(p) for p in picked.pickups] == [0, 4] and not picked.pickups_due
+
+
+def test_old_results_read_the_same_after_the_coach_has_gone():
+    state, managers = after_round(1, lambda club, beaten, offers: offers[1])
+    picked = take_pickups(state, managers)
+    names = [[cli.label(s, i) for g in s.rounds[0] for i in (g.home, g.away)]
+             for s in (state, picked)]
+    assert names[0] == names[1]
+    assert state.clubs[0].coach.name in cli.pickup_lines(picked, 0)[0]
+
+
+def test_a_headless_bracket_is_the_same_stopped_and_resumed(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli, "simulate_all", lambda games, workers: away_wins(games))
+    straight = cli.run(["--save", str(tmp_path / "a.json")])
+    for _ in range(4):
+        resume = ["--resume"] if (tmp_path / "b.json").exists() else []
+        stopped = cli.run(["--save", str(tmp_path / "b.json"), "--rounds", "1", *resume])
+    assert stopped == straight and straight.champion and len(straight.pickups) == 3
+    assert "champion" in capsys.readouterr().out
 
 
 @pytest.mark.slow

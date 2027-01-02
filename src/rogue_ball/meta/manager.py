@@ -2,10 +2,13 @@
 with the same options; the rules (`run.py`) check the answers."""
 
 import random
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from statistics import fmean
 from typing import Protocol
 
+from rogue_ball.meta.bridge import effective_ratings
+from rogue_ball.meta.market import Pickup, settle
 from rogue_ball.meta.model import FIVE, Club, Coach, Person, Position
 from rogue_ball.meta.outline import outline
 
@@ -27,6 +30,29 @@ class Manager(Protocol):
     def lineup(self, club: Club) -> tuple[str, ...]:
         """The five who start, by person id in slot order."""
 
+    def pickup(self, club: Club, beaten: Club, offers: Sequence[Pickup]) -> Pickup:
+        """One of `offers`, after `club` beat `beaten`. You played them, so ratings are known."""
+
+
+def small_to_big(players: Iterable[Person]) -> list[Person]:
+    return sorted(players, key=lambda p: (ORDER.index(p.position), p.physique.height_in))
+
+
+def best_five(club: Club) -> list[Person]:
+    """Its best at each position it has, as every drafted club starts (COMPOSITIONS), then the
+    best of the rest."""
+    ranked = sorted(club.players, key=lambda p: -p.overall)
+    firsts = {p.position: p.id for p in reversed(ranked)}.values()
+    ranked.sort(key=lambda p: p.id not in firsts)  # stable: still best first within each part
+    return small_to_big(ranked[:FIVE])
+
+
+def strength(club: Club) -> float:
+    """The mean rating of its best five as they play for its coach, so that a new player and a
+    new coach are weighed in the same points. His scouting moves no rating, so it counts for
+    nothing here."""
+    return fmean(fmean(effective_ratings(p, club.coach).values()) for p in best_five(club))
+
 
 @dataclass
 class ComputerManager:
@@ -45,6 +71,13 @@ class ComputerManager:
         return max(candidates, key=lambda c: c.overall)
 
     def lineup(self, club: Club) -> tuple[str, ...]:
-        best = sorted(club.players, key=lambda p: -p.overall)[:FIVE]
-        return tuple(p.id for p in sorted(
-            best, key=lambda p: (ORDER.index(p.position), p.physique.height_in)))
+        return tuple(p.id for p in best_five(club))
+
+    def pickup(self, club: Club, beaten: Club, offers: Sequence[Pickup]) -> Pickup:
+        """Whatever leaves its own club strongest, short of giving up the last man at a
+        position. On a tie the first, which is to pass."""
+        def after(offer: Pickup) -> Club:
+            return settle(offer, club, beaten)[0]
+        positions = {p.position for p in club.players}
+        whole = [o for o in offers if positions <= {p.position for p in after(o).players}]
+        return max(whole, key=lambda o: strength(after(o)))

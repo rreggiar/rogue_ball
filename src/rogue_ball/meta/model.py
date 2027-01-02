@@ -81,8 +81,9 @@ class Coach:
 @dataclass(frozen=True)
 class Club:
     id: str
+    name: str  # its first coach's: it stays when he is replaced, so old results read the same
     coach: Coach
-    players: tuple[Person, ...]  # five or more: anyone past the lineup is on the bench
+    players: tuple[Person, ...]  # anyone past the five who start is on the bench
 
     def player(self, person_id: str) -> Person:
         for p in self.players:

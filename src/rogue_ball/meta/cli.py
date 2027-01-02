@@ -3,6 +3,7 @@
 import argparse
 import logging
 from pathlib import Path
+from statistics import fmean
 
 from rogue_ball.meta.run import (
     RunState,
@@ -12,6 +13,7 @@ from rogue_ball.meta.run import (
     play_round,
     save,
     simulate_all,
+    take_pickups,
 )
 from rogue_ball.meta.tournament import ROUNDS
 
@@ -19,16 +21,36 @@ log = logging.getLogger(__name__)
 
 
 def label(state: RunState, club_id: str) -> str:
-    """'Otis Vance's club (.61)': the coach's name and the players' mean overall rating."""
-    club = state.club(club_id)
-    talent = sum(p.overall for p in club.players) / len(club.players)
-    return f"{club.coach.name}'s club ({talent:.2f})" + (" *you*" if club_id == state.yours else "")
+    """'Otis Vance's club'."""
+    return f"{state.club(club_id).name}'s club" + (" *you*" if club_id == state.yours else "")
+
+
+def talent(state: RunState, club_id: str) -> str:
+    """Its players' mean overall rating, as it is now."""
+    return f"({fmean(p.overall for p in state.club(club_id).players):.2f})"
 
 
 def round_lines(state: RunState, index: int) -> list[str]:
+    """A round's results, with each club's talent until pickups change who it has."""
+    current = index == len(state.rounds) - 1 and len(state.pickups) <= index
+
+    def side(club_id: str) -> str:
+        return label(state, club_id) + (f" {talent(state, club_id)}" if current else "")
     return [f"{ROUNDS[index]}:"] + [
-        f"  {label(state, g.home)} {g.home_points}, {label(state, g.away)} {g.away_points}"
+        f"  {side(g.home)} {g.home_points}, {side(g.away)} {g.away_points}"
         for g in state.rounds[index]]
+
+
+def pickup_lines(state: RunState, index: int) -> list[str]:
+    """Who took whom after round `index`. Empty if no one has picked yet."""
+    names = {x.id: x.name for c in state.clubs for x in (c.coach, *c.players)}
+    lines = []
+    for p in state.pickups[index] if index < len(state.pickups) else ():
+        took = (f"coach {names[p.coach]}" if p.coach else names[p.player] if p.player
+                else "no one")
+        lines.append(f"  {label(state, p.club)} takes {took}"
+                     + (f" for {names[p.leaves]}" if p.leaves else ""))
+    return lines
 
 
 def run(argv: list[str] | None = None) -> RunState | None:
@@ -53,15 +75,19 @@ def run(argv: list[str] | None = None) -> RunState | None:
     state = state or new_run(args.seed, managers)
     save(state, path)
     for index in range(len(state.rounds)):
-        print("\n".join(round_lines(state, index)))
+        print("\n".join(round_lines(state, index) + pickup_lines(state, index)))
     for _ in range(args.rounds):
         if state.champion is not None:
             break
+        if state.pickups_due:
+            state = take_pickups(state, managers)
+            save(state, path)
+            print("\n".join(pickup_lines(state, len(state.rounds) - 1)), flush=True)
         state = play_round(state, managers, lambda games: simulate_all(games, args.workers))
         save(state, path)
         print("\n".join(round_lines(state, len(state.rounds) - 1)), flush=True)
     if state.champion is not None:
-        print(f"champion: {label(state, state.champion)}")
+        print(f"champion: {label(state, state.champion)} {talent(state, state.champion)}")
     log.info("run -> %s", path)
     return state
 
