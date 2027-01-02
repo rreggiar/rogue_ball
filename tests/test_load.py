@@ -385,3 +385,26 @@ def test_an_undisciplined_low_man_leaves_a_loose_roll_before_the_throw():
         wait = reaction_ticks(state.player("away-4"), READ_HZ)
         later = _tick(lifted, wait + 1)[0].loading
         assert (later is not None and later.since == state.loading.since) is stays
+
+
+def test_the_x_out_is_won_by_whoever_gets_to_the_skip_first():
+    """User, 2027-01-01: on a skip to the low man's man, whoever of him and the nail
+    defender arrives first closes out (the race, `scramble`), the other takes the man left;
+    no momentum rule. A pass to anyone else leaves the nail man on his own."""
+    state, _ = load_the_roll(_low_held(loose_roll()))
+    state = replace(state, loading=replace(state.loading, nail="away-2"))
+    four = ("away-5", "away-4", "away-3", "away-2")
+    before = {state.player(i).assignment for i in four}
+
+    def thrown(to, spot, nail_at):
+        placed = _place(state, away_2=nail_at)
+        flight = BallInFlight("home-1", to, BALL, spot, state.tick, state.tick + 15)
+        return load_the_roll(replace(placed, ball=flight))[0]
+
+    near = thrown("home-4", Point(5.25, 2.0), Point(7.0, 5.0))
+    assert near.player("away-2").assignment == "home-4"
+    assert {near.player(i).assignment for i in four} == before
+    far = thrown("home-4", Point(5.25, 2.0), Point(19.0, 40.0))
+    assert far.player("away-2").assignment == "home-2"
+    other = thrown("home-3", state.player("home-3").position, Point(7.0, 5.0))
+    assert other.player("away-2").assignment == "home-2"

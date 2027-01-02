@@ -23,7 +23,10 @@ because the strong side is one pass from the ball.
   time and his feet, takes him whatever his size, and the others the men left, least run
   between them):
   typically the splitter closes out the catch, the low man keeps the roller and the big
-  takes the man left. A mismatch it leaves is traded back later in the half court, like
+  takes the man left. On a skip to the low man's man the defender at the nail
+  (sim/nail.py, noted while the ball is held) races too: whoever of him, the low man and
+  the splitter gets to the catch first closes out, and the rest take the men left (the
+  Low Man entry's X-out; user, 2027-01-01). A mismatch it leaves is traded back later in the half court, like
   any other (sim/swaps.py). The trap's own trade on that pass is the same race
   (`help.trade`), so it cannot undo the X-out. Any other end (the trap beaten, the roll
   covered) races the low man and the splitter back to the two men they left: the
@@ -64,6 +67,7 @@ from rogue_ball.sim.defense import (
 )
 from rogue_ball.sim.events import Event, Loaded, Rotated, Tagged
 from rogue_ball.sim.exposure import exposure, lane_blocked
+from rogue_ball.sim.nail import nail_defender
 from rogue_ball.sim.reaction import reaction_ticks
 from rogue_ball.sim.shooting import OPEN_THREE, open_two, skill_factor, zone_of
 from rogue_ball.sim.state import (
@@ -324,9 +328,12 @@ def load_the_roll(state: GameState) -> tuple[GameState, list[Event]]:
     if loading is not None and not holds(state, loading):
         state = replace(state, loading=None)
         passed = isinstance(state.ball, BallInFlight) and state.ball.passer == loading.holder
+        skip = passed and state.ball.receiver == state.player(loading.low).assignment
         ids = [d.id for d in (_on(state, loading.screener) if passed else None,
                               state.player(loading.low),
-                              loading.splitter and state.player(loading.splitter)) if d]
+                              loading.splitter and state.player(loading.splitter),
+                              loading.nail and skip and state.player(loading.nail)) if d]
+        ids = list(dict.fromkeys(ids))
         state, events = scramble(state, ids, state.ball.receiver if passed else None)
         loading = None
     if loading is None:
@@ -335,5 +342,8 @@ def load_the_roll(state: GameState) -> tuple[GameState, list[Event]]:
             return state, events
         events.append(Tagged(state.tick, loading.low, loading.screener) if loading.tag
                       else Loaded(state.tick, loading.low, loading.screener))
+    if isinstance(state.ball, BallHeld):
+        nail = nail_defender(state)
+        loading = replace(loading, nail=nail.id if nail is not None else None)
     state = replace(state, loading=loading)
     return steer(state, loading), events

@@ -655,7 +655,8 @@ class BoxingOut:
 class Loading:
     """The roll covered from the weak side (sim/load.py): `low` left his man for the lane
     of `screener` (who screens for `holder` behind a hedge or a blitz, or with `tag` is any
-    man loose to the rim); `splitter` guards his own man and the low man's."""
+    man loose to the rim); `splitter` guards his own man and the low man's; `nail`, the
+    defender at the nail (sim/nail.py), races the low man to a skip to the low man's man."""
 
     holder: str
     screener: str
@@ -664,6 +665,7 @@ class Loading:
     tag: bool = False  # a tag on a man loose to the rim (any man coverage), not a coverage load
     since: int = 0  # tick the tag began: the low man goes after his reaction time
     settled_since: int | None = None  # tag: tick the runner stopped being loose
+    nail: str | None = None  # the nail defender while the ball is held: the X-out's other man
 
 
 @dataclass(frozen=True)
