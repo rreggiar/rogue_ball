@@ -327,3 +327,41 @@ def test_the_role_holder_tags_the_roll():
                                         for p in state.players))
     assert load_the_roll(state)[0].loading.low == "away-4"  # nobody holds it: two passes away
     assert load_the_roll(held)[0].loading.low == "away-3"
+
+
+def _low_held(state, low="away-4", **ratings):
+    """`low` holds the low man's role; home-4 with `ratings`."""
+    return replace(state, players=tuple(
+        replace(p, low_since=0) if p.id == low
+        else replace(p, profile=replace(p.profile, **ratings)) if p.id == "home-4"
+        else p for p in state.players))
+
+
+def test_no_tag_on_a_roller_the_ball_cannot_reach():
+    """User, 2027-01-01: loose is also a passing lane from the handler; a defender in it
+    contains the roll, so the low man stays home."""
+    state = _place(loose_roll(), away_2=Point(21.0, 26.0))  # in the lane from the ball
+    assert load_the_roll(state)[0].loading is None
+
+
+def test_a_great_shooter_lifting_toward_the_ball_pulls_the_low_man_off_the_tag():
+    """User, 2027-01-01: the tag weighs his own man's open shot (his threat read, and how
+    fast the ball gets there) against the roll: off a great shooter in the far corner he
+    still tags; with him lifted to the wing, one pass from the ball, he stays home."""
+    corner = _low_held(loose_roll(), three=0.95)
+    assert load_the_roll(corner)[0].loading.low == "away-4"
+    wing = _place(corner, home_4=Point(28.0, 15.0))
+    assert load_the_roll(wing)[0].loading is None
+
+
+def test_the_low_man_holds_the_tag_until_the_throw():
+    """User, 2027-01-01: he leaves the tag of a roll still loose only on the flight of the
+    ball; then the race (`scramble`) takes him back out or keeps him on the roller."""
+    state, _ = load_the_roll(_low_held(loose_roll()))
+    held, _ = _tick(state, 20)
+    assert held.loading is not None and held.loading.low == "away-4"
+    thrown = replace(held, ball=BallInFlight("home-1", "home-4", BALL, Point(5.0, 48.0),
+                                             held.tick, held.tick + 12))
+    after, _ = load_the_roll(thrown)
+    assert after.loading is None
+    assert "home-4" in {after.player(i).assignment for i in ("away-4", "away-3")}

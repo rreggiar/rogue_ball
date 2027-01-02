@@ -47,12 +47,12 @@ def _off_line(at: Point, a: Point, b: Point) -> tuple[float, float]:
     return at.distance_to(Point(a.x + dx * along / span, a.y + dy * along / span)), along
 
 
-def lane_blocked(state: GameState, ball: Point, man: Player) -> bool:
-    """A defender other than the man's own stands in the pass from `ball` to him, clear of
-    both ends (the ball's defender is up on the passer, not in the lane)."""
+def lane_blocked(state: GameState, ball: Point, man: Player, besides: str | None = None) -> bool:
+    """A defender other than the man's own (or `besides`) stands in the pass from `ball` to
+    him, clear of both ends (the ball's defender is up on the passer, not in the lane)."""
     span = ball.distance_to(man.position)
     for d in state.team(state.offense.opponent):
-        if d.assignment == man.id:
+        if d.assignment == man.id or d.id == besides:
             continue
         off, along = _off_line(d.position, ball, man.position)
         if off <= PASS_LANE_HALF_WIDTH and LANE_CLEAR <= along <= span - LANE_CLEAR:
