@@ -317,3 +317,13 @@ def test_the_race_for_a_receiver_standing_still_is_run_to_where_he_stands():
                                              state.tick, state.tick + 10))
     after, _ = scramble(state, ["away-2", "away-3"], "home-3")
     assert after.player("away-3").assignment == "home-3"
+
+
+def test_the_role_holder_tags_the_roll():
+    """User, 2027-01-01: the tagger is the low man, the defender holding that role
+    (`low_since`, sim/lowman.py), not the one two passes away by the old pick."""
+    state = loose_roll()
+    held = replace(state, players=tuple(replace(p, low_since=0) if p.id == "away-3" else p
+                                        for p in state.players))
+    assert load_the_roll(state)[0].loading.low == "away-4"  # nobody holds it: two passes away
+    assert load_the_roll(held)[0].loading.low == "away-3"

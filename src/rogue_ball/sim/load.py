@@ -6,8 +6,9 @@ defender, the big, out on the ball, so the roll is theirs to give up. The coach'
 the textbook one: the roll belongs to the low man, and help comes from the weak side,
 because the strong side is one pass from the ball.
 
-- Load: once the low man (`defense.low_man`: the defender whose man is on the weak side
-  and farthest from the ball, two passes away) reads the screen coming (`reads_screen`, by his own awareness, so an aware
+- Load: once the low man (`tagger`: the defender who holds the low man's role,
+  sim/lowman.py; with nobody holding it, `defense.low_man`, the defender whose man is on
+  the weak side and farthest from the ball, two passes away) reads the screen coming (`reads_screen`, by his own awareness, so an aware
   one is there early and an unaware one late), he leaves his man for the roll lane
   (`tag_spot`). Under a blitz he is the trap's rotator (sim/trap.py).
 - Split: the next weak-side defender, the one whose man stands nearest the low man's,
@@ -159,12 +160,28 @@ def split_spot(state: GameState, d: Player, other: str) -> Point:
     return Point((a.x + b.x) / 2, (a.y + b.y) / 2)
 
 
+def tagger(state: GameState, runner: Player) -> Player | None:
+    """Who covers `runner`'s roll: the low man, the defender who holds that role now
+    (`Player.low_since`, kept by sim/lowman.py; this module cannot import it, sim/help.py
+    imports this one), not the runner's own defender or the ball's. He holds it through
+    the screen action: the role moves only as the floor moves who is the weak side's
+    lowest (sim/lowman.py `low_men`). Of two (the ball in the middle), the one who reaches
+    his tag spot sooner. With nobody holding it, the defender two passes away
+    (`defense.low_man`). Measured before (64 games, 322367c): the tagger came from
+    `defense.low_man` alone and held the role 64% of the time."""
+    holders = [d for d in state.team(state.offense.opponent) if d.low_since is not None
+               and d.assignment not in (None, runner.id, state.ball.holder)]
+    if not holders:
+        return low_man(state, runner)
+    return min(holders, key=lambda d: (run_time(d, tag_spot(state, d, runner)), d.id))
+
+
 def tag(state: GameState) -> Loading | None:
     """A new tag on the man loose to the rim, if there is one and a low man to send."""
     if not _tagging(state):
         return None
     runner = loose_runner(state)
-    low = None if runner is None else low_man(state, runner)
+    low = None if runner is None else tagger(state, runner)
     if low is None:
         return None
     split = splitter(state, runner, low)
@@ -180,7 +197,7 @@ def start(state: GameState) -> Loading | None:
     if screener is None or screener.rolling or _on(state, screener.id) is None:
         return tag(state)
     holder = state.player(state.ball.holder)
-    low = low_man(state, screener)
+    low = tagger(state, screener)
     if low is None or not reads_screen(low, screener, holder.position):
         return tag(state)
     split = splitter(state, screener, low)
