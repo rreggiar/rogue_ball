@@ -10684,3 +10684,80 @@ big sits deeper" cannot come out of this model. Open question for the user: wher
 stands (on the handler's line to the rim, or shaded to the baseline) and what the race
 is measured against (the handler from rest, or at speed; intercept at the big's level or
 anywhere down the line).
+
+### Step 2 retry: baseline-shade containment (2027-01-01)
+
+User's decisions: the ice big shades toward the baseline (between the handler and the
+baseline, below the screen, square to the ball), on side screens only, the handler wider
+than the lane; top-of-key, hand-off and back-screen ice unchanged; depth from the big's
+speed against the handler's.
+
+**Built** (sim/defense.py):
+- `baseline_drive`: the handler (where the big reads him) wider than the lane and the
+  screener on his middle side, so ice sends him down his side of the floor.
+- `ice_contain_spot`: below the screen in the screener's lane. Depth below the handler =
+  `run_distance` of the handler (from his speed down the drive, at his burst and pace) over
+  the big's reaction plus `time_to_run` across the gap to the drive line less both bodies,
+  capped at hips.SLIDE of his pace. Never closer than a stance cushion (both radii +
+  STANCE_FLOOR = GUARD_DISTANCE - 2 BASE_RADIUS) nor above the screen; past the rim's
+  level he drops (`drop_spot`). Closed form, no search.
+- Through the roll he holds it until a pass, a pickup, or `guard_on_drive` (the handler's
+  man back in front of him on the drive line, within both bodies of it, not held); then
+  `contain_roll`.
+- `ice_spot`: ICE_SHOW (2 ft placeholder) replaced by both men's radii (about 2.0-2.2 ft):
+  the guard's body just clear of the handler's line to the rim, across the way to the screen.
+- `time_to_run` takes an optional `top`; new `run_distance` is its inverse.
+
+**Fixture check** (scratchpad ice2/geo2.py; handler 20 ft up, screen set, depth below the
+handler in ft; big quick 16.5/24, default 14.5/18, slow 11/9):
+
+| screener inside | handler speed down drive | handler | quick | default | slow |
+|---|---|---|---|---|---|
+| 3 ft | 0 | quick 17.5/28 | 4.8 | 5.5 | 7.9 |
+| 3 ft | 0 | slow 14.5/18 | 3.1 | 3.6 | 5.3 |
+| 3 ft | 8 ft/s | quick | 8.6 | 9.4 | 11.8 |
+| 3 ft | 8 ft/s | slow | 7.3 | 7.9 | 9.9 |
+| 6 ft | 0 | quick | 10.0 | 11.6 | 16.3 |
+| 6 ft | 0 | slow | 7.0 | 8.3 | 12.2 |
+| 6 ft | 8 ft/s | quick | 13.9 | 15.4 | drop |
+| 9 ft | 0 | quick | 14.6 | 16.7 | drop |
+
+Depth is continuous in both speeds: slower big deeper, quicker handler deeper.
+
+**Measured** (probe2.py = probe.py + baseline outside the paint; 64 games each, same
+seeds; old ice re-run from 1afd9bd reproduces the baseline exactly). Side screens:
+
+| side screens | old ice | new ice | drop |
+|---|---|---|---|
+| screens | 587 | 543 | 524 |
+| set >= 12 ft from the baseline | 405 | 402 | 415 |
+| handler within 8 ft of the baseline | 37.5% | 34.6% | 27.9% |
+| same, outside the paint | 31.3% | 26.3% | 21.6% |
+| same, screens set >= 12 ft out | 4.9% | 4.2% | 4.6% |
+| handler in the paint | 20.8% | 22.8% | 32.1% |
+| big below the screen level, set / 0.5 s / 1 s (ft) | 7.8 / 9.2 / 9.6 | 4.6 / 4.5 / 3.8 | 6.7 / 8.5 / 9.7 |
+| big below the handler, set / 0.5 s / 1 s | 10.4 / 11.8 / 11.3 | 7.1 / 6.8 / 5.6 | 9.9 / 11.7 / 12.0 |
+| pull-ups / FG | 7.8% / .435 | 7.9% / .372 | 5.2% / .148 |
+| rim attempts / FG | 5.5% / .781 | 6.6% / .583 | 5.7% / .800 |
+| pass to roller / roll shot / FG | 18.7% / 4.1% / .542 | 16.0% / 3.9% / .429 | 17.7% / 3.4% / .667 |
+| pts on side-screen trips | 1.280 (461) | 1.303 (422) | 1.202 (476) |
+| pts/trip, all (se ~.02) | 1.279 | 1.317 | 1.310 |
+
+- Containment applied on 111 of 123 side screens (16-game diag.py). At 0.5 s the big
+  sits a median 5.1 ft below and 3.7 ft inside the handler, as designed.
+- "Within 8 ft of the baseline" is mostly where the screen was set: screens set under
+  12 ft from the baseline reach it ~90% under every coverage, and ice gets more of them
+  (old 182, new 141, drop 109). From 12 ft or more out, baseline drives outside the paint
+  are 4-5% under all three (about 17-20 each: noise). So the old "ice gives up the
+  baseline" gap was mostly screen placement, not the big. Why ice screens set deeper is open.
+- The big is now up and on the ball: 3-5 ft below the screen, rim FG .781 -> .583,
+  roll FG .542 -> .429, pull-up FG .435 -> .372. Side-screen trips did not score less
+  (1.303; se ~.05), and pts/trip rose 1.279 -> 1.317 (about 1.9 se of the difference).
+  Top-only trips moved too (1.261 -> 1.363) though top ice is coded as before: the games
+  diverge after the first side screen, so this is not a clean A/B there. Unexplained.
+- The computer's ice weight is 0.15 (autopilot COVERAGE_WEIGHTS), unchanged.
+- Suite (`uv run pytest -n 4 -q`, before goldens): 1 failed, 1622 passed; the failure is the
+  known `test_handoff.py::test_a_navigator_gets_round_the_givers_screen_sooner`.
+- Open: a roller after a hand-off (no way to tell which screen he rolled from once
+  `screen_for` is cleared) gets the containment spot if the ball is on a side with him
+  inside; the pre-roll hand-off ("behind") path is unchanged.
