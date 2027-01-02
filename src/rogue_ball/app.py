@@ -126,19 +126,11 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     pygame.init()
-    screen = open_window()
+    open_window()
     pygame.display.set_caption("rogue_ball")
-    font = pygame.font.Font(None, 22)
-    frame_clock = pygame.time.Clock()
-    sim_clock = FixedStepClock(step_seconds=DT)
-    menu_pause = MenuPause(sim_clock)  # the game stands still while a call menu is open
 
     rng = random.Random(args.seed)
     computer = Computer(USER_TEAM.opponent)  # the user's team has no autopilot
-    show_callouts = True  # debug: what each player is doing (toggle in the keymap)
-    show_ratings = True  # the ratings overview while paused (toggle in the keymap)
-    show_box = True  # the box score, bottom right (toggle in the keymap)
-    box = BoxScore()  # folded from every event the sim emits
     roster_seed = pick_roster_seed(args.seed, args.roster_seed, args.random_roster)
     roster_rng = random.Random(roster_seed)  # ratings, then bodies
     opening = with_sampled_bodies(with_sampled_profiles(five_out_vs_man(), roster_rng),
@@ -152,22 +144,43 @@ def main(argv: list[str] | None = None) -> None:
         state = drill_state(opening, drills.drill)
         computer = drill_computer(drills.drill)
     session = Session(state, rng, [computer], USER_TEAM)  # owns the game: actions in, events out
+    commit = build_commit()
+    log.info("seed=%d roster seed=%d commit=%s", args.seed, roster_seed, commit)
+    play(session, args.log, {"roster_seed": roster_seed, "commit": commit}, drills=drills,
+         opening=opening, screenshot=args.screenshot)
+    pygame.quit()
+
+
+def play(session: Session, log_path: Path, header: dict, *, drills: Drills | None = None,
+         opening: GameState | None = None, screenshot: Path | None = None,
+         leave_when_final: bool = False) -> BoxScore:
+    """Play `session` in the open window until the user quits; returns the box score.
+
+    `header` is added to the event log's first record. Drills restart from `opening`. With
+    `leave_when_final`, enter also leaves once the game is over (the tournament goes on)."""
+    font = pygame.font.Font(None, 22)
+    frame_clock = pygame.time.Clock()
+    sim_clock = FixedStepClock(step_seconds=DT)
+    menu_pause = MenuPause(sim_clock)  # the game stands still while a call menu is open
+    show_callouts = True  # debug: what each player is doing (toggle in the keymap)
+    show_ratings = True  # the ratings overview while paused (toggle in the keymap)
+    show_box = True  # the box score, bottom right (toggle in the keymap)
+    box = BoxScore()  # folded from every event the sim emits
+    state = session.state
     camera = Camera(look_at(state))
     effects = Effects()  # the renderer's animation memory (strides, flashes)
     search: OpenMenu | AlignmentSearch | None = None  # an open menu takes every key
     keymap = DEFAULT_KEYMAP
     feed: deque[str] = deque(maxlen=FEED_LINES)
-    args.log.parent.mkdir(parents=True, exist_ok=True)
-    commit = build_commit()
-    log.info("seed=%d roster seed=%d commit=%s event log -> %s", args.seed, roster_seed,
-             commit, args.log)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log.info("event log -> %s", log_path)
     for line in roster_lines(state):
         log.info("roster: %s", line)
 
     frames = 0
-    with args.log.open("w") as f:
+    with log_path.open("w") as f:
         event_log = EventLog(f)
-        f.write(json.dumps(roster(state) | {"roster_seed": roster_seed, "commit": commit}) + "\n")
+        f.write(json.dumps(roster(state) | header) + "\n")
         if drills is not None:
             f.write(json.dumps(drills.start(state)) + "\n")
             log.info("%s", drills.label)
@@ -176,6 +189,7 @@ def main(argv: list[str] | None = None) -> None:
         while running:
             elapsed = frame_clock.tick(FPS) / 1000.0
             state = session.state  # read to draw and to build the menus, never to decide
+            over = leave_when_final and state.game is not None and state.game.final
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     running = False
@@ -192,6 +206,9 @@ def main(argv: list[str] | None = None) -> None:
                     search, action = picked.search, picked.call
                     if action is None:
                         continue
+                elif over and name == "return":
+                    running = False
+                    continue
                 elif name in STEER_KEYS:
                     continue  # held keys, read below
                 elif name in keymap:
@@ -275,7 +292,7 @@ def main(argv: list[str] | None = None) -> None:
                       title=title,
                       queued=[command_label(c) for c in session.queued  # a steer is not a call
                               if not isinstance(c, Steer)],
-                      feed=list(feed), hint=hint_line(keymap),
+                      feed=list(feed), hint="ENTER go on" if over else hint_line(keymap),
                       callouts=({p.id: intent(state, p) for p in state.players}
                                 if show_callouts else {}),
                       coach=((drills.hud_lines() if drills is not None else [])
@@ -295,9 +312,9 @@ def main(argv: list[str] | None = None) -> None:
             pygame.display.flip()
 
             frames += 1
-            if args.screenshot and frames >= FPS:
-                args.screenshot.parent.mkdir(parents=True, exist_ok=True)
-                pygame.image.save(screen, args.screenshot)
-                log.info("screenshot -> %s", args.screenshot)
+            if screenshot and frames >= FPS:
+                screenshot.parent.mkdir(parents=True, exist_ok=True)
+                pygame.image.save(screen, screenshot)
+                log.info("screenshot -> %s", screenshot)
                 running = False
-    pygame.quit()
+    return box

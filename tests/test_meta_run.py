@@ -26,7 +26,7 @@ from rogue_ball.meta.run import (
 from rogue_ball.meta.tournament import FIELD
 from rogue_ball.sim.profile import Profile
 
-MAY_IMPORT_SIM = {"bridge.py", "generate.py"}
+MAY_IMPORT_GAME = {"bridge.py", "generate.py", "court.py"}
 
 
 def a_run(seed=7):
@@ -39,8 +39,8 @@ def away_wins(games):
     return tuple(GameResult(g.home.id, g.away.id, 20, 21, 1, {}) for g in games)
 
 
-def test_only_the_bridge_and_the_generator_import_the_game():
-    """Spec: the sim changes concurrently; the meta-game touches it in two places."""
+def test_only_three_modules_import_the_game():
+    """Spec: the sim changes concurrently; the meta-game touches it in three places."""
     for path in Path(rogue_ball.meta.__file__).parent.rglob("*.py"):
         imported = set()
         for node in ast.walk(ast.parse(path.read_text())):
@@ -50,7 +50,7 @@ def test_only_the_bridge_and_the_generator_import_the_game():
                 imported |= {a.name for a in node.names}
         game = {m for m in imported if m.startswith("rogue_ball.")
                 and not m.startswith("rogue_ball.meta")}
-        assert not game or path.name in MAY_IMPORT_SIM, (path.name, game)
+        assert not game or path.name in MAY_IMPORT_GAME, (path.name, game)
 
 
 def test_a_headless_run_needs_no_pygame():

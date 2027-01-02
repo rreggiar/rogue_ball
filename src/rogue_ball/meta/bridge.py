@@ -76,10 +76,21 @@ def result_of(matchup: Matchup, state: GameState, box: BoxScore) -> GameResult:
                                    for seat, (_, person) in _seats(matchup).items()})
 
 
+def session_for(matchup: Matchup, *, you_play_home: bool = False) -> Session:
+    """The game at tip-off. The computer runs both sides, or only the away side."""
+    sides = [Team.AWAY] if you_play_home else list(Team)
+    return Session(opening_state(matchup), random.Random(matchup.seed),
+                   [Computer(team) for team in sides], Team.HOME)
+
+
+def names(matchup: Matchup) -> dict[str, str]:
+    """Sim player id -> the name of the person in that seat, for the game log."""
+    return {seat: person.name for seat, (_, person) in _seats(matchup).items()}
+
+
 def simulate(matchup: Matchup) -> GameResult:
     """Play the whole game with the computer on both sides."""
-    session = Session(opening_state(matchup), random.Random(matchup.seed),
-                      [Computer(team) for team in Team])
+    session = session_for(matchup)
     box = BoxScore()
     while not session.state.game.final:
         if session.state.tick >= MAX_TICKS:
